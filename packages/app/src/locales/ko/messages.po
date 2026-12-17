@@ -3839,9 +3839,6 @@ msgstr "그래프 접기"
 msgid "Collapse notifications"
 msgstr "알림 접기"
 
-msgid "Collapsible block, the same as Accordion."
-msgstr "Accordion과 같은 접을 수 있는 블록입니다."
-
 msgid "Collapsible section with a clickable summary."
 msgstr "클릭할 수 있는 요약이 있는 접을 수 있는 섹션입니다."
 

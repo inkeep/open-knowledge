@@ -1,8 +1,10 @@
 ---
 title: "PDF"
-description: "Embedded PDF viewer (`anchor` takes `page=N` to open at page N and `height=N` for viewer height, with no leading `#`)"
+description: "A PDF viewer with thumbnails, page navigation and zoom"
 keywords: "pdf, document, embed, pdfjs"
 ---
+
+The anchor holds viewer settings. `page=3` opens the viewer at page 3, and `height=600` sets its height in pixels. Settings join with `&`, as in `anchor="page=3&height=600"`.
 
 ## Example
 
@@ -11,34 +13,13 @@ keywords: "pdf, document, embed, pdfjs"
 </ComponentPreview>
 
 ```mdx
-<Pdf src="" title="Title" />
+<Pdf src="./files/report.pdf" anchor="page=2" />
 ```
 
 ## Props
 
-<TypeTable
-  type={{
-  "src": {
-    description: "PDF source URL",
-    type: "string",
-    required: true,
-    default: "",
-  },
-  "title": {
-    description: "Accessible label for the embedded PDF viewer",
-    type: "string",
-    required: false,
-  },
-  "anchor": {
-    description: "PDF viewer parameters as a single URL-fragment string (e.g. \\`page=3&height=600\\`)",
-    type: "string",
-    required: false,
-  },
-}}
-/>
-
-_Also matches:_ `pdf`, `document`, `embed`, `pdfjs`
+<ComponentTypeTable name="Pdf" />
 
 ## Author it
 
-Type `/pdf` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
+Type `/pdf` in the editor or write the block in source mode. You can also search the slash menu for `document`, `embed` or `pdfjs`. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.

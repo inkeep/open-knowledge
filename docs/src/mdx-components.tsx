@@ -9,6 +9,7 @@ import type { MDXComponents } from 'mdx/types';
 import { Fragment, type ReactNode } from 'react';
 import { AgentIcons } from '@/components/agent-icons';
 import { ComponentPreview } from '@/components/component-preview';
+import { ComponentTypeTable } from '@/components/component-type-table';
 import { CopyPrompt } from '@/components/copy-prompt';
 import { CtaButton } from '@/components/cta-button';
 import { DownloadButton } from '@/components/download-button';
@@ -59,6 +60,7 @@ export function getMDXComponents(components?: MDXComponents): MDXComponents {
     Card,
     Cards,
     ComponentPreview,
+    ComponentTypeTable,
     CopyPrompt,
     CtaButton,
     DownloadButton,

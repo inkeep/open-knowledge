@@ -167,6 +167,7 @@ export class MarkdownManager {
     this.freshnessHolder.checker = options.deriveStructuralFreshness
       ? createStructuralFreshnessChecker({
           parse: (sourceRaw) => this.parseStructure(sourceRaw),
+          canonicalName: (componentName) => registry.get(componentName)?.name ?? componentName,
         })
       : undefined;
     const { nodeHandlers, markHandlers } = buildPmToMdastHandlers(
@@ -894,7 +895,7 @@ function buildMdastToPmHandlers(
 
       return n.jsxComponent.createAndFill(
         {
-          componentName: name,
+          componentName: descriptor.name === '*' ? name : descriptor.name,
           kind: 'element',
           attributes: node.attributes,
           sourceRaw: authoredSource ?? '',
@@ -935,7 +936,7 @@ function buildMdastToPmHandlers(
           structuredAttrs.children = bodyText;
         }
         return n.jsxInline.createAndFill({
-          componentName: inlineName,
+          componentName: inlineDescriptor.name,
           attributes: node.attributes,
           sourceRaw: raw,
           sourceDirty: false,
@@ -1523,7 +1524,9 @@ function buildPmToMdastHandlers(
           value: (pmNode.attrs.sourceRaw as string) ?? '',
         };
       }
-      const componentName = (pmNode.attrs.componentName as string) || null;
+      const storedName = (pmNode.attrs.componentName as string) || null;
+      const meta = registry.getOrWildcard(storedName ?? '*');
+      const componentName = meta.name === '*' ? storedName : meta.name;
       const preservedAttrs = Array.isArray(pmNode.attrs.attributes)
         ? (pmNode.attrs.attributes as Array<MdxJsxAttribute | MdxJsxExpressionAttribute>)
         : [];
@@ -1538,7 +1541,6 @@ function buildPmToMdastHandlers(
 
       if (!effectiveDirty(pmNode, freshness.checker) && pmNode.attrs.sourceRaw) return verbatim();
 
-      const meta = registry.getOrWildcard(componentName ?? '*');
       const serializeContext: SerializeContext = {
         all: (node) => state.all(node) as MdastNodes[],
         registry,
@@ -1584,9 +1586,11 @@ function buildPmToMdastHandlers(
 
   if (n.jsxInline) {
     nodeHandlers.jsxInline = (pmNode: PmNode) => {
-      const componentName = (pmNode.attrs.componentName as string) || '';
+      const storedName = (pmNode.attrs.componentName as string) || '';
+      const meta = storedName ? registry.get(storedName) : undefined;
+      const componentName = meta?.name ?? storedName;
       if (componentName && pmNode.attrs.sourceDirty) {
-        return emitMdxJsxTextFromNode(componentName, pmNode, registry.get(componentName)?.props);
+        return emitMdxJsxTextFromNode(componentName, pmNode, meta?.props);
       }
       const attrsFromNode = pmNode.attrs.attributes;
       const raw = (pmNode.attrs.sourceRaw as string) || pmNode.textContent || '';

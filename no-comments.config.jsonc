@@ -41,6 +41,7 @@
   ],
   "exclude": [
     "packages/app/src/locales/**",
+    "packages/app/src/editor/components/default-components.tsx",
     "packages/app/src/routeTree.gen.ts",
     "packages/native-config/index.js",
     "packages/desktop/out/**",

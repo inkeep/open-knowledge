@@ -5,6 +5,7 @@ import { AGENTS } from '@/components/agent-icons';
 import { mcpInstallMarkdown } from '@/components/mcp-install';
 import { LAYERS, PATHS } from '@/components/overview-blocks';
 import { verifyExecMarkdown } from '@/components/verify-exec';
+import { type ComponentPropRow, componentPropRows } from '@/lib/component-type-table';
 import {
   DOWNLOAD_PAGE_HREF,
   DOWNLOAD_TARGETS,
@@ -196,31 +197,47 @@ const typeTable: ComponentDisposition = (node, api) => {
     throw new Error('<TypeTable type={…}> must be an object of prop descriptors.');
   }
 
-  const rows = Object.entries(props).map(([name, descriptor]) => {
-    if (typeof descriptor !== 'object' || descriptor === null || Array.isArray(descriptor)) {
-      throw new Error(`<TypeTable type={…}> descriptor for \`${name}\` must be an object.`);
-    }
-    const field = (key: string) => {
-      const value = descriptor[key];
-      if (value === undefined || value === null) return '';
-      if (typeof value === 'object') {
-        throw new Error(
-          `<TypeTable type={…}> \`${name}.${key}\` must be a string, number or boolean.`,
-        );
+  return propTable(
+    Object.entries(props).map(([name, descriptor]) => {
+      if (typeof descriptor !== 'object' || descriptor === null || Array.isArray(descriptor)) {
+        throw new Error(`<TypeTable type={…}> descriptor for \`${name}\` must be an object.`);
       }
-      return String(value);
-    };
-    return `| ${codeCell(name)} | ${codeCell(field('type'))} | ${
-      descriptor.required ? 'yes' : 'no'
-    } | ${codeCell(field('default'))} | ${tableCell(field('description'))} |`;
-  });
+      const field = (key: string) => {
+        const value = descriptor[key];
+        if (value === undefined || value === null) return '';
+        if (typeof value === 'object') {
+          throw new Error(
+            `<TypeTable type={…}> \`${name}.${key}\` must be a string, number or boolean.`,
+          );
+        }
+        return String(value);
+      };
+      return {
+        name,
+        type: field('type'),
+        required: Boolean(descriptor.required),
+        default: field('default'),
+        description: field('description'),
+      };
+    }),
+  );
+};
 
+function propTable(rows: readonly ComponentPropRow[]): string {
   return [
     '| Prop | Type | Required | Default | Description |',
     '| --- | --- | --- | --- | --- |',
-    ...rows,
+    ...rows.map(
+      (row) =>
+        `| ${codeCell(row.name)} | ${codeCell(row.type)} | ${row.required ? 'yes' : 'no'} | ${codeCell(
+          row.default ?? '',
+        )} | ${tableCell(row.description ?? '')} |`,
+    ),
   ].join('\n');
-};
+}
+
+const componentTypeTable: ComponentDisposition = (node, api) =>
+  propTable(componentPropRows(requiredLiteral(node, api, 'name')));
 
 const downloadButton: ComponentDisposition = (_node, api) => {
   const builds = DOWNLOAD_TARGETS.map(
@@ -275,6 +292,7 @@ export const DOCS_SERIALIZER_REGISTRY: SerializerRegistry = {
   CalloutPreview: callout,
   Card: card,
   Cards: cards,
+  ComponentTypeTable: componentTypeTable,
   CopyPrompt: (node, api) => titledBlockquote(undefined, api.children(node)),
   CtaButton: (node, api) => {
     const href = api.attribute(node, 'href');

@@ -58,6 +58,7 @@ import * as constantsSavedThemeSuffixTextSubpath from '@inkeep/openknowledge-cor
 import * as constantsSkillsSubpath from '@inkeep/openknowledge-core/constants/skills';
 import * as constantsUninstallFeedbackSubpath from '@inkeep/openknowledge-core/constants/uninstall-feedback';
 import * as constantsUploadSubpath from '@inkeep/openknowledge-core/constants/upload';
+import * as customComponentsSubpath from '@inkeep/openknowledge-core/custom-components';
 import * as desktopBuildSubpath from '@inkeep/openknowledge-core/desktop-build';
 import * as docRouteSubpath from '@inkeep/openknowledge-core/doc-route';
 import * as documentPathSubpath from '@inkeep/openknowledge-core/document-path';
@@ -149,6 +150,7 @@ import * as resourceIdsSubpath from '@inkeep/openknowledge-core/resource-ids';
 import * as routeAdmitSubpath from '@inkeep/openknowledge-core/route-admit';
 import * as schemasApiSubpath from '@inkeep/openknowledge-core/schemas/api';
 import * as schemasCc1Subpath from '@inkeep/openknowledge-core/schemas/cc1';
+import * as schemasCustomComponentsSubpath from '@inkeep/openknowledge-core/schemas/custom-components';
 import * as searchBrainSearchSubpath from '@inkeep/openknowledge-core/search/brain-search';
 import * as secretPathsSubpath from '@inkeep/openknowledge-core/secret-paths';
 import * as serverBarrel from '@inkeep/openknowledge-core/server';
@@ -351,6 +353,7 @@ const MODULE_SUBPATHS: Record<string, object> = {
   './constants/skills': constantsSkillsSubpath,
   './constants/uninstall-feedback': constantsUninstallFeedbackSubpath,
   './constants/upload': constantsUploadSubpath,
+  './custom-components': customComponentsSubpath,
   './document-save-notices': documentSaveNoticesSubpath,
   './extensions/code-block-fidelity': extensionsCodeBlockFidelitySubpath,
   './extensions/footnote-reference': extensionsFootnoteReferenceSubpath,
@@ -399,6 +402,7 @@ const MODULE_SUBPATHS: Record<string, object> = {
   './route-admit': routeAdmitSubpath,
   './schemas/api': schemasApiSubpath,
   './schemas/cc1': schemasCc1Subpath,
+  './schemas/custom-components': schemasCustomComponentsSubpath,
   './search/brain-search': searchBrainSearchSubpath,
   './link-resolution': linkResolutionSubpath,
   './secret-paths': secretPathsSubpath,

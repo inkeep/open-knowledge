@@ -1,6 +1,6 @@
 ---
 title: "Embed"
-description: "Inline web embed (iframe) — drop a URL, get a resizable preview pane. For YouTube / Vimeo / Loom prefer `<video src=\"…\">` (player props, click-facade); `<Embed>` auto-rewrites watch URLs as a fallback"
+description: "A web page in a resizable frame, such as a demo or a Figma file. YouTube, Vimeo and Loom links go in video instead"
 keywords: "embed, iframe, website, page, inline, frame, preview"
 ---
 
@@ -19,34 +19,8 @@ keywords: "embed, iframe, website, page, inline, frame, preview"
 
 ## Props
 
-<TypeTable
-  type={{
-  "src": {
-    description: "Embedded page URL (must start with http:// or https://)",
-    type: "string",
-    required: true,
-    default: "",
-  },
-  "title": {
-    description: "Iframe title (accessible label for screen readers)",
-    type: "string",
-    required: false,
-  },
-  "width": {
-    description: "Embed width as a CSS length (e.g. \"100%\", \"640px\")",
-    type: "string",
-    required: false,
-  },
-  "height": {
-    description: "Embed height as a CSS length (e.g. \"26rem\", \"480px\")",
-    type: "string",
-    required: false,
-  },
-}}
-/>
-
-_Also matches:_ `embed`, `iframe`, `website`, `page`, `inline`, `frame`, `preview`
+<ComponentTypeTable name="Embed" />
 
 ## Author it
 
-Type `/embed` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
+Type `/embed` in the editor or write the block in source mode. You can also search the slash menu for `iframe`, `website`, `page`, `inline`, `frame` or `preview`. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.

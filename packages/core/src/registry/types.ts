@@ -1,67 +1,20 @@
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Nodes as HastNodes } from 'hast';
 import type { Nodes as MdastNodes } from 'mdast';
+import type { z } from 'zod';
+import type { SerializablePropDefSchema } from '../schemas/custom-components.ts';
 import type { ComponentRegistry } from './index.ts';
 
-export interface PropDefBase {
-  name: string;
-  required: boolean;
-  description?: string;
-  hidden?: boolean;
+export type SerializablePropDef = z.infer<typeof SerializablePropDefSchema>;
+export type PropDefString = Extract<SerializablePropDef, { type: 'string' }>;
+export type PropDefBoolean = Extract<SerializablePropDef, { type: 'boolean' }>;
+export type PropDefNumber = Extract<SerializablePropDef, { type: 'number' }>;
+export type PropDefEnum = Extract<SerializablePropDef, { type: 'enum' }>;
+export type PropDefReactNode = Extract<SerializablePropDef, { type: 'reactnode' }>;
+
+export type PropDef = SerializablePropDef & {
   hideWhen?: (values: Record<string, unknown>) => boolean;
-  advanced?: boolean;
-  /**
-   * Strips redundant attrs on the dirty serialize path only — pristine sourceRaw round-trips
-   * byte-identically (precedent #schema-is-add-only untouched).
-   */
-  omitOnDefault?: boolean;
-  legacyNames?: readonly string[];
-}
-
-export interface PropDefString extends PropDefBase {
-  type: 'string';
-  defaultValue?: string;
-  accept?: readonly string[];
-  autoFocus?: boolean;
-  language?: 'mermaid' | 'latex' | 'html' | 'json' | 'yaml' | 'javascript' | 'markdown';
-  iconPicker?: boolean;
-  colorPicker?: boolean;
-  cssLengthInput?: boolean;
-  documentPicker?: boolean;
-  boardPicker?: boolean;
-  mirrorSourcePicker?: string;
-  wikiEmbedPicker?: 'image' | 'video' | 'audio' | 'file';
-  shownAsText?: boolean;
-}
-
-export interface PropDefBoolean extends PropDefBase {
-  type: 'boolean';
-  defaultValue?: boolean;
-}
-
-export interface PropDefNumber extends PropDefBase {
-  type: 'number';
-  defaultValue?: number;
-}
-
-export interface PropDefEnum extends PropDefBase {
-  type: 'enum';
-  enumValues: [string, ...string[]];
-  defaultValue?: string;
-  unsetChoice?: boolean;
-  unsetChoiceLabel?: 'none' | 'default';
-}
-
-export interface PropDefReactNode extends PropDefBase {
-  type: 'reactnode';
-}
-
-export type PropDef =
-  | PropDefString
-  | PropDefBoolean
-  | PropDefNumber
-  | PropDefEnum
-  | PropDefReactNode;
+};
 
 export interface SerializeContext {
   all: (node: PmNode) => MdastNodes[];
@@ -73,6 +26,7 @@ type TranslateProps = (compatProps: Record<string, unknown>) => Record<string, u
 
 interface JsxComponentMetaBase {
   name: string;
+  authoring?: 'fence' | 'html';
   /** PropPanel/slash-menu hint; NodeViewContent always renders per Precedent #perf-instrumentation-first-class. */
   hasChildren: boolean;
   isSelfClosing?: boolean;
@@ -84,9 +38,11 @@ interface JsxComponentMetaBase {
   displayName?: string;
   description?: string;
   searchTerms?: string[];
+  legacyNames?: readonly string[];
   emptyChildName?: string;
   placeholder?: { label?: string; icon?: string };
   exampleBody?: string;
+  example?: string;
   serialize: (node: PmNode, ctx: SerializeContext) => MdastNodes;
   toClipboardHast?: (
     node: PmNode,

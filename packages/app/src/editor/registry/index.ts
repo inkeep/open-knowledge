@@ -2,9 +2,9 @@
  * Either path is greenfield-compatible with the precedent #schema-is-add-only schema-add-only contract; the choice
  * depends on whether the extension surface lands as a host-API (b) or in-product (a).
  */
-import { createRegistry } from '@inkeep/openknowledge-core/registry';
+import { createRegistry, wildcardMeta } from '@inkeep/openknowledge-core/registry';
 import type { JsxComponentMeta, PropDef } from '@inkeep/openknowledge-core/registry/types';
-import { componentMap } from '../components/componentMap.tsx';
+import { defaultComponents, UnregisteredComponent } from '../components/default-components.tsx';
 import type { JsxComponentDescriptor } from './types.ts';
 
 function computeReactNodePropNames(props: PropDef[]): ReadonlySet<string> {
@@ -16,6 +16,11 @@ function computeReactNodePropNames(props: PropDef[]): ReadonlySet<string> {
 }
 
 const coreRegistry = createRegistry();
+
+const componentMap: Readonly<Record<string, Decoration['Component']>> = {
+  ...defaultComponents,
+  [wildcardMeta.name]: UnregisteredComponent,
+};
 
 interface Decoration {
   // biome-ignore lint/suspicious/noExplicitAny: Component props are heterogeneous across 18+ built-ins; no single prop type covers all

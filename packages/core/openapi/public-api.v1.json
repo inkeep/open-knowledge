@@ -7362,7 +7362,8 @@
               "site_comment_marker_kept",
               "site_html_hidden",
               "site_callout_color_dropped",
-              "folder_not_moved"
+              "folder_not_moved",
+              "component_prop_invalid"
             ],
             "examples": [
               "skill_name_vendor_word",
@@ -7427,7 +7428,8 @@
               "site_comment_marker_kept",
               "site_html_hidden",
               "site_callout_color_dropped",
-              "folder_not_moved"
+              "folder_not_moved",
+              "component_prop_invalid"
             ]
           },
           "detail": {

@@ -36,7 +36,6 @@ describe('getComponentItems (slash menu)', () => {
         'Mirror Source',
         'PDF',
         'Tabs',
-        'Toggle',
         'Video',
       ].sort(),
     );
@@ -62,14 +61,14 @@ describe('getComponentItems (slash menu)', () => {
     }
   });
 
-  test('/toggle query resolves to Toggle, not Accordion', () => {
+  test('/toggle query resolves to Accordion', () => {
     const items = getComponentItems();
     const matches = items.filter((i) => {
       const label = i.label.toLowerCase().includes('toggle');
       const alias = (i.aliases ?? []).some((a) => a.toLowerCase().includes('toggle'));
       return label || alias;
     });
-    expect(matches.map((m) => m.label)).toEqual(['Toggle']);
+    expect(matches.map((m) => m.label)).toEqual(['Accordion']);
   });
 
   test('compat descriptors are absent — fresh inserts are canonical-only', () => {
@@ -203,11 +202,11 @@ describe('agent-surface ↔ slash-menu filter parity', () => {
     expect(divergence).toEqual(new Set(SLASH_HIDDEN_CANONICALS));
   });
 
-  test('intersection covers every canonical NOT in either curation set (13 names today)', () => {
+  test('intersection covers every canonical NOT in either curation set (12 names today)', () => {
     const agent = agentCanonicalSet();
     const slash = slashMenuCanonicalSet();
     const intersection = new Set([...agent].filter((name) => slash.has(name)));
-    expect(intersection.size).toBe(13);
+    expect(intersection.size).toBe(12);
   });
 
   test('agent surface excludes wildcard descriptor', () => {

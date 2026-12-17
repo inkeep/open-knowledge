@@ -1,67 +1,33 @@
 ---
 title: "Accordion"
-description: "Standalone expand/collapse via native HTML5 <details>/<summary>. Group siblings with the `name` prop for exclusive-accordion UX"
-keywords: "accordion, expandable, details, disclosure, collapse, fold"
+description: "A section that readers can expand. It has a title, and an optional icon and description"
+keywords: "accordion, expandable, details, disclosure, collapse, fold, toggle, collapsible, expand"
 ---
+
+The Markdown fallback is a plain `<details>` element, which GitHub also renders. Its title is a `<summary>` on the line right after `<details>`, with no blank line between them. The fallback has no icon or description. `<details open>` starts expanded, and `<details name="faq">` groups sections as `name` does.
 
 ## Example
 
 <ComponentPreview>
   <AccordionPreview title="Show me the details" description="Click to expand" icon="lucide:BookOpen">
-    Native `<details>` under the hood — same substrate as the app render.
-    Pass a shared `name` to sibling accordions and the browser will keep
-    only one open at a time.
+    Hidden body content.
   </AccordionPreview>
 </ComponentPreview>
 
 ```mdx
-<Accordion title="Title">
-  Body content revealed when the accordion is expanded.
+<Accordion title="Show me the details" icon="lucide:BookOpen" description="Click to expand">
+
+Hidden body content.
+
 </Accordion>
 ```
 
 ## Props
 
-<TypeTable
-  type={{
-  "title": {
-    description: "Heading shown inside the <summary>",
-    type: "string",
-    required: true,
-  },
-  "defaultOpen": {
-    description: "When true, the block renders expanded on initial load",
-    type: "boolean",
-    required: false,
-    default: "false",
-  },
-  "icon": {
-    description: "Custom lucide icon override (e.g. \\`lucide:Rocket\\`)",
-    type: "string",
-    required: false,
-  },
-  "description": {
-    description: "Optional subtitle rendered below the title inside <summary>",
-    type: "string",
-    required: false,
-  },
-  "id": {
-    description: "HTML id attribute for deep-linking (e.g. \\`#advanced-options\\`)",
-    type: "string",
-    required: false,
-  },
-  "name": {
-    description: "HTML5 <details name=> group — siblings with the same name are mutually exclusive",
-    type: "string",
-    required: false,
-  },
-}}
-/>
-
-_Also matches:_ `accordion`, `expandable`, `details`, `disclosure`, `collapse`, `fold`
+<ComponentTypeTable name="Accordion" />
 
 ## Author it
 
-Type `/accordion` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
+Type `/accordion` in the editor or write the block in source mode. You can also search the slash menu for `expandable`, `details`, `disclosure`, `collapse`, `fold`, `toggle`, `collapsible` or `expand`. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
 
 A click on the title opens or closes the accordion. To edit the title in place, double-click it: the whole title is selected, so typing replaces it. Press Enter or click away to keep the change, or press Escape to discard it. If you delete the whole title and press Enter or click away, the old title comes back, because an accordion always has a title.

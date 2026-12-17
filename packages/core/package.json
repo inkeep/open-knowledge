@@ -203,6 +203,12 @@
       "types": "./dist/desktop-bridge.d.mts",
       "default": "./dist/desktop-bridge.mjs"
     },
+    "./custom-components": {
+      "@inkeep/source": "./src/custom-components.ts",
+      "development": "./src/custom-components.ts",
+      "types": "./dist/custom-components.d.mts",
+      "default": "./dist/custom-components.mjs"
+    },
     "./config-api": {
       "@inkeep/source": "./src/config-api.ts",
       "development": "./src/config-api.ts",
@@ -1110,6 +1116,12 @@
       "development": "./src/schemas/api/index.ts",
       "types": "./dist/schemas-api.d.mts",
       "default": "./dist/schemas-api.mjs"
+    },
+    "./schemas/custom-components": {
+      "@inkeep/source": "./src/schemas/custom-components.ts",
+      "development": "./src/schemas/custom-components.ts",
+      "types": "./dist/schemas-custom-components.d.mts",
+      "default": "./dist/schemas-custom-components.mjs"
     },
     "./schemas/cc1": {
       "@inkeep/source": "./src/schemas/cc1.ts",

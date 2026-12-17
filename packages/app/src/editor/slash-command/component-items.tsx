@@ -35,11 +35,6 @@ const PREVIEW_CONFIG: Record<string, PreviewConfig> = {
     props: () => ({ title: t`Click to expand`, defaultOpen: true }),
     children: () => t`Hidden content goes here.`,
   },
-  Toggle: {
-    description: msg`Collapsible block, the same as Accordion.`,
-    props: () => ({ title: t`Click to expand`, defaultOpen: true }),
-    children: () => t`Hidden content goes here.`,
-  },
   HtmlAlignBlock: {
     description: msg`Center or align a block of content.`,
     render: () => (

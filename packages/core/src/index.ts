@@ -796,6 +796,15 @@ export {
   posixOpenKnowledgeManagedBinDir,
 } from './constants/user-home.ts';
 export {
+  CUSTOM_COMPONENT_MANIFEST_VERSION,
+  type CustomComponentDiagnostic,
+  type CustomComponentJsonValue,
+  type CustomComponentManifest,
+  type CustomComponentManifestEntry,
+  type DefaultComponentOverride,
+  type PropHideRule,
+} from './custom-components.ts';
+export {
   betaBuildVersion,
   cloudOriginSchema,
   type DesktopBuild,
@@ -1419,6 +1428,8 @@ export {
   builtInComponents,
   type ComponentRegistry,
   createRegistry,
+  DEFAULT_COMPONENTS,
+  firstParagraph,
   propDescription,
   wildcardMeta,
 } from './registry/index.ts';
@@ -1437,7 +1448,6 @@ export type {
   ClipboardHastContext,
   JsxComponentMeta,
   PropDef,
-  PropDefBase,
   PropDefBoolean,
   PropDefEnum,
   PropDefNumber,
@@ -1537,6 +1547,7 @@ export {
   type ClientLogsSuccess,
   ClientLogsSuccessSchema,
   CONFLICT_KINDS,
+  type ComponentPropWarning,
   type ConflictContentSuccess,
   ConflictContentSuccessSchema,
   ConflictEntrySchema,

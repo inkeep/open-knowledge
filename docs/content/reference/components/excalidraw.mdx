@@ -1,36 +1,23 @@
 ---
 title: "Excalidraw"
-description: "Embedded snapshot of an `.excalidraw` board, linking to its canvas editor"
+description: "A live snapshot of an Excalidraw board in the brain. The board must already exist"
 keywords: "excalidraw, board, whiteboard, sketch, drawing, canvas"
 ---
+
+The src is a path relative to the page or to the brain root, with the .excalidraw extension. The snapshot follows the board as it changes and links to the canvas editor of the board.
 
 ## Example
 
 ```mdx
-<Excalidraw src="diagrams/board.excalidraw" title="Title" />
+<Excalidraw src="./boards/flow.excalidraw" />
 ```
 
 ## Props
 
-<TypeTable
-  type={{
-  "src": {
-    description: "Path to the \\`.excalidraw\\` board this embed renders",
-    type: "string",
-    required: true,
-  },
-  "title": {
-    description: "Accessible label for the embedded board",
-    type: "string",
-    required: false,
-  },
-}}
-/>
-
-_Also matches:_ `excalidraw`, `board`, `whiteboard`, `sketch`, `drawing`, `canvas`
+<ComponentTypeTable name="Excalidraw" />
 
 ## Author it
 
-Type `/excalidraw` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
+Type `/excalidraw` in the editor or write the block in source mode. You can also search the slash menu for `board`, `whiteboard`, `sketch`, `drawing` or `canvas`. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
 
 In the Properties panel, `src` suggests the `.excalidraw` boards in the brain. **New board** creates a board named after the page, in the page's folder (`plan.md` gives `plan-board.excalidraw`, then `plan-board-2.excalidraw` when that name is taken), sets `src` to it, and opens the new board. An Excalidraw block with no board offers **New board** and **Choose a board**, which opens the Properties panel.

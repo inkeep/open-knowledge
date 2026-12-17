@@ -3841,9 +3841,6 @@ msgstr "Свернуть граф"
 msgid "Collapse notifications"
 msgstr "Свернуть уведомления"
 
-msgid "Collapsible block, the same as Accordion."
-msgstr "Сворачиваемый блок, то же, что и Accordion."
-
 msgid "Collapsible section with a clickable summary."
 msgstr "Сворачиваемый раздел с заголовком, на который можно нажать."
 

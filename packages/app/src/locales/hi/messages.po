@@ -3839,9 +3839,6 @@ msgstr "ग्राफ़ समेटें"
 msgid "Collapse notifications"
 msgstr "सूचनाएँ समेटें"
 
-msgid "Collapsible block, the same as Accordion."
-msgstr "संक्षिप्त किया जा सकने वाला ब्लॉक, Accordion जैसा ही।"
-
 msgid "Collapsible section with a clickable summary."
 msgstr "क्लिक करने योग्य सारांश वाला समेटा जा सकने वाला अनुभाग।"
 

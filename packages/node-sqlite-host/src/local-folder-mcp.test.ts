@@ -142,6 +142,63 @@ test('the folder host serves the brain tools from its own runtime, and writes re
   }
 });
 
+interface ExecStructured {
+  readonly stdout: string;
+  readonly advisories: {
+    readonly path: string;
+    readonly warnings?: { code: string; detail: string }[];
+  }[];
+}
+
+test('exec describes the page components, and a write that gives one a prop it does not take gets its props back, but code that quotes one does not', {
+  timeout: 60_000,
+}, async () => {
+  const booted = await boot();
+  const client = await connectFetchMcpClient(`${booted.url}/brain-mcp`, fetch);
+  const exec = async (command: string) => {
+    const result = await client.callTool({ name: 'exec', arguments: { command } });
+    expect(result.isError, text(result)).not.toBe(true);
+    return result.structuredContent as unknown as ExecStructured;
+  };
+  try {
+    const execTool = (await client.listTools()).tools.find((tool) => tool.name === 'exec');
+    expect(JSON.stringify(execTool?.inputSchema)).toContain(
+      'Run `components` to list the components that a page can use.',
+    );
+    expect((await exec('components')).stdout).toContain(
+      'Callout: A note, tip or warning that stands out.',
+    );
+    expect((await exec('components Callout')).stdout).toContain(
+      '- title?: string. A heading above the body.',
+    );
+
+    const misused = await exec(
+      'cat > plan.md <<\'EOF\'\n# Plan\n\n<Callout kind="tip" type="hint">\nShip it.\n</Callout>\n\nSee <Mirror src="api-spec" name="auth" size="large" /> for the flow.\n\n<Callout type="">\nLater.\n</Callout>\nEOF',
+    );
+    expect(misused.advisories.flatMap((advisory) => advisory.warnings ?? [])).toEqual([
+      {
+        code: 'component_prop_invalid',
+        detail: expect.stringContaining(
+          '<Callout> on line 3 has no prop kind.\n<Callout> on line 3 sets type to "hint", a value that Callout does not allow.\n<Callout> on line 9 sets type to "", a value that Callout does not allow.\nCallout props:\n- type?: "note" | "tip"',
+        ),
+      },
+      {
+        code: 'component_prop_invalid',
+        detail: expect.stringContaining(
+          '<Mirror> on line 7 has no prop size.\nMirror props:\n- src: string.',
+        ),
+      },
+    ]);
+
+    const fixed = await exec(
+      'cat > shipped.md <<\'EOF\'\n# Plan\n\n<Callout type="tip">\nShip it.\n</Callout>\n\n<Mirror src="api-spec" anchor="auth" />\n\n<img src="./diagram.png" alt="Flow" crossorigin="" />\n\nWrite `<Callout kind="tip">` for a tip.\n\n```mdx\n<Callout kind="tip">Example.</Callout>\n```\nEOF',
+    );
+    expect(fixed.advisories.flatMap((advisory) => advisory.warnings ?? [])).toEqual([]);
+  } finally {
+    await client.close();
+  }
+});
+
 const canLockFiles = process.platform !== 'win32' && process.getuid?.() !== 0;
 
 const PNG = Buffer.from(

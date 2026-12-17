@@ -1,0 +1,432 @@
+{
+  "roundTrips": [
+    {
+      "source": "<Callout type=\"tip\" title=\"Heads up\" collapsible>\nBody text.\n</Callout>",
+      "components": [
+        {
+          "componentName": "Callout",
+          "props": {
+            "type": "tip",
+            "title": "Heads up",
+            "collapsible": true
+          }
+        }
+      ],
+      "clean": "<Callout type=\"tip\" title=\"Heads up\" collapsible>\nBody text.\n</Callout>\n",
+      "dirty": "<Callout type=\"tip\" title=\"Heads up\" collapsible>\nBody text.\n</Callout>\n"
+    },
+    {
+      "source": "<Callout>\nPlain.\n</Callout>",
+      "components": [
+        {
+          "componentName": "Callout",
+          "props": {}
+        }
+      ],
+      "clean": "<Callout>\nPlain.\n</Callout>\n",
+      "dirty": "<Callout>\nPlain.\n</Callout>\n"
+    },
+    {
+      "source": "> [!WARNING]+ Title\n> Body.",
+      "components": [
+        {
+          "componentName": "GFMCallout",
+          "props": {
+            "type": "warning",
+            "title": "Title",
+            "collapsible": true,
+            "defaultOpen": true
+          }
+        }
+      ],
+      "clean": "> [!WARNING]+ Title\n> Body.\n",
+      "dirty": "> [!WARNING]+ Title\n>\n> Body.\n"
+    },
+    {
+      "source": "<img src=\"/a.png\" alt=\"A\" width={200} loading=\"eager\" align=\"left\" />",
+      "components": [
+        {
+          "componentName": "img",
+          "props": {
+            "src": "/a.png",
+            "alt": "A",
+            "width": 200,
+            "loading": "eager",
+            "align": "left"
+          }
+        }
+      ],
+      "clean": "<img src=\"/a.png\" alt=\"A\" width={200} loading=\"eager\" align=\"left\" />\n",
+      "dirty": "<img src=\"/a.png\" alt=\"A\" width={200} loading=\"eager\" align=\"left\" />\n"
+    },
+    {
+      "source": "<img src=\"/a.png\" alt=\"\" />",
+      "components": [
+        {
+          "componentName": "img",
+          "props": {
+            "src": "/a.png",
+            "alt": ""
+          }
+        }
+      ],
+      "clean": "<img src=\"/a.png\" alt=\"\" />\n",
+      "dirty": "<img src=\"/a.png\" alt=\"\" />\n"
+    },
+    {
+      "source": "![alt text](/a.png \"title\")",
+      "components": [
+        {
+          "componentName": "CommonMarkImage",
+          "props": {
+            "src": "/a.png",
+            "alt": "alt text",
+            "title": "title"
+          }
+        }
+      ],
+      "clean": "![alt text](/a.png \"title\")\n",
+      "dirty": "![alt text](/a.png \"title\")\n"
+    },
+    {
+      "source": "<video src=\"clip.mp4\" controls autoplay muted />",
+      "components": [
+        {
+          "componentName": "video",
+          "props": {
+            "src": "clip.mp4",
+            "controls": true,
+            "autoplay": true,
+            "muted": true
+          }
+        }
+      ],
+      "clean": "<video src=\"clip.mp4\" controls autoplay muted />\n",
+      "dirty": "<video src=\"clip.mp4\" autoplay muted />\n"
+    },
+    {
+      "source": "<audio src=\"song.mp3\" />",
+      "components": [
+        {
+          "componentName": "audio",
+          "props": {
+            "src": "song.mp3"
+          }
+        }
+      ],
+      "clean": "<audio src=\"song.mp3\" />\n",
+      "dirty": "<audio src=\"song.mp3\" />\n"
+    },
+    {
+      "source": "<Pdf src=\"doc.pdf\" title=\"\" anchor=\"page=2\" />",
+      "components": [
+        {
+          "componentName": "Pdf",
+          "props": {
+            "src": "doc.pdf",
+            "title": "",
+            "anchor": "page=2"
+          }
+        }
+      ],
+      "clean": "<Pdf src=\"doc.pdf\" title=\"\" anchor=\"page=2\" />\n",
+      "dirty": "<Pdf src=\"doc.pdf\" anchor=\"page=2\" />\n"
+    },
+    {
+      "source": "<Excalidraw src=\"./boards/flow.excalidraw\" />",
+      "components": [
+        {
+          "componentName": "Excalidraw",
+          "props": {
+            "src": "./boards/flow.excalidraw"
+          }
+        }
+      ],
+      "clean": "<Excalidraw src=\"./boards/flow.excalidraw\" />\n",
+      "dirty": "<Excalidraw src=\"./boards/flow.excalidraw\" />\n"
+    },
+    {
+      "source": "<File src=\"report.zip\" />",
+      "components": [
+        {
+          "componentName": "File",
+          "props": {
+            "src": "report.zip"
+          }
+        }
+      ],
+      "clean": "<File src=\"report.zip\" />\n",
+      "dirty": "<File src=\"report.zip\" />\n"
+    },
+    {
+      "source": "<Embed src=\"https://example.com\" width=\"100%\" height=\"\" align=\"center\" />",
+      "components": [
+        {
+          "componentName": "Embed",
+          "props": {
+            "src": "https://example.com",
+            "width": "100%",
+            "height": "",
+            "align": "center"
+          }
+        }
+      ],
+      "clean": "<Embed src=\"https://example.com\" width=\"100%\" height=\"\" align=\"center\" />\n",
+      "dirty": "<Embed src=\"https://example.com\" width=\"100%\" />\n"
+    },
+    {
+      "source": "<Accordion title=\"More\" defaultOpen>\nHidden.\n</Accordion>",
+      "components": [
+        {
+          "componentName": "Accordion",
+          "props": {
+            "title": "More",
+            "defaultOpen": true
+          }
+        }
+      ],
+      "clean": "<Accordion title=\"More\" defaultOpen>\nHidden.\n</Accordion>\n",
+      "dirty": "<Accordion title=\"More\" defaultOpen>\nHidden.\n</Accordion>\n"
+    },
+    {
+      "source": "<Toggle title=\"T\">\nX\n</Toggle>",
+      "components": [
+        {
+          "componentName": "Accordion",
+          "props": {
+            "title": "T"
+          }
+        }
+      ],
+      "clean": "<Toggle title=\"T\">\nX\n</Toggle>\n",
+      "dirty": "<Toggle title=\"T\">\nX\n</Toggle>\n"
+    },
+    {
+      "source": "<details open>\n<summary>Title</summary>\n\nBody.\n\n</details>",
+      "components": [
+        {
+          "componentName": "HtmlDetailsAccordion",
+          "props": {
+            "title": "Title",
+            "defaultOpen": true
+          }
+        }
+      ],
+      "clean": "<details open>\n<summary>Title</summary>\n\nBody.\n\n</details>\n",
+      "dirty": "<details open>\n<summary>Title</summary>\n\nBody.\n\n</details>\n"
+    },
+    {
+      "source": "<Tabs>\n<Tab label=\"One\">\nA\n</Tab>\n<Tab label=\"Two\">\nB\n</Tab>\n</Tabs>",
+      "components": [
+        {
+          "componentName": "Tabs",
+          "props": {}
+        }
+      ],
+      "clean": "<Tabs>\n<Tab label=\"One\">\nA\n</Tab>\n<Tab label=\"Two\">\nB\n</Tab>\n</Tabs>\n",
+      "dirty": "<Tabs>\n<Tab label=\"One\">\nA\n</Tab>\n\n<Tab label=\"Two\">\nB\n</Tab>\n</Tabs>\n"
+    },
+    {
+      "source": "<Math formula=\"x^2\" />",
+      "components": [
+        {
+          "componentName": "Math",
+          "props": {
+            "formula": "x^2"
+          }
+        }
+      ],
+      "clean": "<Math formula=\"x^2\" />\n",
+      "dirty": "<Math formula=\"x^2\" />\n"
+    },
+    {
+      "source": "$$\nx^2\n$$",
+      "components": [
+        {
+          "componentName": "DollarMath",
+          "props": {
+            "formula": "x^2"
+          }
+        }
+      ],
+      "clean": "$$\nx^2\n$$\n",
+      "dirty": "$$\nx^2\n$$\n"
+    },
+    {
+      "source": "```math\ny\n```",
+      "components": [
+        {
+          "componentName": "MathFence",
+          "props": {
+            "formula": "y"
+          }
+        }
+      ],
+      "clean": "```math\ny\n```\n",
+      "dirty": "```math\ny\n```\n"
+    },
+    {
+      "source": "```mermaid\ngraph LR\n  A --> B\n```",
+      "components": [
+        {
+          "componentName": "MermaidFence",
+          "props": {
+            "chart": "graph LR\n  A --> B"
+          }
+        }
+      ],
+      "clean": "```mermaid\ngraph LR\n  A --> B\n```\n",
+      "dirty": "```mermaid\ngraph LR\n  A --> B\n```\n"
+    },
+    {
+      "source": "<Mirror src=\"api-spec\" anchor=\"intro\" />",
+      "components": [
+        {
+          "componentName": "Mirror",
+          "props": {
+            "src": "api-spec",
+            "anchor": "intro"
+          }
+        }
+      ],
+      "clean": "<Mirror src=\"api-spec\" anchor=\"intro\" />\n",
+      "dirty": "<Mirror src=\"api-spec\" anchor=\"intro\" />\n"
+    },
+    {
+      "source": "<MirrorSource id=\"intro\">\nShared.\n</MirrorSource>",
+      "components": [
+        {
+          "componentName": "MirrorSource",
+          "props": {
+            "id": "intro"
+          }
+        }
+      ],
+      "clean": "<MirrorSource id=\"intro\">\nShared.\n</MirrorSource>\n",
+      "dirty": "<MirrorSource id=\"intro\">\nShared.\n</MirrorSource>\n"
+    },
+    {
+      "source": "<div align=\"center\">\n\nCentered.\n\n</div>",
+      "components": [
+        {
+          "componentName": "HtmlAlignBlock",
+          "props": {
+            "align": "center",
+            "tag": "div",
+            "sourceAttrs": " align=\"center\""
+          }
+        }
+      ],
+      "clean": "<div align=\"center\">\n\nCentered.\n\n</div>\n",
+      "dirty": "<div align=\"center\">\n\nCentered.\n\n</div>\n"
+    },
+    {
+      "source": "<center>\n\nOld.\n\n</center>",
+      "components": [
+        {
+          "componentName": "HtmlAlignBlock",
+          "props": {
+            "align": "center",
+            "tag": "center",
+            "sourceAttrs": ""
+          }
+        }
+      ],
+      "clean": "<center>\n\nOld.\n\n</center>\n",
+      "dirty": "<center>\n\nOld.\n\n</center>\n"
+    },
+    {
+      "source": "![[photo.png|A cat]]",
+      "components": [
+        {
+          "componentName": "WikiEmbedImage",
+          "props": {
+            "src": "photo.png",
+            "alt": "A cat",
+            "target": "photo.png",
+            "anchor": null,
+            "alias": "A cat",
+            "sourceTarget": null,
+            "sourceAnchor": null,
+            "sourceAlias": null
+          }
+        }
+      ],
+      "clean": "![[photo.png|A cat]]\n",
+      "dirty": "![[photo.png|A cat]]\n"
+    },
+    {
+      "source": "![[clip.mp4]]",
+      "components": [
+        {
+          "componentName": "WikiEmbedVideo",
+          "props": {
+            "src": "clip.mp4",
+            "title": "clip.mp4",
+            "target": "clip.mp4",
+            "anchor": null,
+            "alias": null,
+            "sourceTarget": null,
+            "sourceAnchor": null,
+            "sourceAlias": null
+          }
+        }
+      ],
+      "clean": "![[clip.mp4]]\n",
+      "dirty": "![[clip.mp4]]\n"
+    },
+    {
+      "source": "![[song.mp3|Song]]",
+      "components": [
+        {
+          "componentName": "WikiEmbedAudio",
+          "props": {
+            "src": "song.mp3",
+            "title": "Song",
+            "target": "song.mp3",
+            "anchor": null,
+            "alias": "Song",
+            "sourceTarget": null,
+            "sourceAnchor": null,
+            "sourceAlias": null
+          }
+        }
+      ],
+      "clean": "![[song.mp3|Song]]\n",
+      "dirty": "![[song.mp3|Song]]\n"
+    },
+    {
+      "source": "![[file.zip|Label]]",
+      "components": [
+        {
+          "componentName": "WikiEmbedFile",
+          "props": {
+            "src": "file.zip",
+            "target": "file.zip",
+            "anchor": null,
+            "alias": "Label",
+            "size": null,
+            "sourceTarget": null,
+            "sourceAnchor": null,
+            "sourceAlias": null
+          }
+        }
+      ],
+      "clean": "![[file.zip|Label]]\n",
+      "dirty": "![[file.zip|Label]]\n"
+    },
+    {
+      "source": "<Callout type=\"tip\"></Callout>",
+      "components": [
+        {
+          "componentName": "Callout",
+          "props": {
+            "type": "tip"
+          }
+        }
+      ],
+      "clean": "<Callout type=\"tip\"></Callout>\n",
+      "dirty": "<Callout type=\"tip\" />\n"
+    }
+  ]
+}

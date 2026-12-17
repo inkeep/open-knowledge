@@ -3839,9 +3839,6 @@ msgstr "গ্রাফ গুটিয়ে নিন"
 msgid "Collapse notifications"
 msgstr "বিজ্ঞপ্তিগুলো গুটিয়ে নিন"
 
-msgid "Collapsible block, the same as Accordion."
-msgstr "সংকোচনযোগ্য ব্লক, Accordion-এর মতোই।"
-
 msgid "Collapsible section with a clickable summary."
 msgstr "ক্লিকযোগ্য সারাংশসহ গুটিয়ে নেওয়া যায় এমন বিভাগ।"
 

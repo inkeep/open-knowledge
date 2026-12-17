@@ -1,8 +1,12 @@
 ---
 title: "Image"
-description: "Image with click-to-zoom and HTML-native attributes"
+description: "An image that readers can click to zoom"
 keywords: "image, zoom, picture, photo"
 ---
+
+Save the image file in the brain. Give the image alt text that says what it shows.
+
+When the Markdown image `![Architecture diagram](./images/diagram.png)` or the wiki embed `![[diagram.png]]` is alone in its paragraph, it shows the same image, with fewer props than the tag.
 
 ## Example
 
@@ -14,85 +18,16 @@ keywords: "image, zoom, picture, photo"
   />
 </ComponentPreview>
 
-```md
-![A short description](./path/to/image.png)
+```mdx
+<img src="./images/diagram.png" alt="Architecture diagram" />
 ```
 
 ## Props
 
-<TypeTable
-  type={{
-  "src": {
-    description: "Image source URL",
-    type: "string",
-    required: true,
-    default: "",
-  },
-  "alt": {
-    description: "Alt text",
-    type: "string",
-    required: true,
-  },
-  "width": {
-    description: "Image width",
-    type: "number",
-    required: false,
-  },
-  "height": {
-    description: "Image height",
-    type: "number",
-    required: false,
-  },
-  "srcset": {
-    description: "Responsive image candidate set (e.g. \"x.png 1x, y.png 2x\")",
-    type: "string",
-    required: false,
-  },
-  "sizes": {
-    description: "Responsive image sizes hint paired with srcset",
-    type: "string",
-    required: false,
-  },
-  "loading": {
-    description: "Native img loading strategy (defaults to lazy)",
-    type: "'eager' | 'lazy'",
-    required: false,
-    default: "lazy",
-  },
-  "title": {
-    description: "Native HTML title attribute (tooltip)",
-    type: "string",
-    required: false,
-  },
-  "decoding": {
-    description: "Hint for how the browser should decode the image",
-    type: "'sync' | 'async' | 'auto'",
-    required: false,
-    default: "auto",
-  },
-  "fetchpriority": {
-    description: "Resource fetch priority hint",
-    type: "'high' | 'low' | 'auto'",
-    required: false,
-    default: "auto",
-  },
-  "crossorigin": {
-    description: "CORS mode for the image fetch. Leave it out for none, shown as None in the Properties panel.",
-    type: "'anonymous' | 'use-credentials'",
-    required: false,
-  },
-  "referrerpolicy": {
-    description: "Referrer policy for the image fetch (HTML referrerpolicy values)",
-    type: "string",
-    required: false,
-  },
-}}
-/>
-
-_Also matches:_ `image`, `zoom`, `picture`, `photo`
+<ComponentTypeTable name="img" />
 
 ## Author it
 
-Type `/image` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source. For tag-specific options, use the `<img>` form in source mode.
+Type `/image` in the editor or write the block in source mode. You can also search the slash menu for `zoom`, `picture` or `photo`. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
 
 An embed written as `![[photo.png]]` in its own paragraph, with a blank line between it and other text, has its own Properties panel. There, `target` lists the files that this form can show, so you can point the embed at another file, and `alias` is its alt text.

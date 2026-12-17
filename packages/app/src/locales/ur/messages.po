@@ -3839,9 +3839,6 @@ msgstr "گراف سکیڑیں"
 msgid "Collapse notifications"
 msgstr "اطلاعات سکیڑیں"
 
-msgid "Collapsible block, the same as Accordion."
-msgstr "سکڑنے والا بلاک، Accordion جیسا ہی۔"
-
 msgid "Collapsible section with a clickable summary."
 msgstr "قابلِ کلک خلاصے کے ساتھ سکڑنے والا سیکشن۔"
 

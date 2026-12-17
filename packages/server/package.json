@@ -445,6 +445,7 @@
   "scripts": {
     "build": "tsdown && pnpm run build:skill-bundles",
     "build:skill-bundles": "node --import tsx scripts/build-skill-bundles.ts",
+    "generate:default-components": "node --conditions=@inkeep/source --import tsx scripts/generate-default-components.ts",
     "typecheck": "pnpm run typecheck:bash && pnpm run typecheck:test-helper-callers && tsrs",
     "cloud-contract:check": "node --import tsx --conditions=development scripts/cloud-tool-contract.ts --check --freshness-only",
     "cloud-contract:write": "node --import tsx --conditions=development scripts/cloud-tool-contract.ts",

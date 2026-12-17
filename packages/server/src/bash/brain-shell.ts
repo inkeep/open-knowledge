@@ -13,8 +13,10 @@ import type {
   IFileSystem,
   LineMatcherFactory,
 } from 'just-bash/browser';
+import { BUILT_IN_COMPONENTS } from '../component-reference.ts';
 import { BRAIN_ROOT, PREVIOUS_PROJECT_ROOT } from '../mcp/brain/shared/mount-root.ts';
 import { type RecalledTexts, withBrainReadTexts } from './brain-read-text.ts';
+import { componentsCommand } from './components-command.ts';
 import type { BrainConnection } from './connection-views.ts';
 import {
   type AssetReadNote,
@@ -432,6 +434,7 @@ export async function createBrainBash(
     env: { HOME: BRAIN_HOME },
     commands: [...BRAIN_COMMANDS],
     customCommands: [
+      componentsCommand(BUILT_IN_COMPONENTS),
       htmlToMarkdownCommand,
       readerSized(project, 'head'),
       readerSized(project, 'tail'),

@@ -15511,7 +15511,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -15577,7 +15578,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -19030,7 +19032,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ],
                     "type": "string",
                     "x-extensible-enum": [
@@ -19096,7 +19099,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ]
                   },
                   "detail": {
@@ -23612,7 +23616,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -23678,7 +23683,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -24692,7 +24698,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -24758,7 +24765,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -25307,7 +25315,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -25373,7 +25382,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -25634,7 +25644,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -25700,7 +25711,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -25959,7 +25971,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -26025,7 +26038,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -26284,7 +26298,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -26350,7 +26365,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -26823,7 +26839,8 @@
                           "site_comment_marker_kept",
                           "site_html_hidden",
                           "site_callout_color_dropped",
-                          "folder_not_moved"
+                          "folder_not_moved",
+                          "component_prop_invalid"
                         ],
                         "type": "string",
                         "x-extensible-enum": [
@@ -26889,7 +26906,8 @@
                           "site_comment_marker_kept",
                           "site_html_hidden",
                           "site_callout_color_dropped",
-                          "folder_not_moved"
+                          "folder_not_moved",
+                          "component_prop_invalid"
                         ]
                       },
                       "detail": {
@@ -27202,7 +27220,8 @@
                     "site_comment_marker_kept",
                     "site_html_hidden",
                     "site_callout_color_dropped",
-                    "folder_not_moved"
+                    "folder_not_moved",
+                    "component_prop_invalid"
                   ],
                   "type": "string",
                   "x-extensible-enum": [
@@ -27268,7 +27287,8 @@
                     "site_comment_marker_kept",
                     "site_html_hidden",
                     "site_callout_color_dropped",
-                    "folder_not_moved"
+                    "folder_not_moved",
+                    "component_prop_invalid"
                   ]
                 },
                 "detail": {
@@ -37515,7 +37535,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -37581,7 +37602,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -38437,7 +38459,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -38503,7 +38526,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -38842,7 +38866,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -38908,7 +38933,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -39700,7 +39726,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ],
                     "type": "string",
                     "x-extensible-enum": [
@@ -39766,7 +39793,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ]
                   },
                   "detail": {
@@ -40105,7 +40133,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ],
                     "type": "string",
                     "x-extensible-enum": [
@@ -40171,7 +40200,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ]
                   },
                   "detail": {
@@ -43716,7 +43746,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -43782,7 +43813,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -44917,7 +44949,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -44983,7 +45016,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -45098,7 +45132,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -45164,7 +45199,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -45354,7 +45390,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
@@ -45420,7 +45457,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ]
                         },
                         "detail": {
@@ -45620,7 +45658,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
@@ -45686,7 +45725,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ]
                         },
                         "detail": {
@@ -46758,7 +46798,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ],
                     "type": "string",
                     "x-extensible-enum": [
@@ -46824,7 +46865,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ]
                   },
                   "detail": {
@@ -46939,7 +46981,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ],
                     "type": "string",
                     "x-extensible-enum": [
@@ -47005,7 +47048,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ]
                   },
                   "detail": {
@@ -47195,7 +47239,8 @@
                           "site_comment_marker_kept",
                           "site_html_hidden",
                           "site_callout_color_dropped",
-                          "folder_not_moved"
+                          "folder_not_moved",
+                          "component_prop_invalid"
                         ],
                         "type": "string",
                         "x-extensible-enum": [
@@ -47261,7 +47306,8 @@
                           "site_comment_marker_kept",
                           "site_html_hidden",
                           "site_callout_color_dropped",
-                          "folder_not_moved"
+                          "folder_not_moved",
+                          "component_prop_invalid"
                         ]
                       },
                       "detail": {
@@ -47461,7 +47507,8 @@
                           "site_comment_marker_kept",
                           "site_html_hidden",
                           "site_callout_color_dropped",
-                          "folder_not_moved"
+                          "folder_not_moved",
+                          "component_prop_invalid"
                         ],
                         "type": "string",
                         "x-extensible-enum": [
@@ -47527,7 +47574,8 @@
                           "site_comment_marker_kept",
                           "site_html_hidden",
                           "site_callout_color_dropped",
-                          "folder_not_moved"
+                          "folder_not_moved",
+                          "component_prop_invalid"
                         ]
                       },
                       "detail": {
@@ -49325,7 +49373,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -49391,7 +49440,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -49874,7 +49924,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -49940,7 +49991,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -50418,7 +50470,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -50484,7 +50537,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -51935,7 +51989,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ],
                     "type": "string",
                     "x-extensible-enum": [
@@ -52001,7 +52056,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ]
                   },
                   "detail": {
@@ -52484,7 +52540,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ],
                     "type": "string",
                     "x-extensible-enum": [
@@ -52550,7 +52607,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ]
                   },
                   "detail": {
@@ -53028,7 +53086,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ],
                     "type": "string",
                     "x-extensible-enum": [
@@ -53094,7 +53153,8 @@
                       "site_comment_marker_kept",
                       "site_html_hidden",
                       "site_callout_color_dropped",
-                      "folder_not_moved"
+                      "folder_not_moved",
+                      "component_prop_invalid"
                     ]
                   },
                   "detail": {
@@ -57033,7 +57093,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -57099,7 +57160,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -57497,7 +57559,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -57563,7 +57626,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -57960,7 +58024,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -58026,7 +58091,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -58461,7 +58527,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -58527,7 +58594,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -59423,7 +59491,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -59489,7 +59558,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -59629,7 +59699,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
@@ -59695,7 +59766,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ]
                         },
                         "detail": {
@@ -59838,7 +59910,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
@@ -59904,7 +59977,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ]
                         },
                         "detail": {
@@ -60047,7 +60121,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
@@ -60113,7 +60188,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ]
                         },
                         "detail": {
@@ -60225,7 +60301,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -60291,7 +60368,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -60945,7 +61023,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
@@ -61011,7 +61090,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ]
                         },
                         "detail": {
@@ -61319,7 +61399,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
@@ -61385,7 +61466,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ]
                         },
                         "detail": {
@@ -61647,7 +61729,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ],
                           "type": "string",
                           "x-extensible-enum": [
@@ -61713,7 +61796,8 @@
                             "site_comment_marker_kept",
                             "site_html_hidden",
                             "site_callout_color_dropped",
-                            "folder_not_moved"
+                            "folder_not_moved",
+                            "component_prop_invalid"
                           ]
                         },
                         "detail": {
@@ -63573,7 +63657,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -63639,7 +63724,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -64309,7 +64395,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -64375,7 +64462,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -64648,7 +64736,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -64714,7 +64803,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -65183,7 +65273,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -65249,7 +65340,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -65808,7 +65900,8 @@
                     "site_comment_marker_kept",
                     "site_html_hidden",
                     "site_callout_color_dropped",
-                    "folder_not_moved"
+                    "folder_not_moved",
+                    "component_prop_invalid"
                   ],
                   "type": "string",
                   "x-extensible-enum": [
@@ -65874,7 +65967,8 @@
                     "site_comment_marker_kept",
                     "site_html_hidden",
                     "site_callout_color_dropped",
-                    "folder_not_moved"
+                    "folder_not_moved",
+                    "component_prop_invalid"
                   ]
                 },
                 "detail": {
@@ -66836,7 +66930,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -66902,7 +66997,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -67514,7 +67610,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ],
                       "type": "string",
                       "x-extensible-enum": [
@@ -67580,7 +67677,8 @@
                         "site_comment_marker_kept",
                         "site_html_hidden",
                         "site_callout_color_dropped",
-                        "folder_not_moved"
+                        "folder_not_moved",
+                        "component_prop_invalid"
                       ]
                     },
                     "detail": {
@@ -79958,7 +80056,7 @@
     "cli comments list": "1baf2a72f93fb96f",
     "cli comments update": "3dde27d9417efacb",
     "cli comments update_message": "39cd490247185d57",
-    "cli exec": "7764335ebf4a099f",
+    "cli exec": "817e3ed85b977245",
     "cli folder-sync": "045b33a0dc6c889d",
     "cli folder-sync branch": "0d4060f343f9793c",
     "cli folder-sync branches": "af93b61d3d74e65e",
@@ -80094,7 +80192,7 @@
     "mcp brains": "ac057a205ae77862",
     "mcp bug_report": "60b521c1ef7a461e",
     "mcp comments": "e227b884d99ce669",
-    "mcp exec": "d5664d9854969ef9",
+    "mcp exec": "2b3bddf18de93a23",
     "mcp invitations": "b200832cc96f442e",
     "mcp links": "4d6bc158317e1157",
     "mcp members": "13cc8744eda9d56e",
@@ -80156,63 +80254,63 @@
     },
     "cli brains": {
       "input": "340eee315e1a9662",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains bind_folder": {
       "input": "d69971f0fc249cb7",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains create": {
       "input": "bee8aaa035318874",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains create_from_folder": {
       "input": "50e91c868e6cad91",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains create_local": {
       "input": "c25879a97fd16c79",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains delete": {
       "input": "88a4ce5801dac277",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains get": {
       "input": "8dadf5561d85e085",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains get_usage": {
       "input": "cc97c1625d7636cf",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains leave": {
       "input": "0cbb347eb65cea31",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains list": {
       "input": "1aa770824f77f94a",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains preview_transfer": {
       "input": "58aef1445315ad1b",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains preview_workspace_brain_alias": {
       "input": "13ac40e84b5f90e7",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains sync_folder": {
       "input": "775a951bcc5fff64",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains transfer": {
       "input": "e9e85fb84d00dcd4",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli brains update": {
       "input": "15456b94f832835c",
-      "output": "8e403a3d70d19b28"
+      "output": "8e43e268883abb62"
     },
     "cli bug_report": {
       "input": "951b7c808e4e8f6a",
@@ -80220,43 +80318,43 @@
     },
     "cli comments": {
       "input": "56f22a069ac7ab18",
-      "output": "a29673e22f9bec9a"
+      "output": "ca02829f714fd6c1"
     },
     "cli comments create": {
       "input": "795a4ea39a23d687",
-      "output": "a29673e22f9bec9a"
+      "output": "ca02829f714fd6c1"
     },
     "cli comments create_message": {
       "input": "a66d7146e1c3e8a0",
-      "output": "a29673e22f9bec9a"
+      "output": "ca02829f714fd6c1"
     },
     "cli comments delete": {
       "input": "e14748572e8c9efd",
-      "output": "a29673e22f9bec9a"
+      "output": "ca02829f714fd6c1"
     },
     "cli comments delete_message": {
       "input": "170ce622f6d9f946",
-      "output": "a29673e22f9bec9a"
+      "output": "ca02829f714fd6c1"
     },
     "cli comments get": {
       "input": "73cca260de21d535",
-      "output": "a29673e22f9bec9a"
+      "output": "ca02829f714fd6c1"
     },
     "cli comments list": {
       "input": "4b031d3d38c47965",
-      "output": "a29673e22f9bec9a"
+      "output": "ca02829f714fd6c1"
     },
     "cli comments update": {
       "input": "8f410a81f33439e7",
-      "output": "a29673e22f9bec9a"
+      "output": "ca02829f714fd6c1"
     },
     "cli comments update_message": {
       "input": "77162097c80bf8e2",
-      "output": "a29673e22f9bec9a"
+      "output": "ca02829f714fd6c1"
     },
     "cli exec": {
       "input": "7b535f11133b0aa9",
-      "output": "7592000734dd636b"
+      "output": "a05861cc444801a6"
     },
     "cli invitations": {
       "input": "3c28ef8684fc8e68",
@@ -80360,39 +80458,39 @@
     },
     "cli properties": {
       "input": "1ed31691255638b3",
-      "output": "4994a7ca3b793c7b"
+      "output": "27b7d9801e3f45d4"
     },
     "cli publish": {
       "input": "ca990748fbbaa517",
-      "output": "f5b0f438a69b2577"
+      "output": "a5874c46bedfb461"
     },
     "cli publish get": {
       "input": "9a6c88c1746e4ebd",
-      "output": "f5b0f438a69b2577"
+      "output": "a5874c46bedfb461"
     },
     "cli publish get_page": {
       "input": "b9c5db4f5f6d6469",
-      "output": "f5b0f438a69b2577"
+      "output": "a5874c46bedfb461"
     },
     "cli publish get_snapshot": {
       "input": "e219c39087a0dade",
-      "output": "f5b0f438a69b2577"
+      "output": "a5874c46bedfb461"
     },
     "cli publish list_pages": {
       "input": "fcd26465e0f28548",
-      "output": "f5b0f438a69b2577"
+      "output": "a5874c46bedfb461"
     },
     "cli publish lookup_document": {
       "input": "4a4ebaa6cbe8d51e",
-      "output": "f5b0f438a69b2577"
+      "output": "a5874c46bedfb461"
     },
     "cli publish publish_page": {
       "input": "e3ba0cef2abfd5f0",
-      "output": "f5b0f438a69b2577"
+      "output": "a5874c46bedfb461"
     },
     "cli publish unpublish_page": {
       "input": "9ffd9b8b05bba793",
-      "output": "f5b0f438a69b2577"
+      "output": "a5874c46bedfb461"
     },
     "cli read_asset": {
       "input": "661307d9f9d5fbbf",
@@ -80404,91 +80502,91 @@
     },
     "cli settings": {
       "input": "44481850a1a66063",
-      "output": "b91939b96966f3b4"
+      "output": "03325527427bba55"
     },
     "cli settings get": {
       "input": "9a6c88c1746e4ebd",
-      "output": "b91939b96966f3b4"
+      "output": "03325527427bba55"
     },
     "cli settings get_device": {
       "input": "c08804dd43523fd3",
-      "output": "b91939b96966f3b4"
+      "output": "03325527427bba55"
     },
     "cli settings update": {
       "input": "cc6547088631f88e",
-      "output": "b91939b96966f3b4"
+      "output": "03325527427bba55"
     },
     "cli settings update_device": {
       "input": "eaa9fa39d9d42687",
-      "output": "b91939b96966f3b4"
+      "output": "03325527427bba55"
     },
     "cli share": {
       "input": "54371b379f3ee42e",
-      "output": "b041e25044f9167e"
+      "output": "c4b2abc554afe036"
     },
     "cli share add": {
       "input": "8e13bb01f21c8128",
-      "output": "b041e25044f9167e"
+      "output": "c4b2abc554afe036"
     },
     "cli share get": {
       "input": "243a405f982e036f",
-      "output": "b041e25044f9167e"
+      "output": "c4b2abc554afe036"
     },
     "cli share list": {
       "input": "bc6428fd918e1065",
-      "output": "b041e25044f9167e"
+      "output": "c4b2abc554afe036"
     },
     "cli share lookup_document": {
       "input": "4a4ebaa6cbe8d51e",
-      "output": "b041e25044f9167e"
+      "output": "c4b2abc554afe036"
     },
     "cli share remove": {
       "input": "9a65c0d31ac223d8",
-      "output": "b041e25044f9167e"
+      "output": "c4b2abc554afe036"
     },
     "cli share update": {
       "input": "b1992328a2572add",
-      "output": "b041e25044f9167e"
+      "output": "c4b2abc554afe036"
     },
     "cli shared_with_me": {
       "input": "b048e5f4444d3574",
-      "output": "46b396f8961103fc"
+      "output": "ec92c1db99b4561d"
     },
     "cli shared_with_me find_replace_content": {
       "input": "25f177d6f0997b9a",
-      "output": "46b396f8961103fc"
+      "output": "ec92c1db99b4561d"
     },
     "cli shared_with_me get": {
       "input": "bc18aa2d6f023f4f",
-      "output": "46b396f8961103fc"
+      "output": "ec92c1db99b4561d"
     },
     "cli shared_with_me get_content": {
       "input": "16dd03d8e077f3df",
-      "output": "46b396f8961103fc"
+      "output": "ec92c1db99b4561d"
     },
     "cli shared_with_me list_headings": {
       "input": "ebbb784909b55700",
-      "output": "46b396f8961103fc"
+      "output": "ec92c1db99b4561d"
     },
     "cli shared_with_me list_my_shared": {
       "input": "635fbc1bef135703",
-      "output": "46b396f8961103fc"
+      "output": "ec92c1db99b4561d"
     },
     "cli shared_with_me lookup": {
       "input": "45679de304c8f2fa",
-      "output": "46b396f8961103fc"
+      "output": "ec92c1db99b4561d"
     },
     "cli shared_with_me lookup_content": {
       "input": "73556cd0caf65c17",
-      "output": "46b396f8961103fc"
+      "output": "ec92c1db99b4561d"
     },
     "cli shared_with_me undo": {
       "input": "95c2c115ab99e841",
-      "output": "46b396f8961103fc"
+      "output": "ec92c1db99b4561d"
     },
     "cli shared_with_me write_content": {
       "input": "9e8b082f03f6abab",
-      "output": "46b396f8961103fc"
+      "output": "ec92c1db99b4561d"
     },
     "cli skill_registry": {
       "input": "68f523dabb505787",
@@ -80512,87 +80610,87 @@
     },
     "cli skills": {
       "input": "2c660f783e435012",
-      "output": "1963c8a4a635405e"
+      "output": "10a24f1849f2efc6"
     },
     "cli skills get_upstream": {
       "input": "4b1c5b082323ab48",
-      "output": "1963c8a4a635405e"
+      "output": "10a24f1849f2efc6"
     },
     "cli skills import": {
       "input": "e3b2d9bdc7265d00",
-      "output": "1963c8a4a635405e"
+      "output": "10a24f1849f2efc6"
     },
     "cli skills list": {
       "input": "9d5f311af85ad7ca",
-      "output": "1963c8a4a635405e"
+      "output": "10a24f1849f2efc6"
     },
     "cli skills reimport": {
       "input": "0b9cf2a4add2d2a3",
-      "output": "1963c8a4a635405e"
+      "output": "10a24f1849f2efc6"
     },
     "cli skills revert": {
       "input": "e917ce2f9338d2a9",
-      "output": "1963c8a4a635405e"
+      "output": "10a24f1849f2efc6"
     },
     "cli skills update": {
       "input": "97270ed0c2f16bf0",
-      "output": "1963c8a4a635405e"
+      "output": "10a24f1849f2efc6"
     },
     "cli trash": {
       "input": "d6695ff1853510a4",
-      "output": "88cd358f92834991"
+      "output": "4e8ea139bae4c66d"
     },
     "cli trash delete": {
       "input": "76b3c30cb5b041c3",
-      "output": "88cd358f92834991"
+      "output": "4e8ea139bae4c66d"
     },
     "cli trash empty": {
       "input": "54f4118324f4e5e1",
-      "output": "88cd358f92834991"
+      "output": "4e8ea139bae4c66d"
     },
     "cli trash get": {
       "input": "ec287cdebcbfe3f7",
-      "output": "88cd358f92834991"
+      "output": "4e8ea139bae4c66d"
     },
     "cli trash list": {
       "input": "9d5f311af85ad7ca",
-      "output": "88cd358f92834991"
+      "output": "4e8ea139bae4c66d"
     },
     "cli trash restore": {
       "input": "f07adfbf3436f65d",
-      "output": "88cd358f92834991"
+      "output": "4e8ea139bae4c66d"
     },
     "cli versions": {
       "input": "8f599875404f36a4",
-      "output": "7cd189155b71e1ea"
+      "output": "b924e0ffb98f61d6"
     },
     "cli versions get_asset": {
       "input": "4b5842be2374c955",
-      "output": "7cd189155b71e1ea"
+      "output": "b924e0ffb98f61d6"
     },
     "cli versions get_document": {
       "input": "561c116646305784",
-      "output": "7cd189155b71e1ea"
+      "output": "b924e0ffb98f61d6"
     },
     "cli versions list_asset": {
       "input": "f0f483b1f1508617",
-      "output": "7cd189155b71e1ea"
+      "output": "b924e0ffb98f61d6"
     },
     "cli versions list_document": {
       "input": "74c7e1d458a7fa7c",
-      "output": "7cd189155b71e1ea"
+      "output": "b924e0ffb98f61d6"
     },
     "cli versions lookup_document": {
       "input": "4a4ebaa6cbe8d51e",
-      "output": "7cd189155b71e1ea"
+      "output": "b924e0ffb98f61d6"
     },
     "cli versions restore_asset": {
       "input": "3c5b9fb37993a5e3",
-      "output": "7cd189155b71e1ea"
+      "output": "b924e0ffb98f61d6"
     },
     "cli versions restore_document": {
       "input": "27f64e542b4e8eb8",
-      "output": "7cd189155b71e1ea"
+      "output": "b924e0ffb98f61d6"
     },
     "cli workspaces": {
       "input": "ae5e5cad82b45a1f",

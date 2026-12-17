@@ -26,7 +26,7 @@ const DESCRIPTION = [
   '- Shell: `wrote` landed; `unchanged` had no effect. Refused writes land nothing even at exit 0. Nonzero exits can keep writes.',
   '- No forwarded receipt: `error.data.appliedNothing` true proves no write. Else read before retrying.',
   '- `duplicateOf`: already ran here; `changedSince` files changed since; `rerun: true` overwrites them.',
-  '- `advisories`: links, invalid diagrams. `mv` relinks moved pages/uploads (in `wrote`); pages it cannot relink get `move_links_skipped`; past the link cap or on lost access, pages move unrelinked (`warnings`). `enrichedPaths`: page title/frontmatter, versions, backlinks, comments.',
+  '- `advisories`: links, diagrams, JSX props. `mv` relinks moved pages/uploads (in `wrote`); pages it cannot relink get `move_links_skipped`; past the link cap or on lost access, pages move unrelinked (`warnings`). `enrichedPaths`: page title/frontmatter, versions, backlinks, comments.',
   '- `brainSkills`: skills saved in this brain; when the user asks to use one, `cat` its `path`.',
   '',
   'Limits:',
@@ -49,7 +49,8 @@ const inputShape = {
       'A bash command against the brain. Reads and writes. Brain files are not executable; run a shell script by passing its path to `bash`. Pipes, `&&`, and ' +
         'redirection are supported. Paths resolve relative to `cwd` (default: the brain ' +
         'root); nothing outside the brain is reachable. Text files only; binary writes are refused. ' +
-        `${OPENKNOWLEDGE_DIR}/ paths are reserved.`,
+        `${OPENKNOWLEDGE_DIR}/ paths are reserved. ` +
+        'Run `components` to list the components that a page can use. Run `components <Name>` for the props and an example of one.',
     ),
   stdin: z
     .string()
@@ -68,7 +69,9 @@ const inputShape = {
   advise: z
     .boolean()
     .optional()
-    .describe('Also check the links and diagrams of files this command READ. Off by default.'),
+    .describe(
+      'Also check the links, diagrams and component props of files this command READ. Off by default.',
+    ),
   base: z
     .record(z.string(), z.string().regex(DOCUMENT_VERSION_RE))
     .optional()

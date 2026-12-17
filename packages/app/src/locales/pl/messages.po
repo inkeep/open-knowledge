@@ -3839,9 +3839,6 @@ msgstr "Zwiń graf"
 msgid "Collapse notifications"
 msgstr "Zwiń powiadomienia"
 
-msgid "Collapsible block, the same as Accordion."
-msgstr "Zwijany blok, taki sam jak Accordion."
-
 msgid "Collapsible section with a clickable summary."
 msgstr "Sekcja z możliwością zwijania, z klikalnym podsumowaniem."
 

@@ -5,7 +5,7 @@ import { mdxFromMarkdown, mdxToMarkdown } from 'mdast-util-mdx';
 import { toMarkdown } from 'mdast-util-to-markdown';
 import { mdx } from 'micromark-extension-mdx';
 import { propToMdxJsxAttribute } from '../markdown/serialize-helpers.ts';
-import { builtInComponents } from './built-ins.ts';
+import { builtInComponents } from './default-components.ts';
 import { propDescription } from './legacy-props.ts';
 import type { JsxComponentMeta, PropDef } from './types.ts';
 
@@ -55,8 +55,7 @@ export function getAgentCanonicalDescriptors(): JsxComponentMeta[] {
 }
 
 function resolveKind(descriptor: JsxComponentMeta): ComponentKind {
-  if (descriptor.name === 'MermaidFence') return 'fence';
-  if (descriptor.name === 'HtmlAlignBlock') return 'html';
+  if (descriptor.authoring) return descriptor.authoring;
   if (descriptor.hasChildren) return 'jsx-block';
   return 'jsx-void';
 }
@@ -184,7 +183,7 @@ function projectParams(descriptor: JsxComponentMeta): ComponentParam[] {
 export function projectFull(descriptor: JsxComponentMeta): ComponentEntryFull {
   return {
     ...projectLite(descriptor),
-    example: synthesizeExample(descriptor),
+    example: descriptor.example ?? synthesizeExample(descriptor),
     params: projectParams(descriptor),
   };
 }

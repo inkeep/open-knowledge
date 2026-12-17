@@ -3839,9 +3839,6 @@ msgstr "Recolher o grafo"
 msgid "Collapse notifications"
 msgstr "Recolher notificações"
 
-msgid "Collapsible block, the same as Accordion."
-msgstr "Bloco recolhível, igual ao Accordion."
-
 msgid "Collapsible section with a clickable summary."
 msgstr "Seção recolhível com um resumo clicável."
 

@@ -1,6 +1,6 @@
 ---
 title: "Tabs"
-description: "Horizontal tab strip + active panel below. Each `<Tab>` child is one panel; clickable pills at the top switch the active one. Active selection is ephemeral (resets on reload)"
+description: "Tabs that switch between panels. Each panel is a `<Tab label=\"...\">` child"
 keywords: "tabs, tabbed, panels, tabgroup, switcher"
 ---
 
@@ -27,26 +27,26 @@ keywords: "tabs, tabbed, panels, tabgroup, switcher"
 
 ```mdx
 <Tabs>
-  <Tab label="One">Body of the first tab panel.</Tab>
-  <Tab label="Two">Body of the second tab panel.</Tab>
+<Tab label="macOS">
+
+Steps for macOS.
+
+</Tab>
+<Tab label="Windows">
+
+Steps for Windows.
+
+</Tab>
 </Tabs>
 ```
 
 ## Props
 
-<TypeTable
-  type={{
-  "id": {
-    description: "HTML id attribute for deep-linking (e.g. \\`#install-tabs\\`)",
-    type: "string",
-    required: false,
-  },
-}}
-/>
+<ComponentTypeTable name="Tabs" />
 
 ## Also: `<Tab>`
 
-A single tab panel inside a `<Tabs>` container — carries the strip label and the block-content body.
+One panel inside Tabs. Its label is the text on its tab, and it works only inside a `<Tabs>` parent.
 
 <ComponentPreview>
   <TabsPreview>
@@ -63,29 +63,15 @@ A single tab panel inside a `<Tabs>` container — carries the strip label and t
 </ComponentPreview>
 
 ```mdx
-<Tab label="Tab">
-  Panel content — must be nested inside a `<Tabs>` parent.
+<Tab label="macOS">
+
+Steps for macOS.
+
 </Tab>
 ```
 
-<TypeTable
-  type={{
-  "label": {
-    description: "Tab strip label — shown in the clickable pill at the top",
-    type: "string",
-    required: true,
-    default: "Tab",
-  },
-  "id": {
-    description: "HTML id attribute for deep-linking (e.g. \\`#tab-npm\\`)",
-    type: "string",
-    required: false,
-  },
-}}
-/>
-
-_Also matches:_ `tabs`, `tabbed`, `panels`, `tabgroup`, `switcher`
+<ComponentTypeTable name="Tab" />
 
 ## Author it
 
-Type `/tabs` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
+Type `/tabs` in the editor or write the block in source mode. You can also search the slash menu for `tabbed`, `panels`, `tabgroup` or `switcher`. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.

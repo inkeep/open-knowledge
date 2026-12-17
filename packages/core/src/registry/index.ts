@@ -1,10 +1,11 @@
 export { propToMdxJsxAttribute } from '../markdown/serialize-helpers.ts';
-export { builtInComponents } from './built-ins.ts';
+export { DEFAULT_COMPONENTS } from './default-components.generated.ts';
+export { builtInComponents } from './default-components.ts';
 export { type JsxAttributeValueSource, jsxAttributeValue } from './jsx-attribute-value.ts';
 export { propDescription, resolveLegacyProps } from './legacy-props.ts';
 
 import { emitMdxJsx } from '../markdown/serialize-helpers.ts';
-import { builtInComponents } from './built-ins.ts';
+import { builtInComponents } from './default-components.ts';
 import type { JsxComponentMeta } from './types.ts';
 
 export const UNREGISTERED_COMPONENT_REASON_PREFIX = 'Unregistered component:';
@@ -25,6 +26,10 @@ export const wildcardMeta: JsxComponentMeta = {
   },
 };
 
+export function firstParagraph(summary: string): string {
+  return summary.split('\n\n', 1)[0] ?? '';
+}
+
 export interface ComponentRegistry {
   get(name: string): JsxComponentMeta | undefined;
   getOrWildcard(name: string): JsxComponentMeta;
@@ -35,25 +40,27 @@ export interface ComponentRegistry {
 
 export function createRegistry(): ComponentRegistry {
   const map = new Map<string, JsxComponentMeta>();
+  const legacy = new Map<string, JsxComponentMeta>();
 
   map.set('*', wildcardMeta);
 
   for (const meta of builtInComponents) {
     map.set(meta.name, meta);
+    for (const legacyName of meta.legacyNames ?? []) legacy.set(legacyName, meta);
   }
 
+  const get = (name: string) => map.get(name) ?? legacy.get(name);
+
   return {
-    get(name) {
-      return map.get(name);
-    },
+    get,
     getOrWildcard(name) {
-      return map.get(name) ?? (map.get('*') as JsxComponentMeta);
+      return get(name) ?? (map.get('*') as JsxComponentMeta);
     },
     set(name, meta) {
       map.set(name, meta);
     },
     has(name) {
-      return map.has(name);
+      return get(name) !== undefined;
     },
     entries() {
       return map.entries();

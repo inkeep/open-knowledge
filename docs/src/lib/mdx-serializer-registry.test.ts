@@ -451,7 +451,7 @@ describe('the docs corpus through the real registry', () => {
   });
 
   test('every prop table on a component reference page survives as a table', () => {
-    const withTypeTable = pages.filter((page) => page.source.includes('<TypeTable'));
+    const withTypeTable = pages.filter((page) => /<(?:Component)?TypeTable\b/.test(page.source));
     expect(withTypeTable.length).toBeGreaterThan(10);
     for (const page of withTypeTable) {
       expect(output.get(page.slug), page.slug).toContain('| Prop | Type | Required |');

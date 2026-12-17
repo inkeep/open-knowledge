@@ -1,7 +1,7 @@
-import { fromMarkdown } from 'mdast-util-from-markdown';
-import { mdxFromMarkdown } from 'mdast-util-mdx';
-import { mdx } from 'micromark-extension-mdx';
 import { describe, expect, test } from 'vitest';
+import { sharedExtensions } from '../extensions/shared.ts';
+import { MarkdownManager } from '../markdown/index.ts';
+import { createRegistry } from './index.ts';
 import {
   getAgentCanonicalDescriptors,
   getCanonicalDescriptors,
@@ -9,13 +9,10 @@ import {
   projectLite,
 } from './projection.ts';
 
-const PARSE_EXTENSIONS = [mdx()];
-const PARSE_MDAST_EXTENSIONS = [mdxFromMarkdown()];
-
 describe('getCanonicalDescriptors (broad filter)', () => {
-  test('returns 17 canonicals (matches built-ins snapshot)', () => {
+  test('returns 16 canonicals (matches built-ins snapshot)', () => {
     const canonicals = getCanonicalDescriptors();
-    expect(canonicals.length).toBe(17);
+    expect(canonicals.length).toBe(16);
   });
 
   test('excludes compat surfaces', () => {
@@ -37,8 +34,8 @@ describe('getCanonicalDescriptors (broad filter)', () => {
 });
 
 describe('getAgentCanonicalDescriptors (JSX-only agent surface)', () => {
-  test('returns 15 canonicals — broad set minus fence- and html-kind', () => {
-    expect(getAgentCanonicalDescriptors().length).toBe(15);
+  test('returns 14 canonicals — broad set minus fence- and html-kind', () => {
+    expect(getAgentCanonicalDescriptors().length).toBe(14);
   });
 
   test('excludes MermaidFence (no JSX form exists; agents author the fence directly)', () => {
@@ -88,22 +85,17 @@ describe('projectFull — example + form-aware params (FR-11)', () => {
     }
   });
 
-  test('every canonical example parses back to the expected mdast kind', () => {
+  test('every canonical example parses to one node of that component through the markdown pipeline', () => {
+    const registry = createRegistry();
+    const markdown = new MarkdownManager({ extensions: sharedExtensions });
     for (const d of getCanonicalDescriptors()) {
       const full = projectFull(d);
-      const tree = fromMarkdown(full.example, {
-        extensions: PARSE_EXTENSIONS,
-        mdastExtensions: PARSE_MDAST_EXTENSIONS,
-      });
-      expect(tree.children.length).toBeGreaterThan(0);
-      const first = tree.children[0];
-      if (full.kind === 'fence') {
-        expect(first.type).toBe('code');
-        expect((first as { lang?: string }).lang).toBe('mermaid');
-      } else {
-        expect(first.type).toBe('mdxJsxFlowElement');
-        expect((first as { name?: string }).name).toBe(d.name);
-      }
+      const nodes = markdown.parse(full.example).content ?? [];
+      expect(nodes, d.name).toHaveLength(1);
+      const componentName = String(nodes[0]?.attrs?.componentName);
+      const descriptor = registry.get(componentName);
+      const rendersAs = descriptor?.surface === 'compat' ? descriptor.rendersAs : descriptor?.name;
+      expect(rendersAs, `${d.name} example ${JSON.stringify(full.example)}`).toBe(d.name);
     }
   });
 
@@ -143,7 +135,7 @@ describe('projectFull — example + form-aware params (FR-11)', () => {
     expect(full.example.startsWith('```mermaid')).toBe(true);
   });
 
-  test('example for Tabs nests the compositional `<Tab>` children from exampleBody', () => {
+  test('example for Tabs nests `<Tab>` children', () => {
     const tabs = getCanonicalDescriptors().find((d) => d.name === 'Tabs');
     expect(tabs).toBeDefined();
     const full = projectFull(tabs as Parameters<typeof projectFull>[0]);

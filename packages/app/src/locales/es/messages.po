@@ -3839,9 +3839,6 @@ msgstr "Contraer el grafo"
 msgid "Collapse notifications"
 msgstr "Contraer notificaciones"
 
-msgid "Collapsible block, the same as Accordion."
-msgstr "Bloque plegable, igual que Accordion."
-
 msgid "Collapsible section with a clickable summary."
 msgstr "Sección plegable con un resumen en el que se puede hacer clic."
 
