@@ -1,6 +1,6 @@
 import { Document } from '@hocuspocus/server';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { createBridgeRaceRig } from './bridge-race-rig.test-helper.ts';
 import {
@@ -13,7 +13,9 @@ import {
   DocumentAdmission,
   DocumentAdmissionRefusedError,
   type DocumentWitnessResult,
+  namespaceAdmissionKey,
 } from './document-admission.ts';
+import { setRuntimeLoggerFactory } from './runtime-logger.ts';
 import { readObservedBridgeState } from './server-observers.ts';
 import { type DocId, parseDocId } from './storage/doc-id.ts';
 import type { ResidentReconciliation } from './storage/providers.ts';
@@ -316,6 +318,39 @@ describe('document admission', () => {
     expect(clock.pending).toBe(0);
     await patient.value?.finish();
     await unload.value?.finish();
+  });
+
+  test('a request refused busy logs the document ids it waited on, never a page or folder name', async () => {
+    const { admission, keys, clock } = createHarness();
+    const held = [...keys, namespaceAdmissionKey('Customers/Acme')];
+    const warnings: unknown[] = [];
+    const previous = setRuntimeLoggerFactory(() => ({
+      error: () => {},
+      warn: (data) => warnings.push(data),
+      info: () => {},
+      debug: () => {},
+    }));
+    onTestFinished(() => {
+      setRuntimeLoggerFactory(previous);
+    });
+
+    const release = Promise.withResolvers<void>();
+    const holding = admission.exclusive(held, () => release.promise);
+    await vi.waitFor(() => expect(clock.pending).toBe(0));
+    const mutation = tracked(admission.admit(held, 'mutation'));
+    await turns();
+    clock.fireAll();
+    await vi.waitFor(() => expect(mutation.settled).toBe(true));
+    expect(mutation.error).toMatchObject({ reason: 'busy' });
+    release.resolve();
+    await holding;
+
+    expect(warnings).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ keys: expect.arrayContaining([`doc:${DOC}`]) }),
+      ]),
+    );
+    expect(JSON.stringify(warnings)).not.toMatch(/customers|acme|page\.md/i);
   });
 
   test('exclusive commands over overlapping sets acquire in sorted order without deadlock', async () => {

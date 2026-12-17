@@ -44,6 +44,7 @@ export type OperationPhase =
   | 'index.poke'
   | 'index.pull'
   | 'index.apply'
+  | 'index.forward'
   | 'index.query';
 
 const categories = {
@@ -74,6 +75,7 @@ const categories = {
   doclog_mode: ['prune', 'dry-run'],
   index_verdict: ['ok', 'resync'],
   index_answer: ['ok', 'not-built', 'stalled', 'waiting', 'budget-exceeded', 'deadline'],
+  index_method: ['search', 'candidates', 'openReadSession'],
   budget_reason: SEARCH_BUDGET_REASONS,
   index_resync: [
     'feed-disabled',
@@ -94,7 +96,6 @@ const categories = {
     'busy',
     'duplicate',
     'unapproved',
-    'deferred',
   ],
   transport: ['worker', 'durable-object'],
   method: ['POST', 'other'],
@@ -119,7 +120,6 @@ const categories = {
     'versions',
     'skills',
     'skill_registry',
-    'conflicts',
     'comments',
     'trash',
     'upload',
@@ -179,6 +179,7 @@ const categories = {
     'stale',
     'parent-deleted',
     'name-taken',
+    'brain-open-failed',
   ],
   error_kind: OPERATION_ERROR_KINDS,
 } as const;
@@ -188,7 +189,7 @@ const numericKeys = [
   'queue_depth',
   'wait_ms',
   'duration_ms',
-  'exec_search_budget_ms',
+  'exec_search_spent_ms',
   'bytes',
   'status',
   'dropped',
@@ -210,7 +211,11 @@ const numericKeys = [
 type CategoryAttributes = { [K in keyof typeof categories]?: (typeof categories)[K][number] };
 type NumericAttribute = (typeof numericKeys)[number];
 export type OperationAttributes = CategoryAttributes &
-  Partial<Record<NumericAttribute, number>> & { connection_present?: boolean; dangling?: boolean };
+  Partial<Record<NumericAttribute, number>> & {
+    connection_present?: boolean;
+    dangling?: boolean;
+    exec_awaited_open?: boolean;
+  };
 
 interface OperationSpan {
   setAttribute(key: string, value: string | number | boolean): unknown;
@@ -292,7 +297,7 @@ export function boundedAttributes<
 const operationAttributes = boundedAttributes({
   categories,
   numeric: numericKeys,
-  booleans: ['connection_present', 'dangling'],
+  booleans: ['connection_present', 'dangling', 'exec_awaited_open'],
 });
 
 function bestEffort(operation: () => void): void {

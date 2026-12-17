@@ -850,7 +850,12 @@ export class CrdtFileSystem implements IFileSystem {
     }
   }
 
-  private async readStore<T>(op: string, path: string, read: () => Promise<T>): Promise<T> {
+  private async readStore<T>(
+    op: string,
+    path: string,
+    read: () => Promise<T>,
+    docName?: DocumentPath,
+  ): Promise<T> {
     try {
       return await read();
     } catch (error) {
@@ -858,7 +863,7 @@ export class CrdtFileSystem implements IFileSystem {
         throw this.refuse('document-too-large', op, path, QUARANTINED_PAGE_DETAIL);
       if (!isReplicaOverloaded(error))
         log.warn(
-          { err: error, op, path, connectionId: this.deps.connection?.id },
+          { err: error, op, docName, connectionId: this.deps.connection?.id },
           'exec could not read the store',
         );
       throw this.refuse('read-failed', op, path);
@@ -1000,8 +1005,11 @@ export class CrdtFileSystem implements IFileSystem {
       ),
     ];
     if (missing.length > 0) {
-      const found = await this.readStore('stat', path, () =>
-        this.deps.corpus.statStoredHeads(missing),
+      const found = await this.readStore(
+        'stat',
+        path,
+        () => this.deps.corpus.statStoredHeads(missing),
+        missing.length === 1 ? missing[0] : undefined,
       );
       for (const name of missing) this.stats.set(name, found.get(name) ?? MISSING_STAT);
     }
@@ -1037,8 +1045,11 @@ export class CrdtFileSystem implements IFileSystem {
   ): Promise<PageBase> {
     if (node.base) return node.base;
     const read = this.lastReadVersion(origin.path);
-    const stored = await this.readStore(op, path, () =>
-      this.deps.ledger.readStoredTextAt(origin.path, fromHead ? undefined : read),
+    const stored = await this.readStore(
+      op,
+      path,
+      () => this.deps.ledger.readStoredTextAt(origin.path, fromHead ? undefined : read),
+      origin.path,
     );
     if (!stored.ok)
       throw this.replayRefusal(
@@ -1075,8 +1086,11 @@ export class CrdtFileSystem implements IFileSystem {
         this.readsSinceYield = 0;
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
-      const mirrored = await this.readStore(op, path, () =>
-        this.deps.corpus.readMirroredHead(documentPath),
+      const mirrored = await this.readStore(
+        op,
+        path,
+        () => this.deps.corpus.readMirroredHead(documentPath),
+        documentPath,
       );
       const expected = this.deps.expectedHeads?.get(documentPath);
       if (
@@ -1100,7 +1114,7 @@ export class CrdtFileSystem implements IFileSystem {
     record = true,
     read: () => Promise<StoredHeadResult> = () => this.deps.ledger.readStoredHead(docName),
   ): Promise<string> {
-    const head = await this.readStore(op, path, read);
+    const head = await this.readStore(op, path, read, docName);
     if (!head.ok) throw noEntry(op, path);
     this.spendReadBudget(documentSourceBytes(head.content), op, path);
     if (record)
@@ -1156,7 +1170,7 @@ export class CrdtFileSystem implements IFileSystem {
     if (!reader || storedLeaf === undefined) throw this.noteAsset(node, 'unreadable', op, path);
     return read(reader, storedLeaf).catch((error: unknown) => {
       log.warn(
-        { err: error, op, path, connectionId: this.deps.connection?.id },
+        { err: error, op, assetId: node.origin?.assetId, connectionId: this.deps.connection?.id },
         'exec could not read an asset',
       );
       throw this.noteAsset(node, 'unreadable', op, path);

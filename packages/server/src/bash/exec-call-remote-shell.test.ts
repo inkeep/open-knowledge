@@ -212,13 +212,13 @@ describe('exec with a remote shell', () => {
         'ok.exec_placement': 'main',
         'ok.exec_search': 'grep',
         'ok.exec_line_matcher': 'off',
-        'ok.exec_search_budget_ms': 39,
+        'ok.exec_search_spent_ms': 39,
       },
       {
         'ok.exec_placement': 'main',
         'ok.exec_search': 'none',
         'ok.exec_line_matcher': 'off',
-        'ok.exec_search_budget_ms': 0,
+        'ok.exec_search_spent_ms': 0,
       },
     ]);
   });

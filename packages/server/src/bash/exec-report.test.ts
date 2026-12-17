@@ -1,7 +1,8 @@
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import { deferredWriteLinkAdvisory } from '../link-advisory-policy.ts';
+import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
 import type { HistoryReadRefusal, StoredTextAt } from '../storage/providers.ts';
 import { textDigest } from './crdt-fs.ts';
 import type { FindMentions } from './exec-backlinks.ts';
@@ -272,6 +273,33 @@ describe('buildExecReport on a move', () => {
         brokenLinks: [{ href: 'gone.md', resolvedTo: 'xb/gone', reason: 'no_such_document' }],
       },
     ]);
+  });
+
+  test('a failed referrer search logs no folder or page name', async () => {
+    const warnings: unknown[] = [];
+    const previous = setRuntimeLoggerFactory(() => ({
+      error: () => {},
+      warn: (data) => warnings.push(data),
+      info: () => {},
+      debug: () => {},
+    }));
+    onTestFinished(() => {
+      setRuntimeLoggerFactory(previous);
+    });
+
+    await buildExecReport(
+      {
+        ledger: ledger({ 'Archive/note.md': '# Note\n' }),
+        advise: clean,
+        mentions: async () => {
+          throw new Error('search unavailable');
+        },
+      },
+      moveRequest([{ from: 'Customers/Acme/note.md', to: 'Archive/note.md' }]),
+    );
+
+    expect(warnings).toEqual(expect.arrayContaining([expect.objectContaining({ movedPages: 1 })]));
+    expect(JSON.stringify(warnings)).not.toMatch(/Customers|Acme/);
   });
 });
 

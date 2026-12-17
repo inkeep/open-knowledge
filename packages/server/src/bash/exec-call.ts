@@ -358,10 +358,6 @@ export async function runExecShellAndSave(
         refuseUnreadOverwrites: request.refuseUnreadOverwrites,
       }),
     );
-  const searched = searchMs ?? searchClock?.searchedMs();
-  if (searched !== undefined) traced.span?.set({ exec_search_budget_ms: Math.round(searched) });
-  const literalShare = searchLiteral ?? searchLiterals?.share();
-  if (literalShare !== undefined) traced.span?.set({ exec_search_literal: literalShare });
   const unloaded = [...(missed ?? []), ...(listed ?? [])];
   if (
     (unloaded.length > 0 || missedMore === true) &&
@@ -371,6 +367,10 @@ export async function runExecShellAndSave(
     followUp?.release();
     throw new ReadsAwaitOpen();
   }
+  const searched = searchMs ?? searchClock?.searchedMs();
+  if (searched !== undefined) traced.span?.set({ exec_search_spent_ms: Math.round(searched) });
+  const literalShare = searchLiteral ?? searchLiterals?.share();
+  if (literalShare !== undefined) traced.span?.set({ exec_search_literal: literalShare });
   const savedAndReported = async (): Promise<ExecCallOutcome> => {
     if (run.refusal) return { kind: 'refused', run };
     const [written] = run.changes.documents;
@@ -747,48 +747,54 @@ export async function runExecCall(
   deps: ExecCallDeps,
   request: ExecCallRequest,
 ): Promise<ExecCallOutcome> {
-  const first = await runExecCallOnce(deps, request);
-  if (!(first instanceof ReadsAwaitOpen)) return first;
-  if (deps.writeAdmission === undefined) throw first;
-  try {
-    await deps.writeAdmission.admit(async () => undefined, {
-      operationId: 'exec_readWait',
-      ...(request.signal === undefined ? {} : { signal: request.signal }),
-    });
-  } catch (error) {
-    return traceOperation('exec.call', {}, (span) => {
+  return traceOperation('exec.call', {}, async (span) => {
+    const first = await runExecCallOnce(deps, request, span);
+    if (!(first instanceof ReadsAwaitOpen)) return first;
+    if (deps.writeAdmission === undefined) throw first;
+    span.set({ exec_awaited_open: true });
+    try {
+      await deps.writeAdmission.admit(async () => undefined, {
+        operationId: 'exec_readWait',
+        ...(request.signal === undefined ? {} : { signal: request.signal }),
+      });
+    } catch (error) {
       if (!(error instanceof BrainOpenRefusal)) throw error;
       const refused = notRead(error);
-      span.set({ outcome: refused.kind });
+      span.set(outcomeAttributes(refused));
       return refused;
-    });
-  }
-  const second = await runExecCallOnce(deps, request);
-  if (second instanceof ReadsAwaitOpen) throw second;
-  return second;
+    }
+    const second = await runExecCallOnce(deps, request, span);
+    if (second instanceof ReadsAwaitOpen) throw second;
+    return second;
+  });
 }
 
-function runExecCallOnce(
+async function runExecCallOnce(
   deps: ExecCallDeps,
   request: ExecCallRequest,
+  span: ExecSpan,
 ): Promise<ExecCallOutcome | ReadsAwaitOpen> {
-  return traceOperation('exec.call', {}, async (span) => {
-    try {
-      return await runTracedExecCall(deps, request, span);
-    } catch (error) {
-      if (error instanceof AgentSessionCapacityError) {
-        span.set({ outcome: 'busy' });
-        return busy(AGENT_SESSION_CAPACITY_DETAIL);
-      }
-      if (error instanceof StagedPublicationUnsettledError) {
-        span.set({ outcome: 'busy' });
-        return busy(error.message);
-      }
-      if (!(error instanceof ReadsAwaitOpen)) throw error;
-      span.set({ outcome: 'deferred' });
-      return error;
+  try {
+    return await runTracedExecCall(deps, request, span);
+  } catch (error) {
+    if (error instanceof AgentSessionCapacityError) {
+      span.set({ outcome: 'busy' });
+      return busy(AGENT_SESSION_CAPACITY_DETAIL);
     }
-  });
+    if (error instanceof StagedPublicationUnsettledError) {
+      span.set({ outcome: 'busy' });
+      return busy(error.message);
+    }
+    if (!(error instanceof ReadsAwaitOpen)) throw error;
+    return error;
+  }
+}
+
+function outcomeAttributes(result: ExecCallOutcome): OperationAttributes {
+  if (result.kind === 'refused') return { outcome: 'refused', refusal: result.run.refusal.code };
+  if (result.kind === 'busy' && result.error.code === 'brain-open-failed')
+    return { outcome: 'refused', refusal: 'brain-open-failed' };
+  return { outcome: result.kind };
 }
 
 async function runTracedExecCall(
@@ -836,8 +842,7 @@ async function runTracedExecCall(
       );
     });
     span.set({
-      outcome: result.kind,
-      ...(result.kind === 'refused' ? { refusal: result.run.refusal.code } : {}),
+      ...outcomeAttributes(result),
       ...(busyReason === undefined ? {} : { busy_reason: busyReason }),
     });
     return result;
@@ -891,9 +896,6 @@ async function runTracedExecCall(
           );
         })
       : first;
-  span.set({
-    outcome: result.kind,
-    ...(result.kind === 'refused' ? { refusal: result.run.refusal.code } : {}),
-  });
+  span.set(outcomeAttributes(result));
   return result;
 }

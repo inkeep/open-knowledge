@@ -1060,7 +1060,7 @@ export class DocumentAdmission implements DocumentSettlementSink {
     log.warn(
       {
         purpose,
-        keys: held.map(({ key }) => key),
+        keys: held.map(({ key }) => (key.startsWith('doc:') ? key : 'ns')),
         holders: held.map(({ holder }) => ({
           purpose: holder.owner.purpose,
           phase: holder.phase,
