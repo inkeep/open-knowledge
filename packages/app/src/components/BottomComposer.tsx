@@ -20,8 +20,9 @@ import { TargetIcon } from '@/components/handoff/OpenInAgentMenuItem';
 import { useTerminalLaunch } from '@/components/handoff/TerminalLaunchContext';
 import { cliIconTargetId } from '@/components/handoff/terminal-cli-display';
 import {
-  buildComposerHandoffInput,
-  buildCreateHandoffInput,
+  buildComposerThreadInput,
+  buildComposerHandoffInput as buildExternalComposerHandoffInput,
+  buildThreadLaunchInput,
   getDisplayNameDefault,
   openInstallUrl,
   startAgentThreadForInput,
@@ -382,6 +383,9 @@ export function BottomComposer({
     desktopSelectable: true,
   });
   const isThreadSelected = selection.kind === 'thread';
+  const buildComposerHandoffInput = isThreadSelected
+    ? buildComposerThreadInput
+    : buildExternalComposerHandoffInput;
   const savedCommands = useAgentCommands(isThreadSelected ? selection.agent.id : null);
   const agentCommands = pinnedSelection === null ? savedCommands : null;
   const savedNewChats = useSettingValue('agents.newChats');
@@ -635,8 +639,7 @@ export function BottomComposer({
   ) => {
     const allMentions = [...new Set([...fileChips, ...mentions])];
     if (isThreadSelected && resolveSlashTokenHint(instruction, agentCommands)?.kind === 'known') {
-      return buildCreateHandoffInput({
-        workspace,
+      return buildThreadLaunchInput({
         description: instruction,
         scenario: 'existing-repo',
         mentions: allMentions,
