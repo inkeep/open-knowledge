@@ -25369,7 +25369,7 @@
           },
           {
             "properties": {
-              "members": {
+              "items": {
                 "items": {
                   "properties": {
                     "accessFrom": {
@@ -25546,7 +25546,7 @@
               }
             },
             "required": [
-              "members"
+              "items"
             ],
             "type": "object"
           },
@@ -26726,7 +26726,7 @@
         },
         "add": {
           "properties": {
-            "members": {
+            "items": {
               "items": {
                 "properties": {
                   "accessFrom": {
@@ -26903,7 +26903,7 @@
             }
           },
           "required": [
-            "members"
+            "items"
           ],
           "type": "object"
         },

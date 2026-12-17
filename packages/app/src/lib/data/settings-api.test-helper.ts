@@ -3674,7 +3674,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
           return refusal(operation, 'MEMBERS_INELIGIBLE', 'Already holds another role');
         assignBrainRoles(state, changes);
         return ok({
-          members: brainMemberRows(
+          items: brainMemberRows(
             state,
             input.members.map((entry) => entry.userId),
           ),

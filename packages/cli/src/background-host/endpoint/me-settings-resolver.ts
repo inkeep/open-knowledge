@@ -12,6 +12,7 @@ import {
   type LocalEndpointState,
   type LocalMySettings,
   LocalMySettingsSchema,
+  LocalSettingsThemeDeletedReader,
   type LocalSettingsThemeList,
   LocalSettingsThemeListSchema,
 } from '@inkeep/openknowledge-core/local-api';
@@ -339,10 +340,12 @@ function themeReadOf(themeId: string, outcome: CloudOutcome): MyThemeRead | unde
 function themeWrittenOf(write: MyThemeWrite, outcome: CloudOutcome): MyThemeWritten | undefined {
   const answer = successBodyOf(outcome);
   if (answer === undefined) return undefined;
-  if (write.kind === 'delete')
-    return ThemeIdReader.safeParse(answer).data?.id === write.input.themeId
-      ? { kind: 'written', status: 200, value: { deleted: true } }
+  if (write.kind === 'delete') {
+    const deleted = LocalSettingsThemeDeletedReader.safeParse(answer);
+    return deleted.success && deleted.data.id === write.input.themeId
+      ? { kind: 'written', status: 200, value: deleted.data }
       : undefined;
+  }
   const theme = readSavedThemeRecord(answer);
   if (theme === undefined) return undefined;
   return { kind: 'written', status: write.kind === 'create' ? 201 : 200, value: theme };

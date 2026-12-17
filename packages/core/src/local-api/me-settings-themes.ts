@@ -1,8 +1,10 @@
+import { openapi } from '@orpc/openapi';
 import { z } from 'zod';
 import { nullFilledIn } from '../public-api/answer.ts';
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { InputValidationIssuesSchema } from '../public-api/families/shared.ts';
+import { closedResponseUnion } from '../public-api/response-union.ts';
 import {
   LocalSettingsThemeResourceSchema,
   LocalSettingsThemeUnusableSchema,
@@ -12,8 +14,11 @@ import {
   SettingsThemeCreateInputSchema,
   SettingsThemeCurrentEtagSchema,
   SettingsThemeIdSchema,
+  SettingsThemeIfMatchSchema,
   SettingsThemeListInputSchema,
   SettingsThemeListSchema,
+  SettingsThemeSchema,
+  SettingsThemeUnusableSchema,
   settingsThemeInputs,
 } from '../theme/settings-themes.ts';
 import { localEndpoint } from './admission.ts';
@@ -64,11 +69,30 @@ export type LocalSettingsThemeUpdate = z.infer<typeof LocalSettingsThemeUpdateSc
 
 export type LocalSettingsThemeDelete = z.infer<typeof LocalSettingsThemeDeleteSchema>;
 
-export const LocalSettingsThemeDeletedSchema = z.strictObject({
-  deleted: z.literal(true).meta({ description: 'Always `true`: the theme was deleted.' }),
+const DeletedTheme = SettingsThemeSchema.extend({
+  createdAt: LocalSettingsThemeResourceSchema.shape.createdAt,
+  updatedAt: SettingsThemeSchema.shape.updatedAt.nullable().meta({
+    description: 'When you last changed the theme, or `null` for a local theme file.',
+  }),
+}).meta({
+  id: 'LocalDeletedTheme',
+  description: 'The custom theme as it was before deletion.',
 });
 
-export const LocalSettingsThemeDeletedReader = z.object(LocalSettingsThemeDeletedSchema.shape);
+export const LocalSettingsThemeDeletedSchema = closedResponseUnion(
+  z.discriminatedUnion('kind', [DeletedTheme, SettingsThemeUnusableSchema]),
+  {
+    id: 'LocalSettingsThemeDeleted',
+    description: 'The deleted theme, or its ID and the reason it could not be loaded.',
+  },
+);
+
+export type LocalSettingsThemeDeleted = z.infer<typeof LocalSettingsThemeDeletedSchema>;
+
+export const LocalSettingsThemeDeletedReader = z.discriminatedUnion('kind', [
+  z.object(DeletedTheme.shape),
+  z.object(SettingsThemeUnusableSchema.shape),
+]);
 
 const WHERE_THEMES_ARE = 'Themes are local when signed out and in the Cloud when signed in.';
 
@@ -179,7 +203,7 @@ export const deleteLocalMySettingsTheme = procedure(
     path: LOCAL_ME_SETTINGS_THEME_PATH,
     operationId: 'local_me_settings_themes_delete',
     summary: 'Delete a custom theme',
-    description: `Permanently deletes a theme. Pass the latest \`etag\` as \`ifMatch\`; a stale one returns \`412\` with the current \`etag\`. An unusable theme returns \`SETTINGS_UNREADABLE\`.\n\n${WHERE_THEMES_ARE} ${LOCAL_WRITE_FAILED}\n\n${signedInWrite('the theme may already be gone')}`,
+    description: `Permanently deletes and returns the theme. Send its \`etag\` as \`ifMatch\`; stale tags return \`412\` with the current \`etag\`. Unusable local files return \`SETTINGS_UNREADABLE\`.\n\n${WHERE_THEMES_ARE} ${LOCAL_WRITE_FAILED}\n\n${signedInWrite('the theme may already be gone')}`,
     tags: ['Me'],
   },
   {
@@ -195,5 +219,15 @@ export const deleteLocalMySettingsTheme = procedure(
     ...causes('SETTINGS_UNREADABLE'),
     GATEWAY_TIMEOUT: {},
   })
+  .meta(
+    openapi.spec((operation) => ({
+      ...operation,
+      parameters: operation.parameters?.map((parameter) =>
+        'name' in parameter && parameter.in === 'query' && parameter.name === 'ifMatch'
+          ? { ...parameter, description: SettingsThemeIfMatchSchema.meta()?.description }
+          : parameter,
+      ),
+    })),
+  )
   .input(LocalSettingsThemeDeleteInputSchema)
   .output(LocalSettingsThemeDeletedSchema);

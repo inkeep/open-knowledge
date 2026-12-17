@@ -12,7 +12,6 @@ import {
   FolderDeletedSchema,
   FolderDuplicatedSchema,
   FolderMovedSchema,
-  SymlinkDeletedSchema,
 } from '../../schemas/api/file-actions.ts';
 import {
   AssetIdSchema,
@@ -20,7 +19,7 @@ import {
   filePathSchema,
   SymlinkIdSchema,
 } from '../../schemas/api/file-item-fields.ts';
-import { AssetSchema, FolderSchema } from '../../schemas/api/file-items.ts';
+import { AssetSchema, FolderSchema, SymlinkSchema } from '../../schemas/api/file-items.ts';
 import { AGENT_IDENTITY_HEADERS } from '../agent-headers.ts';
 import { booleanQuery } from '../boolean-query.ts';
 import { createDocuments, editBrain, uploadFiles } from '../brain/actions.ts';
@@ -433,7 +432,7 @@ export const deleteSymlink = procedure(
     path: symlinkIdBase,
     operationId: 'brains_symlinks_delete',
     summary: 'Delete a link',
-    description: `Deletes the link itself, never what it points to. A link holds no content, so it does not go to the trash. ${missing.symlink}`,
+    description: `Deletes the link itself, never what it points to, and returns it as \`brains_symlinks_get\` answered it. A link holds no content, so it does not go to the trash. ${missing.symlink}`,
   },
   {
     credentials: 'api-client',
@@ -453,7 +452,7 @@ export const deleteSymlink = procedure(
       headers: detailedInputHeaders,
     }),
   )
-  .output(SymlinkDeletedSchema);
+  .output(SymlinkSchema);
 
 export const createFolder = procedure(
   {

@@ -3568,38 +3568,7 @@
             "description": "Send this value as `ifMatch` to update or delete the theme."
           },
           "scheme": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "description": "Display name of the theme."
-              },
-              "author": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Theme author, or `null` when the theme names none."
-              },
-              "variant": {
-                "type": "string",
-                "description": "Theme appearance, usually `dark` or `light`. For unknown values, use `dark` if `base00` has lower relative luminance than `base05`. Otherwise, use `light`. Writes accept only `dark` or `light`.",
-                "x-extensible-enum": ["dark", "light"],
-                "examples": ["dark", "light"]
-              },
-              "palette": {
-                "$ref": "#/components/schemas/SavedThemePalette"
-              }
-            },
-            "required": ["name", "author", "variant", "palette"],
-            "additionalProperties": {},
-            "description": "Base16 color scheme with a name, author, variant and a `#RRGGBB` color for each palette entry."
+            "$ref": "#/components/schemas/SavedThemeScheme"
           },
           "createdAt": {
             "type": "string",
@@ -3619,6 +3588,40 @@
         },
         "required": ["schemaVersion", "id", "etag", "scheme", "createdAt", "kind", "updatedAt"],
         "description": "A custom theme saved to your account."
+      },
+      "SavedThemeScheme": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Display name of the theme."
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Theme author, or `null` when the theme names none."
+          },
+          "variant": {
+            "type": "string",
+            "description": "Theme appearance, usually `dark` or `light`. For unknown values, use `dark` if `base00` has lower relative luminance than `base05`. Otherwise, use `light`. Writes accept only `dark` or `light`.",
+            "x-extensible-enum": ["dark", "light"],
+            "examples": ["dark", "light"]
+          },
+          "palette": {
+            "$ref": "#/components/schemas/SavedThemePalette"
+          }
+        },
+        "required": ["name", "author", "variant", "palette"],
+        "additionalProperties": {},
+        "description": "Base16 color scheme with a name, author, variant and a `#RRGGBB` color for each palette entry."
       },
       "SavedThemePalette": {
         "type": "object",
@@ -6715,7 +6718,7 @@
       "BrainMembersAdded": {
         "type": "object",
         "properties": {
-          "members": {
+          "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BrainMember"
@@ -6723,7 +6726,7 @@
             "description": "Each person in the request with their direct role, in request order, as `brains_members_get` returns them."
           }
         },
-        "required": ["members"],
+        "required": ["items"],
         "description": "The direct roles the request assigned."
       },
       "BrainMembershipChange": {
@@ -12319,19 +12322,6 @@
         },
         "required": ["folder", "trashEntry"],
         "description": "The folder as it was before the delete, and the trash entry that holds it."
-      },
-      "SymlinkDeleted": {
-        "type": "object",
-        "properties": {
-          "symlink": {
-            "$ref": "#/components/schemas/Symlink"
-          },
-          "warnings": {
-            "$ref": "#/components/schemas/Warnings"
-          }
-        },
-        "required": ["symlink"],
-        "description": "The link as it was before the delete. A link holds no content, so it does not go to the trash."
       },
       "BrainSkill": {
         "type": "object",
@@ -52272,7 +52262,7 @@
       "delete": {
         "operationId": "brains_symlinks_delete",
         "summary": "Delete a link",
-        "description": "Deletes the link itself, never what it points to. A link holds no content, so it does not go to the trash. A missing link answers `404` with `data.resource` `symlink`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. You can delete items even at the storage limit. Local requests need no credentials.",
+        "description": "Deletes the link itself, never what it points to, and returns it as `brains_symlinks_get` answered it. A link holds no content, so it does not go to the trash. A missing link answers `404` with `data.resource` `symlink`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capability `edit`). The workspace must allow writes. You can delete items even at the storage limit. Local requests need no credentials.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -52318,7 +52308,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SymlinkDeleted"
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Symlink"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WithWarnings"
+                    }
+                  ]
                 }
               }
             }

@@ -6005,38 +6005,7 @@
             "description": "Send this value as `ifMatch` to update or delete the theme."
           },
           "scheme": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "description": "Display name of the theme."
-              },
-              "author": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "Theme author, or `null` when the theme names none."
-              },
-              "variant": {
-                "type": "string",
-                "description": "Theme appearance, usually `dark` or `light`. For unknown values, use `dark` if `base00` has lower relative luminance than `base05`. Otherwise, use `light`. Writes accept only `dark` or `light`.",
-                "x-extensible-enum": ["dark", "light"],
-                "examples": ["dark", "light"]
-              },
-              "palette": {
-                "$ref": "#/components/schemas/SavedThemePalette"
-              }
-            },
-            "required": ["name", "author", "variant", "palette"],
-            "additionalProperties": {},
-            "description": "Base16 color scheme with a name, author, variant and a `#RRGGBB` color for each palette entry."
+            "$ref": "#/components/schemas/SavedThemeScheme"
           },
           "createdAt": {
             "anyOf": [
@@ -6054,6 +6023,40 @@
         },
         "required": ["schemaVersion", "id", "etag", "scheme", "createdAt"],
         "description": "A custom theme on this computer. The local themes folder does not track `updatedAt`."
+      },
+      "SavedThemeScheme": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Display name of the theme."
+          },
+          "author": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Theme author, or `null` when the theme names none."
+          },
+          "variant": {
+            "type": "string",
+            "description": "Theme appearance, usually `dark` or `light`. For unknown values, use `dark` if `base00` has lower relative luminance than `base05`. Otherwise, use `light`. Writes accept only `dark` or `light`.",
+            "x-extensible-enum": ["dark", "light"],
+            "examples": ["dark", "light"]
+          },
+          "palette": {
+            "$ref": "#/components/schemas/SavedThemePalette"
+          }
+        },
+        "required": ["name", "author", "variant", "palette"],
+        "additionalProperties": {},
+        "description": "Base16 color scheme with a name, author, variant and a `#RRGGBB` color for each palette entry."
       },
       "SavedThemePalette": {
         "type": "object",
@@ -6284,6 +6287,102 @@
         "required": ["schemaVersion", "scheme"],
         "additionalProperties": false,
         "description": "A new custom theme. OpenKnowledge generates its ID from the saved name. An existing ID returns `409`."
+      },
+      "LocalSettingsThemeDeleted": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LocalDeletedTheme"
+          },
+          {
+            "$ref": "#/components/schemas/SettingsThemeUnusable"
+          }
+        ],
+        "description": "The deleted theme, or its ID and the reason it could not be loaded.",
+        "x-openknowledge-closed-union": true
+      },
+      "LocalDeletedTheme": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "type": "number",
+            "const": 1,
+            "description": "Version of the custom theme format. Always `1`."
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^saved-[a-z0-9-]{1,26}$",
+            "description": "Theme ID: `saved-` followed by 1 to 26 lowercase letters, digits or hyphens. Derived from the name the theme was created with."
+          },
+          "etag": {
+            "type": "string",
+            "pattern": "^\"[\\x21\\x23-\\x7E\\x80-\\xFF]*\"$",
+            "description": "Send this value as `ifMatch` to update or delete the theme."
+          },
+          "scheme": {
+            "$ref": "#/components/schemas/SavedThemeScheme"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "When you added the theme to your account. Local theme files have no timestamp, so this is `null` when signed out. An ISO 8601 UTC timestamp."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When you added the theme to your account. Local theme files have no timestamp, so this is `null` when signed out."
+          },
+          "kind": {
+            "type": "string",
+            "const": "theme",
+            "description": "A theme that loaded and can be used."
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "When you last replaced the color scheme. Equals `createdAt` until the first change. An ISO 8601 UTC timestamp."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When you last changed the theme, or `null` for a local theme file."
+          }
+        },
+        "required": ["schemaVersion", "id", "etag", "scheme", "createdAt", "kind", "updatedAt"],
+        "description": "The custom theme as it was before deletion."
+      },
+      "SettingsThemeUnusable": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^saved-[a-z0-9-]{1,26}$",
+            "description": "ID of the stored theme that cannot be used."
+          },
+          "reason": {
+            "type": "string",
+            "description": "`invalid` means the color scheme is invalid. `unreadable` means OpenKnowledge could not read the theme.",
+            "x-extensible-enum": ["invalid", "unreadable"],
+            "examples": ["invalid", "unreadable"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When you added the theme to your account. For themes imported at sign-in, this is the import time. An ISO 8601 UTC timestamp."
+          },
+          "kind": {
+            "type": "string",
+            "const": "unusable",
+            "description": "A saved theme that failed to load."
+          }
+        },
+        "required": ["id", "reason", "createdAt", "kind"],
+        "description": "A saved theme that failed to load and the reason it failed."
       },
       "AgentHeaderInvalid": {
         "title": "AgentHeaderInvalid",
@@ -15255,7 +15354,7 @@
       "delete": {
         "operationId": "local_me_settings_themes_delete",
         "summary": "Delete a custom theme",
-        "description": "Permanently deletes a theme. Pass the latest `etag` as `ifMatch`; a stale one returns `412` with the current `etag`. An unusable theme returns `SETTINGS_UNREADABLE`.\n\nThemes are local when signed out and in the Cloud when signed in. A failed local folder write returns `503`.\n\nSigned in, `503` (`cloud_unreachable`) means nothing was sent or the first read timed out, `504` (`outcome_unknown`) means the theme may already be gone, so list your themes before retrying, and `401` (`signed_out`) leaves local themes unchanged.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Permanently deletes and returns the theme. Send its `etag` as `ifMatch`; stale tags return `412` with the current `etag`. Unusable local files return `SETTINGS_UNREADABLE`.\n\nThemes are local when signed out and in the Cloud when signed in. A failed local folder write returns `503`.\n\nSigned in, `503` (`cloud_unreachable`) means nothing was sent or the first read timed out, `504` (`outcome_unknown`) means the theme may already be gone, so list your themes before retrying, and `401` (`signed_out`) leaves local themes unchanged.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Me"],
         "parameters": [
           {
@@ -15271,7 +15370,8 @@
             },
             "allowEmptyValue": true,
             "allowReserved": true,
-            "required": true
+            "required": true,
+            "description": "The theme’s latest `etag`, including the double quotes."
           }
         ],
         "responses": {
@@ -15280,15 +15380,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "deleted": {
-                      "type": "boolean",
-                      "const": true,
-                      "description": "Always `true`: the theme was deleted."
-                    }
-                  },
-                  "required": ["deleted"]
+                  "$ref": "#/components/schemas/LocalSettingsThemeDeleted"
                 }
               }
             }

@@ -61,6 +61,7 @@ export const LocalSettingsThemeResourceSchema = z
       description: 'Send this value as `ifMatch` to update or delete the theme.',
     }),
     scheme: SavedThemeSchemeAnswerSchema.meta({
+      id: 'SavedThemeScheme',
       description:
         'Base16 color scheme with a name, author, variant and a `#RRGGBB` color for each palette entry.',
     }),
@@ -124,7 +125,7 @@ export const LocalSettingsThemeUnusableSchema = z
     description: 'A saved theme that failed to load and the reason it failed.',
   });
 
-const SettingsThemeUnusableSchema = LocalSettingsThemeUnusableSchema.extend({
+export const SettingsThemeUnusableSchema = LocalSettingsThemeUnusableSchema.extend({
   kind: z.literal('unusable').meta({ description: 'A saved theme that failed to load.' }),
   createdAt: SettingsThemeSchema.shape.createdAt,
 }).meta({

@@ -92,6 +92,7 @@ export {
   LOCAL_ME_SETTINGS_THEME_PATH,
   LOCAL_ME_SETTINGS_THEMES_PATH,
   type LocalSettingsThemeDelete,
+  type LocalSettingsThemeDeleted,
   LocalSettingsThemeDeletedReader,
   LocalSettingsThemeDeletedSchema,
   LocalSettingsThemeDeleteInputSchema,

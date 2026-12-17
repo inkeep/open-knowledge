@@ -35007,7 +35007,7 @@
           },
           {
             "properties": {
-              "members": {
+              "items": {
                 "items": {
                   "properties": {
                     "accessFrom": {
@@ -35184,7 +35184,7 @@
               }
             },
             "required": [
-              "members"
+              "items"
             ],
             "type": "object"
           },
@@ -36358,7 +36358,7 @@
         },
         "add": {
           "properties": {
-            "members": {
+            "items": {
               "items": {
                 "properties": {
                   "accessFrom": {
@@ -36535,7 +36535,7 @@
             }
           },
           "required": [
-            "members"
+            "items"
           ],
           "type": "object"
         },
@@ -80328,35 +80328,35 @@
     },
     "cli members": {
       "input": "3278ab0a3d9180c2",
-      "output": "9e77f5ff6c870f79"
+      "output": "70d8dee00b68aed2"
     },
     "cli members add": {
       "input": "90f4d1a2d9790686",
-      "output": "9e77f5ff6c870f79"
+      "output": "70d8dee00b68aed2"
     },
     "cli members get": {
       "input": "6bad068259b0b618",
-      "output": "9e77f5ff6c870f79"
+      "output": "70d8dee00b68aed2"
     },
     "cli members get_workspace": {
       "input": "e05b66b3703fe6db",
-      "output": "9e77f5ff6c870f79"
+      "output": "70d8dee00b68aed2"
     },
     "cli members list": {
       "input": "b8b482129db62406",
-      "output": "9e77f5ff6c870f79"
+      "output": "70d8dee00b68aed2"
     },
     "cli members list_workspace": {
       "input": "77cc0a4492f063c7",
-      "output": "9e77f5ff6c870f79"
+      "output": "70d8dee00b68aed2"
     },
     "cli members remove": {
       "input": "ec9a3038eb0d8ffa",
-      "output": "9e77f5ff6c870f79"
+      "output": "70d8dee00b68aed2"
     },
     "cli members update": {
       "input": "45ffda211b879d9d",
-      "output": "9e77f5ff6c870f79"
+      "output": "70d8dee00b68aed2"
     },
     "cli properties": {
       "input": "1ed31691255638b3",

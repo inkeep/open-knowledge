@@ -604,16 +604,8 @@ export function fileDeletedAnswer(
   const path = request.path ?? request.id;
   if (request.kind === 'symlink')
     return Response.json({
-      symlink: {
-        kind: 'symlink',
-        id: request.id,
-        brainId: FIXTURE_BRAIN_ID,
-        path,
-        createdAt: FIXTURE_CREATED_AT,
-        updatedAt: FIXTURE_CREATED_AT,
-        linkTarget: '',
-        resolved: null,
-      },
+      ...linkItem(path, FIXTURE_CREATED_AT, 'missing', undefined, true),
+      id: request.id,
     });
   return Response.json({
     [request.kind]: fixtureFileItem(request.kind, path, request.id),

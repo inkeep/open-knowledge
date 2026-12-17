@@ -4,13 +4,7 @@ import { closedResponseUnion } from '../../public-api/response-union.ts';
 import { PublicTrashEntrySchema } from '../../public-api/trash-entries.ts';
 import { DocumentSchema } from './document-read.ts';
 import { filePathSchema } from './file-item-fields.ts';
-import {
-  AssetSchema,
-  FileEntrySchema,
-  FileReferenceSchema,
-  FolderSchema,
-  SymlinkSchema,
-} from './file-items.ts';
+import { AssetSchema, FileEntrySchema, FileReferenceSchema, FolderSchema } from './file-items.ts';
 import { LINKS_NOT_REWRITTEN_REASONS, SKIPPED_LINK_PAGE_REASONS } from './pages.ts';
 
 const RewrittenLinkPageSchema = z
@@ -122,7 +116,7 @@ function fileDuplicatedSchema<
 }
 
 function fileDeletedSchema<
-  const Key extends 'document' | 'asset' | 'folder' | 'symlink',
+  const Key extends 'document' | 'asset' | 'folder',
   const Item extends z.ZodType,
   const Extra extends z.ZodRawShape = Record<never, never>,
 >(key: Key, item: Item, meta: AnswerMeta, extra?: Extra) {
@@ -203,11 +197,6 @@ export const FolderDeletedSchema = fileDeletedSchema(
     }),
   },
 );
-export const SymlinkDeletedSchema = fileDeletedSchema('symlink', SymlinkSchema, {
-  id: 'SymlinkDeleted',
-  description:
-    'The link as it was before the delete. A link holds no content, so it does not go to the trash.',
-});
 
 export type DocumentMoved = z.input<typeof DocumentMovedSchema>;
 export type AssetMoved = z.input<typeof AssetMovedSchema>;
@@ -216,4 +205,3 @@ export type FolderDuplicated = z.input<typeof FolderDuplicatedSchema>;
 export type DocumentDeleted = z.input<typeof DocumentDeletedSchema>;
 export type AssetDeleted = z.input<typeof AssetDeletedSchema>;
 export type FolderDeleted = z.input<typeof FolderDeletedSchema>;
-export type SymlinkDeleted = z.input<typeof SymlinkDeletedSchema>;

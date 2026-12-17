@@ -83,7 +83,7 @@ People with brain `can_comment` can use `comments --brain <brain>` with `--op.do
 
 To leave a Cloud brain, run `brains leave` with the brain ID. You keep any access inherited from your workspace. If you lose the response, check every page of `members list --brain <brainId> --op.accessFrom brain` for your direct role. A `not-found` (`404`) response to that check cannot confirm you left. Don’t retry automatically. A second call can remove a newly granted role.
 
-Each brain member has a `user` object with `userId`, `name`, `email` and `image`. The role and `etag` stay on the member. `members list` returns rows in `items`, and `members add` returns them in `members`. `members get` and `members update` return one row. `members remove` returns the row as it was before removal.
+Each brain member has a `user` object with `userId`, `name`, `email` and `image`. The role and `etag` stay on the member. `members list` and `members add` return rows in `items`. `members add` keeps the request order. `members get` and `members update` return one row. `members remove` returns the row as it was before removal.
 
 Use `members list_workspace --op.workspaceId <workspace-id>` to find a workspace member. Read the ID from `items[].user.userId` and pass it as `--op.userId` to `members get_workspace` with the same `--op.workspaceId`. Both commands return the person’s `userId`, `name`, `email` and `image` under `user`. The workspace `role`, `status`, timestamps and `capabilities` stay on the membership.
 

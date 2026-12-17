@@ -670,7 +670,7 @@ describe('SavedThemesProvider deleteTheme', () => {
   test('a delete whose answer arrives after the page unmounts ends superseded', async () => {
     const view = await renderWithOcean();
     const sent = deferred<void>();
-    const answer = deferred<{ deleted: true }>();
+    const answer = deferred<void>();
     deleteSettingsTheme.mockImplementation(() => {
       sent.resolve();
       return answer.promise;
@@ -679,14 +679,14 @@ describe('SavedThemesProvider deleteTheme', () => {
     const deleted = current().deleteTheme('saved-ocean');
     await sent.promise;
     view.unmount();
-    answer.resolve({ deleted: true });
+    answer.resolve();
 
     await expect(deleted).resolves.toEqual({ ok: false, reason: 'superseded' });
   });
 
   test('deletes at the listed etag and returns the removed scheme', async () => {
     await renderWithOcean();
-    deleteSettingsTheme.mockResolvedValue({ deleted: true });
+    deleteSettingsTheme.mockResolvedValue(undefined);
 
     let result: unknown;
     await act(async () => {
@@ -755,7 +755,7 @@ describe('SavedThemesProvider deleteTheme', () => {
   test('keeps an optimistic delete when its follow-up list request fails', async () => {
     silenceWarnings();
     await renderWithOcean();
-    deleteSettingsTheme.mockResolvedValue({ deleted: true });
+    deleteSettingsTheme.mockResolvedValue(undefined);
     listSettingsThemes.mockImplementation(() => failure('unavailable', 503));
 
     await act(async () => {
@@ -792,7 +792,7 @@ describe('SavedThemesProvider deleteTheme', () => {
     });
     deleteSettingsTheme.mockImplementation((input: { query: { ifMatch: string } }) => {
       calls.push(`delete@${input.query.ifMatch}`);
-      return Promise.resolve({ deleted: true });
+      return Promise.resolve();
     });
 
     let updatePromise: Promise<unknown> | undefined;
@@ -814,7 +814,7 @@ describe('SavedThemesProvider deleteTheme', () => {
 
   test('increments an id incarnation when a saved theme is deleted', async () => {
     await renderWithOcean();
-    deleteSettingsTheme.mockResolvedValue({ deleted: true });
+    deleteSettingsTheme.mockResolvedValue(undefined);
     expect(screen.getByTestId('ocean-incarnation').textContent).toBe('0');
 
     await act(async () => {

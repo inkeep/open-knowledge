@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  type LocalSettingsThemeDeleted,
   type LocalSettingsThemeList,
   localEndpointContract,
 } from '@inkeep/openknowledge-core/local-api';
@@ -102,7 +103,7 @@ export interface SavedThemesInFolder {
     input: SettingsThemeCreate,
   ): Promise<SavedThemeAnswer<LocalSettingsThemeRecord, Unusable | 'NAME_TAKEN'>>;
   update(input: SavedThemeChange): Promise<SavedThemeAnswer<LocalSettingsThemeRecord>>;
-  delete(input: SavedThemeRemoval): Promise<SavedThemeAnswer<{ readonly deleted: true }>>;
+  delete(input: SavedThemeRemoval): Promise<SavedThemeAnswer<LocalSettingsThemeDeleted>>;
 }
 
 type StoredTheme =
@@ -473,7 +474,10 @@ export function savedThemesInFolder(options: {
       if (!written.ok) return written;
       if (!written.value.ok)
         return refused(deleteRefusal(written.value.code, conditional.seen.state));
-      return answered({ deleted: true as const });
+      if (!written.value.existed) return refused(themeNotFound());
+      const deleted = storedTheme({ ...written.value, id: input.themeId });
+      if (deleted.state !== 'usable') return refused(absentTheme(deleted));
+      return answered({ ...deleted.theme, kind: 'theme' as const, updatedAt: null });
     },
   };
 }

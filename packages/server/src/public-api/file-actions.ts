@@ -533,7 +533,7 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
           await refused('symlink', errors.NOT_FOUND, errors, () =>
             deleteBrainSymlink(write(context), found.path, input.params.symlinkId),
           );
-          return { symlink };
+          return symlink;
         }),
       },
     },
