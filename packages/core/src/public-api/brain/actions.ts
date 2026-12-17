@@ -46,7 +46,7 @@ export const renameBrain = brain.action({
 });
 
 export const createDocuments = brain.action({
-  permission: AUTHZ.brain.createDocument,
+  permission: AUTHZ.brain.createDocuments,
   blockedWhen: [BRAIN_RULE.isWorkspaceUnpaid],
   limitedBy: [PLAN_LIMIT.documentStorage],
   description: 'create documents',

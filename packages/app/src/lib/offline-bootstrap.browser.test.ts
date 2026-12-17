@@ -89,6 +89,34 @@ describe('the offline start of a shown Cloud brain', () => {
     });
   });
 
+  test('saved by an app that named the document capability createDocument is read back with it as createDocuments', () => {
+    showCloudBrain('usr_1a2b');
+    const { capabilities } = brainCapabilities({
+      kind: 'role',
+      role: 'editor',
+      workspaceReadOnly: false,
+      limits: { documentStorage: 'over', assetStorage: 'within' },
+    });
+    const { createDocuments, ...otherCapabilities } = capabilities;
+    localStorage.setItem(
+      BOOTSTRAP_OF_BRAIN,
+      JSON.stringify({
+        v: 2,
+        config,
+        principal: {
+          ...principal,
+          capabilities: { ...otherCapabilities, createDocument: createDocuments },
+        },
+        savedAt: 1_790_000_000_000,
+      }),
+    );
+
+    expect(readOfflineBootstrap()).toMatchObject({
+      config,
+      principal: { id: 'usr_1a2b', capabilities },
+    });
+  });
+
   test.each([
     ['an app that saved your brain role beside it', { role: 'viewer' }],
     ['an app that saved no brain role', {}],

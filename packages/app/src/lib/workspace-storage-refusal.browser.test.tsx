@@ -275,7 +275,7 @@ describe('what the app learns from an out-of-storage refusal', () => {
     const first = await createPageRequest({ path: 'notes/plan.md' });
     if (first.ok) throw new Error('The page was created');
     act(() => showCreatePageError(first.error));
-    await waitFor(() => expect(storageLimitRefusing('createDocument')).toBe('documentStorage'));
+    await waitFor(() => expect(storageLimitRefusing('createDocuments')).toBe('documentStorage'));
     expect(routesAsked()).toEqual(['documents', 'brain']);
     const learned = getBrowserBrainPrincipalReply();
 
@@ -366,7 +366,7 @@ describe('what the app learns from an out-of-storage refusal', () => {
       ok: false,
       error: { kind: 'http', status: 507, outOfStorage: true },
     });
-    await waitFor(() => expect(storageLimitRefusing('createDocument')).toBeNull());
+    await waitFor(() => expect(storageLimitRefusing('createDocuments')).toBeNull());
 
     expect(await createPageRequest({ path: 'notes/plan.md' })).toEqual({
       ok: true,
@@ -890,7 +890,7 @@ describe('checking workspace usage for a storage notice', () => {
     const reread = getBrowserBrainPrincipalReply();
     expect(reread).not.toBe(confirming);
     expect(reread?.capabilities).toEqual(confirming.capabilities);
-    expect(whyNot(readBrainCapabilities(confirming.capabilities), 'createDocument')).toEqual([]);
+    expect(whyNot(readBrainCapabilities(confirming.capabilities), 'createDocuments')).toEqual([]);
     const transportFailure = { answer: 'none', applied: false } as const;
     api.failNext('workspaces.get', transportFailure);
     api.failNext('workspaces.get', transportFailure);
@@ -918,7 +918,7 @@ describe('checking workspace usage for a storage notice', () => {
     });
 
     await act(() => recheckStorageNoticeOnReturn());
-    expect(storageLimitRefusing('createDocument')).toBe('documentStorage');
+    expect(storageLimitRefusing('createDocuments')).toBe('documentStorage');
     await act(async () => {
       held.release();
       await completed;

@@ -169,7 +169,7 @@ export function FolderOverview({ folderPath }: { folderPath: string }) {
               <Button
                 onClick={() => {
                   if (!canEdit) showEditAccessRefusal();
-                  else if (!refuseOverStorageLimit(['createDocument'])) setCreateDialogOpen(true);
+                  else if (!refuseOverStorageLimit(['createDocuments'])) setCreateDialogOpen(true);
                 }}
               >
                 <Plus className="size-4" />

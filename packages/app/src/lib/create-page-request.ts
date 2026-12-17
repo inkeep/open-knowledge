@@ -141,7 +141,7 @@ export async function createPageRequest(
 ): Promise<CreatePageResult> {
   const pendingBrain = presentedPendingBrain();
   if (pendingBrain !== null) return createPendingBrainPage(pendingBrain, args.path);
-  if (storageLimitRefusing('createDocument') !== null) {
+  if (storageLimitRefusing('createDocuments') !== null) {
     recheckStorageLimit();
     return { ok: false, error: { kind: 'http', status: 507, outOfStorage: true } };
   }

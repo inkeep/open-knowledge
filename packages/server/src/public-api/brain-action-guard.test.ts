@@ -22,7 +22,7 @@ describe('the brain action guard', () => {
     expect(
       await refusal(
         guardBrainAction(
-          { resource: 'brain', storageLimit: 'guard', action: 'createDocument' },
+          { resource: 'brain', storageLimit: 'guard', action: 'createDocuments' },
           {
             getAuthorization: brainAuthorization('viewer', {
               limits: { documentStorage: 'over', assetStorage: 'within' },
@@ -57,7 +57,7 @@ describe('the brain action guard', () => {
     expect(
       await refusal(
         guardBrainAction(
-          { resource: 'brain', storageLimit: 'guard', action: 'createDocument' },
+          { resource: 'brain', storageLimit: 'guard', action: 'createDocuments' },
           {
             getAuthorization: brainAuthorization('editor', {
               limits: { documentStorage: 'over', assetStorage: 'within' },
@@ -89,7 +89,7 @@ describe('the brain action guard', () => {
     const either = {
       resource: 'brain',
       storageLimit: 'write',
-      anyOf: ['createDocument', 'upload'],
+      anyOf: ['createDocuments', 'upload'],
     } as const;
     await expect(
       guardBrainAction(either, {
@@ -138,7 +138,7 @@ describe('the brain action guard', () => {
     },
     {
       reason: 'stale',
-      declared: { resource: 'brain', storageLimit: 'write', anyOf: ['createDocument', 'upload'] },
+      declared: { resource: 'brain', storageLimit: 'write', anyOf: ['createDocuments', 'upload'] },
       permission: 'can_edit',
       code: 'BRAIN_ACTION_STALE',
     },
@@ -174,11 +174,11 @@ describe('the brain action guard', () => {
 
   test('leaves a host that checks no brain action alone and fails closed on one that checks without a decision', async () => {
     await expect(
-      guardBrainAction({ resource: 'brain', storageLimit: 'guard', action: 'createDocument' }, {}),
+      guardBrainAction({ resource: 'brain', storageLimit: 'guard', action: 'createDocuments' }, {}),
     ).resolves.toBeUndefined();
     await expect(
       guardBrainAction(
-        { resource: 'brain', storageLimit: 'guard', action: 'createDocument' },
+        { resource: 'brain', storageLimit: 'guard', action: 'createDocuments' },
         { actionAccess: CHECKED },
       ),
     ).rejects.toBeInstanceOf(UncheckedBrainActionError);

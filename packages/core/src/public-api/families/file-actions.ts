@@ -264,7 +264,7 @@ export const duplicateDocument = procedure(
     credentials: 'api-client',
     permission: brainActionsLimitedByWrite(
       [createDocuments],
-      'Copying a document requires `createDocument`. Local requests need no credentials.',
+      'Copying a document requires `createDocuments`. Local requests need no credentials.',
     ),
     stability: 'beta',
     ifMatch: 'handler',
@@ -297,7 +297,7 @@ export const duplicateFolder = procedure(
     credentials: 'api-client',
     permission: brainActionsLimitedByWrite(
       [createDocuments, uploadFiles],
-      'Copying documents requires `createDocument`. Copying assets requires `upload`. Folders may require both. Local requests need no credentials.',
+      'Copying documents requires `createDocuments`. Copying assets requires `upload`. Folders may require both. Local requests need no credentials.',
     ),
     stability: 'beta',
     ifMatch: 'handler',

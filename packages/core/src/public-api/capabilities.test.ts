@@ -35,7 +35,7 @@ const SETTING_UP = 'brain_setting_up';
 const REOPENING = 'brain_reopening';
 const STORAGE_LIMIT = 'storage_limit_reached';
 
-const LIMITED_ACTIONS = ['createDocument', 'upload'] as const;
+const LIMITED_ACTIONS = ['createDocuments', 'upload'] as const;
 
 const CAPABILITY_KEYS = [
   'canEdit',
@@ -273,7 +273,7 @@ describe('what a person can do on a brain, and why not', () => {
         manageOwners: canManageOwners,
         delete: canDelete,
         rename: roleGrants.canShare,
-        createDocument: canEdit,
+        createDocuments: canEdit,
         upload: canEdit,
       });
     },
@@ -297,7 +297,7 @@ describe('what a workspace over a storage limit stops on a brain', () => {
         workspaceReadOnly: false,
         limits: { ...within, documentStorage: 'over' },
       },
-      refused: { edit: [], createDocument: [STORAGE_LIMIT], upload: [] },
+      refused: { edit: [], createDocuments: [STORAGE_LIMIT], upload: [] },
     },
     {
       name: 'an editor while assets are over the limit cannot upload, and can still edit and create a page',
@@ -306,12 +306,12 @@ describe('what a workspace over a storage limit stops on a brain', () => {
         workspaceReadOnly: false,
         limits: { ...within, assetStorage: 'over' },
       },
-      refused: { edit: [], createDocument: [], upload: [STORAGE_LIMIT] },
+      refused: { edit: [], createDocuments: [], upload: [STORAGE_LIMIT] },
     },
     {
       name: 'an owner within both limits can do all three',
       inputs: { role: 'owner', workspaceReadOnly: false, limits: within },
-      refused: { edit: [], createDocument: [], upload: [] },
+      refused: { edit: [], createDocuments: [], upload: [] },
     },
     {
       name: 'a viewer over both limits is told about the role first',
@@ -322,7 +322,7 @@ describe('what a workspace over a storage limit stops on a brain', () => {
       },
       refused: {
         edit: [ROLE],
-        createDocument: [ROLE, STORAGE_LIMIT],
+        createDocuments: [ROLE, STORAGE_LIMIT],
         upload: [ROLE, STORAGE_LIMIT],
       },
     },
@@ -335,7 +335,7 @@ describe('what a workspace over a storage limit stops on a brain', () => {
       },
       refused: {
         edit: [READ_ONLY],
-        createDocument: [READ_ONLY, STORAGE_LIMIT],
+        createDocuments: [READ_ONLY, STORAGE_LIMIT],
         upload: [READ_ONLY, STORAGE_LIMIT],
       },
     },
@@ -346,23 +346,23 @@ describe('what a workspace over a storage limit stops on a brain', () => {
   test('a host with no workspace limits reports creating and uploading by the role alone', () => {
     expect(limited({ kind: 'role', role: 'editor', workspaceReadOnly: false })).toEqual({
       edit: [],
-      createDocument: [],
+      createDocuments: [],
       upload: [],
     });
   });
 
   test('the guard names the limit that stops each limited action, and none within the limits', () => {
     const over = { documentStorage: 'over', assetStorage: 'over' } as const;
-    expect(brainActionLimitReached(over, 'createDocument')).toBe('documentStorage');
+    expect(brainActionLimitReached(over, 'createDocuments')).toBe('documentStorage');
     expect(brainActionLimitReached(over, 'import')).toBe('documentStorage');
     expect(brainActionLimitReached(over, 'upload')).toBe('assetStorage');
     expect(
-      brainActionLimitReached({ ...within, assetStorage: 'over' }, 'createDocument'),
+      brainActionLimitReached({ ...within, assetStorage: 'over' }, 'createDocuments'),
     ).toBeUndefined();
     expect(
       brainActionLimitReached({ ...within, documentStorage: 'over' }, 'upload'),
     ).toBeUndefined();
-    for (const action of ['createDocument', 'upload', 'import'] as const)
+    for (const action of ['createDocuments', 'upload', 'import'] as const)
       expect(brainActionLimitReached(within, action)).toBeUndefined();
   });
 

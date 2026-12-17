@@ -255,11 +255,11 @@ describe('a route declares its scope through its required permission', () => {
     });
     expect(scopeOf('brains_documents_create')).toMatchObject({
       kind: 'brain',
-      check: { kind: 'action', anyOf: ['createDocument'] },
+      check: { kind: 'action', anyOf: ['createDocuments'] },
     });
     expect(scopeOf('brains_files_import')).toMatchObject({
       kind: 'brain',
-      check: { kind: 'action', anyOf: ['createDocument', 'upload'] },
+      check: { kind: 'action', anyOf: ['createDocuments', 'upload'] },
     });
     expect(scopeOf('brains_uploads_complete')).toEqual({
       kind: 'brain',

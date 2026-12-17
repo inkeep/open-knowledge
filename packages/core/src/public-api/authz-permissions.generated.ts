@@ -1,7 +1,7 @@
 export const AUTHZ_PERMISSIONS = {
   brain: {
     comment: 'can_comment',
-    createDocument: 'can_create_page',
+    createDocuments: 'can_create_page',
     delete: 'can_delete',
     edit: 'can_edit',
     import: 'can_import',

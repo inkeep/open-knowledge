@@ -488,10 +488,10 @@ describe('out-of-storage notice on tab return', () => {
   });
 
   test.each([
-    ['a quick return for page creation', 'createDocument', 'documentStorage', 0],
+    ['a quick return for page creation', 'createDocuments', 'documentStorage', 0],
     [
       'a due return for page creation',
-      'createDocument',
+      'createDocuments',
       'documentStorage',
       elapsedPastEntryFreshness,
     ],
@@ -543,7 +543,7 @@ describe('out-of-storage notice on tab return', () => {
   });
 
   test('stays visible when the access read on return fails', async () => {
-    await openWithRefusal('createDocument', 'documentStorage');
+    await openWithRefusal('createDocuments', 'documentStorage');
     const warned = vi.spyOn(console, 'warn');
 
     await returnToBrain(new Response(null, { status: 503 }), elapsedPastEntryFreshness);

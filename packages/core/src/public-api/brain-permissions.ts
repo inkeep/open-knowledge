@@ -40,7 +40,7 @@ export function knownBrainRole(role: string): BrainRole | undefined {
 }
 
 export const BRAIN_PERMISSION_ALIASES = {
-  createDocument: 'edit',
+  createDocuments: 'edit',
   upload: 'edit',
   import: 'edit',
   manageExistingAccess: 'share',
