@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-async function connectLocalApi(
-  ...args: Parameters<typeof import('./local-api-client').connectLocalApi>
-) {
-  const { connectLocalApi: connect } = await import('./local-api-client');
-  return connect(...args);
-}
+import { connectLocalApi } from './local-api-client';
+
+const originalUrl = location.href;
+const originalHistoryState: unknown = history.state;
 
 function stubFetch(answer: unknown) {
   const seen: { url: string; init: RequestInit }[] = [];
@@ -20,12 +18,12 @@ function stubFetch(answer: unknown) {
 }
 
 beforeEach(() => {
-  vi.resetModules();
+  history.replaceState(null, '', '/');
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  window.history.replaceState(null, '', '/');
+  history.replaceState(originalHistoryState, '', originalUrl);
 });
 
 describe('connectLocalApi', () => {

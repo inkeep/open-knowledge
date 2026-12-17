@@ -1,23 +1,14 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { anchorFromHash } from '../lib/doc-hash';
 import { REPEAT_ANCHOR_NAV_EVENT } from './anchor-navigation-event';
 import { findAnchorTarget } from './anchor-target';
 import { navigateToMarkdownTarget } from './internal-link-helpers';
 
-beforeAll(() => {
-  if (typeof globalThis.CSS?.escape !== 'function') {
-    vi.stubGlobal('CSS', { escape: (value: string) => value.replace(/[^\w-]/g, (c) => `\\${c}`) });
-  }
-});
-
-afterAll(() => {
-  vi.unstubAllGlobals();
-});
+const originalUrl = location.href;
+const originalHistoryState: unknown = history.state;
 
 afterEach(() => {
-  document.body.replaceChildren();
-  window.location.hash = '';
-  vi.restoreAllMocks();
+  history.replaceState(originalHistoryState, '', originalUrl);
 });
 
 function mountHeading(id: string): HTMLElement {
@@ -25,6 +16,7 @@ function mountHeading(id: string): HTMLElement {
   heading.id = id;
   heading.textContent = id;
   document.body.append(heading);
+  onTestFinished(() => heading.remove());
   return heading;
 }
 

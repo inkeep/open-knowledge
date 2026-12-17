@@ -1,7 +1,7 @@
-// @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react';
-import { Activity, useEffect } from 'react';
+import { useEffect } from 'react';
 import { afterEach, describe, expect, test } from 'vitest';
+import { ParkingActivity } from '@/lib/activity-park';
 
 function EffectProbe({ onMount, onUnmount }: { onMount: () => void; onUnmount: () => void }) {
   useEffect(() => {
@@ -13,7 +13,7 @@ function EffectProbe({ onMount, onUnmount }: { onMount: () => void; onUnmount: (
 
 afterEach(cleanup);
 
-describe('React <Activity mode="hidden"> retains DOM while unmounting effects', () => {
+describe('ParkingActivity retains DOM while unmounting effects', () => {
   test('flipping visible to hidden keeps the same DOM node and runs the effect cleanup', () => {
     let mounts = 0;
     let unmounts = 0;
@@ -25,32 +25,34 @@ describe('React <Activity mode="hidden"> retains DOM while unmounting effects', 
     };
 
     const { container, rerender } = render(
-      <Activity mode="visible">
+      <ParkingActivity visible>
         <EffectProbe onMount={onMount} onUnmount={onUnmount} />
-      </Activity>,
+      </ParkingActivity>,
     );
     const before = container.querySelector('[data-testid="activity-probe"]');
-    expect(before).not.toBeNull();
+    expect(before).toBeVisible();
     expect(mounts).toBe(1);
     expect(unmounts).toBe(0);
 
     rerender(
-      <Activity mode="hidden">
+      <ParkingActivity visible={false}>
         <EffectProbe onMount={onMount} onUnmount={onUnmount} />
-      </Activity>,
+      </ParkingActivity>,
     );
 
     const after = container.querySelector('[data-testid="activity-probe"]');
     expect(after).toBe(before);
+    expect(after).not.toBeVisible();
     expect(unmounts).toBe(1);
     expect(mounts).toBe(1);
 
     rerender(
-      <Activity mode="visible">
+      <ParkingActivity visible>
         <EffectProbe onMount={onMount} onUnmount={onUnmount} />
-      </Activity>,
+      </ParkingActivity>,
     );
     expect(container.querySelector('[data-testid="activity-probe"]')).toBe(before);
+    expect(before).toBeVisible();
     expect(mounts).toBe(2);
     expect(unmounts).toBe(1);
   });
