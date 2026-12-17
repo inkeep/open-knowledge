@@ -147,7 +147,7 @@ export const GUIDES = {
     {
       name: 'Errors and limits',
       description: [
-        'Every `/v1` error uses the same JSON format, file transfers and downloads included. The only answers without it are a `405` for an unsupported method, which is plain text, a `416` for an unsatisfiable range and an error answer to `HEAD`, which have no body.',
+        'Every `/v1` error uses the same JSON format, file transfers and downloads included. The only answers without it are a `405` for an unsupported method, and on a collaboration connection a `426` for a request that is not a WebSocket upgrade and a `431` for a connection request too large to hold, which are plain text, plus a `416` for an unsatisfiable range and an error answer to `HEAD`, which have no body.',
         [
           '```json',
           '{',
@@ -178,12 +178,14 @@ export const GUIDES = {
           '- **Deactivated accounts** Access tokens return `401`. Reactivate your account in the web app.',
         ].join('\n'),
         '### What to retry',
-        'Retry an error only when the response includes `Retry-After`, and wait for its delay first. Every error that can succeed unchanged sends it, and an error that is only sometimes temporary sends it only when it is. If `data.committed` is true, some or all of the change took effect: check what changed and do not repeat the request.',
+        'Retry an error only when the response includes `Retry-After`, and wait for its delay first. Every error that can succeed unchanged after a known delay sends it, and an error that is only sometimes temporary sends it only when it is. If `data.committed` is true, some or all of the change took effect: check what changed and do not repeat the request.',
         [
           '| Response | Meaning | What to do |',
           '| --- | --- | --- |',
           `| ${oneLine('`429` with `Retry-After`')}` +
             ' | You reached a [rate limit](#tag/rate-limits) or upload limit (`TOO_MANY_REQUESTS`), or the brain is busy (`BRAIN_BUSY`). | Wait for the specified delay before retrying. |',
+          `| ${oneLine('`429` without `Retry-After`')}` +
+            ' | A collaboration connection reached the open connection limit. | Connect again after another connection to the brain closes. |',
           `| ${oneLine('`429` with `data.agentHolds`')}` +
             ' | You reached your limit for open uploads in this brain. `agentHolds` counts your active uploads with `agentHold` enabled, including those created with `descriptors`. | Discard an unused upload in this brain or wait for a hold to expire. |',
           '| `503` | The request may succeed later. | Check whether a write succeeded before retrying. Retry only after `Retry-After`. |',
