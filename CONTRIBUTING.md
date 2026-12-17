@@ -30,7 +30,7 @@ Issue authors are credited on the issue itself, which stays linked to the proble
 
 Install Node.js 24.24.0, pnpm 12.29.0 via Corepack, and Rust 1.99.0 via [rustup](https://rustup.rs). Native modules also need Python and the build tools for your platform.
 
-- **macOS** requires Xcode Command Line Tools, plus `pkg-config` and `xz` for the desktop package's native rebuild (for example `brew install pkg-config xz`).
+- **macOS** requires Xcode Command Line Tools, plus `pkg-config` and `xz` for the native rebuild (`brew install pkg-config xz`). Packaging the desktop app also requires full **Xcode 26+**. Run `xcodebuild -version` to check the selected version and `xcrun --find actool` to locate the tool that compiles the Icon Composer bundle (`packages/desktop/build/okglass.icon`).
 - **Linux** requires `make` and a C/C++ compiler. Building RPM packages also requires `rpmbuild` (install the `rpm` package on Debian or Ubuntu).
 - **Windows** requires Visual Studio's **Desktop development with C++** workload (MSVC) and [Git for Windows](https://gitforwindows.org). In Visual Studio Installer, add **C++ Spectre-mitigated libraries** from **Individual components** for your installed MSVC toolset and target architecture (for example, `Microsoft.VisualStudio.Component.VC.Runtimes.x86.x64.Spectre` for x64). Rebuilding `node-pty` reports `MSB8040` if the matching libraries are missing. Run the commands below from Git Bash, and set pnpm's script shell to it: run `corepack enable pnpm`, then `pnpm config set --location=global script-shell 'C:/Program Files/Git/bin/bash.exe'`. On Windows on Arm, set `TSRS_BINARY` after installing dependencies and before running checks (see [Toolchain](#toolchain)).
 
@@ -49,32 +49,72 @@ Run the editor app (http://localhost:5173):
 cd packages/app && pnpm run dev
 ```
 
-For desktop development, set `OK_CLOUD_ORIGIN` in your shell to the origin of the Cloud server you sign in to, then run `pnpm --dir packages/desktop run dev`. Without a valid origin at build or launch time, the app exits before opening a window.
+### Run the desktop app from source
 
-To package the desktop app, set `OK_CLOUD_ORIGIN` first, as for desktop development: `build:desktop` embeds it, and a package built without it exits at launch unless `OK_CLOUD_ORIGIN` is set when it starts. Each step below runs on the pinned Node.js through `pnpm run` or `pnpm exec`.
+From the repository root, start **OpenKnowledge-OSS** with `OK_CLOUD_ORIGIN` and `OK_DESKTOP_VARIANT` unset. You can work with a folder on this computer without a cloud account.
 
-From the repository root, build the desktop app's workspace dependencies first. This builds the web app, the bundled CLI and the native addon for your machine.
+```bash
+pnpm --dir packages/desktop run dev
+```
+
+While the unpackaged app runs, open a second terminal at the root of the same checkout. Select the Node.js version in `.node-version` (see [Toolchain](#toolchain)), then use the checkout CLI to list running processes.
+
+```bash
+OPENKNOWLEDGE_CHANNEL=oss node packages/cli/dist/cli.mjs ps
+```
+
+To connect to the cloud, set `OK_CLOUD_ORIGIN=https://app.openknowledge.com` in the shell that starts the app, or use your server's origin, such as `https://your-server.example.com`. For example, run `OK_CLOUD_ORIGIN=https://app.openknowledge.com pnpm --dir packages/desktop run dev`.
+
+**Quit OpenKnowledge-OSS completely before changing servers or switching between local-only use and a server.** Choose **Quit OpenKnowledge-OSS** from the menu bar or system tray icon, which stops the app, the icon helper, and the background process together. If the icon is hidden, turn on **Show icon in the menu bar** (**Show icon in the system tray** on Windows and Linux) under **Startup and background** in Settings first, then quit from that icon. On a Linux desktop with no system tray, turn off **Keep running in the background** under **Startup and background** in Settings (so no tray process keeps a hold on the background process) and quit the app (**File → Exit** in the in-app menu bar, or **OpenKnowledge-OSS → Quit OpenKnowledge-OSS** on macOS). In every case, confirm with `openknowledge-oss ps` (or `OPENKNOWLEDGE_CHANNEL=oss node packages/cli/dist/cli.mjs ps` from a checkout) that no background process is running before relaunching; once nothing holds it, an idle background process exits after about ten minutes (`ps` does not reset the idle timer), or you can terminate the background process PID shown by `ps`. Once `ps` shows it has stopped, relaunch with the intended `OK_CLOUD_ORIGIN`, or leave it unset for local use.
+
+### Package OpenKnowledge-OSS
+
+The local build commands below also default to OpenKnowledge-OSS. Quit the development app before packaging because both use `packages/desktop/out/`. Leave `OK_CLOUD_ORIGIN` unset to choose a server at launch, or set it at build time to embed a default. A launch setting overrides that default. To return to local-only use with a build that embeds a server, rebuild without the variable and leave it unset at launch.
+
+From the repository root, build the desktop app's workspace dependencies first, including the bundled CLI and the native addon for your machine.
 
 ```bash
 pnpm exec turbo run build --filter='@inkeep/open-knowledge-desktop^...'
 ```
 
-Run the installer command for your operating system from the same directory. Linux and Windows use the architecture of the Node.js process running the build (x64 or arm64). You can omit the CPU flag or pass the matching one, for example `pnpm --dir packages/desktop run build:linux -- --x64` on x64 Linux.
+Run one command from the same directory. `build:desktop` compiles the app without packaging it. The other commands include that step and write to `packages/desktop/dist-desktop/`.
 
-| Host | Command | Output in `packages/desktop/dist-desktop/` |
+| Host | Command | Output |
 | --- | --- | --- |
+| Any supported host | `pnpm --dir packages/desktop run build:desktop` | Compiled app in `packages/desktop/out/` |
+| Any supported host | `pnpm --dir packages/desktop run build:dir` | Unpacked app directory |
+| macOS (Apple silicon) | `pnpm --dir packages/desktop run build:mac:unsigned` | `mac-arm64/OpenKnowledge-OSS.app`, `OpenKnowledge-OSS-arm64.dmg` and a ZIP |
 | Linux | `pnpm --dir packages/desktop run build:linux` | One DEB and one RPM |
 | Windows (Git Bash) | `pnpm --dir packages/desktop run build:win` | One NSIS installer |
 
+Linux and Windows use the architecture of the Node.js process running the build (x64 or arm64). You can omit the CPU flag or pass the matching one, for example `pnpm --dir packages/desktop run build:linux -- --x64` on x64 Linux.
+
 For both Linux architectures, run the dependency build and `build:linux` on an x64 Linux host and again on an arm64 Linux host. Each needs its own native SQLite binding. For a Windows installer for another CPU, run both commands on a Windows machine with that CPU.
 
-Run the docs site:
+### Use the packaged app
+
+OpenKnowledge-OSS (`com.openknowledge.oss`) can run alongside [official OpenKnowledge](https://openknowledge.com/download). Each keeps its own profile and recent folders. To open a folder you already use in another install, choose **File > Open folder…** in OpenKnowledge-OSS and select it manually. The apps share the record of which server owns each folder. If another app is syncing that folder, stop syncing it first. If another app is serving it locally, quit that app completely. Use that installation's CLI to list running servers with `ps --verbose` and stop the one for this folder with `stop <brain>`, or wait for it to exit when idle. Then open the folder in OpenKnowledge-OSS.
+
+OpenKnowledge-OSS uses `~/.openknowledge-oss`, gateway port `24821`, and the name `openknowledge-oss` for its CLI, MCP server and skill. Use the bundled CLI, for example `openknowledge-oss ps` once the command is on your `PATH`. On macOS you can also run `/Applications/OpenKnowledge-OSS.app/Contents/Resources/cli/bin/ok.sh ps` directly.
+
+To connect the installed app on macOS, choose **Quit OpenKnowledge-OSS** from the menu bar first. Then run `open --env OK_CLOUD_ORIGIN=https://app.openknowledge.com /Applications/OpenKnowledge-OSS.app`.
+
+The packaged app registers `openknowledge-oss://` for `openknowledge-oss open` and the **Open app** button after OAuth sign-in.
+The browser's **Open in Desktop** button (`openknowledge://`) and macOS Universal Links for `app.openknowledge.com` stay with official OpenKnowledge installs.
+
+**Updates are self-managed.** OpenKnowledge-OSS receives no automatic updates from OpenKnowledge. Rebuild from newer source, quit OpenKnowledge-OSS completely, replace the installed app and reopen it.
+
+### Test an official build
+
+To test an official app identity, set `OK_CLOUD_ORIGIN=https://app.openknowledge.com` and use `pnpm --dir packages/desktop run` with `dev:official`, `build:desktop:official`, `build:dir:official` or `build:mac:unsigned:official`. Setting the origin alone keeps the default commands on OpenKnowledge-OSS. The official macOS recipe targets `OpenKnowledge.app` by default, so installing it can replace Stable.
+
+### Run the docs site
 
 ```bash
 cd docs && pnpm run dev
 ```
 
-See `.env.example` for optional settings (OpenTelemetry, a custom dev port).
+See [`.env.example`](.env.example) for optional settings, including OpenTelemetry and a custom dev port.
 
 ### Toolchain
 
