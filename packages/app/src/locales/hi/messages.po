@@ -6603,6 +6603,9 @@ msgstr "पहले फ़ाइलें"
 msgid "Files in this brain shared directly with people. Guests are people outside {workspaceName}."
 msgstr "इस ब्रेन की वे फ़ाइलें जो सीधे लोगों के साथ साझा की गई हैं। अतिथि वे लोग हैं जो {workspaceName} से बाहर हैं।"
 
+msgid "Files in this folder changed while Git was being checked."
+msgstr "Git की जाँच के दौरान इस फ़ोल्डर की फ़ाइलें बदल गईं।"
+
 msgid "Files larger than {intakeLimit}"
 msgstr "{intakeLimit} से बड़ी फ़ाइलें"
 
@@ -14025,11 +14028,17 @@ msgstr "चेक आउट की गई ब्रांचों से सि
 msgid "Sync is paused"
 msgstr "सिंक रुका हुआ है"
 
+msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch."
+msgstr "सिंक रुका हुआ है क्योंकि {count, plural, one {# रिपॉज़िटरी उस ब्रांच पर नहीं है जिससे यह ब्रेन सिंक होता है} other {# रिपॉज़िटरी उस ब्रांच पर नहीं हैं जिससे यह ब्रेन सिंक होता है}}। वह ब्रांच चेक आउट करें, या ब्रेन को चेक आउट की गई ब्रांच पर स्विच करें।"
+
 msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch."
 msgstr "सिंक रुका हुआ है क्योंकि {count, plural, one {# रिपॉज़िटरी उस ब्रांच पर नहीं है जिससे यह ब्रेन सिंक होता है} other {# रिपॉज़िटरी उस ब्रांच पर नहीं हैं जिससे यह ब्रेन सिंक होता है}}। जब हर रिपॉज़िटरी उस ब्रांच पर वापस आ जाएगी, तो यह अपने आप फिर से शुरू हो जाएगा, या आप ब्रेन को चेक आउट की गई ब्रांच पर स्विच कर सकते हैं।"
 
 msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it."
 msgstr "सिंक रुका हुआ है क्योंकि एक रिपॉज़िटरी में कोई ब्रांच चेक आउट नहीं है। Git में कोई ब्रांच चेक आउट करें: उस ब्रांच पर जिससे यह ब्रेन सिंक होता है, सिंक अपने आप फिर से शुरू हो जाता है; किसी दूसरी ब्रांच पर, आप फिर ब्रेन को उस पर स्विच कर सकते हैं।"
+
+msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to."
+msgstr "सिंक रुका हुआ है क्योंकि एक रिपॉज़िटरी में कोई ब्रांच चेक आउट नहीं है। Git में कोई ब्रांच चेक आउट करें: वह ब्रांच जिससे यह ब्रेन सिंक होता है, या कोई दूसरी ब्रांच जिस पर आप फिर ब्रेन को स्विच कर सकते हैं।"
 
 msgid "Sync is paused because a repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is."
 msgstr "सिंक रुका हुआ है क्योंकि सिंक रुके रहने के दौरान एक रिपॉज़िटरी का Git डेटा हटा दिया गया। उसे वापस लाएँ, या फ़ोल्डर जैसा है वैसा ही रखकर सिंक फिर से शुरू करें।"
@@ -14063,6 +14072,9 @@ msgstr "सिंक की स्थिति को ठीक करने क
 
 msgid "Sync status"
 msgstr "सिंक स्थिति"
+
+msgid "Sync stays paused until every reason here is resolved."
+msgstr "यहाँ बताए गए हर कारण के हल होने तक सिंक रुका रहेगा।"
 
 msgid "Sync stays paused until Git can be checked. Check Git and folder permissions if this continues."
 msgstr "Git की जाँच होने तक सिंक रुका रहेगा। समस्या बनी रहे तो Git और फ़ोल्डर अनुमतियाँ जाँचें।"
@@ -14753,6 +14765,9 @@ msgstr "फ़ोल्डर नहीं मिला। अगर यह क�
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "सूत्र <0>c = √(a² + b²)</0> इनलाइन रेंडर होता है।"
+
+msgid "The Git check stopped before it finished."
+msgstr "Git की जाँच पूरी होने से पहले रुक गई।"
 
 msgid "The Git repositories in this folder changed since they were shown. Review the updated list."
 msgstr "इस फ़ोल्डर की Git रिपॉज़िटरी दिखाए जाने के बाद बदल गईं। अपडेट की गई सूची की समीक्षा करें।"

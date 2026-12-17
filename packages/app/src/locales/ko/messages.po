@@ -6603,6 +6603,9 @@ msgstr "파일 먼저"
 msgid "Files in this brain shared directly with people. Guests are people outside {workspaceName}."
 msgstr "이 브레인에서 사람들과 직접 공유한 파일입니다. 게스트는 {workspaceName} 외부 사람입니다."
 
+msgid "Files in this folder changed while Git was being checked."
+msgstr "Git을 확인하는 동안 이 폴더의 파일이 변경되었습니다."
+
 msgid "Files larger than {intakeLimit}"
 msgstr "{intakeLimit}보다 큰 파일"
 
@@ -14025,11 +14028,17 @@ msgstr "체크아웃된 브랜치에서 동기화할까요?"
 msgid "Sync is paused"
 msgstr "동기화 일시 중지됨"
 
+msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch."
+msgstr "{count, plural, other {저장소 #개가}} 이 브레인이 동기화하는 브랜치에 있지 않아 동기화가 일시 중지되었습니다. 그 브랜치를 체크아웃하거나 브레인을 체크아웃된 브랜치로 전환하세요."
+
 msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch."
 msgstr "{count, plural, other {저장소 #개가}} 이 브레인이 동기화하는 브랜치에 있지 않아 동기화가 일시 중지되었습니다. 모든 저장소가 그 브랜치로 돌아오면 자동으로 재개되며, 브레인을 체크아웃된 브랜치로 전환할 수도 있습니다."
 
 msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it."
 msgstr "저장소 하나에 체크아웃된 브랜치가 없어 동기화가 일시 중지되었습니다. Git에서 브랜치를 체크아웃하세요. 이 브레인이 동기화하는 브랜치라면 동기화가 자동으로 재개되고, 다른 브랜치라면 그다음 브레인을 그 브랜치로 전환할 수 있습니다."
+
+msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to."
+msgstr "저장소 하나에 체크아웃된 브랜치가 없어 동기화가 일시 중지되었습니다. Git에서 브랜치를 체크아웃하세요. 이 브레인이 동기화하는 브랜치이거나, 그다음 브레인을 전환할 다른 브랜치를 체크아웃하면 됩니다."
 
 msgid "Sync is paused because a repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is."
 msgstr "동기화가 일시 중지된 동안 저장소의 Git 데이터가 제거되어 동기화가 일시 중지되었습니다. 데이터를 복원하거나, 폴더를 지금 상태 그대로 두고 동기화를 재개하세요."
@@ -14063,6 +14072,9 @@ msgstr "동기화 상태를 복구해야 합니다"
 
 msgid "Sync status"
 msgstr "동기화 상태"
+
+msgid "Sync stays paused until every reason here is resolved."
+msgstr "여기 있는 모든 이유가 해결될 때까지 동기화가 일시 중지됩니다."
 
 msgid "Sync stays paused until Git can be checked. Check Git and folder permissions if this continues."
 msgstr "Git을 검사할 수 있을 때까지 동기화가 일시 중지됩니다. 문제가 계속되면 Git과 폴더 권한을 확인하세요."
@@ -14753,6 +14765,9 @@ msgstr "폴더를 찾을 수 없습니다. 연결이 끊긴 드라이브에 있�
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "수식 <0>c = √(a² + b²)</0>이 인라인으로 렌더링됩니다."
+
+msgid "The Git check stopped before it finished."
+msgstr "Git 확인이 완료되기 전에 중단되었습니다."
 
 msgid "The Git repositories in this folder changed since they were shown. Review the updated list."
 msgstr "표시된 후 이 폴더의 Git 저장소가 변경되었습니다. 업데이트된 목록을 검토하세요."

@@ -1009,6 +1009,26 @@ export function isFolderSyncRegistrationPendingHold(hold: CloudFolderSafetyHold)
   );
 }
 
+export function folderSyncNeedsAppUpdate(holds: readonly CloudFolderSafetyHold[]): boolean {
+  return holds.some(
+    (hold) =>
+      hold.kind === 'protocol-upgrade-required' &&
+      cloudFolderHoldCauses(hold).some(({ detail }) => detail.cause === 'client-outdated'),
+  );
+}
+
+export function folderSyncOutcomeWaitsForAppUpdate(
+  holds: readonly CloudFolderSafetyHold[],
+): boolean {
+  return holds.some((hold) => hold.kind === 'outcome-checking') && folderSyncNeedsAppUpdate(holds);
+}
+
+export function hasHoldBesideAppUpdate(holds: readonly CloudFolderSafetyHold[]): boolean {
+  return holds.some(
+    (hold) => hold.kind !== 'protocol-upgrade-required' && hold.kind !== 'outcome-checking',
+  );
+}
+
 export function isFolderSyncConnectingHold(hold: CloudFolderSafetyHold): boolean {
   return isFolderSyncRegistrationPendingHold(hold) || isFolderSyncUnregisteredHold(hold);
 }

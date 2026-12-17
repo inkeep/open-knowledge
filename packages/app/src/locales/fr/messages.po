@@ -6603,6 +6603,9 @@ msgstr "Fichiers d’abord"
 msgid "Files in this brain shared directly with people. Guests are people outside {workspaceName}."
 msgstr "Fichiers de ce cerveau partagés directement avec des personnes. Les invités sont des personnes extérieures à {workspaceName}."
 
+msgid "Files in this folder changed while Git was being checked."
+msgstr "Des fichiers de ce dossier ont changé pendant la vérification de Git."
+
 msgid "Files larger than {intakeLimit}"
 msgstr "Fichiers de plus de {intakeLimit}"
 
@@ -14025,11 +14028,17 @@ msgstr "Synchroniser depuis les branches extraites ?"
 msgid "Sync is paused"
 msgstr "La synchronisation est en pause"
 
+msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch."
+msgstr "La synchronisation est en pause, car {count, plural, one {# dépôt n’est pas} many {# dépôts ne sont pas} other {# dépôts ne sont pas}} sur la branche depuis laquelle ce cerveau se synchronise. Extrayez cette branche, ou basculez le cerveau sur la branche extraite."
+
 msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch."
 msgstr "La synchronisation est en pause, car {count, plural, one {# dépôt n’est pas} many {# dépôts ne sont pas} other {# dépôts ne sont pas}} sur la branche depuis laquelle ce cerveau se synchronise. Elle reprend d’elle-même quand chaque dépôt est revenu sur cette branche, ou vous pouvez basculer le cerveau sur la branche extraite."
 
 msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it."
 msgstr "La synchronisation est en pause, car un dépôt n’a aucune branche extraite. Extrayez une branche dans Git : sur la branche depuis laquelle ce cerveau se synchronise, la synchronisation reprend d’elle-même ; sur une autre branche, vous pourrez ensuite y basculer le cerveau."
+
+msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to."
+msgstr "La synchronisation est en pause, car un dépôt n’a aucune branche extraite. Extrayez une branche dans Git : la branche depuis laquelle ce cerveau se synchronise, ou une autre branche sur laquelle vous pourrez ensuite basculer le cerveau."
 
 msgid "Sync is paused because a repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is."
 msgstr "La synchronisation est en pause, car les données Git d’un dépôt ont été supprimées pendant la pause de la synchronisation. Restaurez-les, ou reprenez la synchronisation avec le dossier tel qu’il est."
@@ -14063,6 +14072,9 @@ msgstr "L’état de synchronisation doit être réparé"
 
 msgid "Sync status"
 msgstr "État de la synchronisation"
+
+msgid "Sync stays paused until every reason here is resolved."
+msgstr "La synchronisation reste en pause jusqu’à ce que chaque raison indiquée ici soit résolue."
 
 msgid "Sync stays paused until Git can be checked. Check Git and folder permissions if this continues."
 msgstr "La synchronisation reste en pause jusqu’à ce que Git puisse être vérifié. Si cela persiste, vérifiez Git et les autorisations du dossier."
@@ -14753,6 +14765,9 @@ msgstr "Dossier introuvable. S’il se trouve sur un disque déconnecté, reconn
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "La formule <0>c = √(a² + b²)</0> se rend en ligne."
+
+msgid "The Git check stopped before it finished."
+msgstr "La vérification de Git s’est arrêtée avant la fin."
 
 msgid "The Git repositories in this folder changed since they were shown. Review the updated list."
 msgstr "Les dépôts Git de ce dossier ont changé depuis leur affichage. Examinez la liste mise à jour."

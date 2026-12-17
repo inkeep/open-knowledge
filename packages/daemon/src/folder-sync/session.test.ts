@@ -64,6 +64,7 @@ import { FolderSyncIdentitySlot, identityHeaderValue } from './identity.ts';
 import { countOutcomes } from './journal.ts';
 import { createRetiredBindingRecovery } from './retired-recovery.ts';
 import { serverItemKey } from './review-cloud.ts';
+import { reviewCheckFailureCode } from './review-failure.ts';
 import { FolderSyncSession } from './session.ts';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -2095,6 +2096,22 @@ describe('the folder sync session on the final wire contract', () => {
     });
     await expect(session.ready()).rejects.toThrow(FolderSyncNotReadyError);
     expect(capabilityReads()).toBe(1);
+  });
+
+  test('a review checked while an update stops folder sync asks for the update instead of a retry', async () => {
+    cloud.overrides.push((seen) =>
+      seen.path === '/folder-sync/capabilities'
+        ? refusal(409, 'CONFLICT', {
+            reason: 'client-outdated',
+            minAppVersion: '9.0.0',
+            appVersion: '1.0.0',
+          })
+        : undefined,
+    );
+    const halted = await session.ready().catch((error: unknown) => error);
+    expect(gate.has('protocol-upgrade-required')).toBe(true);
+    expect(halted).toBeInstanceOf(FolderSyncNotReadyError);
+    expect(reviewCheckFailureCode(halted)).toBe('client-update-required');
   });
 
   const belowMinimum = () =>

@@ -6605,6 +6605,9 @@ msgstr "Сначала файлы"
 msgid "Files in this brain shared directly with people. Guests are people outside {workspaceName}."
 msgstr "Файлы этого мозга, которыми поделились напрямую. Гости — это люди не из рабочего пространства {workspaceName}."
 
+msgid "Files in this folder changed while Git was being checked."
+msgstr "Файлы в этой папке изменились во время проверки Git."
+
 msgid "Files larger than {intakeLimit}"
 msgstr "Файлы больше {intakeLimit}"
 
@@ -14027,11 +14030,17 @@ msgstr "Синхронизировать из активных веток?"
 msgid "Sync is paused"
 msgstr "Синхронизация приостановлена"
 
+msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch."
+msgstr "Синхронизация приостановлена: {count, plural, one {# репозиторий не находится} few {# репозитория не находятся} many {# репозиториев не находятся} other {# репозитория не находятся}} на ветке, из которой синхронизируется этот мозг. Переключитесь на эту ветку или переключите мозг на выбранную ветку."
+
 msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch."
 msgstr "Синхронизация приостановлена: {count, plural, one {# репозиторий не находится} few {# репозитория не находятся} many {# репозиториев не находятся} other {# репозитория не находятся}} на ветке, из которой синхронизируется этот мозг. Она возобновится автоматически, когда все репозитории вернутся на эту ветку, или вы можете переключить мозг на выбранную ветку."
 
 msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it."
 msgstr "Синхронизация приостановлена: в репозитории не выбрана ветка. Переключитесь на ветку в Git: на ветке, из которой синхронизируется этот мозг, синхронизация возобновится автоматически; на другой ветке вы затем сможете переключить на неё мозг."
+
+msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to."
+msgstr "Синхронизация приостановлена: в репозитории не выбрана ветка. Переключитесь на ветку в Git: на ту, из которой синхронизируется этот мозг, или на другую, на которую вы затем сможете переключить мозг."
 
 msgid "Sync is paused because a repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is."
 msgstr "Синхронизация приостановлена: данные Git репозитория были удалены, пока синхронизация была приостановлена. Восстановите их или возобновите синхронизацию с папкой в её текущем виде."
@@ -14065,6 +14074,9 @@ msgstr "Состояние синхронизации требует восст�
 
 msgid "Sync status"
 msgstr "Состояние синхронизации"
+
+msgid "Sync stays paused until every reason here is resolved."
+msgstr "Синхронизация останется приостановленной, пока не будут устранены все указанные здесь причины."
 
 msgid "Sync stays paused until Git can be checked. Check Git and folder permissions if this continues."
 msgstr "Синхронизация останется приостановленной, пока не удастся проверить Git. Если проблема не исчезнет, проверьте Git и разрешения для папки."
@@ -14755,6 +14767,9 @@ msgstr "Папка не найдена. Если она находится на 
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "Формула <0>c = √(a² + b²)</0> отображается в строке."
+
+msgid "The Git check stopped before it finished."
+msgstr "Проверка Git остановилась, не завершившись."
 
 msgid "The Git repositories in this folder changed since they were shown. Review the updated list."
 msgstr "Репозитории Git в этой папке изменились с момента показа. Проверьте обновлённый список."

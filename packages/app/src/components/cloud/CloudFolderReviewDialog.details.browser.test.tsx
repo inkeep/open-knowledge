@@ -641,6 +641,74 @@ test.each([
   },
 );
 
+test('an open review asks only for the update once an update stops sync, through the status reread that follows', async () => {
+  const pending = safety({
+    holds: [
+      ...safety().holds,
+      {
+        kind: 'outcome-checking',
+        since: 1,
+        detail: { cause: 'batch-registration', registrations: 1, pending: 0 },
+      },
+    ],
+  });
+  let halted = false;
+  const bridge = installBridge({
+    status: () =>
+      halted
+        ? statusResult({
+            freshness: {
+              checked: false,
+              why: 'check-failed',
+              failureCode: 'client-update-required',
+            },
+          })
+        : statusResult(),
+    approve: async () => ({
+      ok: false,
+      reason: 'failed',
+      failureCode: 'registration-pending',
+      message: 'raw daemon diagnostic',
+      status: pending,
+      review: summary(),
+      staleReasons: [],
+      missingVariants: [],
+    }),
+  });
+  const user = userEvent.setup();
+  const dialog = renderDialog();
+  const apply = await screen.findByTestId('cloud-folder-review-apply');
+  await waitFor(() => expect(apply).toBeEnabled());
+  await user.click(apply);
+  const notice = await screen.findByTestId('cloud-folder-review-notice');
+  expect(notice.textContent).toContain('retries automatically');
+
+  const earlier = { since: 2, detail: { cause: 'variants-missing' } };
+  const upgrade = { kind: 'protocol-upgrade-required', ...earlier };
+  dialog.show(safety({ holds: [...pending.holds, upgrade] }));
+  expect(notice.textContent).toContain('retries automatically');
+
+  halted = true;
+  const reads = bridge.folderReviewStatus.mock.calls.length;
+  dialog.show(
+    safety({
+      generation: 8,
+      holds: [
+        ...pending.holds,
+        { ...upgrade, causes: [earlier, { since: 3, detail: { cause: 'client-outdated' } }] },
+      ],
+    }),
+  );
+  await waitFor(() => expect(bridge.folderReviewStatus.mock.calls.length).toBeGreaterThan(reads));
+  await waitFor(() => expect(screen.getByTestId('cloud-folder-review-apply')).toBeDisabled());
+  const content = screen.getByRole('dialog').textContent ?? '';
+  expect(screen.getByTestId('cloud-folder-review-notice').textContent).toContain(
+    'Update OpenKnowledge',
+  );
+  expect(content).not.toMatch(/retries automatically|Try again/);
+  expect(content.split('Update OpenKnowledge before applying this review').length - 1).toBe(1);
+});
+
 test('dependency gaps name the affected rename and cause with a next step', async () => {
   installBridge({
     status: () =>

@@ -6603,6 +6603,9 @@ msgstr "الملفات أولًا"
 msgid "Files in this brain shared directly with people. Guests are people outside {workspaceName}."
 msgstr "ملفات هذا الدماغ التي تمت مشاركتها مباشرة مع أشخاص. الضيوف هم أشخاص من خارج {workspaceName}."
 
+msgid "Files in this folder changed while Git was being checked."
+msgstr "تغيّرت ملفات في هذا المجلد أثناء فحص Git."
+
 msgid "Files larger than {intakeLimit}"
 msgstr "ملفات أكبر من {intakeLimit}"
 
@@ -14025,11 +14028,17 @@ msgstr "هل تريد المزامنة من الفروع المسحوبة؟"
 msgid "Sync is paused"
 msgstr "المزامنة متوقفة مؤقتًا"
 
+msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. Check that branch out, or switch the brain to the checked-out branch."
+msgstr "المزامنة متوقفة مؤقتًا لأن هناك {count, plural, zero {# مستودع ليس} one {# مستودع ليس} two {# مستودعان ليسا} few {# مستودعات ليست} many {# مستودعًا ليست} other {# مستودع ليست}} على الفرع الذي يزامن منه هذا الدماغ. اسحب ذلك الفرع، أو حوّل الدماغ إلى الفرع المسحوب."
+
 msgid "Sync is paused because {count, plural, one {# repository is} other {# repositories are}} not on the branch this brain syncs from. It resumes on its own when every repository is back on that branch, or you can switch the brain to the checked-out branch."
 msgstr "المزامنة متوقفة مؤقتًا لأن هناك {count, plural, zero {# مستودع ليس} one {# مستودع ليس} two {# مستودعان ليسا} few {# مستودعات ليست} many {# مستودعًا ليست} other {# مستودع ليست}} على الفرع الذي يزامن منه هذا الدماغ. تُستأنف تلقائيًا عندما يعود كل مستودع إلى ذلك الفرع، أو يمكنك تحويل الدماغ إلى الفرع المسحوب."
 
 msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: on the branch this brain syncs from, sync resumes on its own; on another branch, you can then switch the brain to it."
 msgstr "المزامنة متوقفة مؤقتًا لأنه لا يوجد فرع مسحوب في أحد المستودعات. اسحب فرعًا في Git: على الفرع الذي يزامن منه هذا الدماغ تُستأنف المزامنة تلقائيًا، وعلى فرع آخر يمكنك بعدها تحويل الدماغ إليه."
+
+msgid "Sync is paused because a repository has no branch checked out. Check out a branch in Git: the branch this brain syncs from, or another branch you can then switch the brain to."
+msgstr "المزامنة متوقفة مؤقتًا لأنه لا يوجد فرع مسحوب في أحد المستودعات. اسحب فرعًا في Git: الفرع الذي يزامن منه هذا الدماغ، أو فرعًا آخر يمكنك بعدها تحويل الدماغ إليه."
 
 msgid "Sync is paused because a repository's Git data was removed while sync was paused. Restore it, or resume sync with the folder as it is."
 msgstr "المزامنة متوقفة مؤقتًا لأن بيانات Git لأحد المستودعات أُزيلت أثناء إيقاف المزامنة. استعدها، أو استأنف المزامنة مع المجلد كما هو."
@@ -14063,6 +14072,9 @@ msgstr "حالة المزامنة تحتاج إلى إصلاح"
 
 msgid "Sync status"
 msgstr "حالة المزامنة"
+
+msgid "Sync stays paused until every reason here is resolved."
+msgstr "تبقى المزامنة متوقفة مؤقتًا حتى يُحل كل سبب مذكور هنا."
 
 msgid "Sync stays paused until Git can be checked. Check Git and folder permissions if this continues."
 msgstr "تبقى المزامنة متوقفة مؤقتًا حتى يمكن فحص Git. إذا استمرت المشكلة، فتحقق من Git وأذونات المجلد."
@@ -14753,6 +14765,9 @@ msgstr "لم يتم العثور على المجلد. إذا كان على مح�
 
 msgid "The formula <0>c = √(a² + b²)</0> renders inline."
 msgstr "تُعرض الصيغة <0>c = √(a² + b²)</0> مضمَّنة."
+
+msgid "The Git check stopped before it finished."
+msgstr "توقف فحص Git قبل أن يكتمل."
 
 msgid "The Git repositories in this folder changed since they were shown. Review the updated list."
 msgstr "تغيّرت مستودعات Git في هذا المجلد منذ عرضها. راجع القائمة المحدّثة."

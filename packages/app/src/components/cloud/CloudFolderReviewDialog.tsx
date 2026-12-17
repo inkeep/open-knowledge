@@ -1,9 +1,10 @@
-import type {
-  CloudFolderReviewCounts,
-  CloudFolderReviewEntry,
-  CloudFolderReviewRefusal,
-  CloudFolderReviewStaleReason,
-  CloudFolderSafety,
+import {
+  type CloudFolderReviewCounts,
+  type CloudFolderReviewEntry,
+  type CloudFolderReviewRefusal,
+  type CloudFolderReviewStaleReason,
+  type CloudFolderSafety,
+  folderSyncNeedsAppUpdate,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { plural } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -92,10 +93,19 @@ function refusalMessage(refusal: CloudFolderReviewRefusal): string {
     : reviewRefusalCopy(refusal.reason, refusal.staleReasons);
 }
 
-function noticeView({ refusal, explained }: CloudFolderReviewNotice): NoticeView {
+function noticeView(
+  { refusal, explained }: CloudFolderReviewNotice,
+  safety: CloudFolderSafety,
+): NoticeView {
+  const registrationWaitsForUpdate =
+    refusal.failureCode === 'registration-pending' && folderSyncNeedsAppUpdate(safety.holds);
   return {
     tone: refusal.reason === 'settling' ? 'info' : 'error',
-    message: explained ? refusal.message : refusalMessage(refusal),
+    message: registrationWaitsForUpdate
+      ? reviewFailureCopy('client-update-required')
+      : explained
+        ? refusal.message
+        : refusalMessage(refusal),
     staleReasons: refusal.staleReasons,
     missingVariants: refusal.reason === 'upgrade-required' ? refusal.missingVariants : [],
   };
@@ -351,7 +361,7 @@ function ReviewSession({
   const rejected = facts.outcome === 'rejected';
   const busy = session.action.kind === 'running' ? session.action.command : null;
   const confirmingReject = session.action.kind === 'confirming-reject' || busy === 'rejecting';
-  const notice = session.notice === null ? null : noticeView(session.notice);
+  const notice = session.notice === null ? null : noticeView(session.notice, safety);
   const listing = session.listing;
   const pages = listing.kind === 'none' ? null : listing.pages;
   const listingError = listing.kind === 'page-failed' ? refusalMessage(listing.refusal) : null;
@@ -480,7 +490,8 @@ function ReviewSession({
           dateStyle: 'medium',
           timeStyle: 'short',
         }).format(new Date(review.keptPausedAtMs));
-  const freshnessNote = reviewFreshnessNote(freshness);
+  const freshnessCopy = reviewFreshnessNote(freshness);
+  const freshnessNote = freshnessCopy === notice?.message ? null : freshnessCopy;
   const reviewNotes =
     review === null ? null : (
       <>

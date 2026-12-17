@@ -1766,6 +1766,149 @@ test.each([0, 2])(
 );
 
 test.each([
+  ['the registration alone', [], 'Paused for 2 reasons:'],
+  [
+    'a branch mismatch as well',
+    [hold('branch-mismatch')],
+    'Paused for 3 reasons; sync stays paused until every one is resolved:',
+  ],
+] as const)(
+  'registration waiting on an app update with %s promises neither a retry nor a separate fix',
+  async (_case, independent, heading) => {
+    const host = fakeHost({
+      answers: {
+        safetyStatus: () => ({
+          ok: true,
+          status: safety([
+            hold('outcome-checking', { cause: 'batch-registration', pending: 0, registrations: 1 }),
+            hold('protocol-upgrade-required', { cause: 'client-outdated' }),
+            ...independent,
+          ]),
+        }),
+      },
+    });
+    const result = await run(['status'], host);
+    expect(result.code).toBe(0);
+    expect(result.out).toContain('cloud has not confirmed');
+    expect(result.out).toContain('Registration waits until OpenKnowledge is updated.');
+    expect(result.out).toContain(heading);
+    expect(result.out).not.toMatch(/retries automatically|each needs its own fix/);
+    const output = (await run(['status', '--format', 'json'], host)).out;
+    expect(output).toContain('Registration waits until OpenKnowledge is updated.');
+    expect(output).not.toContain('retries automatically');
+  },
+);
+
+const DETACHED = [
+  {
+    coverageRoot: '',
+    state: 'detached',
+    expectedRef: 'refs/heads/trunk',
+    actualRef: null,
+    cause: null,
+    path: null,
+  },
+];
+
+test.each([
+  ['a different branch', hold('branch-mismatch'), 'Check that branch out'],
+  [
+    'no branch checked out',
+    hold('branch-mismatch', {
+      source: 'git-coverage',
+      reason: 'detached',
+      associations: JSON.stringify(DETACHED),
+    }),
+    'Check out a branch in Git',
+  ],
+] as const)(
+  'a repository on %s beside a change waiting on an app update does not promise sync resumes on its own',
+  async (_case, branch, remedy) => {
+    const status = (holds: readonly Hold[]) =>
+      fakeHost({ answers: { safetyStatus: () => ({ ok: true, status: safety(holds) }) } });
+    const waiting = status([
+      hold('outcome-checking', { cause: 'batch-registration', pending: 1, registrations: 1 }),
+      hold('protocol-upgrade-required', { cause: 'client-outdated' }),
+      branch,
+    ]);
+    for (const format of [[], ['--format', 'json']]) {
+      const output = (await run(['status', ...format], waiting)).out;
+      expect(output).toContain(remedy);
+      expect(output).not.toContain('resumes on its own');
+    }
+    expect((await run(['status'], status([branch]))).out).toContain('resumes on its own');
+  },
+);
+
+test.each([
+  [
+    'a repository on a different branch while another is busy',
+    hold('branch-mismatch', {
+      associations: JSON.stringify([
+        {
+          coverageRoot: 'docs',
+          state: 'branch-mismatch',
+          expectedRef: 'refs/heads/trunk',
+          actualRef: 'refs/heads/topic',
+          cause: null,
+          path: null,
+        },
+        {
+          coverageRoot: 'notes',
+          state: 'unverified',
+          expectedRef: null,
+          actualRef: null,
+          cause: 'operation-in-progress',
+          path: null,
+        },
+      ]),
+    }),
+    ['Check that branch out'],
+  ],
+  [
+    'Git checks still in progress',
+    hold('git-unverified', {
+      cause: 'operation-in-progress',
+      associations: JSON.stringify([
+        { state: 'unverified', cause: 'operation-in-progress', coverageRoot: 'busy-repo' },
+        { state: 'unverified', cause: 'git-settling', coverageRoot: 'settling-repo' },
+      ]),
+    }),
+    [
+      'settling-repo: Git is changing in this folder',
+      'busy-repo: A Git operation is still in progress',
+    ],
+  ],
+  [
+    'a Git check that raced a folder change',
+    hold('git-unverified', { cause: 'changed-during-scan', coverageRoot: 'moving-repo' }),
+    ['moving-repo: Files in this folder changed while Git was being checked.'],
+  ],
+  [
+    'a Git check that stopped early',
+    hold('git-unverified', { cause: 'aborted', coverageRoot: 'stopped-repo' }),
+    ['stopped-repo: The Git check stopped before it finished.'],
+  ],
+] as const)(
+  '%s under an app update does not promise sync resumes on its own',
+  async (_case, git, remedies) => {
+    const status = (holds: readonly Hold[]) =>
+      fakeHost({ answers: { safetyStatus: () => ({ ok: true, status: safety(holds) }) } });
+    const waiting = status([
+      hold('outcome-checking', { cause: 'batch-registration', pending: 1, registrations: 1 }),
+      hold('protocol-upgrade-required', { cause: 'client-outdated' }),
+      git,
+    ]);
+    for (const format of [[], ['--format', 'json']]) {
+      const output = (await run(['status', ...format], waiting)).out;
+      for (const remedy of remedies) expect(output).toContain(remedy);
+      expect(output).not.toContain('resumes on its own');
+    }
+    expect((await run(['status'], status([git]))).out).toContain('resumes on its own');
+  },
+);
+
+test.each([
   [
     'local-recovery',
     'notes/plan.md could not be read on this computer. Restore access. Folder sync will check again.',
