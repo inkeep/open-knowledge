@@ -862,19 +862,30 @@ describe('the folder sync session on the final wire contract', () => {
     ]);
   });
 
-  test('an automatic operation whose answer is lost after it was sent may have been applied', async () => {
-    cloud.overrides.push((seen) => {
-      if (seen.method === 'POST' && seen.path.includes('/operations/'))
-        throw new TypeError('synthetic answer lost');
-      return undefined;
-    });
-    const lost = await deleteOne().then(
-      () => null,
-      (error: unknown) => error,
-    );
-    expect(lost).not.toBeNull();
-    expect(creationNotCommitted(lost)).toBe(false);
-  });
+  test.each([
+    { ending: 'sealed', operation: { remote: 'refused', refusalReason: 'batch_sealed' } },
+    { ending: 'unsealed', operation: { remote: 'sent' } },
+  ] as const)(
+    'an automatic operation whose answer is lost after it was sent was not committed only once its sealed batch reports it refused: batch ends $ending',
+    async ({ ending, operation }) => {
+      cloud.overrides.push((seen) => {
+        if (seen.method !== 'POST') return undefined;
+        if (ending === 'unsealed' && seen.path.endsWith('/seal'))
+          throw new TypeError('synthetic seal unanswered');
+        if (seen.path.includes('/operations/')) throw new TypeError('synthetic answer lost');
+        return undefined;
+      });
+      const lost = await deleteOne().then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(cloud.requests((seen) => seen.path.endsWith('/seal')).length).toBeGreaterThan(0);
+      const [batch] = session.journal.batches();
+      expect(batch?.operations).toMatchObject([{ ...operation, attempted: true }]);
+      expect(lost).not.toBeNull();
+      expect(creationNotCommitted(lost)).toBe(ending === 'sealed');
+    },
+  );
 
   test.each(['sealed', 'unsealed'] as const)(
     'an automatic operation the safety gate refuses before it is sent was not committed when its batch ends %s',
@@ -903,6 +914,55 @@ describe('the folder sync session on the final wire contract', () => {
       expect(creationNotCommitted(refused)).toBe(true);
     },
   );
+
+  test.each(['sealed', 'unsealed'] as const)(
+    'an automatic operation whose request never left the daemon was not committed when its batch ends %s',
+    async (ending) => {
+      cloud.overrides.push((seen) => {
+        if (seen.method !== 'POST') return undefined;
+        if (ending === 'unsealed' && seen.path.endsWith('/seal'))
+          throw new TypeError('synthetic seal unanswered');
+        if (seen.path.includes('/operations/'))
+          throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
+        return undefined;
+      });
+      const failure = await deleteOne().then(
+        () => null,
+        (error: unknown) => error,
+      );
+      const [batch] = session.journal.batches();
+      expect(countOutcomes(batch?.operations ?? [])).toMatchObject({ notAttempted: 1 });
+      expect(batch?.operations).toMatchObject([
+        ending === 'sealed'
+          ? { remote: 'refused', refusalReason: 'batch_sealed', attempted: false }
+          : { remote: 'unsent' },
+      ]);
+      expect(failure).not.toBeNull();
+      expect(creationNotCommitted(failure)).toBe(true);
+    },
+  );
+
+  test('an automatic operation the cloud refused was not committed when its batch then stays unsealed', async () => {
+    cloud.refusalReason = 'storage_limit_reached';
+    cloud.overrides.push((seen) =>
+      seen.method === 'POST' && seen.path.endsWith('/seal')
+        ? refusal(503, 'SERVICE_UNAVAILABLE', {})
+        : undefined,
+    );
+    const failure = await deleteOne().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(cloud.requests((seen) => seen.path.endsWith('/seal')).length).toBeGreaterThan(0);
+    expect(session.journal.unacknowledged()).toMatchObject([
+      {
+        state: 'open',
+        operations: [{ remote: 'refused', refusalReason: 'storage_limit_reached' }],
+      },
+    ]);
+    expect(failure).not.toBeNull();
+    expect(creationNotCommitted(failure)).toBe(true);
+  });
 
   test.each(['sealed', 'unsealed'] as const)(
     'an automatic operation the safety gate refuses at its last check before sending was not committed when its batch ends %s',
@@ -2857,6 +2917,88 @@ describe('the folder sync session on the final wire contract', () => {
     const failure = await sending;
     expect(failure).toBeInstanceOf(FolderSyncNotReadyError);
     expect(creationNotCommitted(failure)).toBe(true);
+  });
+
+  test.each(['TOO_MANY_REQUESTS', 'BRAIN_BUSY'])(
+    'a shutdown that ends the Retry-After wait of an operation the cloud refused with %s reports that nothing was committed',
+    async (code) => {
+      await session.ready();
+      const held = Promise.withResolvers<void>();
+      onTestFinished(() => held.resolve());
+      pause = () => held.promise;
+      cloud.overrides.push((seen) =>
+        seen.method === 'POST' && seen.path.includes('/operations/')
+          ? refusal(429, code, {}, { 'retry-after': '30' })
+          : undefined,
+      );
+
+      const sending = deleteOne().then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await vi.waitFor(() => expect(sleeps).toEqual([30_000]), { timeout: 4_000 });
+      session.endWaits();
+
+      const failure = await sending;
+      expect(cloud.requests((seen) => seen.path.includes('/operations/'))).toHaveLength(1);
+      expect(failure).toBeInstanceOf(FolderSyncNotReadyError);
+      expect(creationNotCommitted(failure)).toBe(true);
+      expect(session.journal.unacknowledged()).toMatchObject([
+        { state: 'open', operations: [{ remote: 'unsent' }] },
+      ]);
+    },
+  );
+
+  test('a shutdown that ends the Retry-After wait after a resend the cloud also refused with TOO_MANY_REQUESTS reports that nothing was committed', async () => {
+    await session.ready();
+    const held = Promise.withResolvers<void>();
+    onTestFinished(() => held.resolve());
+    pause = (ms) => (ms === 30_000 ? held.promise : Promise.resolve());
+    const retryAfter = ['1', '30'];
+    cloud.overrides.push((seen) => {
+      if (seen.method !== 'POST' || !seen.path.includes('/operations/')) return undefined;
+      return refusal(429, 'TOO_MANY_REQUESTS', {}, { 'retry-after': retryAfter.shift() ?? '30' });
+    });
+
+    const sending = deleteOne().then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await vi.waitFor(() => expect(sleeps).toEqual([1_000, 30_000]), { timeout: 4_000 });
+    session.endWaits();
+
+    const failure = await sending;
+    expect(cloud.requests((seen) => seen.path.includes('/operations/'))).toHaveLength(2);
+    expect(failure).toBeInstanceOf(FolderSyncNotReadyError);
+    expect(creationNotCommitted(failure)).toBe(true);
+    expect(session.journal.unacknowledged()).toMatchObject([
+      { state: 'open', operations: [{ remote: 'unsent' }] },
+    ]);
+  });
+
+  test('an operation the cloud refused with TOO_MANY_REQUESTS and the safety gate then holds before its resend was not committed', async () => {
+    cloud.overrides.push((seen) => {
+      if (seen.method === 'POST' && seen.path.endsWith('/seal'))
+        throw new TypeError('synthetic seal unanswered');
+      if (seen.method !== 'POST' || !seen.path.includes('/operations/')) return undefined;
+      gate.enterSettling();
+      return refusal(429, 'TOO_MANY_REQUESTS', {}, { 'retry-after': '1' });
+    });
+    const current = await session.ready();
+    const operation = deleteOperation(1);
+    const refused = await session
+      .runAutomatic(current, [{ operation, sourcePath: null }], {
+        admit: () => gate.require('remote-document-delete', { relPath: operation.path }),
+        content: async () => ({ kind: 'none' }),
+      })
+      .then(
+        () => null,
+        (error: unknown) => error,
+      );
+    expect(sleeps).toContain(1_000);
+    expect(cloud.requests((seen) => seen.path.includes('/operations/'))).toHaveLength(1);
+    expect(refused).toBeInstanceOf(FolderSyncNotReadyError);
+    expect(creationNotCommitted(refused)).toBe(true);
   });
 
   test('a binding the cloud no longer accepts registers again while a batch registration Retry-After still holds that batch', async () => {

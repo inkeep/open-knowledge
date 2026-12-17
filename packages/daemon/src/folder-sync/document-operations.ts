@@ -6,6 +6,7 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import type { SafetyPermit } from '../binding-safety/safety-model.ts';
 import {
+  beforeCreateSent,
   FolderSyncCreateRefusedError,
   FolderSyncOperationFailedError,
   FolderSyncSnapshotBusyError,
@@ -307,10 +308,14 @@ export class FolderSyncDocuments {
       const siblingPath = textSiblingOfPage(cloudPath);
       const view = new SnapshotIndex(
         (
-          await this.#session.api.snapshot(
-            identity,
-            pathSubjects(siblingPath === undefined ? [cloudPath] : [cloudPath, siblingPath]),
-          )
+          await this.#session.api
+            .snapshot(
+              identity,
+              pathSubjects(siblingPath === undefined ? [cloudPath] : [cloudPath, siblingPath]),
+            )
+            .catch((error: unknown) => {
+              throw beforeCreateSent(error);
+            })
         ).entries,
       );
       const builder = new ManifestBuilder(view);

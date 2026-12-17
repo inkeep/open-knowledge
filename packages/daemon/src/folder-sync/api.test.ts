@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { createAuthenticatedTransport } from '../transport.ts';
 import { createFolderSyncApi, failureOf } from './api.ts';
 
@@ -154,6 +154,50 @@ describe('a folder sync answer that asks for a wait', () => {
       ).toMatchObject({ retryAfterMs });
     },
   );
+});
+
+test('a refused read can wait a full minute and reports a second refusal without looping', async () => {
+  vi.useFakeTimers({ now: 0 });
+  try {
+    const sent: number[] = [];
+    let until = 0;
+    const transport = createAuthenticatedTransport(
+      URL_OF_BRAIN,
+      async () => ({ authorization: 'Bearer test' }),
+      async () => {
+        sent.push(Date.now());
+        return Response.json(
+          { code: 'TOO_MANY_REQUESTS', message: 'Wait' },
+          {
+            status: 429,
+            headers: { 'retry-after': '60' },
+          },
+        );
+      },
+      undefined,
+      undefined,
+      undefined,
+      {
+        async wait(signal) {
+          if (until > Date.now())
+            await new Promise((resolve) => setTimeout(resolve, until - Date.now()));
+          signal.throwIfAborted();
+        },
+        deferUntil(at) {
+          until = at;
+        },
+      },
+    );
+    const refusal = createFolderSyncApi(URL_OF_BRAIN, transport).capabilities().catch(failureOf);
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(sent).toEqual([0]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await refusal).toMatchObject({ kind: 'unavailable', retryAfterMs: 60_000 });
+    expect(sent).toEqual([0, 60_000]);
+    expect(until).toBe(120_000);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test('a reply that fails validation is still a malformed reply', async () => {

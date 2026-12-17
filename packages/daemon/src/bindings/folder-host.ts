@@ -17,6 +17,11 @@ import type {
 import { defaultBackupsRoot } from '../state-dir.ts';
 import type { SyncedItem } from '../synced-location.ts';
 import { type BindingRetirementCause, isBindingRetirementCause } from './binding-retirement.ts';
+import {
+  type BrainRequestGrant,
+  type BrainRequestMessage,
+  FolderRequestPacer,
+} from './brain-request-pacing.ts';
 import { MAX_BINDING_ID_LENGTH } from './folder-safety.ts';
 
 export type FolderCommand =
@@ -349,6 +354,7 @@ interface FolderHostCommandMessage {
 }
 
 export type FolderHostIncomingMessage =
+  | BrainRequestGrant
   | FolderHostInitMessage
   | FolderHostCredentialMessage
   | FolderHostCommandMessage
@@ -401,6 +407,7 @@ export type FolderHostCommandResultMessage =
   | { type: 'command-result'; id: string; ok: false; error: string };
 
 export type FolderHostOutgoingMessage =
+  | BrainRequestMessage
   | FolderHostReadyMessage
   | FolderHostEventMessage
   | FolderHostErrorMessage
@@ -484,6 +491,8 @@ export function setupFolderHost(deps: SetupFolderHostDeps): FolderHostHandle {
     if (!parentGone) deps.parentPort?.postMessage(message);
   }
 
+  const pacer = new FolderRequestPacer(post);
+
   function startParentPoll(): void {
     const pollMs = deps.parentPollMs ?? 5000;
     parentPollHandle = deps.setInterval(() => {
@@ -529,6 +538,7 @@ export function setupFolderHost(deps: SetupFolderHostDeps): FolderHostHandle {
     options: { readonly oweEnds?: boolean } = {},
   ): Promise<void> {
     if (reason === 'parent-died') parentGone = true;
+    if (parentGone || coordinator === null) pacer.stop();
     if (shuttingDown) return;
     shuttingDown = true;
     retentionRetry?.clear();
@@ -606,6 +616,7 @@ export function setupFolderHost(deps: SetupFolderHostDeps): FolderHostHandle {
         undefined,
         undefined,
         identity,
+        pacer,
       );
       unsubscribeAuthFailure =
         transport.onAuthFailure?.((err) => {
@@ -822,6 +833,8 @@ export function setupFolderHost(deps: SetupFolderHostDeps): FolderHostHandle {
     const msg = event.data as FolderHostIncomingMessage;
     if (msg?.type === 'init') {
       void handleInit(msg);
+    } else if (msg?.type === 'brain-request-granted') {
+      pacer.grant(msg.id);
     } else if (msg?.type === 'credential') {
       headers = msg.headers;
       principalId = msg.principalId;

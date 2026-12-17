@@ -4,8 +4,13 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { publicApiRefusalResponse } from '@inkeep/openknowledge-server/public-api-handler';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { WebSocketServer } from 'ws';
+import {
+  type BrainRequestGrant,
+  BrainRequestQueues,
+  FolderRequestPacer,
+} from './bindings/brain-request-pacing.ts';
 import { createFolderScope } from './folder-scope.ts';
 import { FolderSyncIdentitySlot } from './folder-sync/identity.ts';
 import {
@@ -712,6 +717,63 @@ test.each([
   expect((await next).status).toBe(200);
 });
 
+test('upload limits and brain-specific refusals do not spend or suspend the shared account budget', async () => {
+  const brain = 'https://cloud.test/brains/one';
+  const api = `${brain}/v1/brains/one`;
+  const grants: string[] = [];
+  const holds: number[] = [];
+  const transport = createAuthenticatedTransport(
+    brain,
+    async () => ({ Cookie: 'session=a' }),
+    async (input) =>
+      publicApiRefusalResponse(input.endsWith('/server') ? 'BRAIN_BUSY' : 'TOO_MANY_REQUESTS', {
+        headers: { 'retry-after': '10' },
+      }),
+    undefined,
+    undefined,
+    undefined,
+    {
+      wait: async () => {
+        grants.push('granted');
+      },
+      deferUntil: (at) => holds.push(at),
+    },
+  );
+  for (const path of ['uploads', 'bootstrap', 'server']) {
+    const response = await transport.fetch(`${api}/${path}`);
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({
+      code: path === 'server' ? 'BRAIN_BUSY' : 'TOO_MANY_REQUESTS',
+    });
+  }
+  expect(grants).toHaveLength(1);
+  expect(holds).toEqual([]);
+});
+
+test('a rate-limited write tells peers to wait but leaves replay to the journal', async () => {
+  vi.useFakeTimers({ now: 0 });
+  const brain = 'https://cloud.test/brains/one';
+  const holds: number[] = [];
+  const sent: string[] = [];
+  const transport = createAuthenticatedTransport(
+    brain,
+    async () => ({ Cookie: 'session=a' }),
+    async (input) => {
+      sent.push(input);
+      return publicApiRefusalResponse('TOO_MANY_REQUESTS', { headers: { 'retry-after': '60' } });
+    },
+    undefined,
+    undefined,
+    undefined,
+    { wait: async () => {}, deferUntil: (at) => holds.push(at) },
+  );
+  const url = `${brain}/v1/brains/one/folder-sync/bindings/b/batches`;
+  const response = await transport.fetch(url, { method: 'POST', body: '{}' });
+  expect(await response.json()).toMatchObject({ code: 'TOO_MANY_REQUESTS' });
+  expect(holds).toEqual([60_000]);
+  expect(sent).toEqual([url]);
+});
+
 test('a 503 without Retry-After and a 429 with one hold back nothing', async () => {
   const { sent, send } = busyCloud([
     refusedAsBusy(),
@@ -785,6 +847,97 @@ test('after held requests are released, a request made once the hold has ended i
   await vi.advanceTimersByTimeAsync(10_000);
   expect((await send()).status).toBe(200);
   expect(sent).toEqual([0, 10_000]);
+});
+
+const PACED_BRAIN = 'https://cloud.test/brains/one';
+const PACED_LISTING = `${PACED_BRAIN}/v1/brains/one/files`;
+
+function pacedFolder(answer: () => Promise<Response>) {
+  const queues = new BrainRequestQueues();
+  onTestFinished(() => queues.dispose());
+  const self = {
+    postMessage: (grant: BrainRequestGrant) => pacer.grant(grant.id),
+  };
+  const pacer = new FolderRequestPacer((message) =>
+    queues.receive(self, PACED_BRAIN, 'principal', message),
+  );
+  const sent: number[] = [];
+  const transport = createAuthenticatedTransport(
+    PACED_BRAIN,
+    async () => ({}),
+    async () => {
+      sent.push(Date.now());
+      return answer();
+    },
+    undefined,
+    undefined,
+    undefined,
+    pacer,
+  );
+  const siblingHoldsAccountFor = (ms: number) =>
+    queues.receive({ postMessage: () => {} }, PACED_BRAIN, 'principal', {
+      type: 'brain-request',
+      action: 'defer',
+      untilMs: Date.now() + ms,
+    });
+  const outcomeOf = (request: Promise<Response>) => {
+    const outcome: { value: unknown } = { value: 'still waiting' };
+    void request.then(
+      (response) => {
+        outcome.value = response.status;
+      },
+      (error: unknown) => {
+        outcome.value = error;
+      },
+    );
+    return outcome;
+  };
+  return { sent, transport, siblingHoldsAccountFor, outcomeOf };
+}
+
+test('a request a stopping folder makes during a sibling’s account hold ends unsent instead of waiting the hold out', async () => {
+  vi.useFakeTimers({ now: 0 });
+  const { sent, transport, siblingHoldsAccountFor, outcomeOf } = pacedFolder(
+    async () => new Response('{}'),
+  );
+  siblingHoldsAccountFor(10_000);
+  transport.releaseHeld?.();
+  const outcome = outcomeOf(transport.fetch(PACED_LISTING));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(outcome.value).toBeInstanceOf(HeldRequestReleasedError);
+  expect(sent).toEqual([]);
+});
+
+test('a read on the wire when held requests are released is not sent again after a rate-limit refusal', async () => {
+  vi.useFakeTimers({ now: 0 });
+  const answered = Promise.withResolvers<Response>();
+  const { sent, transport, outcomeOf } = pacedFolder(() => answered.promise);
+  const outcome = outcomeOf(transport.fetch(PACED_LISTING));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(sent).toEqual([0]);
+  transport.releaseHeld?.();
+  answered.resolve(
+    publicApiRefusalResponse('TOO_MANY_REQUESTS', { headers: { 'retry-after': '10' } }),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  expect(outcome.value).toBeInstanceOf(HeldRequestReleasedError);
+  expect(sent).toEqual([0]);
+});
+
+test('once the stopping work that released held requests has ended, a later request waits out the account hold and is sent', async () => {
+  vi.useFakeTimers({ now: 0 });
+  const { sent, transport, siblingHoldsAccountFor, outcomeOf } = pacedFolder(
+    async () => new Response('{}'),
+  );
+  siblingHoldsAccountFor(10_000);
+  const stopEnded = transport.releaseHeld?.();
+  stopEnded?.();
+  const outcome = outcomeOf(transport.fetch(PACED_LISTING));
+  await vi.advanceTimersByTimeAsync(9_999);
+  expect(outcome.value).toBe('still waiting');
+  await vi.advanceTimersByTimeAsync(1);
+  expect(outcome.value).toBe(200);
+  expect(sent).toEqual([10_000]);
 });
 
 test('a collaboration handshake waits out the Retry-After an HTTP refusal named', async () => {

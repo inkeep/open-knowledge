@@ -37,7 +37,7 @@ import {
   SyncCoordinator,
   type UploadNowHandoff,
 } from './sync-coordinator.ts';
-import type { DaemonTransport } from './transport.ts';
+import { createAuthenticatedTransport, type DaemonTransport } from './transport.ts';
 
 function errnoError(code: string): Error {
   const err = new Error(`${code}: injected`) as NodeJS.ErrnoException;
@@ -970,6 +970,189 @@ describe('coordinator listing requests', () => {
       }
     },
   );
+
+  test('a startup upload-limits read that waits past its deadline for the account turn is still sent and answered', async () => {
+    const deadlines: AbortController[] = [];
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const deadlineSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      if (ms !== 5_000) return timeout(ms);
+      const deadline = new AbortController();
+      deadlines.push(deadline);
+      return deadline.signal;
+    });
+    onTestFinished(() => deadlineSpy.mockRestore());
+    let limitsRefreshes = 0;
+    const events: unknown[] = [];
+    const transport = createAuthenticatedTransport(
+      'http://127.0.0.1:1/brains/p1',
+      async () => ({}),
+      async (input) =>
+        new URL(input).pathname.endsWith('/server')
+          ? Response.json({ uploadLimits: null })
+          : new Response(null, { status: 503 }),
+      undefined,
+      undefined,
+      undefined,
+      {
+        wait: async (signal) => {
+          for (const deadline of deadlines.splice(0))
+            deadline.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+          signal.throwIfAborted();
+        },
+        deferUntil: () => {},
+      },
+    );
+    const coordinator = await SyncCoordinator.start({
+      folderSync: negotiatedFolderSync(),
+      folder,
+      stateDir,
+      serverUrl: 'http://127.0.0.1:1/brains/p1',
+      workspaceId: 'ws-list',
+      watchFolder: false,
+      reconcileIntervalMs: 600_000,
+      inventoryIntervalMs: 600_000,
+      refusalClock: () => 0,
+      refusalRandom: () => 0.5,
+      logger: createDaemonLogger('coordinator-list', {
+        level: 'warn',
+        destination: { write: (line: string) => events.push(JSON.parse(line).event) },
+      }),
+      onEvent: (event) => {
+        if (event.kind === 'upload-limits') limitsRefreshes++;
+      },
+      transport,
+    });
+    try {
+      await vi.waitFor(() => expect(limitsRefreshes).toBe(1));
+      expect(events).not.toContain('asset.limits.read-expired');
+    } finally {
+      await coordinator.stop();
+    }
+  });
+
+  test('a startup upload-limits read is cut off 5 s after it is sent', async ({ task }) => {
+    const testEndsAt = Date.now() + task.timeout;
+    const bodyEndsAt = testEndsAt - task.timeout / 2;
+    const cleanupEndsAt = testEndsAt - task.timeout / 4;
+    const until = async <T>(pending: Promise<T>, endsAt: number): Promise<T | 'expired'> => {
+      const allowed = endsAt - Date.now();
+      if (allowed <= 0) return 'expired';
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const expired = new Promise<'expired'>((resolve) => {
+        timer = setTimeout(resolve, allowed, 'expired');
+      });
+      try {
+        return await Promise.race([pending, expired]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    let now = 0;
+    const deadlines: { due: number; controller: AbortController }[] = [];
+    const advance = (ms: number) => {
+      now += ms;
+      for (const deadline of deadlines.filter(({ due }) => due <= now))
+        deadline.controller.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    };
+    const deadlineSpy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController();
+      const due = now + ms;
+      if (due <= now)
+        controller.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+      else deadlines.push({ due, controller });
+      return controller.signal;
+    });
+    onTestFinished(() => deadlineSpy.mockRestore());
+    const serverReads: AbortSignal[] = [];
+    const livenessProbeSent = Promise.withResolvers<void>();
+    const startupReadsSent = Promise.withResolvers<void>();
+    const transport = createAuthenticatedTransport(
+      'http://127.0.0.1:1/brains/p1',
+      async () => ({}),
+      async (input, init) => {
+        if (!new URL(input).pathname.endsWith('/server'))
+          return new Response(null, { status: 503 });
+        const signal = init?.signal;
+        if (!signal) throw new Error('a paced /server read was sent without a signal');
+        serverReads.push(signal);
+        if (serverReads.length === 1) livenessProbeSent.resolve();
+        if (serverReads.length === 3) startupReadsSent.resolve();
+        if (signal.aborted) return Promise.reject(signal.reason);
+        return new Promise<Response>((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      },
+      undefined,
+      undefined,
+      undefined,
+      {
+        wait: async (signal) => signal.throwIfAborted(),
+        deferUntil: () => {},
+      },
+    );
+    const starting = SyncCoordinator.start({
+      folderSync: negotiatedFolderSync(),
+      folder,
+      stateDir,
+      serverUrl: 'http://127.0.0.1:1/brains/p1',
+      workspaceId: 'ws-list',
+      watchFolder: false,
+      reconcileIntervalMs: 600_000,
+      inventoryIntervalMs: 600_000,
+      refusalClock: () => 0,
+      refusalRandom: () => 0.5,
+      logger: createDaemonLogger('coordinator-list', { level: 'silent' }),
+      transport,
+    });
+    let startup: { coordinator: SyncCoordinator } | { error: unknown } | undefined;
+    const startupSettled = starting.then(
+      (coordinator) => {
+        startup = { coordinator };
+      },
+      (error: unknown) => {
+        startup = { error };
+      },
+    );
+    const reach = async (milestone: string, reached: Promise<void>) => {
+      const first = await until(
+        Promise.race([
+          reached.then(() => 'reached' as const),
+          startupSettled.then(() => 'settled' as const),
+        ]),
+        bodyEndsAt,
+      );
+      if (first === 'reached') return;
+      if (first === 'expired')
+        throw new Error(
+          `${milestone} was not sent within ${task.timeout / 2} ms of the test starting`,
+        );
+      if (startup && 'error' in startup)
+        throw new Error(`startup failed before ${milestone} was sent`, { cause: startup.error });
+      throw new Error(`startup finished before ${milestone} was sent`);
+    };
+    try {
+      await reach('the liveness probe', livenessProbeSent.promise);
+      advance(5_000);
+      await reach('the two startup /server reads', startupReadsSent.promise);
+      const startupReads = serverReads.slice(1);
+
+      advance(4_999);
+      expect(startupReads.map((signal) => signal.aborted)).toEqual([false, false]);
+      expect(startup).toBeUndefined();
+
+      advance(1);
+      expect(startupReads.map((signal) => signal.reason?.name)).toEqual([
+        'TimeoutError',
+        'TimeoutError',
+      ]);
+      if ((await until(starting, bodyEndsAt)) === 'expired')
+        throw new Error('startup did not finish once its startup /server reads were cut off');
+    } finally {
+      advance(Number.POSITIVE_INFINITY);
+      await until(startupSettled, cleanupEndsAt);
+      if (startup && 'coordinator' in startup) await startup.coordinator.stop();
+    }
+  });
 
   test('an upload-limits refresh held by a pause, even during the early probe, runs once a listing succeeds', async () => {
     const { state, coordinator, cycle, recover } = await listingCoordinator(

@@ -27,7 +27,6 @@ import {
   textSiblingOfPage,
 } from '@inkeep/openknowledge-core';
 import { decomposedPathSegment } from '@inkeep/openknowledge-core/asset-naming';
-import type { FetchLike } from '@inkeep/openknowledge-core/cloud-auth';
 import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
 import type {
   CloudFolderCommandResult,
@@ -204,6 +203,7 @@ import {
   type CollisionServerClient,
   CreateCollisionResolver,
   connectionCollisionClient,
+  type LocalCreate,
   type ServerDocSnapshot,
 } from './create-collision.ts';
 import {
@@ -387,7 +387,6 @@ import {
   mergesTextLines,
   type ReconcileInput,
 } from './guarded-merge.ts';
-import { httpTimeoutSignal } from './http-timeout.ts';
 import { IncomingChanges, type IncomingCustody, type IncomingRef } from './incoming-changes.ts';
 import { createLaneRouter, type LaneRouter, type RoutedPath, type RouteOutcome } from './lane.ts';
 import {
@@ -984,19 +983,15 @@ async function listingPage(
   Awaited<ReturnType<DaemonPublicApi['client']['brains']['files']['list']>> | typeof LISTING_MOVED
 > {
   try {
-    return await api.client.brains.files.list(
-      {
-        params: { brainId: api.projectId },
-        query: {
-          recursive: true,
-          limit: FILE_LIST_MAX_LIMIT,
-          ...(cursor === null ? {} : { cursor }),
-        },
-        headers:
-          cursor === null && ifNoneMatch !== undefined ? { 'if-none-match': ifNoneMatch } : {},
+    return await api.client.brains.files.list({
+      params: { brainId: api.projectId },
+      query: {
+        recursive: true,
+        limit: FILE_LIST_MAX_LIMIT,
+        ...(cursor === null ? {} : { cursor }),
       },
-      { signal: httpTimeoutSignal() },
-    );
+      headers: cursor === null && ifNoneMatch !== undefined ? { 'if-none-match': ifNoneMatch } : {},
+    });
   } catch (err) {
     if (cursor !== null && isListingChanged(err)) return LISTING_MOVED;
     throw publicApiFailure(err, 'document list', api.requestId);
@@ -1032,14 +1027,12 @@ async function listingPass(
 }
 
 function cloudFolderRecords(config: SyncCoordinatorConfig): CloudFolderRecords {
-  const base = config.serverUrl.endsWith('/') ? config.serverUrl.slice(0, -1) : config.serverUrl;
-  const fetchImpl: FetchLike = config.transport?.fetch ?? ((input, init) => fetch(input, init));
   const textDocuments = cloudBrainApiAddress(config.serverUrl) !== null;
   const hostNames = config.hostNames ?? HOST_NAME_RULES;
   const unprovable: CloudSnapshotRead = { kind: 'doubt', because: 'unprovable' };
   return {
     async snapshot() {
-      const pass = await listingPass(daemonPublicApi(base, { fetch: fetchImpl }), null);
+      const pass = await listingPass(daemonPublicApi(config.serverUrl, config.transport), null);
       if (pass.kind === 'moved') return { kind: 'doubt', because: 'cloud-busy' };
       if (pass.kind !== 'listed' || pass.etag === undefined) return unprovable;
       const { listing, documentRowsComplete } = parseServerListingWithCompleteness(
@@ -1082,7 +1075,11 @@ function cloudFolderRecords(config: SyncCoordinatorConfig): CloudFolderRecords {
       return encoder.encode(read.content);
     },
     async unchangedSince(version) {
-      const page = await listingPage(daemonPublicApi(base, { fetch: fetchImpl }), null, version);
+      const page = await listingPage(
+        daemonPublicApi(config.serverUrl, config.transport),
+        null,
+        version,
+      );
       return page !== LISTING_MOVED && page.status === 304;
     },
   };
@@ -2051,6 +2048,7 @@ export class SyncCoordinator {
       http: this.#protocolAssets(
         createAssetHttp(config.serverUrl, config.transport?.fetch ?? fetch, this.#log, {
           channel: UPLOAD_CHANNEL_BY_SYNC_MODE[mode],
+          apiTimeoutMs: config.transport?.apiTimeoutMs,
         }),
       ),
       publishGroup: this.#folderSync.assets.publishGroup.bind(this.#folderSync.assets),
@@ -3573,7 +3571,10 @@ export class SyncCoordinator {
     await this.#startWatching();
     await this.#staging.recoverLeftBehind();
     await Promise.all([
-      this.#refreshUploadLimits(AbortSignal.timeout(STARTUP_LIMITS_TIMEOUT_MS)),
+      this.#refreshUploadLimits(
+        AbortSignal.timeout(this.#config.transport?.apiTimeoutMs ?? STARTUP_LIMITS_TIMEOUT_MS),
+        STARTUP_LIMITS_TIMEOUT_MS,
+      ),
       this.#discoverProvider(),
     ]);
     if (this.#documentRecoveryProvider.kind === 'supported')
@@ -4120,7 +4121,7 @@ export class SyncCoordinator {
     this.#folderSync.session.endWaits();
     this.#dropServerChanges();
     this.#stepLifecycle({ kind: 'inputs-closed' });
-    this.#config.transport?.releaseHeld?.();
+    const rejoinHeld = this.#config.transport?.releaseHeld?.();
     await finish('scan', () => this.#initialScanDone);
     await finish('release-rescan', () => this.#releaseRescan);
     await finish('assets', () => this.#assets.stop());
@@ -4132,6 +4133,7 @@ export class SyncCoordinator {
     await finish('gate', () => this.#gate.dispose());
     await finish('custody', () => this.#custody.close());
     await finish('daemon', () => this.#running?.stop());
+    rejoinHeld?.();
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) throw new AggregateError(failures, 'Folder sync cleanup failed');
   }
@@ -4240,7 +4242,7 @@ export class SyncCoordinator {
     });
   }
 
-  #refreshUploadLimits(deadline?: AbortSignal): Promise<void> {
+  #refreshUploadLimits(deadline?: AbortSignal, sendTimeoutMs?: number): Promise<void> {
     if (this.#stopRequested() || this.#holdClosed()) return Promise.resolve();
     if (this.#serverBackoff.remainingMs > 0 || this.#listingBackoff.remainingMs > 0) {
       this.#limitsRefreshOwed = true;
@@ -4248,14 +4250,18 @@ export class SyncCoordinator {
     }
     this.#limitsRefreshOwed = false;
     return this.#assets
-      .refreshLimits(deadline, (answer) => {
-        if (answer === 'answered') {
-          this.#serverBackoff.succeeded();
-          return;
-        }
-        this.#limitsRefreshOwed = true;
-        this.#serverBackoff.failedUnadmitted();
-      })
+      .refreshLimits(
+        deadline,
+        (answer) => {
+          if (answer === 'answered') {
+            this.#serverBackoff.succeeded();
+            return;
+          }
+          this.#limitsRefreshOwed = true;
+          this.#serverBackoff.failedUnadmitted();
+        },
+        sendTimeoutMs,
+      )
       .catch((err: unknown) => {
         this.#limitsRefreshOwed = true;
         this.#log.error({ err: asError(err) }, 'upload limits refresh failed');
@@ -7238,14 +7244,20 @@ export class SyncCoordinator {
     await this.#admitLocalSave({ docId, docName, relPath }, 'local-create');
     const refused = pagePathRefusal(relPath);
     if (refused !== null) throw refused;
+    const create = { ...(docId === docName ? {} : { docId }), relPath, content, inode };
+    const unlisted =
+      this.#lifecycle.kind === 'waiting-for-initial-scan' &&
+      this.#listedCloud &&
+      !this.#serverDocPaths.has(docName);
     const resolution = await this.#collision.resolve(
-      { ...(docId === docName ? {} : { docId }), relPath, content, inode },
+      create,
       this.#nextSeq(key),
+      unlisted ? 'unlisted' : 'lookup',
     );
     setActiveSpanAttributes({ 'create.resolution': resolution.kind });
     switch (resolution.kind) {
       case 'no-collision':
-        await this.#mint(relPath, content, docId);
+        await this.#mint(relPath, content, docId, unlisted ? { initialCreate: create } : {});
         return;
       case 'adopted': {
         const conn = await this.#bind(docName, relPath);
@@ -9310,7 +9322,7 @@ export class SyncCoordinator {
     relPath: AdmittedDocumentPath,
     content: string,
     docId: string = this.#documentKeyFor(relPath),
-    onCreated?: () => void,
+    { onCreated, initialCreate }: { onCreated?: () => void; initialCreate?: LocalCreate } = {},
   ): Promise<MintOutcome> {
     assertCloudDocumentSize(content);
     assertPageGrowth('', content);
@@ -9383,7 +9395,7 @@ export class SyncCoordinator {
                 relPath,
                 encoder.encode(content),
               );
-            created = await this.#createPage(destination.path);
+            created = await this.#createOriginalPage(destination.path, operation);
             if (operation !== null && created === 'exists')
               this.#custody.recordOriginalCreationResult(operation.operationId, {
                 kind: 'not-created',
@@ -9394,6 +9406,15 @@ export class SyncCoordinator {
                 throw new DocumentAdmissionRefused();
               cloud = await this.#reader.fetchServerDoc(cloudName, relPath);
             }
+          }
+          if (
+            cloud !== null &&
+            initialCreate &&
+            cloudName === docName &&
+            cloud.content !== content
+          ) {
+            await this.#collision.keepAside(initialCreate);
+            return 'conflict';
           }
           if (cloud !== null)
             return this.#settleMintCollision(
@@ -9440,7 +9461,11 @@ export class SyncCoordinator {
             });
           onCreated?.();
         }
-        const conn = await this.#bind(boundName, relPath);
+        const conn = await this.#bind(
+          boundName,
+          relPath,
+          initialCreate && createdPage(created) ? 'created' : undefined,
+        );
         if (operation !== null)
           this.#custody.recordOriginalCreationResult(operation.operationId, {
             kind: 'bound',
@@ -11085,16 +11110,18 @@ export class SyncCoordinator {
   async #bind(
     docName: string,
     relPath: string,
-    doc?: Y.Doc,
+    source?: Y.Doc | 'created',
     onMetadataConfirmed?: () => void,
   ): Promise<GuardedDocConnection> {
     await this.#reserveBindingSlot();
+    const doc = source === 'created' ? undefined : source;
     return bindGuardedDoc({
       assertAdmitted: () => this.#assertDocumentAdmitted(relPath),
       liveness: this.#liveness,
       serverUrl: this.#serverUrl,
       docName,
       path: this.#serverPathOf(docName, relPath),
+      ...(source === 'created' && { creationConfirmed: true }),
       ...(doc !== undefined && { doc, ownsDoc: true }),
       beforeConnect: () => {
         onMetadataConfirmed?.();
@@ -11831,13 +11858,6 @@ export class SyncCoordinator {
     return (this.#config.refusalClock ?? Date.now)() < refusal.recheckAt;
   }
 
-  #listingTarget(): { readonly base: string; readonly fetchImpl: FetchLike } {
-    const base = this.#serverUrl.endsWith('/') ? this.#serverUrl.slice(0, -1) : this.#serverUrl;
-    const fetchImpl: FetchLike =
-      this.#config.transport?.fetch ?? ((input, init) => fetch(input, init));
-    return { base, fetchImpl };
-  }
-
   async #fetchServerListing(): Promise<ServerListing> {
     return parseServerListing(await this.#readListing(), this.#listingRouter(), this.#hostNames);
   }
@@ -11874,8 +11894,7 @@ export class SyncCoordinator {
   }
 
   async #readListing(): Promise<unknown> {
-    const { base, fetchImpl } = this.#listingTarget();
-    const api = daemonPublicApi(base, { fetch: fetchImpl });
+    const api = daemonPublicApi(this.#serverUrl, this.#config.transport);
     const known = this.#rememberedListing;
     for (let attempt = 1; ; attempt += 1) {
       const pass = await listingPass(api, known);
@@ -14326,8 +14345,10 @@ export class SyncCoordinator {
   ): Promise<ResolutionOutcome> {
     const choice = { inCloud: false };
     try {
-      const outcome = await this.#mint(entry.relPath, content, key.docId, () => {
-        choice.inCloud = true;
+      const outcome = await this.#mint(entry.relPath, content, key.docId, {
+        onCreated: () => {
+          choice.inCloud = true;
+        },
       });
       return mintOutcome(entry, key.docId, outcome);
     } catch (err) {

@@ -1701,6 +1701,7 @@ export class AssetLane {
   async refreshLimits(
     deadline?: AbortSignal,
     onAnswer?: (answer: LimitsAnswer) => void,
+    sendTimeoutMs?: number,
   ): Promise<void> {
     if (this.#stopped) return;
     const request = ++this.#limitsRequest;
@@ -1708,7 +1709,7 @@ export class AssetLane {
       deadline === undefined ? this.#abort.signal : AbortSignal.any([this.#abort.signal, deadline]);
     let answer: AdvertisedUploadLimits;
     try {
-      answer = await this.#http.uploadLimits(signal);
+      answer = await this.#http.uploadLimits(signal, sendTimeoutMs);
     } catch (err) {
       if (this.#stopped) return;
       if (deadline?.aborted !== true) throw err;
