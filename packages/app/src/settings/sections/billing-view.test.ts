@@ -44,28 +44,28 @@ describe('the Billing page state', () => {
     expect(billingState(details(), FULL, NOW)).toBe('trial');
     expect(
       billingState(
-        details({ billing: { status: 'subscribed', endsAt: null, nextCharge: NEXT_CHARGE } }),
+        details({ billing: { status: 'trialing', cancelAt: null, nextCharge: NEXT_CHARGE } }),
         FULL,
         NOW,
       ),
     ).toBe('card-added');
     expect(
       billingState(
-        details({ trial: null, billing: { status: 'subscribed', endsAt: null } }),
+        details({ trial: null, billing: { status: 'active', cancelAt: null } }),
         FULL,
         NOW,
       ),
     ).toBe('paid');
     expect(
       billingState(
-        details({ trial: null, billing: { status: 'past_due', endsAt: null, nextCharge: null } }),
+        details({ trial: null, billing: { status: 'past_due', cancelAt: null, nextCharge: null } }),
         FULL,
         NOW,
       ),
     ).toBe('payment-failed');
     expect(
       billingState(
-        details({ billing: { status: 'subscribed', endsAt: '2027-02-01T12:00:00.000Z' } }),
+        details({ billing: { status: 'trialing', cancelAt: '2027-02-01T12:00:00.000Z' } }),
         FULL,
         NOW,
       ),
@@ -78,7 +78,7 @@ describe('the Billing page state', () => {
       billingState(
         details({
           trial: null,
-          billing: { status: 'past_due', endsAt: '2027-02-01T12:00:00.000Z' },
+          billing: { status: 'past_due', cancelAt: '2027-02-01T12:00:00.000Z' },
         }),
         FULL,
         NOW,
@@ -113,9 +113,9 @@ describe('the Billing page state', () => {
 
 describe('paying for the plan', () => {
   test('counts any subscription the workspace read sends as paying, whatever its status, since it sends none that does not give the plan', () => {
-    expect(isSubscribed({ billing: { status: 'subscribed', endsAt: null } })).toBe(true);
-    expect(isSubscribed({ billing: { status: 'past_due', endsAt: null } })).toBe(true);
-    expect(isSubscribed({ billing: { status: 'grace', endsAt: null } })).toBe(true);
+    expect(isSubscribed({ billing: { status: 'active', cancelAt: null } })).toBe(true);
+    expect(isSubscribed({ billing: { status: 'past_due', cancelAt: null } })).toBe(true);
+    expect(isSubscribed({ billing: { status: 'grace', cancelAt: null } })).toBe(true);
     expect(isSubscribed({ billing: null })).toBe(false);
   });
 });
@@ -142,7 +142,7 @@ describe('the Stripe return parameters', () => {
     expect(billingSearch({ checkout: 'paid', portal: 'gone' })).toEqual({});
     expect(billingArrivalOf(billingSearch({ checkout: 'start' }))).toEqual({
       kind: 'checkout-start',
-      period: 'month',
+      interval: 'month',
     });
     expect(billingArrivalOf(billingSearch({ checkout: 'success' }))).toEqual({
       kind: 'checkout-success',
@@ -157,27 +157,29 @@ describe('the Stripe return parameters', () => {
     expect(billingArrivalOf({})).toBeNull();
   });
 
-  test('starts Checkout for the billing period the handoff names, and monthly when it names none it sells', () => {
-    expect(billingArrivalOf(billingSearch({ checkout: 'start', period: 'year' }))).toEqual({
+  test('starts Checkout for the billing interval the handoff names, and monthly when it names none it sells', () => {
+    expect(billingArrivalOf(billingSearch({ checkout: 'start', interval: 'year' }))).toEqual({
       kind: 'checkout-start',
-      period: 'year',
+      interval: 'year',
     });
-    expect(billingArrivalOf(billingSearch({ checkout: 'start', period: 'week' }))).toEqual({
+    expect(billingArrivalOf(billingSearch({ checkout: 'start', interval: 'week' }))).toEqual({
       kind: 'checkout-start',
-      period: 'month',
+      interval: 'month',
     });
-    expect(billingSearch({ checkout: 'success', period: 'year' })).toEqual({ checkout: 'success' });
+    expect(billingSearch({ checkout: 'success', interval: 'year' })).toEqual({
+      checkout: 'success',
+    });
   });
 
-  test('links a desktop handoff to Checkout with the period only when it is not monthly', () => {
+  test('links a desktop handoff to Checkout with the interval only when it is not monthly', () => {
     const billing = 'https://cloud.test/~/workspaces/ws_1/settings/billing';
     expect(billingCheckoutHref(billing, 'month')).toBe(`${billing}?checkout=start`);
-    expect(billingCheckoutHref(billing, 'year')).toBe(`${billing}?checkout=start&period=year`);
-    expect(billingCheckoutStart({ checkout: 'start', period: 'year' })).toEqual({
+    expect(billingCheckoutHref(billing, 'year')).toBe(`${billing}?checkout=start&interval=year`);
+    expect(billingCheckoutStart({ checkout: 'start', interval: 'year' })).toEqual({
       checkout: 'start',
-      period: 'year',
+      interval: 'year',
     });
-    expect(billingCheckoutStart({ period: 'year' })).toEqual({});
+    expect(billingCheckoutStart({ interval: 'year' })).toEqual({});
   });
 
   test.each([undefined, 'three', 0, 2.5])(

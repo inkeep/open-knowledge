@@ -193,7 +193,7 @@ export const REASONS = {
   no_free_plan: { carriedBy: {}, refusal: lasting },
   paid_subscription: { carriedBy: {}, refusal: lasting },
   already_subscribed: { carriedBy: {}, refusal: lasting },
-  period_not_offered: { carriedBy: {}, refusal: lasting },
+  interval_not_offered: { carriedBy: {}, refusal: lasting },
   not_switchable: { carriedBy: {}, refusal: lasting },
   switch_after_trial: { carriedBy: {}, refusal: { details: ['retryAt'], retryable: true } },
   trial_ended: { carriedBy: {}, refusal: lasting },

@@ -339,7 +339,7 @@ describe('New file on workspace Home', () => {
     expect(await home().findByText(READ_ONLY_NOTICE)).toBeTruthy();
     expect(home().queryByRole('button', { name: 'New file' })).toBeNull();
 
-    fake.setBilling(ACME.workspaceId, { billing: { status: 'subscribed', endsAt: null } });
+    fake.setBilling(ACME.workspaceId, { billing: { status: 'active', cancelAt: null } });
     fake.workspaces = fake.workspaces.map((row) => withWorkspaceAccess(row, FULL_ACCESS));
     const listReadsBefore = workspaceListReads(fake);
     act(() => router.history.push('/acme/~/settings/billing?checkout=success'));

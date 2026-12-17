@@ -7,8 +7,8 @@ import {
   type WorkspaceBillingState,
 } from './public-api-values.ts';
 
-const active: WorkspaceBillingState = { status: 'active' };
-const inactive: WorkspaceBillingState = { status: 'canceled' };
+const active: WorkspaceBillingState = { status: 'active', inTrial: false };
+const inactive: WorkspaceBillingState = { status: 'canceled', inTrial: false };
 
 describe('subscriptionGrantsPlan', () => {
   it('grants the paid plan to trialing, active and past-due subscriptions only', () => {
@@ -35,19 +35,35 @@ describe('subscriptionGrantsPlan', () => {
 
 describe('publicBilling', () => {
   it('reports a failed payment that Stripe retries as past due', () => {
-    expect(publicBilling({ billing: { status: 'past_due' } })).toEqual({ status: 'past_due' });
+    expect(publicBilling({ billing: { status: 'past_due', inTrial: false } })).toEqual({
+      status: 'past_due',
+    });
   });
 
-  it('reports a subscription during its free trial', () => {
-    expect(publicBilling({ billing: { status: 'trialing' } })).toEqual({ status: 'subscribed' });
+  it('reports a subscription during its free trial as trialing', () => {
+    expect(publicBilling({ billing: { status: 'trialing', inTrial: true } })).toEqual({
+      status: 'trialing',
+    });
+  });
+
+  it('reports a subscription whose synced row still says trialing after its trial end as active', () => {
+    expect(publicBilling({ billing: { status: 'trialing', inTrial: false } })).toEqual({
+      status: 'active',
+    });
+  });
+
+  it('reports an active subscription whose first charge waits for the trial end as trialing', () => {
+    expect(publicBilling({ billing: { status: 'active', inTrial: true } })).toEqual({
+      status: 'trialing',
+    });
   });
 
   it('reports no billing for a customer who never finished Checkout', () => {
-    expect(publicBilling({ billing: { status: null } })).toBeNull();
+    expect(publicBilling({ billing: { status: null, inTrial: false } })).toBeNull();
   });
 
-  it('reports a subscription for an active subscription', () => {
-    expect(publicBilling({ billing: active })).toEqual({ status: 'subscribed' });
+  it('reports an active subscription past any trial as active', () => {
+    expect(publicBilling({ billing: active })).toEqual({ status: 'active' });
   });
 
   it('reports no billing for a lapsed or cancelled subscription', () => {

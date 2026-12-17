@@ -73,7 +73,7 @@ import { isEducationDomain } from '@inkeep/openknowledge-core/public-api-alias';
 import {
   INVITATION_LIFETIME_DAYS,
   type InvitationEmailDelivery,
-  knownPlanPricePeriod,
+  knownPlanPriceInterval,
 } from '@inkeep/openknowledge-core/public-api-values';
 import {
   SavedThemeSchemeWriteSchema,
@@ -1345,8 +1345,8 @@ function seededPlan(
       workspaceKind: kind,
       paid,
       prices: catalog.prices.flatMap((price) => {
-        const period = knownPlanPricePeriod(price.period);
-        return period === undefined ? [] : [{ ...price, period }];
+        const interval = knownPlanPriceInterval(price.interval);
+        return interval === undefined ? [] : [{ ...price, interval }];
       }),
     },
     trial: seed.trial === null ? null : { ...seed.trial, planId: seed.trial.planId ?? trialPlanId },
@@ -2437,7 +2437,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       billing:
         billing === null || workspaceCan(workspace, 'manageBilling')
           ? billing
-          : { status: billing.status, endsAt: billing.endsAt },
+          : { status: billing.status, cancelAt: billing.cancelAt },
       capabilities: {
         ...workspace.capabilities,
         ...unsettledMembershipDecisions(workspace),

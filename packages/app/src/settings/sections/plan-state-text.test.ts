@@ -71,12 +71,12 @@ function entry(
 const READ_ONLY = { readOnly: true };
 const READ_ONLY_WHILE_MEMBERSHIP_CHANGES = { ...READ_ONLY, membershipChangeUnsettled: true };
 const CARD_ADDED = {
-  status: 'subscribed',
-  endsAt: null,
+  status: 'trialing',
+  cancelAt: null,
   nextCharge: { dueAt: TRIAL_END, amount: 3000, currency: 'usd' },
 };
-const PAYMENT_FAILED = { status: 'past_due', endsAt: null, nextCharge: null };
-const ENDING = { status: 'subscribed', endsAt: '2027-02-01T12:00:00.000Z', nextCharge: null };
+const PAYMENT_FAILED = { status: 'past_due', cancelAt: null, nextCharge: null };
+const ENDING = { status: 'active', cancelAt: '2027-02-01T12:00:00.000Z', nextCharge: null };
 
 describe('the plan on Workspace General', () => {
   test('names the plan in force for a read-only workspace of a kind this version does not know', () => {
@@ -143,7 +143,7 @@ describe('the plan on Workspace General', () => {
   test('keeps the scheduled end beside a failed payment', () => {
     expect(
       planState(
-        entry(null, { ...PAYMENT_FAILED, endsAt: '2027-02-01T12:00:00.000Z' }),
+        entry(null, { ...PAYMENT_FAILED, cancelAt: '2027-02-01T12:00:00.000Z' }),
         PLAN_OFFERS,
         NOW,
         'en',
@@ -232,7 +232,7 @@ describe('the plan on Workspace General', () => {
   test('says when a subscription cancelled during the trial ends', () => {
     expect(
       planState(
-        entry(RUNNING, { status: 'subscribed', endsAt: TRIAL_END, nextCharge: null }),
+        entry(RUNNING, { status: 'trialing', cancelAt: TRIAL_END, nextCharge: null }),
         PLAN_OFFERS,
         NOW,
         'en',

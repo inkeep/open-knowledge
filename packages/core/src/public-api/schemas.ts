@@ -321,15 +321,15 @@ const WorkspaceSubscriptionSchema = z
   .object({
     status: responseEnum(PUBLIC_BILLING_STATUSES, {
       description:
-        '`subscribed` includes free trials. For `past_due`, ask an Owner to update payment details. Stripe may retry the charge. The workspace keeps its plan while payment is overdue. Treat unknown statuses as subscribed.',
+        "`trialing` until the subscription's free trial ends, otherwise `active`. For `past_due`, ask an Owner to update payment details; the workspace keeps its plan meanwhile. Treat unknown statuses as paying for the plan.",
     }),
-    endsAt: z.iso.datetime().nullable().meta({
+    cancelAt: z.iso.datetime().nullable().meta({
       description:
         'Scheduled cancellation date, or `null` for a renewing subscription. If cancellation occurs after another renewal, `nextCharge` includes that renewal.',
     }),
     price: PlanPriceSchema.nullable().optional().meta({
       description:
-        'Subscription price and billing period from the latest saved Stripe details. The price can differ from current offers. Returns `null` for incomplete details or billing periods other than monthly or yearly. Only Owners with `capabilities.manageBilling` receive this field.',
+        'Subscription price and billing interval from the latest saved Stripe details. The price can differ from current offers. Returns `null` for incomplete details or billing intervals other than monthly or yearly. Only Owners with `capabilities.manageBilling` receive this field.',
       'x-openknowledge-omitted-when': 'not_permitted',
     }),
     nextCharge: WorkspaceNextChargeSchema.nullable().optional().meta({

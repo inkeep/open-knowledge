@@ -7,12 +7,12 @@ import { billingCheckoutStart } from '@/settings/sections/billing-view';
 
 export const Route = createFileRoute('/~/workspaces/$workspaceId_/settings/$section')({
   validateSearch: billingCheckoutStart,
-  beforeLoad: ({ params, location, search: { checkout, period } }) =>
+  beforeLoad: ({ params, location, search: { checkout, interval } }) =>
     enterWorkspaceSettingsById(
       params.workspaceId,
       params.section,
       location.href,
-      checkout === undefined ? null : { checkout, ...(period === undefined ? {} : { period }) },
+      checkout === undefined ? null : { checkout, ...(interval === undefined ? {} : { interval }) },
     ),
   pendingMs: 0,
   pendingComponent: ShellFrameOutline,

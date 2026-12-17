@@ -47,8 +47,8 @@ export const MAX_PLAN: OfferedPlan = {
   perSeat: false,
   limits: PAID_LIMITS,
   prices: [
-    { period: 'month', amount: 1000, currency: 'usd', perSeat: false },
-    { period: 'year', amount: 12000, currency: 'usd', perSeat: false },
+    { interval: 'month', unitAmount: 1000, currency: 'usd', perSeat: false },
+    { interval: 'year', unitAmount: 12000, currency: 'usd', perSeat: false },
   ],
   createdAt: CATALOG_CREATED_AT,
 };
@@ -61,8 +61,8 @@ export const TEAMS_PRO_PLAN: OfferedPlan = {
   perSeat: true,
   limits: PER_SEAT_LIMITS,
   prices: [
-    { period: 'month', amount: 1000, currency: 'usd', perSeat: true },
-    { period: 'year', amount: 12000, currency: 'usd', perSeat: true },
+    { interval: 'month', unitAmount: 1000, currency: 'usd', perSeat: true },
+    { interval: 'year', unitAmount: 12000, currency: 'usd', perSeat: true },
   ],
   createdAt: CATALOG_CREATED_AT,
 };

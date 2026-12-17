@@ -75,14 +75,19 @@ const SCOPE: SettingsLayerScope<'workspace'> = {
 };
 
 function ownPrice(period: 'month' | 'year', perSeat: boolean) {
-  return { period, amount: period === 'month' ? 1000 : 12000, currency: 'usd', perSeat };
+  return {
+    interval: period,
+    unitAmount: period === 'month' ? 1000 : 12000,
+    currency: 'usd',
+    perSeat,
+  };
 }
 
 const CARD_ADDED = {
   plan: TRIAL_PLAN,
   billing: {
-    status: 'subscribed',
-    endsAt: null,
+    status: 'trialing',
+    cancelAt: null,
     price: ownPrice('month', true),
     nextCharge: { dueAt: TRIAL_END, amount: 3000, currency: 'usd' },
   },
@@ -94,8 +99,8 @@ const MAX_TRIAL = { id: PLAN_IDS.max, name: 'Max', trial: RUNNING_TRIAL };
 const MAX_PAID = {
   plan: { id: PLAN_IDS.max, name: 'Max', trial: null },
   billing: {
-    status: 'subscribed',
-    endsAt: null,
+    status: 'active',
+    cancelAt: null,
     price: ownPrice('month', false),
     nextCharge: { dueAt: '2027-02-01T00:00:00.000Z', amount: 1000, currency: 'usd' },
   },
@@ -104,8 +109,8 @@ const MAX_PAID = {
 const TEAM_PAID = {
   plan: { id: PLAN_IDS.teamsPro, name: 'Teams Pro', trial: null },
   billing: {
-    status: 'subscribed',
-    endsAt: null,
+    status: 'active',
+    cancelAt: null,
     price: ownPrice('month', true),
     nextCharge: { dueAt: '2027-02-01T00:00:00.000Z', amount: 3000, currency: 'usd' },
   },
@@ -115,8 +120,8 @@ const TEAM_PAID = {
 const TEAM_YEARLY = {
   plan: { id: PLAN_IDS.teamsPro, name: 'Teams Pro', trial: null },
   billing: {
-    status: 'subscribed',
-    endsAt: null,
+    status: 'active',
+    cancelAt: null,
     price: ownPrice('year', true),
     nextCharge: { dueAt: '2027-11-02T12:00:00.000Z', amount: 48000, currency: 'usd' },
   },
@@ -132,12 +137,12 @@ const LEFT_EARLY = {
   billing: null,
 } satisfies BillingSeed;
 
-const PAYMENT_FAILED = { status: 'past_due', endsAt: null, nextCharge: null };
+const PAYMENT_FAILED = { status: 'past_due', cancelAt: null, nextCharge: null };
 
-const NEXT_BILL_UNAVAILABLE = { status: 'subscribed', endsAt: null, nextCharge: null };
+const NEXT_BILL_UNAVAILABLE = { status: 'active', cancelAt: null, nextCharge: null };
 
 function ending(at: string) {
-  return { status: 'subscribed', endsAt: at, nextCharge: null };
+  return { status: 'trialing', cancelAt: at, nextCharge: null };
 }
 
 function trialRefusal(reason: string) {
@@ -347,13 +352,15 @@ function checkoutBodies(fake: SettingsApiFake) {
 }
 
 function monthlyOnly(plan: OfferedPlan): OfferedPlan {
-  return { ...plan, prices: plan.prices.filter(({ period }) => period === 'month') };
+  return { ...plan, prices: plan.prices.filter(({ interval }) => interval === 'month') };
 }
 
-function withYearlyAmount(plan: OfferedPlan, amount: number | null): OfferedPlan {
+function withYearlyAmount(plan: OfferedPlan, unitAmount: number | null): OfferedPlan {
   return {
     ...plan,
-    prices: plan.prices.map((price) => (price.period === 'year' ? { ...price, amount } : price)),
+    prices: plan.prices.map((price) =>
+      price.interval === 'year' ? { ...price, unitAmount } : price,
+    ),
   };
 }
 
@@ -449,7 +456,7 @@ describe('Workspace Billing', () => {
 
     await vi.waitFor(() => expect(h.leave).toHaveBeenCalledWith(h.fake.sessionUrls.checkout));
     expect(calls(h.fake, 'workspaces.billing.checkout.create')).toBe(1);
-    expect(checkoutBodies(h.fake)).toEqual([{ period: 'month' }]);
+    expect(checkoutBodies(h.fake)).toEqual([{ interval: 'month' }]);
     expect(screen.getByRole('button', { name: 'Continue with monthly' })).toHaveAttribute(
       'aria-disabled',
       'true',
@@ -476,7 +483,7 @@ describe('Workspace Billing', () => {
     await h.user.click(plan.getByRole('button', { name: 'Continue with yearly' }));
 
     await vi.waitFor(() => expect(h.leave).toHaveBeenCalledWith(h.fake.sessionUrls.checkout));
-    expect(checkoutBodies(h.fake)).toEqual([{ period: 'year' }]);
+    expect(checkoutBodies(h.fake)).toEqual([{ interval: 'year' }]);
   });
 
   test('an owner whose yearly price costs less than twelve months sees the saving on the Yearly card only', async () => {
@@ -666,7 +673,7 @@ describe('Workspace Billing', () => {
     await h.user.click(plan.getByRole('button', { name: 'Continue with monthly' }));
 
     await vi.waitFor(() => expect(h.leave).toHaveBeenCalledWith(h.fake.sessionUrls.checkout));
-    expect(checkoutBodies(h.fake)).toEqual([{ period: 'month' }]);
+    expect(checkoutBodies(h.fake)).toEqual([{ interval: 'month' }]);
   });
 
   test('an owner whose plan has no yearly price is offered only the monthly price', async () => {
@@ -732,8 +739,8 @@ describe('Workspace Billing', () => {
       billing: {
         ...TEAM_PAID,
         billing: {
-          status: 'subscribed',
-          endsAt: '2027-03-01T00:00:00.000Z',
+          status: 'active',
+          cancelAt: '2027-03-01T00:00:00.000Z',
           nextCharge: { dueAt: '2027-02-01T00:00:00.000Z', amount: 3000, currency: 'usd' },
         },
       },
@@ -1486,7 +1493,9 @@ describe('Workspace Billing', () => {
   });
 
   test('an owner whose subscription row lacks the next bill during the trial sees no bill date guessed from the trial', async () => {
-    mountBilling({ billing: { ...CARD_ADDED, billing: NEXT_BILL_UNAVAILABLE } });
+    mountBilling({
+      billing: { ...CARD_ADDED, billing: { ...NEXT_BILL_UNAVAILABLE, status: 'trialing' } },
+    });
 
     const card = await screen.findByTestId('billing-plan-card');
     expect(screen.getByText('Next bill is unavailable.')).toBeTruthy();
@@ -1497,7 +1506,7 @@ describe('Workspace Billing', () => {
     const h = mountBilling({
       billing: {
         ...TEAM_PAID,
-        billing: { ...PAYMENT_FAILED, endsAt: '2027-02-01T12:00:00.000Z' },
+        billing: { ...PAYMENT_FAILED, cancelAt: '2027-02-01T12:00:00.000Z' },
       },
     });
 
@@ -1962,7 +1971,7 @@ describe('Workspace Billing', () => {
         CREATOR_PLAN,
         {
           ...MAX_PLAN,
-          prices: [{ period: 'month', amount: null, currency: 'usd', perSeat: false }],
+          prices: [{ interval: 'month', unitAmount: null, currency: 'usd', perSeat: false }],
         },
         TEAMS_PRO_PLAN,
       ],
@@ -2325,8 +2334,8 @@ describe('Workspace Billing', () => {
         billing: {
           plan: TRIAL_PLAN,
           billing: {
-            status: 'subscribed',
-            endsAt: null,
+            status: 'trialing',
+            cancelAt: null,
             price: ownPrice('year', true),
             nextCharge: { dueAt: TRIAL_END, amount: 36000, currency: 'usd' },
           },
@@ -2365,8 +2374,8 @@ describe('Workspace Billing', () => {
         billing: {
           plan: { id: PLAN_IDS.max, name: 'Max', trial: null },
           billing: {
-            status: 'subscribed',
-            endsAt: null,
+            status: 'active',
+            cancelAt: null,
             price: ownPrice('year', false),
             nextCharge: { dueAt: SWITCH_DATE, amount: 12000, currency: 'usd' },
           },
@@ -2410,7 +2419,7 @@ describe('Workspace Billing', () => {
         role: 'owner',
         billing: {
           ...TEAM_PAID,
-          billing: { ...TEAM_PAID.billing, endsAt: '2027-02-01T00:00:00.000Z', nextCharge: null },
+          billing: { ...TEAM_PAID.billing, cancelAt: '2027-02-01T00:00:00.000Z', nextCharge: null },
         },
         plans: undefined,
       },
@@ -2481,14 +2490,14 @@ describe('Workspace Billing', () => {
     await h.user.click(max.getByRole('button', { name: 'Upgrade to Max' }));
 
     await vi.waitFor(() => expect(h.leave).toHaveBeenCalledWith(h.fake.sessionUrls.checkout));
-    expect(checkoutBodies(h.fake)).toEqual([{ period: 'year' }]);
+    expect(checkoutBodies(h.fake)).toEqual([{ interval: 'year' }]);
   });
 
   test('a yearly Checkout refused because the plan has no yearly price any more says so at the button', async () => {
     const h = mountBilling();
     h.fake.failNext('workspaces.billing.checkout.create', {
       status: 409,
-      data: { reason: 'period_not_offered', retryable: false, reasons: ['period_not_offered'] },
+      data: { reason: 'interval_not_offered', retryable: false, reasons: ['interval_not_offered'] },
     });
 
     const plan = within(await screen.findByRole('region', { name: 'Plan' }));

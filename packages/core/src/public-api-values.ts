@@ -67,12 +67,12 @@ export function knownWorkspaceKind(kind: string): WorkspaceKind | undefined {
   return WORKSPACE_KINDS.find((known) => known === kind);
 }
 
-export const PLAN_PRICE_PERIODS = ['month', 'year'] as const;
+export const PLAN_PRICE_INTERVALS = ['month', 'year'] as const;
 
-export type PlanPricePeriod = (typeof PLAN_PRICE_PERIODS)[number];
+export type PlanPriceInterval = (typeof PLAN_PRICE_INTERVALS)[number];
 
-export function knownPlanPricePeriod(period: string): PlanPricePeriod | undefined {
-  return PLAN_PRICE_PERIODS.find((known) => known === period);
+export function knownPlanPriceInterval(interval: string): PlanPriceInterval | undefined {
+  return PLAN_PRICE_INTERVALS.find((known) => known === interval);
 }
 
 export const SHORTEST_CHECKOUT_TRIAL_MS = 48 * 60 * 60 * 1000;
@@ -129,9 +129,10 @@ export function subscriptionEnded(status: StripeSubscriptionStatus | null): bool
 
 export interface WorkspaceBillingState {
   readonly status: StripeSubscriptionStatus | null;
+  readonly inTrial: boolean;
 }
 
-export const PUBLIC_BILLING_STATUSES = ['subscribed', 'past_due'] as const;
+export const PUBLIC_BILLING_STATUSES = ['trialing', 'active', 'past_due'] as const;
 
 export type PublicBillingStatus = (typeof PUBLIC_BILLING_STATUSES)[number];
 
@@ -139,12 +140,14 @@ export const PUBLIC_TRIAL_STATUSES = ['active', 'ended_early'] as const;
 
 export type PublicTrialStatus = (typeof PUBLIC_TRIAL_STATUSES)[number];
 
-export function publicBilling(workspace: {
+export function publicBilling({
+  billing,
+}: {
   readonly billing: WorkspaceBillingState | null;
 }): { readonly status: PublicBillingStatus } | null {
-  const status = workspace.billing?.status ?? null;
-  if (!subscriptionGrantsPlan(status)) return null;
-  return { status: status === 'past_due' ? 'past_due' : 'subscribed' };
+  if (billing === null || !subscriptionGrantsPlan(billing.status)) return null;
+  if (billing.status === 'past_due') return { status: 'past_due' };
+  return { status: billing.inTrial ? 'trialing' : 'active' };
 }
 
 export const INVITATIONS_PER_INVITER_PER_DAY = 100;

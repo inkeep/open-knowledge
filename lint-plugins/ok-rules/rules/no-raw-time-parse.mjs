@@ -15,6 +15,7 @@ const API_TIME_FIELDS = new Set([
   'lastOpenedAt',
   'trialEndsAt',
   'endsAt',
+  'cancelAt',
   'dueAt',
   'readOnlyAt',
   'approvedAt',

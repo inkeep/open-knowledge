@@ -311,7 +311,7 @@ describe('Invite people to a brain', () => {
     const h = mountPeople(docs(), {
       ...OWNER_OF_ACME,
       plan: { id: PLAN_IDS.teamsPro, name: 'Teams Pro', trial: null },
-      billing: { status: 'subscribed', endsAt: null },
+      billing: { status: 'active', cancelAt: null },
     });
     const dialog = await openInvite(h);
     await choose(h, dialog, 'Bea');

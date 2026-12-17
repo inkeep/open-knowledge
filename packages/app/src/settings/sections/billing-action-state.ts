@@ -5,13 +5,13 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import {
   NO_BILLING_ACCOUNT_REASON,
-  type PlanPricePeriod,
+  type PlanPriceInterval,
 } from '@inkeep/openknowledge-core/public-api-values';
 
 type PortalOrigin = 'card' | 'change' | 'switch';
 
 type StripeTarget =
-  | { readonly action: 'checkout'; readonly period: PlanPricePeriod }
+  | { readonly action: 'checkout'; readonly interval: PlanPriceInterval }
   | { readonly action: 'portal'; readonly from: PortalOrigin };
 
 type TrialEndTarget = { readonly action: 'trial-end'; readonly fallback: string };
@@ -24,7 +24,7 @@ export type BillingActionTarget = StripeTarget | TrialTarget;
 
 const STRIPE_SESSION_FAILURE_REASONS = [
   REASON.billing_not_configured,
-  REASON.period_not_offered,
+  REASON.interval_not_offered,
   REASON.not_switchable,
   REASON.switch_after_trial,
   NO_BILLING_ACCOUNT_REASON,

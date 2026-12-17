@@ -5,10 +5,10 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import {
   checkoutKeepsTrial,
-  knownPlanPricePeriod,
+  knownPlanPriceInterval,
   knownWorkspaceKind,
   NO_BILLING_ACCOUNT_REASON,
-  type PlanPricePeriod,
+  type PlanPriceInterval,
 } from '@inkeep/openknowledge-core/public-api-values';
 import { plural, t } from '@lingui/core/macro';
 import { Trans, useLingui } from '@lingui/react/macro';
@@ -165,9 +165,9 @@ type PlanChange =
   | { readonly state: 'card-added' | 'paid' }
   | { readonly state: 'trial'; readonly trialEndsAt: string };
 
-interface PeriodChoice {
-  readonly period: PlanPricePeriod;
-  readonly choose: (period: PlanPricePeriod) => void;
+interface IntervalChoice {
+  readonly interval: PlanPriceInterval;
+  readonly choose: (interval: PlanPriceInterval) => void;
 }
 
 interface TrialRejoin {
@@ -236,8 +236,8 @@ export function WorkspaceBillingSection({
 }: WorkspaceBillingSectionProps) {
   const [capturedReturn] = useState(returned);
   const checkoutOnArrival = browserBillingUrl === null && capturedReturn?.kind === 'checkout-start';
-  const checkoutPeriod =
-    capturedReturn?.kind === 'checkout-start' ? capturedReturn.period : 'month';
+  const checkoutInterval =
+    capturedReturn?.kind === 'checkout-start' ? capturedReturn.interval : 'month';
   const pricedSeats =
     capturedReturn?.kind === 'checkout-cancelled' ? capturedReturn.pricedSeats : null;
   useEffect(() => {
@@ -329,7 +329,7 @@ export function WorkspaceBillingSection({
       leave={leave}
       browserBillingUrl={managesBilling ? browserBillingUrl : null}
       checkoutOnArrival={checkoutOnArrival}
-      checkoutPeriod={checkoutPeriod}
+      checkoutInterval={checkoutInterval}
       pricedSeats={pricedSeats}
       membersLink={membersLink}
       storageRow={storageRow}
@@ -444,7 +444,7 @@ function announceConfirmed(
 }
 
 type StripeSessionRequest = (
-  | { readonly action: 'checkout'; readonly period: PlanPricePeriod }
+  | { readonly action: 'checkout'; readonly interval: PlanPriceInterval }
   | { readonly action: 'portal'; readonly switchTo: 'year' | null }
 ) & { readonly navigation: 'assign' | 'replace' };
 
@@ -469,7 +469,7 @@ function useStripeSessions(host: SettingsWriteHost, scope: SettingsLayerScope<'w
       try {
         return await host.accountApi.workspaces.billing.checkout.create({
           workspaceId,
-          period: request.period,
+          interval: request.interval,
         });
       } catch (error) {
         if (!checkoutRefusedAsSubscribed(error) || shownWorkspace.current !== workspaceId)
@@ -487,7 +487,7 @@ function stripeSessionMessage(reason: StripeSessionFailure, switching: boolean):
   switch (reason) {
     case REASON.billing_not_configured:
       return t(REASON_COPY.billing_not_configured());
-    case REASON.period_not_offered:
+    case REASON.interval_not_offered:
       return switching
         ? t`Annual billing isn't available right now.`
         : t`This billing period can't be bought right now. Choose the other one.`;
@@ -555,7 +555,7 @@ function BillingPage({
   leave,
   browserBillingUrl,
   checkoutOnArrival,
-  checkoutPeriod,
+  checkoutInterval,
   pricedSeats,
   membersLink,
   storageRow,
@@ -572,7 +572,7 @@ function BillingPage({
   readonly leave: (url: string) => void;
   readonly browserBillingUrl: string | null;
   readonly checkoutOnArrival: boolean;
-  readonly checkoutPeriod: PlanPricePeriod;
+  readonly checkoutInterval: PlanPriceInterval;
   readonly pricedSeats: number | null;
   readonly membersLink: ReactNode;
   readonly storageRow: ReactNode;
@@ -609,24 +609,25 @@ function BillingPage({
     managesBilling &&
     monthlyPrice(details.plans.paid) !== null &&
     (state === 'trial' || state === 'no-subscription' || state === 'read-only');
-  const [chosenPeriod, choosePeriod] = useState(checkoutPeriod);
-  const period = offeredPrice(details.plans.paid, chosenPeriod) === null ? 'month' : chosenPeriod;
-  const chooseClearingCheckoutRefusal = (next: PlanPricePeriod) => {
-    choosePeriod(next);
+  const [chosenInterval, chooseInterval] = useState(checkoutInterval);
+  const interval =
+    offeredPrice(details.plans.paid, chosenInterval) === null ? 'month' : chosenInterval;
+  const chooseClearingCheckoutRefusal = (next: PlanPriceInterval) => {
+    chooseInterval(next);
     if (
       action.kind === 'failed' &&
       action.action === 'checkout' &&
-      action.reason === REASON.period_not_offered &&
-      action.period !== next
+      action.reason === REASON.interval_not_offered &&
+      action.interval !== next
     ) {
       clearFailureToast();
       send({ kind: 'dismissed' });
     }
   };
-  const periodChoice =
+  const intervalChoice =
     offeredPrice(details.plans.paid, 'year') === null
       ? null
-      : { period, choose: chooseClearingCheckoutRefusal };
+      : { interval, choose: chooseClearingCheckoutRefusal };
   const seatsSinceCheckout = canAddCard ? changedBilledSeats(seats, pricedSeats) : null;
   const restorableUntil =
     managesBilling && state === 'free' ? leftTrialEnd(details.trial, now) : null;
@@ -658,7 +659,7 @@ function BillingPage({
     start(target, () =>
       sessions.mutate(
         target.action === 'checkout'
-          ? { action: 'checkout', period: target.period, navigation }
+          ? { action: 'checkout', interval: target.interval, navigation }
           : { action: 'portal', switchTo: target.from === 'switch' ? 'year' : null, navigation },
         {
           onSuccess: ({ url }) => {
@@ -694,9 +695,9 @@ function BillingPage({
               }),
             ),
         };
-  const openCheckout = () => openStripe({ action: 'checkout', period });
+  const openCheckout = () => openStripe({ action: 'checkout', interval });
   const openCheckoutOnArrival = useEffectEvent(() =>
-    openStripe({ action: 'checkout', period }, 'replace'),
+    openStripe({ action: 'checkout', interval }, 'replace'),
   );
   const checkoutStarted = useRef(false);
   useEffect(() => {
@@ -714,7 +715,7 @@ function BillingPage({
     browserBillingUrl === null &&
     (state === 'paid' ||
       (state === 'card-added' && trialEndDate !== null && checkoutKeepsTrial(trialEndDate, now))) &&
-    details.billing?.price?.period === 'month' &&
+    details.billing?.price?.interval === 'month' &&
     offeredPrice(details.plans.paid, 'year') !== null
       ? () => openStripe({ action: 'portal', from: 'switch' })
       : null;
@@ -815,8 +816,8 @@ function BillingPage({
         busy={busy}
         checkoutPending={checkoutPending}
         openCheckout={openCheckout}
-        period={period}
-        periodChoice={periodChoice}
+        interval={interval}
+        intervalChoice={intervalChoice}
         portalPending={portalPending}
         openPortal={openPortal}
         switchToYearly={switchToYearly}
@@ -841,8 +842,8 @@ function BillingPage({
           busy={busy}
           checkoutPending={checkoutPending}
           openCheckout={openCheckout}
-          period={period}
-          periodChoice={periodChoice}
+          interval={interval}
+          intervalChoice={intervalChoice}
           rejoin={rejoin}
           headingRef={planHeading}
           actionHeld={returnPolling && restorableUntil !== null}
@@ -957,7 +958,7 @@ function StateNote({
   const { i18n } = useLingui();
   const fallback = freePlan?.name;
   const currentPlan = details.plan.name ?? details.plan.id;
-  const scheduledEnd = details.billing?.endsAt ?? null;
+  const scheduledEnd = details.billing?.cancelAt ?? null;
   const scheduledEndDate = scheduledEnd === null ? null : billingDate(scheduledEnd, i18n.locale);
   if (state === 'payment-failed')
     return (
@@ -1085,9 +1086,9 @@ function brainCount(count: number): string {
 }
 
 function priceText(price: BillingPrice | null, locale: string): string | null {
-  if (price === null || price.amount === null) return null;
-  const amount = minorUnitAmount(price.amount, price.currency, locale);
-  switch (knownPlanPricePeriod(price.period)) {
+  if (price === null || price.unitAmount === null) return null;
+  const amount = minorUnitAmount(price.unitAmount, price.currency, locale);
+  switch (knownPlanPriceInterval(price.interval)) {
     case 'month':
       return price.perSeat ? t`${amount} per seat a month` : t`${amount} a month`;
     case 'year':
@@ -1102,27 +1103,27 @@ function yearlySaving(
   yearly: BillingPrice | null,
   locale: string,
 ): string | null {
-  if (monthly?.amount == null || yearly?.amount == null) return null;
+  if (monthly?.unitAmount == null || yearly?.unitAmount == null) return null;
   if (monthly.currency !== yearly.currency || monthly.perSeat !== yearly.perSeat) return null;
-  if (monthly.amount <= 0 || yearly.amount <= 0) return null;
-  const exact = (1 - yearly.amount / (monthly.amount * 12)) * 100;
+  if (monthly.unitAmount <= 0 || yearly.unitAmount <= 0) return null;
+  const exact = (1 - yearly.unitAmount / (monthly.unitAmount * 12)) * 100;
   if (exact < 1) return null;
   const saved = Math.min(Math.round(exact), 99);
   return new Intl.NumberFormat(locale || undefined, { style: 'percent' }).format(saved / 100);
 }
 
-function BillingPeriodChoice({
+function BillingIntervalChoice({
   choice,
   disabled,
 }: {
-  readonly choice: PeriodChoice;
+  readonly choice: IntervalChoice;
   readonly disabled: boolean;
 }) {
   const { t: translate } = useLingui();
   return (
-    <SegmentedRadioGroup<PlanPricePeriod>
+    <SegmentedRadioGroup<PlanPriceInterval>
       aria-label={translate`Billing period`}
-      value={choice.period}
+      value={choice.interval}
       disabled={disabled}
       onValueChange={choice.choose}
     >
@@ -1155,7 +1156,7 @@ function ActionWithFailure({
   );
 }
 
-function PeriodCheckoutRow({
+function IntervalCheckoutRow({
   choice,
   prices,
   saving,
@@ -1164,8 +1165,8 @@ function PeriodCheckoutRow({
   failure,
   disabled,
 }: {
-  readonly choice: PeriodChoice;
-  readonly prices: Readonly<Record<PlanPricePeriod, string | null>>;
+  readonly choice: IntervalChoice;
+  readonly prices: Readonly<Record<PlanPriceInterval, string | null>>;
   readonly saving: string | null;
   readonly trialNote: boolean;
   readonly action: ReactNode;
@@ -1175,50 +1176,50 @@ function PeriodCheckoutRow({
   const { t: translate } = useLingui();
   const id = useId();
   const options = [
-    { period: 'month', label: <Trans>Monthly</Trans>, saving: null },
-    { period: 'year', label: <Trans>Yearly</Trans>, saving },
+    { interval: 'month', label: <Trans>Monthly</Trans>, saving: null },
+    { interval: 'year', label: <Trans>Yearly</Trans>, saving },
   ] as const;
   const noteId = `${id}-note`;
-  const describedBy = (period: PlanPricePeriod, saved: string | null) =>
-    saved === null ? `${id}-${period}-price` : `${id}-${period}-price ${id}-${period}-saving`;
+  const describedBy = (interval: PlanPriceInterval, saved: string | null) =>
+    saved === null ? `${id}-${interval}-price` : `${id}-${interval}-price ${id}-${interval}-saving`;
   return (
     <SettingsSearchRow entry={null}>
-      <RowRadioGroup<PlanPricePeriod>
+      <RowRadioGroup<PlanPriceInterval>
         aria-label={translate`Billing period`}
         aria-describedby={trialNote ? noteId : undefined}
-        value={choice.period}
+        value={choice.interval}
         disabled={disabled}
         onValueChange={choice.choose}
       >
-        {options.map(({ period, label, saving: saved }) => (
+        {options.map(({ interval, label, saving: saved }) => (
           <label
-            key={period}
-            htmlFor={`${id}-${period}-radio`}
-            className={`group/period ${SETTINGS_ROW_BOX_CLASS} flex cursor-pointer items-start gap-3 has-data-checked:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50`}
+            key={interval}
+            htmlFor={`${id}-${interval}-radio`}
+            className={`group/interval ${SETTINGS_ROW_BOX_CLASS} flex cursor-pointer items-start gap-3 has-data-checked:bg-primary/5 has-data-disabled:cursor-not-allowed has-data-disabled:opacity-50`}
           >
             <RadioGroupItem
-              id={`${id}-${period}-radio`}
-              value={period}
-              aria-labelledby={`${id}-${period}`}
-              aria-describedby={describedBy(period, saved)}
+              id={`${id}-${interval}-radio`}
+              value={interval}
+              aria-labelledby={`${id}-${interval}`}
+              aria-describedby={describedBy(interval, saved)}
               className="mt-0.5"
             />
             <span className="flex min-w-0 flex-col gap-0.5">
               <span className="flex flex-wrap items-center gap-1.5">
                 <span
-                  id={`${id}-${period}`}
-                  className="text-sm leading-snug font-medium group-has-data-checked/period:text-primary"
+                  id={`${id}-${interval}`}
+                  className="text-sm leading-snug font-medium group-has-data-checked/interval:text-primary"
                 >
                   {label}
                 </span>
                 {saved === null ? null : (
-                  <Badge variant="success" id={`${id}-${period}-saving`}>
+                  <Badge variant="success" id={`${id}-${interval}-saving`}>
                     <Trans>Save {saved}</Trans>
                   </Badge>
                 )}
               </span>
-              <span id={`${id}-${period}-price`} className={SETTINGS_ROW_DESCRIPTION_CLASS}>
-                {prices[period] ?? <Trans>Price unavailable</Trans>}
+              <span id={`${id}-${interval}-price`} className={SETTINGS_ROW_DESCRIPTION_CLASS}>
+                {prices[interval] ?? <Trans>Price unavailable</Trans>}
               </span>
             </span>
           </label>
@@ -1250,8 +1251,8 @@ function PlanSections({
   busy,
   checkoutPending,
   openCheckout,
-  period,
-  periodChoice,
+  interval,
+  intervalChoice,
   portalPending,
   openPortal,
   switchToYearly,
@@ -1278,8 +1279,8 @@ function PlanSections({
   busy: boolean;
   checkoutPending: boolean;
   openCheckout: () => void;
-  period: PlanPricePeriod;
-  periodChoice: PeriodChoice | null;
+  interval: PlanPriceInterval;
+  intervalChoice: IntervalChoice | null;
   portalPending: boolean;
   openPortal: () => void;
   switchToYearly: (() => void) | null;
@@ -1301,18 +1302,18 @@ function PlanSections({
   const plan = details.plan.name ?? details.plan.id;
   const managesSubscription =
     state === 'card-added' || state === 'paid' || state === 'payment-failed';
-  const endsAt = details.billing?.endsAt ?? null;
-  const endDate = endsAt === null ? null : billingDate(endsAt, locale);
-  const choosesPeriod = canAddCard && periodChoice !== null;
+  const cancelAt = details.billing?.cancelAt ?? null;
+  const endDate = cancelAt === null ? null : billingDate(cancelAt, locale);
+  const choosesInterval = canAddCard && intervalChoice !== null;
   const actionLabel = canAddCard ? (
-    !choosesPeriod ? (
+    !choosesInterval ? (
       <Trans>Add a card</Trans>
-    ) : period === 'year' ? (
+    ) : interval === 'year' ? (
       <Trans>Continue with yearly</Trans>
     ) : (
       <Trans>Continue with monthly</Trans>
     )
-  ) : state === 'ending' || (state === 'payment-failed' && endsAt !== null) ? (
+  ) : state === 'ending' || (state === 'payment-failed' && cancelAt !== null) ? (
     paidPlanIsFree(details) ? (
       <Trans>Keep subscription</Trans>
     ) : (
@@ -1325,7 +1326,7 @@ function PlanSections({
   const action =
     !managesBilling || actionLabel === null ? null : browserBillingUrl !== null ? (
       <BillingBrowserLink
-        href={canAddCard ? billingCheckoutHref(browserBillingUrl, period) : browserBillingUrl}
+        href={canAddCard ? billingCheckoutHref(browserBillingUrl, interval) : browserBillingUrl}
         focusFallback={headingRef}
       >
         {actionLabel}
@@ -1347,7 +1348,7 @@ function PlanSections({
     subscription !== null
       ? (subscription.price ?? null)
       : canAddCard
-        ? offeredPrice(paid, period)
+        ? offeredPrice(paid, interval)
         : monthlyPrice(paid),
     locale,
   );
@@ -1452,10 +1453,10 @@ function PlanSections({
         <Trans>Talk to sales</Trans>
       </TextLink>
     );
-  const headerAction = choosesPeriod ? null : action;
+  const headerAction = choosesInterval ? null : action;
   const planActions =
     headerAction === null && changePlan === null ? null : (
-      <ActionWithFailure failure={state === 'free' || choosesPeriod ? null : failure}>
+      <ActionWithFailure failure={state === 'free' || choosesInterval ? null : failure}>
         <div className="flex flex-wrap justify-end gap-2">
           {headerAction}
           {changePlan}
@@ -1491,9 +1492,9 @@ function PlanSections({
               </span>
             )}
           </SettingsActionRow>
-          {canAddCard && periodChoice !== null ? (
-            <PeriodCheckoutRow
-              choice={periodChoice}
+          {canAddCard && intervalChoice !== null ? (
+            <IntervalCheckoutRow
+              choice={intervalChoice}
               prices={{
                 month: priceText(offeredPrice(paid, 'month'), locale),
                 year: priceText(offeredPrice(paid, 'year'), locale),
@@ -1630,23 +1631,23 @@ function freePrice(): PlanPrice {
 }
 
 function planPrice(price: BillingPrice | null, locale: string): PlanPrice {
-  const period = price === null ? undefined : knownPlanPricePeriod(price.period);
-  if (price === null || price.amount === null || period === undefined)
+  const interval = price === null ? undefined : knownPlanPriceInterval(price.interval);
+  if (price === null || price.unitAmount === null || interval === undefined)
     return { kind: 'unavailable' };
   return {
     kind: 'recurring',
-    amount: minorUnitAmount(price.amount, price.currency, locale),
+    amount: minorUnitAmount(price.unitAmount, price.currency, locale),
     perSeat: price.perSeat === true,
-    period,
+    interval,
   };
 }
 
 function freeTrialPrice(price: BillingPrice | null, locale: string): PlanPrice {
-  if (price === null || price.amount === null) return { kind: 'unavailable' };
+  if (price === null || price.unitAmount === null) return { kind: 'unavailable' };
   return {
     kind: 'trial',
     zero: minorUnitAmount(0, price.currency, locale),
-    amount: minorUnitAmount(price.amount, price.currency, locale),
+    amount: minorUnitAmount(price.unitAmount, price.currency, locale),
     perSeat: price.perSeat === true,
   };
 }
@@ -1659,8 +1660,8 @@ function PlansSection({
   busy,
   checkoutPending,
   openCheckout,
-  period,
-  periodChoice,
+  interval,
+  intervalChoice,
   rejoin,
   headingRef,
   actionHeld,
@@ -1674,8 +1675,8 @@ function PlansSection({
   busy: boolean;
   checkoutPending: boolean;
   openCheckout: () => void;
-  period: PlanPricePeriod;
-  periodChoice: PeriodChoice | null;
+  interval: PlanPriceInterval;
+  intervalChoice: IntervalChoice | null;
   rejoin: TrialRejoin | null;
   headingRef: RefObject<HTMLHeadingElement | null>;
   actionHeld: boolean;
@@ -1718,7 +1719,7 @@ function PlansSection({
   );
   const trialEnd = rejoin === null ? null : billingDate(rejoin.until, locale);
   const choice =
-    upgrade === null || rejoin !== null || browserBillingUrl !== null ? null : periodChoice;
+    upgrade === null || rejoin !== null || browserBillingUrl !== null ? null : intervalChoice;
   return (
     <SettingsSectionLayout entry="billing.plans" searchUnit="whole">
       <PlanChoices
@@ -1731,13 +1732,13 @@ function PlansSection({
             plan: paid,
             price:
               rejoin === null
-                ? planPrice(offeredPrice(paid, choice === null ? 'month' : period), locale)
+                ? planPrice(offeredPrice(paid, choice === null ? 'month' : interval), locale)
                 : freeTrialPrice(monthlyPrice(paid), locale),
             action: upgrade,
             failure,
             ...(choice === null
               ? {}
-              : { periodChoice: <BillingPeriodChoice choice={choice} disabled={busy} /> }),
+              : { intervalChoice: <BillingIntervalChoice choice={choice} disabled={busy} /> }),
             ...(trialEnd === null
               ? {}
               : {

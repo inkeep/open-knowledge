@@ -205,7 +205,7 @@ describe('Workspace deletion', () => {
 
   test('the dialog warns that a subscribed workspace loses its subscription with no refund', async () => {
     const h = mountGeneral({
-      workspaces: [{ ...ACME, billing: { status: 'subscribed', endsAt: null } }, GLOBEX],
+      workspaces: [{ ...ACME, billing: { status: 'active', cancelAt: null } }, GLOBEX],
     });
     const dialog = await openDialog(h);
     expect(dialog.textContent).toContain(

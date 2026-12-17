@@ -142,7 +142,7 @@ describe('the Billing settings route', () => {
   });
 
   test('a workspace with a card sees storage usage at 90% of its asset limit', async () => {
-    mountBillingPage({ status: 'subscribed', endsAt: null }, 45);
+    mountBillingPage({ status: 'trialing', cancelAt: null }, 45);
 
     const card = within(await screen.findByTestId('billing-plan-card'));
     const limits = within(await card.findByRole('region', { name: 'Plan limits' }));

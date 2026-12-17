@@ -15,17 +15,22 @@ const UNTIL = '2027-01-01T12:00:00.000Z';
 
 const STATES = {
   idle: IDLE_BILLING_ACTION,
-  'working checkout': { kind: 'working', action: 'checkout', period: 'month' },
+  'working checkout': { kind: 'working', action: 'checkout', interval: 'month' },
   'working portal from card': { kind: 'working', action: 'portal', from: 'card' },
   'working portal from change': { kind: 'working', action: 'portal', from: 'change' },
   'working trial end': { kind: 'working', action: 'trial-end', fallback: 'Creator' },
   'working trial restore': { kind: 'working', action: 'trial-restore', until: UNTIL },
-  'leaving checkout': { kind: 'leaving', action: 'checkout', period: 'month' },
+  'leaving checkout': { kind: 'leaving', action: 'checkout', interval: 'month' },
   'leaving portal from card': { kind: 'leaving', action: 'portal', from: 'card' },
   'leaving portal from change': { kind: 'leaving', action: 'portal', from: 'change' },
   'changed trial end': { kind: 'changed', action: 'trial-end', fallback: 'Creator' },
   'changed trial restore': { kind: 'changed', action: 'trial-restore', until: UNTIL },
-  'failed checkout': { kind: 'failed', action: 'checkout', period: 'month', reason: 'unavailable' },
+  'failed checkout': {
+    kind: 'failed',
+    action: 'checkout',
+    interval: 'month',
+    reason: 'unavailable',
+  },
   'failed portal from card': {
     kind: 'failed',
     action: 'portal',
@@ -55,7 +60,7 @@ const STATES = {
 type StateName = keyof typeof STATES;
 
 const EVENTS = {
-  'start checkout': { kind: 'started', target: { action: 'checkout', period: 'month' } },
+  'start checkout': { kind: 'started', target: { action: 'checkout', interval: 'month' } },
   'stripe opened': { kind: 'stripe-opened' },
   'trial changed': { kind: 'trial-changed' },
   refused: { kind: 'refused', error: new TypeError('Failed to fetch') },

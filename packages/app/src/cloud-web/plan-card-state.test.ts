@@ -11,7 +11,7 @@ import { planCardState } from './plan-card-state';
 import type { ShellWorkspace } from './shell-lists';
 
 const NOW = Date.parse('2026-11-02T09:30:00.000Z');
-const SUBSCRIBED = { status: 'subscribed', endsAt: null };
+const SUBSCRIBED = { status: 'active', cancelAt: null };
 
 function workspace(
   plan: NonNullable<ShellWorkspace['plan']>,
@@ -70,7 +70,7 @@ describe('the sidebar plan card', () => {
   test('hides once a card is added, for a paid plan in good standing and without billing', () => {
     expect(
       planCardState(
-        workspace(TEAMS_PRO_PLAN, { trial: TRIAL, billing: SUBSCRIBED }),
+        workspace(TEAMS_PRO_PLAN, { trial: TRIAL, billing: { ...SUBSCRIBED, status: 'trialing' } }),
         PLAN_OFFERS,
         NOW,
       ),

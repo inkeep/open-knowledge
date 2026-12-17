@@ -5,8 +5,8 @@ import {
   whyNot,
 } from '@inkeep/openknowledge-core/public-api';
 import {
-  knownPlanPricePeriod,
-  type PlanPricePeriod,
+  knownPlanPriceInterval,
+  type PlanPriceInterval,
 } from '@inkeep/openknowledge-core/public-api-values';
 import type { KindOffer, OfferedPlan } from '@/lib/plan-offers';
 import { msUntil } from '@/lib/time';
@@ -52,7 +52,7 @@ export function workspaceAccessOf(
 }
 
 export type BillingArrival =
-  | { readonly kind: 'checkout-start'; readonly period: PlanPricePeriod }
+  | { readonly kind: 'checkout-start'; readonly interval: PlanPriceInterval }
   | { readonly kind: 'checkout-success' }
   | { readonly kind: 'checkout-cancelled'; readonly pricedSeats: number | null }
   | { readonly kind: 'portal-return' };
@@ -61,32 +61,34 @@ const BILLING_CHECKOUT_START = 'start';
 
 export interface BillingCheckoutStart {
   readonly checkout: typeof BILLING_CHECKOUT_START;
-  readonly period?: PlanPricePeriod;
+  readonly interval?: PlanPriceInterval;
 }
 
 export interface BillingSearch {
   readonly checkout?: typeof BILLING_CHECKOUT_START | 'success' | 'cancelled';
-  readonly period?: PlanPricePeriod;
+  readonly interval?: PlanPriceInterval;
   readonly seats?: number;
   readonly portal?: 'return';
 }
 
-function searchedPeriod(search: Readonly<Record<string, unknown>>): PlanPricePeriod | undefined {
-  return typeof search.period === 'string' ? knownPlanPricePeriod(search.period) : undefined;
+function searchedInterval(
+  search: Readonly<Record<string, unknown>>,
+): PlanPriceInterval | undefined {
+  return typeof search.interval === 'string' ? knownPlanPriceInterval(search.interval) : undefined;
 }
 
 export function billingCheckoutStart(
   search: Readonly<Record<string, unknown>>,
 ): Partial<BillingCheckoutStart> {
   if (search.checkout !== BILLING_CHECKOUT_START) return {};
-  const period = searchedPeriod(search);
-  return { checkout: BILLING_CHECKOUT_START, ...(period === undefined ? {} : { period }) };
+  const interval = searchedInterval(search);
+  return { checkout: BILLING_CHECKOUT_START, ...(interval === undefined ? {} : { interval }) };
 }
 
-export function billingCheckoutHref(href: string, period: PlanPricePeriod): string {
+export function billingCheckoutHref(href: string, interval: PlanPriceInterval): string {
   const url = new URL(href);
   url.searchParams.set('checkout', BILLING_CHECKOUT_START);
-  if (period !== 'month') url.searchParams.set('period', period);
+  if (interval !== 'month') url.searchParams.set('interval', interval);
   return url.href;
 }
 
@@ -97,7 +99,7 @@ export function billingSearch(search: Readonly<Record<string, unknown>>): Billin
     search.checkout === 'cancelled'
       ? search.checkout
       : undefined;
-  const period = checkout === BILLING_CHECKOUT_START ? searchedPeriod(search) : undefined;
+  const interval = checkout === BILLING_CHECKOUT_START ? searchedInterval(search) : undefined;
   const seats =
     typeof search.seats === 'number' && Number.isSafeInteger(search.seats) && search.seats > 0
       ? search.seats
@@ -105,7 +107,7 @@ export function billingSearch(search: Readonly<Record<string, unknown>>): Billin
   const portal = search.portal === 'return' ? search.portal : undefined;
   return {
     ...(checkout === undefined ? {} : { checkout }),
-    ...(period === undefined ? {} : { period }),
+    ...(interval === undefined ? {} : { interval }),
     ...(seats === undefined ? {} : { seats }),
     ...(portal === undefined ? {} : { portal }),
   };
@@ -113,7 +115,7 @@ export function billingSearch(search: Readonly<Record<string, unknown>>): Billin
 
 export function billingArrivalOf(search: BillingSearch): BillingArrival | null {
   if (search.checkout === BILLING_CHECKOUT_START)
-    return { kind: 'checkout-start', period: search.period ?? 'month' };
+    return { kind: 'checkout-start', interval: search.interval ?? 'month' };
   if (search.checkout === 'success') return { kind: 'checkout-success' };
   if (search.checkout === 'cancelled')
     return { kind: 'checkout-cancelled', pricedSeats: search.seats ?? null };
@@ -155,7 +157,7 @@ export function billingState(
   now: number,
 ): BillingStateKind {
   if (view.billing?.status === 'past_due') return 'payment-failed';
-  if (view.billing !== null && view.billing.endsAt !== null) return 'ending';
+  if (view.billing !== null && view.billing.cancelAt !== null) return 'ending';
   if (isSubscribed(view)) return onTrial(view.trial, now) ? 'card-added' : 'paid';
   if (onTrial(view.trial, now)) return 'trial';
   if (access.state === 'read_only') return 'read-only';

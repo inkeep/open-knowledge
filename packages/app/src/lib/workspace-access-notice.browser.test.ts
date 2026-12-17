@@ -185,7 +185,7 @@ describe('useWorkspaceAccess', () => {
     {
       case: 'a trial a subscription covers',
       trial: { status: 'active' },
-      billing: { status: 'subscribed', endsAt: null },
+      billing: { status: 'trialing', cancelAt: null },
     },
     { case: 'no trial', trial: null, billing: null },
   ] as const)('does not read the workspace again at the trial end for $case', async (listed) => {

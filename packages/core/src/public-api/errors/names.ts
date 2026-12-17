@@ -254,6 +254,7 @@ export const ERROR_NAMES = {
   'invalid-nonce': 'The request’s nonce is not valid.',
   'invalid-origin': "The request's Origin is not allowed.",
   'invalid-record': 'A record of the import is not valid.',
+  'interval-not-offered': "The workspace's plan has no price for the requested billing interval.",
   'invalid-request': 'The request is not valid.',
   'invitation-answered': 'The invitation was already accepted or declined.',
   'invitation-required':
@@ -324,7 +325,6 @@ export const ERROR_NAMES = {
   'path-escape': 'The path resolves outside the brain.',
   'path-not-allowed': 'The local path is outside the folders this command may read.',
   'payload-too-large': 'The request or file is over the size limit.',
-  'period-not-offered': "The workspace's plan has no price for the requested billing period.",
   'personal-workspace-limit': 'The account already has a Personal workspace.',
   'plan-limit': "The workspace's plan limit was reached.",
   'precondition-failed': 'The target changed since the version the request named.',

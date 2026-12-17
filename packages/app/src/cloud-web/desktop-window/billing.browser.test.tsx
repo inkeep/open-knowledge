@@ -80,11 +80,11 @@ test('desktop owners who choose yearly billing send the checkout link to browser
   await userEvent.click(await screen.findByRole('radio', { name: 'Yearly' }));
   const link = screen.getByRole('link', { name: 'Continue with yearly' });
 
-  expect(link).toHaveAttribute('href', `${BROWSER_BILLING_URL}?checkout=start&period=year`);
+  expect(link).toHaveAttribute('href', `${BROWSER_BILLING_URL}?checkout=start&interval=year`);
   await userEvent.click(link);
 
   expect(opened.bridge.requests.openExternal).toEqual([
-    `${BROWSER_BILLING_URL}?checkout=start&period=year`,
+    `${BROWSER_BILLING_URL}?checkout=start&interval=year`,
   ]);
 });
 
@@ -99,7 +99,7 @@ test('desktop admins can read billing details without a browser handoff action',
 test('desktop paid owners open web Billing without starting Checkout', async () => {
   const opened = await openBilling('owner', {
     plan: { id: PLAN_IDS.max, name: 'Max', trial: null },
-    billing: { status: 'subscribed', endsAt: null },
+    billing: { status: 'active', cancelAt: null },
   });
 
   const link = await screen.findByRole('link', { name: 'Manage billing' });

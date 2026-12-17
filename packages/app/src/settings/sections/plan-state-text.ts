@@ -66,15 +66,15 @@ export function planState(
     case 'paid':
       return { name: plan, detail: null };
     case 'payment-failed': {
-      const endsAt = entry.billing?.endsAt ?? null;
-      if (endsAt === null) return { name: plan, detail: t`Payment failed` };
-      const date = billingDate(endsAt, locale);
+      const cancelAt = entry.billing?.cancelAt ?? null;
+      if (cancelAt === null) return { name: plan, detail: t`Payment failed` };
+      const date = billingDate(cancelAt, locale);
       return { name: plan, detail: t`Payment failed, ends ${date}` };
     }
     case 'ending': {
-      const endsAt = entry.billing?.endsAt ?? null;
-      if (endsAt === null) return { name: plan, detail: null };
-      const date = billingDate(endsAt, locale);
+      const cancelAt = entry.billing?.cancelAt ?? null;
+      if (cancelAt === null) return { name: plan, detail: null };
+      const date = billingDate(cancelAt, locale);
       return { name: plan, detail: t`Ends ${date}` };
     }
     case 'free':
