@@ -122,6 +122,7 @@ export interface AssetPlanInput {
   readonly caseRenames: ReadonlyMap<PathFold, AssetId>;
   readonly diskSpellings: ReadonlyMap<PathFold, RelPath>;
   readonly settledAliases: ReadonlyMap<AssetId, RelPath>;
+  readonly renameRecovered: ReadonlySet<AssetId>;
   readonly pairWindowMs: number;
   readonly budget: TickBudget;
   readonly downloadsPausedUntilMs: number;
@@ -844,13 +845,26 @@ function planPairedRow(
       claimed.delete(paired.fold);
     }
   } else {
-    ledger.add('rename', { kind: 'rename-remote', settlement, record, to: paired.relPath });
+    if (!renameRejected(tick, settlement.assetId, paired.relPath)) {
+      releaseRenameHold(tick, settlement.assetId);
+      ledger.add('rename', { kind: 'rename-remote', settlement, record, to: paired.relPath });
+    }
     planContent(tick, row, localAtPair, paired.relPath);
   }
 }
 
+function releaseRenameHold({ ledger, heldAssets }: Tick, assetId: AssetId): void {
+  if (heldAssets.get(assetId)?.fingerprint.kind !== 'rename') return;
+  ledger.add('bookkeeping', { kind: 'release-hold', subject: { kind: 'asset', assetId } });
+}
+
+function renameRejected({ heldAssets }: Tick, assetId: AssetId, to: RelPath): boolean {
+  const hold = heldAssets.get(assetId);
+  return hold?.fingerprint.kind === 'rename' && hold.relPath === to;
+}
+
 function planAbsentRow(
-  { input, ledger }: Tick,
+  { input, ledger, heldAssets }: Tick,
   { settlement, cloud }: Row,
   local: AbsentLocal,
   diverged: boolean,
@@ -869,7 +883,9 @@ function planAbsentRow(
   }
   if (!settledLongEnough) return null;
   if (cloud.kind === 'same' && !cloud.moved) {
-    ledger.add('delete', { kind: 'tombstone-remote', settlement, record });
+    if (heldAssets.get(settlement.assetId)?.reason !== 'cloud-rejected') {
+      ledger.add('delete', { kind: 'tombstone-remote', settlement, record });
+    }
     return null;
   }
   return {
@@ -885,7 +901,7 @@ function planAbsentRow(
 }
 
 function planContent(tick: Tick, row: Row, local: LocalState, at: RelPath | null): void {
-  const { input, ledger, heldPaths } = tick;
+  const { input, ledger, heldPaths, heldAssets } = tick;
   const { settlement, cloud } = row;
   const relPath = at ?? settlement.relPath;
   const fold = pathFold(relPath);
@@ -927,7 +943,8 @@ function planContent(tick: Tick, row: Row, local: LocalState, at: RelPath | null
       const uploadable =
         !heldOnBytes(heldPaths.get(fold), local.sha256) && uploadsAllowed(input, fold);
       if (cloud.kind === 'same') {
-        if (uploadable && ledger.withinUploadBudget(0)) {
+        const rejected = heldAssets.get(settlement.assetId)?.reason === 'cloud-rejected';
+        if (uploadable && !rejected && ledger.withinUploadBudget(0)) {
           ledger.add('upload', {
             kind: 'replace',
             settlement,
@@ -1291,11 +1308,8 @@ function planCreates(
   }
 }
 
-function planCaseRename(
-  { input, ledger, uploadOnly }: Tick,
-  twin: Row,
-  candidate: PresentObservation,
-): void {
+function planCaseRename(tick: Tick, twin: Row, candidate: PresentObservation): void {
+  const { input, ledger, uploadOnly } = tick;
   const { settlement, cloud } = twin;
   if (uploadOnly || cloud.kind === 'deleted' || cloud.moved) return;
   if (input.caseRenames.get(candidate.fold) !== settlement.assetId) return;
@@ -1307,6 +1321,8 @@ function planCaseRename(
     });
     return;
   }
+  if (renameRejected(tick, settlement.assetId, candidate.relPath)) return;
+  releaseRenameHold(tick, settlement.assetId);
   ledger.add('rename', {
     kind: 'rename-remote',
     settlement,
@@ -1857,6 +1873,21 @@ function tooLargeOnCurrentStat(hold: AssetHold, input: AssetPlanInput): PathHold
   };
 }
 
+function carriesLocalChange(assetId: AssetId, input: AssetPlanInput): boolean {
+  const settlement = input.settlements.find((candidate) => candidate.assetId === assetId);
+  if (settlement === undefined) return false;
+  return classifyLocal(settlement, input.disk.get(settlement.relPathFold)).kind !== 'clean';
+}
+
+function backAtSyncedName(assetId: AssetId, input: AssetPlanInput): boolean {
+  const settlement = input.settlements.find((candidate) => candidate.assetId === assetId);
+  return (
+    settlement !== undefined &&
+    input.renameRecovered.has(assetId) &&
+    input.disk.get(settlement.relPathFold)?.state.kind === 'present'
+  );
+}
+
 function fingerprintHolds(
   hold: AssetHold,
   input: AssetPlanInput,
@@ -1876,7 +1907,14 @@ function fingerprintHolds(
       case 'record':
         return (
           sameListedBytes(record, fingerprint) &&
-          pathFold(record.path) === pathFold(fingerprint.path)
+          pathFold(record.path) === pathFold(fingerprint.path) &&
+          (hold.reason !== 'cloud-rejected' || carriesLocalChange(subject.assetId, input))
+        );
+      case 'rename':
+        return (
+          sameListedBytes(record, fingerprint) &&
+          pathFold(record.path) === pathFold(fingerprint.path) &&
+          !backAtSyncedName(subject.assetId, input)
         );
       case 'name':
         return pathFold(record.path) === pathFold(fingerprint.path);
@@ -1924,5 +1962,7 @@ function fingerprintHolds(
       );
     case 'record':
       return true;
+    case 'rename':
+      return false;
   }
 }

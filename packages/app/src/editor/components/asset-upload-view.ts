@@ -40,6 +40,7 @@ import { useAssetUploadStatus } from '@/lib/asset-upload-status';
 import type { CloudBrainRef } from '@/lib/data/clients/clients';
 import { accountQueryPrefix, queryClient } from '@/lib/data/query-client';
 import { isLocalRenderSchemeUrl } from '@/lib/local-render';
+import { keepsCloudCopy } from '../../components/file-tree-pending-uploads';
 import { type ListedStoredFileReason, useOptionalPageList } from '../../components/PageListContext';
 import { isResolvedAssetHref } from '../extensions/link-resolution';
 import {
@@ -73,6 +74,7 @@ export type AssetUploadView =
       readonly relPath: string;
       readonly root: CloudAssetRoot;
       readonly reason: CloudFolderStuckReason;
+      readonly cloudCopyKept?: true;
     };
 
 export type NotReadyAssetUploadView = Exclude<AssetUploadView, { kind: 'ready' }>;
@@ -129,7 +131,9 @@ function daemonFileView(
     case 'leg-paused':
       return PAUSED_VIEWS[status.cause];
     case 'held':
-      return { kind: 'failed', relPath, root, reason: status.reason };
+      return status.cloudCopyKept === true
+        ? { kind: 'failed', relPath, root, reason: status.reason, cloudCopyKept: true }
+        : { kind: 'failed', relPath, root, reason: status.reason };
   }
 }
 
@@ -477,7 +481,8 @@ export function useAssetRequestSrcset(
 export function useAssetUploadViewForPath(path: string | null): AssetUploadView {
   const pageList = useOptionalPageList();
   const job = useCloudUploadJobForPath(path);
-  const daemon = useAssetUploadStatus(path);
+  const daemonStatus = useAssetUploadStatus(path);
+  const daemon = keepsCloudCopy(daemonStatus) ? undefined : daemonStatus;
   const retryingPaths = useCloudUploadRetryingPaths();
   const waitingPaths = useCloudUploadWaitingPaths();
   const arriving = useArrivingAssetLink(path);

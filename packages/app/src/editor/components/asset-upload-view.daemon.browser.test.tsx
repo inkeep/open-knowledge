@@ -16,6 +16,7 @@ import {
   revealDaemonUpload,
 } from '@/lib/daemon-upload-actions';
 import {
+  answerAsAnEmptyCloudBrain,
   type DesktopCloudHost,
   installDesktopCloudHost,
 } from '@/lib/desktop-cloud-host.test-helper';
@@ -41,6 +42,7 @@ const { Audio } = await import('./Audio');
 const { File: FileBlock } = await import('./File');
 const { Pdf } = await import('./Pdf');
 const { AssetPreview } = await import('@/components/AssetPreview');
+const { PIXEL_PNG } = await import('@/lib/cloud-media-window.test-helper');
 
 const SHOT = 'docs/shot.png';
 
@@ -360,6 +362,38 @@ describe('a dropped file the cloud does not list yet shows the daemon’s state 
 });
 
 describe('once the cloud lists the upload', () => {
+  test.for([
+    [true, null],
+    [false, 'failed'],
+  ] as const)(
+    'a listed synced file whose change the cloud rejected shows its cloud copy only when that copy is kept (kept %s)',
+    async ([cloudCopyKept, placeholderState]) => {
+      listing = pageListDouble({ assetPaths: new Set([SHOT]), uploadStates: new Map() });
+      answerAsAnEmptyCloudBrain(host.endpoint, () => PIXEL_PNG);
+      seedStatus(
+        SHOT,
+        cloudCopyKept
+          ? { kind: 'held', reason: 'cloud-rejected', cloudCopyKept: true }
+          : { kind: 'held', reason: 'cloud-rejected' },
+      );
+      const { container } = renderWithI18n(<BareImg src={`/${SHOT}`} />);
+      await waitFor(() => expect(host.statusListenerCount()).toBe(1));
+
+      if (placeholderState === null) {
+        await waitFor(() => {
+          const image = container.querySelector('img');
+          expect(image?.getAttribute('src')).toBe(PIXEL_PNG);
+          expect(image?.complete).toBe(true);
+          expect(image?.naturalWidth).toBeGreaterThan(0);
+        });
+        expect(screen.queryByTestId('asset-upload-placeholder')).toBeNull();
+      } else {
+        await placeholderIn(placeholderState);
+        expect(container.querySelector('img')).toBeNull();
+      }
+    },
+  );
+
   test('its uploading state wins over the daemon’s pre-create state', async () => {
     seedListing([[SHOT, 'uploading']]);
     seedStatus(SHOT, { kind: 'waiting-for-connection' });

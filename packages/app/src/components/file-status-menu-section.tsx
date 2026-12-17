@@ -5,6 +5,7 @@ import { CloudOff, FolderOpen, RefreshCw, Trash2 } from 'lucide-react';
 import { useId } from 'react';
 import { EntityName } from '@/components/entity-name';
 import { fileStatusCopy, type ReportableFileStatus } from '@/components/file-status-copy';
+import { keepsCloudCopy } from '@/components/file-tree-pending-uploads';
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -43,7 +44,9 @@ export function FileStatusMenuSection({
   const reason =
     daemon?.kind === 'status' && daemon.status.kind === 'held' ? daemon.status.reason : null;
   const actions =
-    daemon && state.kind !== 'not-saved' ? daemonFileActions(daemon.root, reason) : [];
+    daemon && state.kind !== 'not-saved'
+      ? daemonFileActions(daemon.root, reason, keepsCloudCopy(daemon))
+      : [];
   const items = [
     { key: 'retry', label: fileRetryLabel(reason), run: retryDaemonUpload, Icon: RefreshCw },
     { key: 'reveal', label: revealLabel, run: revealDaemonUpload, Icon: FolderOpen },

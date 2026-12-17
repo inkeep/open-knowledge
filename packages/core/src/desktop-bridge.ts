@@ -618,6 +618,24 @@ export function cloudFolderWaitingForOpenDocument(
   );
 }
 
+export const REJECTED_ATTACHMENT_CHANGE_DETAIL =
+  'Cloud rejected changes to this attachment. Report the problem; sync resumes when the cloud copy changes.';
+
+export function cloudFolderAttachmentChangeRejected(
+  doc: Pick<CloudFolderStuckDoc, 'reason' | 'detail'>,
+): boolean {
+  return doc.reason === 'cloud-rejected' && doc.detail === REJECTED_ATTACHMENT_CHANGE_DETAIL;
+}
+
+export const REJECTED_NEW_ATTACHMENT_DETAIL =
+  'Cloud rejected this attachment. Edit the file to try again or report the problem.';
+
+export function cloudFolderNewAttachmentRejected(
+  doc: Pick<CloudFolderStuckDoc, 'reason' | 'detail'>,
+): boolean {
+  return doc.reason === 'cloud-rejected' && doc.detail === REJECTED_NEW_ATTACHMENT_DETAIL;
+}
+
 export function cloudFolderStuckStopped(doc: CloudFolderStuckClassInput): boolean {
   const lifecycle = doc.recovery?.lifecycle;
   return doc.owner === 'system' && (lifecycle === 'exhausted' || lifecycle === 'blocked');
@@ -2607,7 +2625,11 @@ export type CloudAssetFileStatus =
   | { readonly kind: 'pending-delete' }
   | { readonly kind: 'retrying' }
   | { readonly kind: 'leg-paused'; readonly cause: CloudAssetUploadPauseCause }
-  | { readonly kind: 'held'; readonly reason: CloudFolderStuckReason };
+  | {
+      readonly kind: 'held';
+      readonly reason: CloudFolderStuckReason;
+      readonly cloudCopyKept?: true;
+    };
 
 export type CloudAssetRoot = 'staging' | 'folder';
 

@@ -56,7 +56,10 @@ export function fileStatusCopy(
     case 'failed':
       return {
         title: msg({ message: "Couldn't sync {name}" }),
-        sentence: assetHoldReasonCopy(state.reason, state.root, limits),
+        sentence:
+          state.cloudCopyKept === true
+            ? undefined
+            : assetHoldReasonCopy(state.reason, state.root, limits),
       };
     case 'unfinished':
       return {

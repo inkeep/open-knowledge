@@ -25,7 +25,9 @@ import {
   type CloudEtag,
   type DaemonUploadChannel,
   etagOf,
+  type PathFold,
   parseAssetId,
+  pathFold,
   type RelPath,
   settledEtag,
 } from '../asset-model.ts';
@@ -44,7 +46,14 @@ import {
 import { toPosix } from '../folder-escape.ts';
 import type { DaemonLogger } from '../logger.ts';
 import { AdmissionCheck } from './admission-check.ts';
-import { type FolderSyncSnapshotEntry, type FolderSyncSnapshotSubject, failureOf } from './api.ts';
+import {
+  type FolderSyncFailure,
+  type FolderSyncRenameDependency,
+  type FolderSyncSnapshotEntry,
+  type FolderSyncSnapshotSubject,
+  failedOperationOf,
+  failureOf,
+} from './api.ts';
 import { addReferrerRepairs, contentFor } from './document-operations.ts';
 import type { ContentResult, PlannedOperation, Readmission } from './executor.ts';
 import type { FolderSyncBindingIdentity } from './identity.ts';
@@ -83,7 +92,17 @@ function plan(builder: ManifestBuilder): PlannedOperation[] {
   return builder.operations().map((operation) => ({ operation, sourcePath: null }));
 }
 
+type PublicationTarget =
+  | { readonly kind: 'mint'; readonly path: PathFold }
+  | Extract<UploadCreateInput['target'], { kind: 'replace' }>;
+
+function publicationTarget({ target, name }: UploadCreateInput): PublicationTarget {
+  if (target.kind === 'replace') return target;
+  return { kind: 'mint', path: pathFold(target.folder === '' ? name : `${target.folder}/${name}`) };
+}
+
 interface Publication extends UploadGroupMember {
+  readonly target: PublicationTarget;
   readonly admission: AdmissionCheck;
   readonly localPath: string;
   operationId?: string;
@@ -136,16 +155,12 @@ export class FolderSyncAssets {
   }
 
   async publishGroup(uploads: readonly UploadGroupMember[]): Promise<void> {
-    const members: Publication[] = [];
+    const unfinished = new Set<Publication>();
     for (const upload of uploads) {
       const { input, options } = upload;
       const principal = this.#principal();
-      if (
-        input.target.kind === 'mint' &&
-        isReservedCatalogPath(
-          input.target.folder === '' ? input.name : `${input.target.folder}/${input.name}`,
-        )
-      )
+      const target = publicationTarget(input);
+      if (target.kind === 'mint' && isReservedCatalogPath(target.path))
         upload.resolve({ kind: 'reserved-path' });
       else if (input.localPath === undefined) upload.resolve(TRANSIENT);
       else if (
@@ -155,20 +170,20 @@ export class FolderSyncAssets {
       )
         upload.resolve({ kind: 'principal-mismatch' });
       else
-        members.push({
+        unfinished.add({
           ...upload,
+          target,
           localPath: input.localPath,
           admission: new AdmissionCheck(() => options.assertAdmitted?.()),
         });
     }
-    if (members.length === 0) return;
-    const unfinished = new Set(members);
+    if (unfinished.size === 0) return;
     let fallback: UploadCreateOutcome = TRANSIENT;
     let refusal: SafetyRefusedError | null = null;
     let stoppedBy: string | null = null;
     try {
       stoppedBy = await this.#session.exclusive((identity) =>
-        this.#publishMembers(identity, members, unfinished),
+        this.#publishMembers(identity, unfinished),
       );
     } catch (error) {
       if (isSafetyRefusal(error)) refusal = error;
@@ -202,26 +217,54 @@ export class FolderSyncAssets {
     }
   }
 
+  async #publicationSnapshot(
+    identity: FolderSyncBindingIdentity,
+    unfinished: Set<Publication>,
+  ): Promise<SnapshotIndex> {
+    const read = async (members: Iterable<Publication>) => {
+      const paths: string[] = [];
+      const items: FolderSyncSnapshotSubject[] = [];
+      for (const { target } of members) {
+        if (target.kind === 'mint') paths.push(target.path);
+        else items.push({ kind: 'item', item: { kind: 'asset', itemId: target.assetId } });
+      }
+      return (await this.#session.api.snapshot(identity, [...pathSubjects(paths), ...items]))
+        .entries;
+    };
+    if (unfinished.size > 1) {
+      try {
+        return new SnapshotIndex(await read(unfinished));
+      } catch (error) {
+        if (failureOf(error)?.kind !== 'invalid') throw error;
+      }
+    }
+    const entries: FolderSyncSnapshotEntry[] = [];
+    for (const member of unfinished) {
+      if (member.options.signal?.aborted)
+        throw new FolderSyncNotReadyError('stopping', { beforeSend: true });
+      try {
+        entries.push(...(await read([member])));
+      } catch (error) {
+        const failure = this.#heldSnapshot(error);
+        member.resolve(
+          member.target.kind === 'mint' && failure.field === 'subjects.path'
+            ? { kind: 'name-refused' }
+            : { kind: 'invalid-snapshot' },
+        );
+        unfinished.delete(member);
+      }
+    }
+    return new SnapshotIndex(entries);
+  }
+
   async #publishMembers(
     identity: FolderSyncBindingIdentity,
-    members: readonly Publication[],
     unfinished: Set<Publication>,
   ): Promise<string | null> {
-    const paths: string[] = [];
-    const items: FolderSyncSnapshotSubject[] = [];
-    for (const {
-      input: { name, target },
-    } of members) {
-      if (target.kind === 'mint')
-        paths.push(target.folder === '' ? name : `${target.folder}/${name}`);
-      else items.push({ kind: 'item', item: { kind: 'asset', itemId: target.assetId } });
-    }
-    const view = new SnapshotIndex(
-      (await this.#session.api.snapshot(identity, [...pathSubjects(paths), ...items])).entries,
-    );
+    const view = await this.#publicationSnapshot(identity, unfinished);
     const builder = new ManifestBuilder(view);
     const byId = new Map<string, Publication>();
-    for (const member of members) {
+    for (const member of unfinished) {
       try {
         member.admission.assert();
         const planned = await this.#planPublication(builder, view, member);
@@ -359,24 +402,33 @@ export class FolderSyncAssets {
   ): Promise<AssetRenameOutcome> {
     return this.#guard(async (identity, admission): Promise<AssetRenameOutcome> => {
       const api = this.#session.api;
-      const subjects: FolderSyncSnapshotSubject[] = [
-        ...pathSubjects([fromPath], false),
-        ...pathSubjects([toPath]),
-      ];
-      const view = new SnapshotIndex((await api.snapshot(identity, subjects)).entries);
+      const cloudPath = pathFold(toPath);
+      const fromSubjects = pathSubjects([fromPath], false);
+      const subjects: FolderSyncSnapshotSubject[] = [...fromSubjects, ...pathSubjects([cloudPath])];
+      let view: SnapshotIndex;
+      try {
+        view = new SnapshotIndex((await api.snapshot(identity, subjects)).entries);
+      } catch (error) {
+        return this.#rejectedRename(error, fromSubjects.length);
+      }
       const source = view.at(fromPath);
       if (source === undefined || source.kind === 'unavailable') return TRANSIENT;
       if (source.kind !== 'asset') return { kind: 'source-gone' };
       if (source.path !== fromPath || !matchesRecord(source, expected)) return { kind: 'stale' };
-      const destination = view.at(toPath);
+      const destination = view.at(cloudPath);
       if (
         destination?.kind === 'asset' &&
         destination.item.itemId !== source.item.itemId &&
-        destination.path !== toPath
+        destination.path !== cloudPath
       )
         return { kind: 'name-clash', clashesWith: destination.path as RelPath };
-      const dependencies = await api.snapshot(identity, [], [{ item: source.item, toPath }]);
-      const dependency = dependencies.dependencies[0];
+      let dependency: FolderSyncRenameDependency | undefined;
+      try {
+        dependency = (await api.snapshot(identity, [], [{ item: source.item, toPath: cloudPath }]))
+          .dependencies[0];
+      } catch (error) {
+        return this.#rejectedRename(error, 0);
+      }
       if (dependency === undefined) return TRANSIENT;
       if (dependency.kind !== 'complete')
         return dependency.reason === 'too_large'
@@ -390,7 +442,7 @@ export class FolderSyncAssets {
         renameId = builder.rename(
           'asset_rename',
           fromPath,
-          toPath,
+          cloudPath,
           source.item,
           source.version,
           dependency.references,
@@ -402,7 +454,7 @@ export class FolderSyncAssets {
             : TRANSIENT;
         throw error;
       }
-      const sources = addReferrerRepairs(builder, dependency, source.item, toPath, renameId);
+      const sources = addReferrerRepairs(builder, dependency, source.item, cloudPath, renameId);
       const repairRefused = (refusal: {
         readonly operationId: string;
         readonly reason: string;
@@ -455,9 +507,15 @@ export class FolderSyncAssets {
         expected === undefined
           ? pathSubjects([path], false)
           : [{ kind: 'item', item: { kind: 'asset', itemId: expected.assetId } }];
-      const view = new SnapshotIndex(
-        (await this.#session.api.snapshot(identity, subjects)).entries,
-      );
+      let entries: readonly FolderSyncSnapshotEntry[];
+      try {
+        entries = (await this.#session.api.snapshot(identity, subjects)).entries;
+      } catch (error) {
+        if (expected === undefined) throw error;
+        this.#heldSnapshot(error);
+        return { kind: 'invalid-snapshot' };
+      }
+      const view = new SnapshotIndex(entries);
       const entry =
         expected === undefined
           ? view.at(path)
@@ -484,14 +542,13 @@ export class FolderSyncAssets {
     view: SnapshotIndex,
     member: Publication,
   ): Promise<string | UploadCreateOutcome> {
-    const { input, localPath, admission } = member;
+    const { input, localPath, admission, target } = member;
     const content = {
       digest: `sha256:${input.sha256}`,
       length: input.size,
       contentType: input.contentType,
       ...(input.executable === undefined ? {} : { executable: input.executable }),
     };
-    const { target } = input;
     if (target.kind === 'replace') {
       const item: ItemRef = { kind: 'asset', itemId: target.assetId };
       const entry = view.item(item);
@@ -501,7 +558,7 @@ export class FolderSyncAssets {
       if (current !== target.ifMatch) return { kind: 'stale', currentEtag: current };
       return builder.update('asset_update', entry.path, item, entry.version, content);
     }
-    const path = target.folder === '' ? input.name : `${target.folder}/${input.name}`;
+    const { path } = target;
     const existing = view.at(path);
     if (existing?.kind === 'asset' && existing.path !== path)
       return { kind: 'name-clash', clashesWith: existing.path as RelPath };
@@ -637,13 +694,41 @@ export class FolderSyncAssets {
     }
   }
 
+  #rejectedRename(error: unknown, sourceSubjects: number): AssetRenameOutcome {
+    const failure = this.#heldSnapshot(error);
+    return failure.field === 'subjects.path' && failure.subject >= sourceSubjects
+      ? { kind: 'refused', reason: 'invalid-path' }
+      : { kind: 'invalid-snapshot' };
+  }
+
+  #heldSnapshot(error: unknown): Extract<FolderSyncFailure, { kind: 'invalid' }> {
+    const failure = failureOf(error);
+    if (failure?.kind !== 'invalid') throw error;
+    this.#log.warn(
+      {
+        failure: 'invalid',
+        field: failure.field ?? 'unknown',
+        step: failedOperationOf(error) ?? 'unknown',
+      },
+      'folder sync held an attachment after snapshot input validation failed',
+    );
+    return failure;
+  }
+
   #failure(error: unknown): typeof TRANSIENT | typeof UNREACHABLE {
     if (isSafetyRefusal(error)) throw error;
-    if (failureOf(error)?.kind === 'unreachable') return UNREACHABLE;
+    const failure = failureOf(error);
+    if (failure?.kind === 'unreachable') return UNREACHABLE;
     if (error instanceof FolderSyncNotReadyError || error instanceof FolderSyncOutcomeUnknownError)
       return TRANSIENT;
     this.#log.warn(
-      { err: error instanceof Error ? error : new Error(String(error)) },
+      failure?.kind === 'invalid'
+        ? {
+            failure: 'invalid',
+            field: failure.field ?? 'unknown',
+            step: failedOperationOf(error) ?? 'unknown',
+          }
+        : { err: error instanceof Error ? error : new Error(String(error)) },
       'a folder sync attachment operation failed; it is retried',
     );
     return TRANSIENT;

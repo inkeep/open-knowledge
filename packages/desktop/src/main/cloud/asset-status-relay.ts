@@ -124,7 +124,9 @@ function fileStatus(
     case 'leg-paused':
       return { kind: 'leg-paused', cause: status.cause };
     case 'held':
-      return { kind: 'held', reason: status.reason };
+      return status.cloudCopyKept === true
+        ? { kind: 'held', reason: status.reason, cloudCopyKept: true }
+        : { kind: 'held', reason: status.reason };
     default:
       return unknownStatus(status);
   }

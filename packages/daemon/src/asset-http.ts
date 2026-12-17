@@ -233,6 +233,7 @@ export type AssetRenameOutcome =
   | { readonly kind: 'stale' }
   | { readonly kind: 'name-clash'; readonly clashesWith: RelPath }
   | { readonly kind: 'refused'; readonly reason: PathRefusalReason | 'too-many-references' }
+  | { readonly kind: 'invalid-snapshot' }
   | Transient;
 
 type AssetLinkRefusal = { readonly kind: 'refused' };
@@ -304,6 +305,7 @@ export type AssetDeleteOutcome =
   | { readonly kind: 'already-gone' }
   | { readonly kind: 'stale' }
   | { readonly kind: 'refused'; readonly reason: PathRefusalReason }
+  | { readonly kind: 'invalid-snapshot' }
   | Transient;
 
 export type AdvertisedUploadLimits =
@@ -364,6 +366,7 @@ export type AssetBaseHttp = Omit<AssetHttp, 'renamePath' | 'deletePath'>;
 
 export type UploadGroupMemberOutcome =
   | UploadCreateOutcome
+  | { readonly kind: 'invalid-snapshot' }
   | { readonly kind: 'not-attempted' }
   | { readonly kind: 'changed' };
 

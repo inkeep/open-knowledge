@@ -28,7 +28,7 @@ export type UploadFileStatus =
   | { readonly kind: 'pending-delete' }
   | { readonly kind: 'retrying' }
   | { readonly kind: 'leg-paused'; readonly cause: UploadPauseCause }
-  | { readonly kind: 'held'; readonly reason: HoldReason }
+  | { readonly kind: 'held'; readonly reason: HoldReason; readonly cloudCopyKept?: true }
   | { readonly kind: 'gone' };
 
 export const OUTSTANDING_UPLOAD_STATUS: Readonly<Record<UploadFileStatus['kind'], boolean>> = {

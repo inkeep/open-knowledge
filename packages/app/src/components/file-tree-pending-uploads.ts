@@ -34,6 +34,12 @@ export function pendingAssetOperation(entry: CloudAssetStatusEntry | undefined) 
   return status.kind === 'pending-rename' || status.kind === 'pending-delete' ? status : undefined;
 }
 
+export function keepsCloudCopy(entry: CloudAssetStatusEntry | undefined): boolean {
+  return (
+    entry?.kind === 'status' && entry.status.kind === 'held' && entry.status.cloudCopyKept === true
+  );
+}
+
 export function daemonUploadStatus(
   rows: PendingUploadRows,
   statuses: ReadonlyMap<string, CloudAssetStatusEntry>,
@@ -88,7 +94,8 @@ export function stillUploadingTreePaths(
   }
   const pending = new Set<string>();
   for (const treePath of rows.daemonPaths.keys()) {
-    if (daemonUploadStatus(rows, statuses, treePath) !== undefined) pending.add(treePath);
+    const daemon = daemonUploadStatus(rows, statuses, treePath);
+    if (daemon !== undefined && !keepsCloudCopy(daemon)) pending.add(treePath);
   }
   for (const entry of rows.documents) {
     if (!isAssetEntry(entry)) continue;
@@ -128,6 +135,9 @@ export function withPendingUploadRows(
   if (statuses.size === 0 && waitingPaths.size === 0 && dropped.size === 0)
     return { documents: listed, pendingPaths: NO_PENDING_PATHS, daemonPaths: NO_DAEMON_PATHS };
   const listedByTreePath = new Map(listed.map((entry) => [fileEntryToTreePath(entry), entry]));
+  const listedByComposedPath = new Map(
+    listed.map((entry) => [fileEntryToTreePath(entry).normalize('NFC'), entry]),
+  );
   const renameSources = new Set<string>();
   const daemonPaths = new Map<string, string>();
   const candidates: FileEntry[] = [];
@@ -147,9 +157,11 @@ export function withPendingUploadRows(
       const from = entry.status.from;
       if (from !== undefined && from !== entry.relPath) renameSources.add(from.normalize('NFC'));
     }
-    const listedHere = listedByTreePath.get(entry.relPath);
+    const listedHere =
+      listedByTreePath.get(entry.relPath) ??
+      listedByComposedPath.get(entry.relPath.normalize('NFC'));
     if (listedHere !== undefined && isOwnCloudRow(entry, listedHere)) {
-      daemonPaths.set(entry.relPath, entry.relPath);
+      daemonPaths.set(fileEntryToTreePath(listedHere), entry.relPath);
       continue;
     }
     if (entry.kind === 'created' && listedByTreePath.has(entry.reservedPath)) continue;

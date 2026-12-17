@@ -93,6 +93,7 @@ import {
   type RelPath,
   type RoutedAdmission,
   recordFingerprint,
+  renameFingerprint,
   type Sha256Hex,
   type StatHints,
   type SyncMode,
@@ -298,6 +299,11 @@ export const defaultAssetLaneFs: AssetLaneFs = {
 };
 
 type Placement = 'placed' | 'taken';
+
+type ListedSpelling =
+  | { readonly kind: 'unlisted' }
+  | { readonly kind: 'ambiguous' }
+  | { readonly kind: 'listed'; readonly listed: string; readonly requested: string };
 
 const NEW_FILE_MODE = 0o644;
 
@@ -534,6 +540,7 @@ const CREATE_ANSWERS_NUDGE: Readonly<Record<CreateResult['kind'], boolean>> = {
   'too-large': true,
   unsupported: true,
   'name-refused': true,
+  'invalid-snapshot': true,
   'reserved-path': true,
   'name-taken': false,
   'name-clash': true,
@@ -658,7 +665,7 @@ function statusKey(status: AssetLaneUploadStatus): string {
     case 'leg-paused':
       return `${status.kind}:${status.cause}`;
     case 'held':
-      return `${status.kind}:${status.reason}`;
+      return `${status.kind}:${status.reason}:${status.cloudCopyKept === true ? 'kept' : ''}`;
     case 'pending-rename':
       return `${status.kind}:${status.from}`;
     case 'settling':
@@ -729,6 +736,7 @@ interface PlanNames {
   readonly caseRenames: ReadonlyMap<PathFold, AssetId>;
   readonly diskSpellings: ReadonlyMap<PathFold, RelPath>;
   readonly settledAliases: ReadonlyMap<AssetId, RelPath>;
+  readonly renameRecovered: ReadonlySet<AssetId>;
 }
 
 interface Manifest {
@@ -1019,6 +1027,10 @@ function churnHeldFolds(holds: readonly AssetHold[]): ReadonlySet<PathFold> {
     }
   }
   return folds;
+}
+
+function keptCopyHolds(holds: readonly AssetHold[]): AssetHold[] {
+  return holds.filter((hold) => hold.subject.kind === 'asset' && hold.reason === 'cloud-rejected');
 }
 
 function pathHeldFolds(holds: readonly AssetHold[]): ReadonlySet<PathFold> {
@@ -1981,15 +1993,17 @@ export class AssetLane {
       this.#fullScope = false;
 
       const disk = await this.#observe(scope, settled, now, touched);
+      await this.#dropSpellingAliases(disk, settled, manifest.records);
       for (const [fold, observation] of unverified) disk.set(fold, observation);
       const planObserved = async () => {
         await this.#observePairingTargets(disk, settled, now);
         await this.#findFormTwins(manifest.records, disk, settlements, now);
         const spellings = await this.#spellings(manifest.records, disk, settled);
+        const renameRecovered = await this.#renameRecovered(holds);
         return this.#planWithDigests(
           manifest,
           disk,
-          { docClaimed, ...spellings },
+          { docClaimed, ...spellings, renameRecovered },
           settlements,
           now,
         );
@@ -2301,6 +2315,19 @@ export class AssetLane {
     for (const hold of holds) {
       if (hold.subject.kind === 'path') {
         this.#report(hold.relPath, { kind: 'held', reason: hold.reason });
+      } else if (
+        hold.fingerprint.kind === 'rename' &&
+        !this.#custody.settlements(this.#ws).some((settlement) => {
+          const spelled = cloudSpelling(settlement);
+          return (
+            cloudEquivalent(spelled, hold.relPath) &&
+            pathFold(splitRelPath(spelled).folder) === pathFold(splitRelPath(hold.relPath).folder)
+          );
+        })
+      ) {
+        this.#report(hold.relPath, { kind: 'held', reason: hold.reason });
+      } else if (hold.reason === 'cloud-rejected') {
+        this.#report(hold.relPath, { kind: 'held', reason: hold.reason, cloudCopyKept: true });
       }
     }
   }
@@ -2363,7 +2390,12 @@ export class AssetLane {
 
   #observedAbsent(fold: PathFold): void {
     this.#breakLineage(fold);
-    this.#reportGone(fold);
+    if (!this.#keepsCloudCopy(fold)) this.#reportGone(fold);
+  }
+
+  #keepsCloudCopy(fold: PathFold): boolean {
+    const status = this.#reported.get(fold)?.status;
+    return status?.kind === 'held' && status.cloudCopyKept === true;
   }
 
   #reportGone(fold: PathFold): void {
@@ -2452,6 +2484,8 @@ export class AssetLane {
     if (this.#stopped || !this.#tickAdmitted()) return;
     await this.#finishDrains();
     this.#loadLineage();
+    const keptCopies = keptCopyHolds(this.#custody.holds(this.#ws));
+    this.#reportHolds(keptCopies);
     const twoWay = this.#mode === 'two-way';
     const candidates = new Map<PathFold, RelPath>([...this.#dirty, ...this.#watching]);
     if (twoWay) {
@@ -2465,6 +2499,7 @@ export class AssetLane {
       if (!twoWay && status.kind === 'waiting-for-connection') candidates.delete(fold);
       else if (status.kind !== 'held') candidates.set(fold, relPath);
     }
+    for (const hold of keptCopies) candidates.delete(pathFold(hold.relPath));
     const observations = await mapWithConcurrency(
       [...candidates],
       OBSERVE_WIDTH,
@@ -2476,10 +2511,18 @@ export class AssetLane {
     );
     const missing = new Map<PathFold, AssetId>();
     if (twoWay) {
+      const renameHeld = new Set(
+        keptCopies.flatMap((hold) =>
+          hold.subject.kind === 'asset' && hold.fingerprint.kind === 'rename'
+            ? [hold.subject.assetId]
+            : [],
+        ),
+      );
       for (const { fold, state } of observations) {
         if (state.kind !== 'absent') continue;
         const settlement = this.#custody.byFold(this.#ws, fold);
-        if (settlement !== null && settlement.hints !== null) missing.set(fold, settlement.assetId);
+        if (settlement !== null && settlement.hints !== null && !renameHeld.has(settlement.assetId))
+          missing.set(fold, settlement.assetId);
       }
     }
     const spellingOf = this.#diskSpellingReader();
@@ -2670,7 +2713,10 @@ export class AssetLane {
     for (const [fold, relPath] of this.#dirty) scope.set(fold, relPath);
     for (const [fold, relPath] of this.#watching) scope.set(fold, relPath);
     for (const [fold, twin] of this.#formTwins) scope.set(fold, twin.stored);
-    for (const hold of holds) scope.set(pathFold(hold.relPath), hold.relPath);
+    for (const hold of holds) {
+      const fold = pathFold(hold.relPath);
+      if (hold.fingerprint.kind !== 'rename' || !scope.has(fold)) scope.set(fold, hold.relPath);
+    }
     for (const upload of this.#uploadRows.values()) scope.set(upload.relPathFold, upload.relPath);
     for (const settlement of settlements) {
       const record = byId.get(settlement.assetId);
@@ -3048,6 +3094,126 @@ export class AssetLane {
     return { caseRenames, diskSpellings, settledAliases };
   }
 
+  async #renameRecovered(holds: readonly AssetHold[]): Promise<ReadonlySet<AssetId>> {
+    const recovered = new Set<AssetId>();
+    for (const hold of holds) {
+      if (hold.subject.kind !== 'asset' || hold.fingerprint.kind !== 'rename') continue;
+      const settlement = this.#custody.byAssetId(this.#ws, hold.subject.assetId);
+      if (settlement === null) continue;
+      try {
+        const back = await this.#listedFile(settlement.relPath);
+        if (
+          back !== null &&
+          ((settlement.hints !== null && back.ino === settlement.hints.ino) ||
+            !(await this.#heldNameOccupied(hold.relPath)))
+        ) {
+          recovered.add(hold.subject.assetId);
+        }
+      } catch (err) {
+        this.#log.warn(
+          { err: asError(err) },
+          'a file could not be checked against its folder listing',
+        );
+      }
+    }
+    return recovered;
+  }
+
+  async #dropSpellingAliases(
+    disk: Map<PathFold, AssetObservation>,
+    settled: SettledView,
+    records: readonly AssetRecord[],
+  ): Promise<void> {
+    const cloudPaths = new Set(records.map((record) => pathFold(record.path)));
+    const byInode = new Map<FileId, AssetObservation[]>();
+    for (const observation of disk.values()) {
+      if (observation.state.kind !== 'present') continue;
+      const ino = observation.state.hints.ino;
+      byInode.set(ino, [...(byInode.get(ino) ?? []), observation]);
+    }
+    const listed = new Map<PathFold, boolean>();
+    const isListed = async (observation: AssetObservation): Promise<boolean> => {
+      let known = listed.get(observation.fold);
+      if (known === undefined) {
+        known = (await this.#listedFile(observation.relPath)) !== null;
+        listed.set(observation.fold, known);
+      }
+      return known;
+    };
+    const shared = [...byInode.values()].filter((group) => group.length > 1).flat();
+    for (const observation of shared) {
+      if (
+        observation.state.kind !== 'present' ||
+        settled.byFold.has(observation.fold) ||
+        cloudPaths.has(observation.fold)
+      )
+        continue;
+      const ino = observation.state.hints.ino;
+      const twins = (byInode.get(ino) ?? []).filter(
+        (other) =>
+          other.fold !== observation.fold &&
+          cloudEquivalent(other.relPath, observation.relPath) &&
+          pathFold(splitRelPath(other.relPath).folder) !==
+            pathFold(splitRelPath(observation.relPath).folder),
+      );
+      if (twins.length === 0) continue;
+      try {
+        if (await isListed(observation)) continue;
+        let twinListed = false;
+        for (const twin of twins) if (await isListed(twin)) twinListed = true;
+        if (!twinListed) continue;
+      } catch (err) {
+        this.#log.warn(
+          { err: asError(err) },
+          'a file could not be checked against its folder listing',
+        );
+        continue;
+      }
+      disk.delete(observation.fold);
+      this.#watching.delete(observation.fold);
+      const reported = this.#reported.get(observation.fold);
+      if (reported !== undefined && reported.status.kind !== 'held')
+        this.#reportGone(observation.fold);
+    }
+  }
+
+  async #listedSpelling(relPath: RelPath): Promise<ListedSpelling> {
+    let listed = this.#boundFolder;
+    let requested = this.#boundFolder;
+    for (const segment of relPath.split('/')) {
+      const names = await this.#fs.entries(listed);
+      if (names === null) return { kind: 'unlisted' };
+      const fold = pathFold(segment);
+      const [entry, ...others] = names.includes(segment)
+        ? [segment]
+        : names.filter((name) => pathFold(name) === fold);
+      if (entry === undefined) return { kind: 'unlisted' };
+      if (others.length > 0) return { kind: 'ambiguous' };
+      listed = join(listed, entry);
+      requested = join(requested, segment);
+    }
+    return { kind: 'listed', listed, requested };
+  }
+
+  async #listedFile(relPath: RelPath): Promise<StatHints | null> {
+    const spelling = await this.#listedSpelling(relPath);
+    if (spelling.kind !== 'listed') return null;
+    const { listed, requested } = spelling;
+    const probe = await this.#fs.lstat(listed);
+    if (probe.kind !== 'file') return null;
+    if (listed === requested) return probe.hints;
+    const resolved = await this.#fs.lstat(requested);
+    return resolved.kind === 'file' && resolved.hints.ino === probe.hints.ino ? probe.hints : null;
+  }
+
+  async #heldNameOccupied(relPath: RelPath): Promise<boolean> {
+    const spelling = await this.#listedSpelling(relPath);
+    if (spelling.kind !== 'listed') return spelling.kind === 'ambiguous';
+    const { listed, requested } = spelling;
+    if ((await this.#fs.lstat(listed)).kind === 'file') return true;
+    return listed !== requested && (await this.#fs.lstat(requested)).kind === 'file';
+  }
+
   #diskSpellingReader(): (relPath: RelPath) => Promise<RelPath> {
     const listings = new Map<string, Promise<readonly string[] | null>>();
     return async (relPath) => {
@@ -3097,7 +3263,7 @@ export class AssetLane {
   #planInput(
     manifest: Manifest,
     disk: ReadonlyMap<PathFold, AssetObservation>,
-    { docClaimed, caseRenames, diskSpellings, settledAliases }: PlanNames,
+    { docClaimed, caseRenames, diskSpellings, settledAliases, renameRecovered }: PlanNames,
     settlements: readonly AssetSettlement[],
     now: number,
   ): AssetPlanInput {
@@ -3151,6 +3317,7 @@ export class AssetLane {
       caseRenames,
       diskSpellings,
       settledAliases,
+      renameRecovered,
       pairWindowMs: this.#pairWindowMs,
       budget: this.#budget,
       downloadsPausedUntilMs: this.#fetchesPausedUntilMs,
@@ -3539,7 +3706,8 @@ export class AssetLane {
                 this.#assertAssetAdmitted(action.settlement.relPath, action.record.path, action.to),
               ),
             ),
-          (outcome) => this.#commitRenameRemote(action.settlement, action.to, outcome),
+          (outcome) =>
+            this.#commitRenameRemote(action.settlement, action.record, action.to, outcome),
           { withdraw: () => this.#withheld([action.settlement.relPath]) },
         );
       }
@@ -3561,7 +3729,7 @@ export class AssetLane {
                 this.#assertAssetAdmitted(action.settlement.relPath, action.record.path),
               ),
             ),
-          (outcome) => this.#commitTombstone(action.settlement, outcome),
+          (outcome) => this.#commitTombstone(action.settlement, action.record, outcome),
         );
       }
     }
@@ -5012,6 +5180,10 @@ export class AssetLane {
         this.#forgetGoneDrop(current.relPathFold);
         this.#abandonedAttempt(current.relPathFold, current.relPath);
         return;
+      case 'invalid-snapshot':
+        this.#forgetUpload(current);
+        this.#holdRejectedSnapshot(current);
+        return;
       case 'damaged':
         this.#forgetUpload(current);
         this.#holdDamaged(current);
@@ -5653,6 +5825,32 @@ export class AssetLane {
     });
   }
 
+  #holdRejectedSnapshot(row: AssetUploadRow): void {
+    const { intent } = row;
+    if (intent.kind === 'mint') {
+      this.#openHold({
+        subject: { kind: 'path', fold: row.relPathFold },
+        relPath: row.relPath,
+        reason: 'cloud-rejected',
+        fingerprint: { kind: 'bytes', sha256: row.sha256 },
+        firstSeenMs: this.#now(),
+      });
+      return;
+    }
+    this.#openHold({
+      subject: { kind: 'asset', assetId: intent.assetId },
+      relPath: row.relPath,
+      reason: 'cloud-rejected',
+      fingerprint: {
+        kind: 'record',
+        sha256: this.#custody.byAssetId(this.#ws, intent.assetId)?.sha256 ?? null,
+        etag: intent.ifMatch,
+        path: row.cloudName,
+      },
+      firstSeenMs: this.#now(),
+    });
+  }
+
   #holdDamaged(row: AssetUploadRow): void {
     this.#openHold({
       subject: { kind: 'path', fold: row.relPathFold },
@@ -5853,7 +6051,12 @@ export class AssetLane {
     if (quietMs >= this.#listingRefreshIntervalMs()) this.#requestListing();
   }
 
-  #commitRenameRemote(settlement: AssetSettlement, to: RelPath, outcome: AssetRenameOutcome): void {
+  #commitRenameRemote(
+    settlement: AssetSettlement,
+    record: AssetRecord,
+    to: RelPath,
+    outcome: AssetRenameOutcome,
+  ): void {
     switch (outcome.kind) {
       case 'renamed': {
         const repairs = (outcome.pendingRepairs ?? []).map(({ path, documentId }) =>
@@ -5905,6 +6108,15 @@ export class AssetLane {
       case 'refused':
         this.#holdRenameTarget(settlement, to);
         return;
+      case 'invalid-snapshot':
+        this.#openHold({
+          subject: { kind: 'asset', assetId: settlement.assetId },
+          relPath: to,
+          reason: 'cloud-rejected',
+          fingerprint: renameFingerprint(record),
+          firstSeenMs: this.#now(),
+        });
+        return;
       case 'stale':
         this.#cloudChanged(settlement.assetId);
         this.#backoffAsset(settlement.assetId);
@@ -5942,7 +6154,11 @@ export class AssetLane {
     this.#notice(reason, relPath, detail);
   }
 
-  #commitTombstone(settlement: AssetSettlement, outcome: AssetDeleteOutcome): void {
+  #commitTombstone(
+    settlement: AssetSettlement,
+    record: AssetRecord,
+    outcome: AssetDeleteOutcome,
+  ): void {
     switch (outcome.kind) {
       case 'deleted':
       case 'already-gone':
@@ -5970,6 +6186,15 @@ export class AssetLane {
         );
         this.#cloudChanged(settlement.assetId);
         this.#backoffAsset(settlement.assetId);
+        return;
+      case 'invalid-snapshot':
+        this.#openHold({
+          subject: { kind: 'asset', assetId: settlement.assetId },
+          relPath: settlement.relPath,
+          reason: 'cloud-rejected',
+          fingerprint: recordFingerprint(record),
+          firstSeenMs: this.#now(),
+        });
         return;
       case 'transient':
         this.#backoffAsset(settlement.assetId, outcome);
@@ -6137,9 +6362,25 @@ export class AssetLane {
   }
 
   #releaseHold(subject: HoldSubject): void {
-    const released = subject.kind === 'path' ? this.#custody.holdFor(this.#ws, subject) : null;
+    const released = this.#custody.holdFor(this.#ws, subject);
     this.#custody.releaseHold(this.#ws, subject);
-    if (subject.kind === 'path') this.#renameHeld.delete(subject.fold);
-    if (released !== null) countFailureNotice('resolved', released.reason);
+    if (subject.kind === 'path') {
+      this.#renameHeld.delete(subject.fold);
+      if (released !== null) countFailureNotice('resolved', released.reason);
+    } else if (released !== null) this.#retireAssetHoldStatus(released);
+  }
+
+  #retireAssetHoldStatus(released: AssetHold): void {
+    const fold = pathFold(released.relPath);
+    const reported = this.#reported.get(fold);
+    if (reported === undefined) return;
+    const shown =
+      released.fingerprint.kind === 'rename'
+        ? reported.status.kind === 'held' && reported.status.reason === released.reason
+        : this.#keepsCloudCopy(fold);
+    if (!shown) return;
+    this.#reported.delete(fold);
+    this.#inherited.delete(fold);
+    if (!this.#stopped) this.#emitStatus(reported.relPath, { kind: 'gone' });
   }
 }

@@ -6,7 +6,9 @@ import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import { TooltipProvider as BaseTooltipProvider } from '@/components/ui/base-tooltip';
+import { daemonFileActions } from '@/lib/daemon-upload-actions';
 import { installDesktopCloudHost } from '@/lib/desktop-cloud-host.test-helper';
+import { fileStatus } from '@/lib/file-status';
 import { exposedAccessibilityNodes } from '@/test-utils/chromium-accessibility.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { AssetUploadPlaceholder } from './AssetUploadPlaceholder';
@@ -255,3 +257,43 @@ test.each([
     within(screen.getByRole('status', { name: "Couldn't sync photo.png" })).getByText(sentence),
   ).toBeVisible();
 });
+
+test.each([
+  [false, /Edit it to try again/],
+  [true, null],
+] as const)(
+  'a rejected folder file whose cloud copy is kept (%s) is marked failed, and only a new file is asked for an edit',
+  (cloudCopyKept, sentence) => {
+    const [state] = fileStatus({
+      daemon: {
+        kind: 'status',
+        relPath: 'docs/photo.png',
+        root: 'folder',
+        status: cloudCopyKept
+          ? { kind: 'held', reason: 'cloud-rejected', cloudCopyKept: true }
+          : { kind: 'held', reason: 'cloud-rejected' },
+      },
+    });
+    expect(state?.kind).toBe('failed');
+    if (state?.kind !== 'failed') return;
+    const card = renderWithI18n(<FileStatusCard fileName="photo.png" state={state} />);
+    expect(
+      within(card.container).getByRole('heading', { name: "Couldn't sync photo.png" }),
+    ).toBeVisible();
+    const description = card.container.querySelector('[data-slot="notice-description"]');
+    if (sentence === null) {
+      expect(card.container.textContent).not.toMatch(/edit|report/i);
+      expect(description).toBeNull();
+    } else expect(description?.textContent).toMatch(sentence);
+  },
+);
+
+test.for([
+  [false, ['retry', 'remove', 'reveal']],
+  [true, ['retry', 'reveal']],
+] as const)(
+  'a rejected folder file offers Remove only when no cloud copy is kept (kept %s)',
+  ([cloudCopyKept, actions]) => {
+    expect(daemonFileActions('folder', 'cloud-rejected', cloudCopyKept)).toEqual(actions);
+  },
+);

@@ -28,11 +28,12 @@ export type DaemonFileAction = 'retry' | 'remove' | 'reveal';
 export function daemonFileActions(
   root: CloudAssetRoot,
   hold: CloudFolderStuckReason | null,
+  cloudCopyKept: boolean,
 ): readonly DaemonFileAction[] {
   const retry = hold !== null && !(root === 'staging' && hold === 'local-copy-damaged');
   return [
     ...(retry ? (['retry'] as const) : []),
-    'remove',
+    ...(cloudCopyKept ? [] : (['remove'] as const)),
     ...(root === 'staging' ? [] : (['reveal'] as const)),
   ];
 }
@@ -61,11 +62,16 @@ export function fileRetryLabel(hold: CloudFolderStuckReason | null): string {
 }
 
 export function heldFileRecoveryActions(
-  file: { root: CloudAssetRoot; reason: CloudFolderStuckReason; relPath: string },
+  file: {
+    root: CloudAssetRoot;
+    reason: CloudFolderStuckReason;
+    relPath: string;
+    cloudCopyKept?: true;
+  },
   i18n: I18n,
   fileName?: string,
 ) {
-  const eligible = daemonFileActions(file.root, file.reason);
+  const eligible = daemonFileActions(file.root, file.reason, file.cloudCopyKept === true);
   const bridge = window.okDesktop;
   const revealLabel = i18n._(
     bridge ? revealInFileManagerMessage(bridge.platform) : msg`Show in folder`,
@@ -74,14 +80,16 @@ export function heldFileRecoveryActions(
   const qualifiedName = (label: string) =>
     fileName === undefined ? undefined : () => t`${label}: ${fileName}`;
   return {
-    remove: {
-      key: 'remove',
-      kind: 'act',
-      label: i18n._(msg`Remove`),
-      ariaLabel: fileName === undefined ? undefined : () => t`Remove ${fileName}`,
-      completion: 'keep',
-      onSelect: () => void removeDaemonUpload(file.relPath),
-    },
+    remove: eligible.includes('remove')
+      ? {
+          key: 'remove',
+          kind: 'act',
+          label: i18n._(msg`Remove`),
+          ariaLabel: fileName === undefined ? undefined : () => t`Remove ${fileName}`,
+          completion: 'keep',
+          onSelect: () => void removeDaemonUpload(file.relPath),
+        }
+      : undefined,
     reveal: eligible.includes('reveal')
       ? {
           key: 'reveal',
