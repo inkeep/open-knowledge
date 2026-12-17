@@ -184,12 +184,12 @@ const deleteLocalDeviceSkill = procedure(
   .input(z.strictObject({ name }))
   .output(SkillDeleteSuccessSchema.omit({ trashEntry: true }));
 
-const moveLocalDeviceSkill = procedure(
+const renameLocalDeviceSkill = procedure(
   {
     method: 'POST',
-    path: `${skillPath}/move`,
-    operationId: 'local_device_skills_move',
-    summary: 'Move (rename) a Global skill',
+    path: `${skillPath}/rename`,
+    operationId: 'local_device_skills_rename',
+    summary: 'Rename a Global skill',
     description:
       'Renames the skill folder and its `name` frontmatter. Links that point into the folder follow it. A skill that does not exist answers `404`, and a name another Global skill uses answers `409`.',
     tags,
@@ -585,7 +585,7 @@ export const localDeviceSkillsContract = {
   update: putLocalDeviceSkill,
   patch: patchLocalDeviceSkill,
   delete: deleteLocalDeviceSkill,
-  move: moveLocalDeviceSkill,
+  rename: renameLocalDeviceSkill,
   duplicate: duplicateLocalDeviceSkill,
   moveToAgents: moveLocalDeviceSkillToAgents,
   resolveFork: resolveLocalDeviceSkillFork,

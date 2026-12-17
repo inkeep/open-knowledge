@@ -760,7 +760,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                 throw operationProblem(
                   400,
                   'invalid-request',
-                  `frontmatter.name is ${named} but the skill is ${name}; rename the skill with the move operation instead.`,
+                  `frontmatter.name is ${named} but the skill is ${name}; rename the skill with the rename operation instead.`,
                 );
               const skillsRoot = resolve(home, rootRel);
               const abs = join(skillsRoot, name, 'SKILL.md');
@@ -859,7 +859,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
             };
           }),
         ),
-        move: api.move.handler(({ input, errors }) =>
+        rename: api.rename.handler(({ input, errors }) =>
           runOperation(errors, async () => {
             const renamed = await operations.renameSkill(input.name, input.toName, {});
             if (!renamed.ok) throw refusal(renamed);

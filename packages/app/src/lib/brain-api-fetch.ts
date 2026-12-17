@@ -1362,7 +1362,7 @@ const DEVICE_SKILL_OPERATIONS = {
     );
   },
   move: async (skills, _q, body, options) => {
-    const { path, warnings } = await skills.move(
+    const { path, warnings } = await skills.rename(
       sent({ name: body.fromName, toName: body.toName }),
       options,
     );

@@ -147,9 +147,9 @@ test('a Global skill is renamed and duplicated', async () => {
   const { home, call, seed } = await device();
   seed('notes', { 'references/guide.md': 'Guide\n' });
 
-  const moved = await call('POST', '/notes/move', { toName: 'journal' });
-  expect(moved.status).toBe(200);
-  expect(moved.body).toEqual((await call('GET', '/journal')).body);
+  const renamed = await call('POST', '/notes/rename', { toName: 'journal' });
+  expect(renamed.status).toBe(200);
+  expect(renamed.body).toEqual((await call('GET', '/journal')).body);
   expect(existsSync(join(home, '.agents/skills/notes'))).toBe(false);
   expect(readFileSync(join(home, '.agents/skills/journal/SKILL.md'), 'utf-8')).toContain(
     'name: journal',
@@ -175,7 +175,7 @@ test('a rename that moved the folder but cannot read its SKILL.md answers the re
   writeFileSync(join(folder, 'manifest.md'), skillMd('alpha', 'Alpha'));
   symlinkSync('../alpha/manifest.md', join(folder, 'SKILL.md'));
 
-  const renamed = await call('POST', '/alpha/move', { toName: 'beta' });
+  const renamed = await call('POST', '/alpha/rename', { toName: 'beta' });
 
   expect(renamed).toMatchObject({
     status: 200,
@@ -652,7 +652,7 @@ test('a Global skill cannot be created as, imported as, duplicated to or renamed
       files: [{ path: 'SKILL.md', text: skillMd('detected', 'Taken') }],
     }),
     await call('POST', '/notes/duplicate', { toName: 'detected' }),
-    await call('POST', '/notes/move', { toName: 'detected' }),
+    await call('POST', '/notes/rename', { toName: 'detected' }),
   ];
 
   for (const refused of refusals) {

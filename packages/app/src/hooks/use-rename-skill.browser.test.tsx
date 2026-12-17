@@ -135,7 +135,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
       ...(warnings.length > 0 ? { warnings } : {}),
     },
   });
-  const deviceMove = 'POST /v1/local/device/skills/old-name/move';
+  const deviceRename = 'POST /v1/local/device/skills/old-name/rename';
   const cloudPage = '/projects/12345678-1234-4234-8234-123456789012#/docs/note';
   const unanswered = () => Promise.reject(new TypeError('Failed to fetch'));
   const notRenamed = "Couldn't rename old-name to new-name.";
@@ -159,7 +159,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
     if (page !== undefined) window.history.replaceState(null, '', page);
     if (transport !== undefined) setBrainRuntime(true);
     const device = transport === 'machine' ? serveDeviceSkills() : undefined;
-    device?.answerLocal('device.skills.move', answer);
+    device?.answerLocal('device.skills.rename', answer);
     if (transport === 'project') setBrowserBrainId('12345678-1234-4234-8234-123456789012');
     onTestFinished(() => {
       answersAsProblems = false;
@@ -287,7 +287,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
           'skills/old-name/rename',
         ]);
       if (transport === 'machine')
-        expect([send.mock.calls, deviceRequests()]).toEqual([[], [deviceMove]]);
+        expect([send.mock.calls, deviceRequests()]).toEqual([[], [deviceRename]]);
       if (transport === 'unsent') expect(send).not.toHaveBeenCalled();
       expect(failure).toMatchObject({
         ok: false,
@@ -419,7 +419,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
     const renamed = await act(() => result.current({ scope, name: 'old-name' }, 'new-name'));
 
     expect([send.mock.calls.map(([url]) => brainApiRoute(url)), deviceRequests()]).toEqual(
-      transport === 'project' ? [['skills/old-name/rename'], []] : [[], [deviceMove]],
+      transport === 'project' ? [['skills/old-name/rename'], []] : [[], [deviceRename]],
     );
     expect(renamed).toMatchObject({
       ok: true,
