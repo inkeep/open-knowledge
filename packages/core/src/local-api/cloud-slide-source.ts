@@ -33,7 +33,7 @@ export const getLocalCloudSlideSource = procedure(
   },
   {
     permission: localEndpoint('signed_out', 'cloud_unreachable', 'outcome_unknown'),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     headers: [
       {

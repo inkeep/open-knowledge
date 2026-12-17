@@ -142,6 +142,9 @@ describe('local API OpenAPI snapshot', () => {
           renderOperationDescription(route.description, permission, meta.defaultOrder),
         );
       expect(operation?.['x-stability-level'], route.operationId).toBe(meta.stability);
+      expect(['draft', 'alpha', 'beta', 'stable'], route.operationId).toContain(
+        operation?.['x-stability-level'],
+      );
       expect(operation?.['x-openknowledge'], route.operationId).toMatchObject({
         effect: meta.effect,
         permission,

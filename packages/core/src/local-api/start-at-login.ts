@@ -58,7 +58,7 @@ export const getLocalStartAtLogin = procedure(
       'Returns the value last asked for and asks the operating system what it has registered. The operation is served only where the app can register itself at login.',
     tags: ['Device'],
   },
-  { permission: localEndpoint(), stability: 'alpha', effect: 'read' },
+  { permission: localEndpoint(), stability: 'stable', effect: 'read' },
 )
   .errors({ NOT_FOUND: {} })
   .output(StartAtLoginSchema);
@@ -73,7 +73,7 @@ export const updateLocalStartAtLogin = procedure(
       'Asks the operating system to register what `chosen` starts at login, or to remove it for `off`, and answers with what the system then reports. A change macOS holds for approval keeps `chosen` with `system` `needs_approval`. A refusal (`START_AT_LOGIN_ICON_OFF` or `START_AT_LOGIN_SYSTEM_REFUSED`) changes nothing. When the outcome is unknown it answers `WRITE_OUTCOME_UNKNOWN` and keeps the earlier `chosen`. Changes apply in arrival order, and turning the icon off while `background` is chosen sets `off`. A change sends the `settings` event.',
     tags: ['Device'],
   },
-  { permission: localEndpoint(), stability: 'alpha', effect: 'update', idempotent: true },
+  { permission: localEndpoint(), stability: 'stable', effect: 'update', idempotent: true },
 )
   .errors({
     BAD_REQUEST: { data: InputValidationIssuesSchema.optional() },

@@ -57,5 +57,5 @@ export const getLocalCloudRelease = procedure(
       'Checks desktop compatibility without signing in. `current` means the app can connect. `outdated` includes the installed and minimum supported versions. `unknown` means the release record is unavailable.',
     tags: ['Cloud release'],
   },
-  { permission: localEndpoint(), stability: 'alpha', effect: 'read' },
+  { permission: localEndpoint(), stability: 'stable', effect: 'read' },
 ).output(LocalCloudReleaseSchema);

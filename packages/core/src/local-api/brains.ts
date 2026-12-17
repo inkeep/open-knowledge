@@ -156,7 +156,7 @@ export const listLocalBrains = procedure(
   {
     defaultOrder: { kind: 'fields', keys: [{ field: 'id', direction: 'asc' }] },
     permission: localEndpoint(),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     pagination: PAGE_PAGINATION,
   },
@@ -181,7 +181,7 @@ export const getLocalBrain = procedure(
       'Returns one brain stored in a folder on this computer, as the list shows it. A brain not on this computer, or moved to the cloud, returns `404`.',
     tags: ['Brains'],
   },
-  { permission: localEndpoint(), stability: 'beta', effect: 'read' },
+  { permission: localEndpoint(), stability: 'stable', effect: 'read' },
 )
   .errors({
     NOT_FOUND: { data: NotFoundResourceSchema.optional() },
@@ -250,7 +250,7 @@ export const deleteLocalBrain = procedure(
       'Removes the brain from this computer and tries to delete its local store and settings. Backups, logs and files that could not be removed may remain. Keeps the folder unless you pass `moveFolderToTrash=true` in the query. Omit the request body. `BRAIN_NOT_DELETED` tells you whether the folder moved. For `WRITE_OUTCOME_UNKNOWN`, check the brain list before retrying. If you requested a move, also check the folder and the Trash.',
     tags: ['Brains'],
   },
-  { permission: localEndpoint(), stability: 'beta', effect: 'delete' },
+  { permission: localEndpoint(), stability: 'stable', effect: 'delete' },
 )
   .errors({
     BAD_REQUEST: { data: BadRequestDetailsSchema.optional() },

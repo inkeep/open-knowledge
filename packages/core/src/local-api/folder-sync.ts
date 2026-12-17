@@ -36,7 +36,7 @@ const getFolderSync = procedure(
       'Returns the sync status, the branch in sync and each repository’s current branch. A server without a folder returns `syncing` and an empty repository list.',
     tags: ['Folder sync'],
   },
-  { permission: localServer('ingress'), stability: 'beta', effect: 'read' },
+  { permission: localServer('ingress'), stability: 'stable', effect: 'read' },
 ).output(FolderSyncSchema);
 
 const switchFolderSync = procedure(
@@ -49,7 +49,7 @@ const switchFolderSync = procedure(
       'Syncs each repository with its current branch and returns the folder sync state. OpenKnowledge merges edits made while sync was paused. If the branch lacks a document, sync removes it unless you edited it during the pause. In that case, sync writes your edits to the folder.\n\nIf you removed the repository, sync resumes with the current folder. A detached HEAD returns `409` `FOLDER_SYNC_BLOCKED_BY_GIT`, and an unexpected branch `409` `FOLDER_SYNC_NOT_CHECKED_OUT`.',
     tags: ['Folder sync'],
   },
-  { permission: localServer('ingress'), stability: 'beta', effect: 'action' },
+  { permission: localServer('ingress'), stability: 'stable', effect: 'action' },
 )
   .errors(causes('FOLDER_SYNC_BLOCKED_BY_GIT', 'FOLDER_SYNC_NOT_CHECKED_OUT'))
   .input(FolderSyncSwitchRequestSchema)

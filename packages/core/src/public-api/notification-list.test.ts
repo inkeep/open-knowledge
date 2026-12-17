@@ -242,8 +242,8 @@ describe('the single notification read contract', () => {
     expect(Object.keys(list).sort()).toEqual(statuses);
   });
 
-  it('is a beta read under the same permission as the list', () => {
-    expect(getProcedure?.meta.stability).toBe('beta');
+  it('is a stable read under the same permission as the list', () => {
+    expect(getProcedure?.meta.stability).toBe('stable');
     expect(getProcedure?.meta.effect).toBe('read');
     expect(getProcedure?.meta.permission).toEqual(listProcedure?.meta.permission);
   });

@@ -117,7 +117,7 @@ export const listLocalMySettingsThemes = procedure(
   {
     defaultOrder: SETTINGS_THEMES_DEFAULT_ORDER,
     permission: localEndpoint('cloud_unreachable'),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     earlierAnswer: nullFilledIn('items[].scheme.author'),
   },
@@ -137,7 +137,7 @@ export const getLocalMySettingsTheme = procedure(
   },
   {
     permission: localEndpoint('cloud_unreachable'),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     earlierAnswer: themeFilledIn,
   },
@@ -162,7 +162,7 @@ export const createLocalMySettingsTheme = procedure(
   },
   {
     permission: localEndpoint('signed_out', 'cloud_unreachable', 'outcome_unknown'),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'create',
     earlierAnswer: themeFilledIn,
   },
@@ -182,7 +182,7 @@ export const updateLocalMySettingsTheme = procedure(
   },
   {
     permission: localEndpoint('signed_out', 'cloud_unreachable', 'outcome_unknown'),
-    stability: 'beta',
+    stability: 'stable',
     headers: [VERSION_IF_MATCH_HEADER],
     effect: 'update',
     earlierAnswer: themeFilledIn,
@@ -210,7 +210,7 @@ export const deleteLocalMySettingsTheme = procedure(
   },
   {
     permission: localEndpoint('signed_out', 'cloud_unreachable', 'outcome_unknown'),
-    stability: 'beta',
+    stability: 'stable',
     headers: [VERSION_IF_MATCH_HEADER],
     effect: 'delete',
     idempotent: false,

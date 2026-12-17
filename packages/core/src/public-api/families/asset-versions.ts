@@ -72,7 +72,7 @@ export const listAssetVersions = procedure(
     },
     permission: cloudBrainReadPermission,
     brainAccess: 'from-permission',
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     pagination: PAGE_PAGINATION,
   },
@@ -113,7 +113,7 @@ export const getAssetVersion = procedure(
     credentials: 'api-client',
     permission: cloudBrainReadPermission,
     brainAccess: 'from-permission',
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
   },
 )
@@ -151,7 +151,7 @@ export const restoreAssetVersion = procedure(
   {
     credentials: 'api-client',
     permission: cloudProjectEditPermission,
-    stability: 'beta',
+    stability: 'stable',
     ifMatch: 'handler',
     effect: 'action',
     idempotent: true,

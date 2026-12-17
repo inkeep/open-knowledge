@@ -47,7 +47,7 @@ const getReconciliationMetrics = procedure(
       'Returns counters for reconciliation, persistence, collaboration and agent writes since startup. New releases may add counters.',
     tags: ['Metrics'],
   },
-  { permission: localServer('ingress'), stability: 'alpha', effect: 'read' },
+  { permission: localServer('ingress'), stability: 'stable', effect: 'read' },
 ).output(MetricsReconciliationSuccessSchema);
 
 const getAgentPresenceMetrics = procedure(
@@ -59,7 +59,7 @@ const getAgentPresenceMetrics = procedure(
     description: 'Lists active agents by ID. Inactive agents disappear after a timeout.',
     tags: ['Metrics'],
   },
-  { permission: localServer('loopback'), stability: 'beta', effect: 'read' },
+  { permission: localServer('loopback'), stability: 'stable', effect: 'read' },
 ).output(MetricsAgentPresenceSuccessSchema);
 
 const getAgentEffectsMetrics = procedure(
@@ -72,7 +72,7 @@ const getAgentEffectsMetrics = procedure(
       'Lists recent agent edits for each loaded document, oldest first. Includes the number of characters inserted and deleted.',
     tags: ['Metrics'],
   },
-  { permission: localServer('loopback'), stability: 'beta', effect: 'read' },
+  { permission: localServer('loopback'), stability: 'stable', effect: 'read' },
 ).output(MetricsAgentEffectsSuccessSchema);
 
 const getWatcherDecisionMetrics = procedure(
@@ -84,7 +84,7 @@ const getWatcherDecisionMetrics = procedure(
     description: 'Lists recent file watcher decisions about changes on disk, oldest first.',
     tags: ['Metrics'],
   },
-  { permission: localServer('loopback'), stability: 'beta', effect: 'read' },
+  { permission: localServer('loopback'), stability: 'stable', effect: 'read' },
 ).output(MetricsWatcherRecentSuccessSchema);
 
 const submitClientLogs = procedure(
@@ -97,7 +97,7 @@ const submitClientLogs = procedure(
       'Adds a batch of browser console entries to the server log, including the number dropped since the last batch. Retrying logs the same entries again.',
     tags: ['Client logs'],
   },
-  { permission: localServer('ingress'), stability: 'beta', effect: 'action' },
+  { permission: localServer('ingress'), stability: 'stable', effect: 'action' },
 )
   .input(ClientLogsRequestSchema)
   .output(ClientLogsSuccessSchema);

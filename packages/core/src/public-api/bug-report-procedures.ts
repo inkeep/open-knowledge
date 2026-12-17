@@ -94,7 +94,7 @@ export const createMyBugReport = procedure(
       requires: { kind: 'authenticated-account' },
       text: 'Requires a signed-in account. If you supply a `brainId` you cannot access, the API returns `404` without sending the report.',
     },
-    stability: 'beta',
+    stability: 'stable',
     effect: 'create',
   },
 )

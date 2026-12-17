@@ -113,7 +113,7 @@ export const getBrainServer = procedure(
   {
     credentials: 'api-client',
     permission: brainReadPermission,
-    stability: 'alpha',
+    stability: 'stable',
     effect: 'read',
     earlierAnswer: nullFilledIn('uploadLimits', 'trashRetentionDays'),
   },

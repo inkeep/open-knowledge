@@ -55,5 +55,5 @@ export const getLocalAccount = procedure(
       'Returns the current or saved account, even offline. If the system keyring is temporarily unavailable, the API returns `503` (`cloud_unreachable`). This does not mean the user signed out.',
     tags: ['Account'],
   },
-  { permission: localEndpoint('cloud_unreachable'), stability: 'beta', effect: 'read' },
+  { permission: localEndpoint('cloud_unreachable'), stability: 'stable', effect: 'read' },
 ).output(LocalAccountSchema);

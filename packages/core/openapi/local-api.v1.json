@@ -6296,7 +6296,7 @@
             "OkServerInstanceSecret": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -6395,7 +6395,7 @@
             "OkServerInstanceSecret": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -6482,7 +6482,7 @@
           }
         ],
         "security": [],
-        "x-stability-level": "alpha",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -6601,7 +6601,7 @@
           }
         ],
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -6728,7 +6728,7 @@
           }
         ],
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -6833,7 +6833,7 @@
           }
         ],
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -6971,7 +6971,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -7041,7 +7041,7 @@
           }
         ],
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -7166,7 +7166,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -7285,7 +7285,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -7389,7 +7389,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -7459,7 +7459,7 @@
           }
         ],
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -7606,7 +7606,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -7683,7 +7683,7 @@
           }
         ],
         "security": [],
-        "x-stability-level": "alpha",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -7832,7 +7832,7 @@
           }
         ],
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -8003,7 +8003,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -8091,7 +8091,7 @@
           }
         ],
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -8437,7 +8437,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -8596,7 +8596,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -8674,7 +8674,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -8770,7 +8770,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -8951,7 +8951,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -9366,7 +9366,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -9431,7 +9431,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -9533,7 +9533,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -9618,7 +9618,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -9816,7 +9816,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -10216,7 +10216,7 @@
           }
         },
         "security": [],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -10284,7 +10284,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "alpha",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -10483,7 +10483,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -10540,7 +10540,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -10774,7 +10774,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -10837,7 +10837,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "alpha",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -10962,7 +10962,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "alpha",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -11081,7 +11081,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -11228,7 +11228,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -11348,7 +11348,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -11434,7 +11434,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -11582,7 +11582,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -11666,7 +11666,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -11819,7 +11819,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -11906,7 +11906,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -11992,7 +11992,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -12107,7 +12107,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -12325,7 +12325,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -12480,7 +12480,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -12554,7 +12554,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -12644,7 +12644,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -12712,7 +12712,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -12797,7 +12797,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -12868,7 +12868,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -12981,7 +12981,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -13080,7 +13080,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,
@@ -13176,7 +13176,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -13481,7 +13481,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
           "permission": {
@@ -13544,7 +13544,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -13767,7 +13767,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -13847,7 +13847,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "defaultOrder": {
@@ -13983,7 +13983,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "create",
           "permission": {
@@ -14059,7 +14059,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
           "permission": {
@@ -14191,7 +14191,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "update",
           "permission": {
@@ -14280,7 +14280,7 @@
             "OkLocalCapability": []
           }
         ],
-        "x-stability-level": "beta",
+        "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "delete",
           "destructive": true,

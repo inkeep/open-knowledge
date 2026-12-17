@@ -36,7 +36,7 @@ const listDocNotices = procedure(
       ],
     },
     permission: localServer('ingress'),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     pagination: PAGE_PAGINATION,
   },
@@ -60,7 +60,7 @@ const dismissDocNotice = procedure(
       'Dismisses the notice on the document at `path`. Repeating the request is safe. If the notice is gone or its path has changed, `dismissed` is false.',
     tags: ['Doc notices'],
   },
-  { permission: localServer('ingress'), stability: 'beta', effect: 'action' },
+  { permission: localServer('ingress'), stability: 'stable', effect: 'action' },
 )
   .input(DismissDocNoticeInputSchema)
   .output(DismissDocNoticeSuccessSchema);
@@ -75,7 +75,7 @@ const refreshDocumentsFromDisk = procedure(
       'Checks each document for external changes and imports them from disk. `found` counts changed files.',
     tags: ['Documents'],
   },
-  { permission: localServer('ingress'), stability: 'beta', effect: 'action' },
+  { permission: localServer('ingress'), stability: 'stable', effect: 'action' },
 )
   .input(DocumentRefreshInputSchema)
   .output(DocumentRefreshSuccessSchema);

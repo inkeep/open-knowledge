@@ -747,11 +747,11 @@ describe('public API contract', () => {
     expect(description).not.toContain('no brain access');
   });
 
-  it('marks workspaces_update beta, since the shipped web app renames workspaces through it', () => {
+  it('marks workspaces_update stable', () => {
     const entry = procedures.find(
       (candidate) => candidate.route.operationId === 'workspaces_update',
     );
-    expect(entry?.meta.stability).toBe('beta');
+    expect(entry?.meta.stability).toBe('stable');
   });
 
   it.each([

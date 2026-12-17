@@ -16,7 +16,7 @@ export const retireLocalServer = procedure(
   },
   {
     permission: localServer('managed-instance'),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'action',
     idempotent: true,
   },

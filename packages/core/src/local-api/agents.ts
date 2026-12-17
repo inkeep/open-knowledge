@@ -49,7 +49,7 @@ const getAgentCatalog = procedure(
   },
   {
     permission: localServer('ingress'),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     earlierAnswer: agentCatalogFilledIn,
   },
@@ -74,7 +74,7 @@ const listAgentModels = procedure(
       reason: 'the order the agent’s command line tool gives them',
     },
     permission: localServer('ingress'),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'read',
     pagination: PAGE_PAGINATION,
   },
@@ -98,7 +98,7 @@ const getInstalledAgents = procedure(
     description: 'Installation status of Claude, Codex and Cursor on this computer.',
     tags: ['Agents'],
   },
-  { permission: localServer('ingress'), stability: 'beta', effect: 'read' },
+  { permission: localServer('ingress'), stability: 'stable', effect: 'read' },
 ).output(InstalledAgentsSuccessSchema);
 
 const applyAgentIntegrations = procedure(
@@ -113,7 +113,7 @@ const applyAgentIntegrations = procedure(
   },
   {
     permission: localServer('ingress'),
-    stability: 'beta',
+    stability: 'stable',
     effect: 'action',
     headers: AGENT_LOGGED_IDENTITY_HEADERS,
     earlierAnswer: nullFilledIn('actions[].errorId'),
@@ -132,7 +132,7 @@ const dispatchHandoff = procedure(
       'Opens `url` in the selected app and starts it if necessary. Cursor requires a `workspacePath` inside the content directory. Also available in single-file previews.\n\n- `400` The URL scheme does not match `target`.\n- `403` The workspace is outside the content directory.\n- `404` The app is not installed.\n- `503` The app did not start in time.',
     tags: ['Agents'],
   },
-  { permission: localServer('ingress'), stability: 'beta', effect: 'action' },
+  { permission: localServer('ingress'), stability: 'stable', effect: 'action' },
 )
   .errors({ NOT_FOUND: { data: HandoffTargetNotInstalledSchema } })
   .input(
