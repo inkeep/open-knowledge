@@ -91,18 +91,17 @@ export async function buildBrainCli(options: BrainCliOptions = {}) {
   const installKind = options.installKind ?? (await cliInstallKind(fileURLToPath(import.meta.url)));
   const deviceSettings = await installDeviceSettings(installKind);
   const releaseVersion = env.OK_RELEASE_VERSION?.trim() || undefined;
-  const start = options.gateway
-    ? async () => {
-        const { loadGatewayClient } = await import('./brain/gateway-route.ts');
-        const { client } = await loadGatewayClient({
-          home,
-          version: pkg.version,
-          brainEntry: fileURLToPath(import.meta.url),
-          env: launchEnv,
-        });
-        return client.start();
-      }
-    : undefined;
+  const startHost = async () => {
+    const { loadGatewayClient } = await import('./brain/gateway-route.ts');
+    const { client } = await loadGatewayClient({
+      home,
+      version: pkg.version,
+      brainEntry: fileURLToPath(import.meta.url),
+      env: launchEnv,
+    });
+    return client.start();
+  };
+  const start = options.gateway ? startHost : undefined;
   const routing = (context: { readonly cwd: string }) => ({
     startupCwd: resolve(cwd, context.cwd),
     home,
@@ -124,31 +123,14 @@ export async function buildBrainCli(options: BrainCliOptions = {}) {
         }
       : {}),
     watchFolder: async (folder) => {
-      const [{ watchFolderSync }, { connectFolderSyncHost }, { loadGatewayClient }] =
-        await Promise.all([
-          import('./commands/folder-sync-watch.ts'),
-          import('./commands/host-control.ts'),
-          import('./brain/gateway-route.ts'),
-        ]);
+      const [{ watchFolderSync }, { folderSyncHostConnector }] = await Promise.all([
+        import('./commands/folder-sync-watch.ts'),
+        import('./commands/host-control.ts'),
+      ]);
       return watchFolderSync({
         folder,
         cliCommand: product.cliCommandName,
-        connect: (start) =>
-          connectFolderSyncHost(
-            home,
-            pkg.version,
-            start
-              ? async () => {
-                  const { client } = await loadGatewayClient({
-                    home,
-                    version: pkg.version,
-                    brainEntry: fileURLToPath(import.meta.url),
-                    env: launchEnv,
-                  });
-                  return client.start();
-                }
-              : undefined,
-          ),
+        connect: folderSyncHostConnector(home, pkg.version, startHost, launchEnv),
         out: io.out,
         err: io.err,
         onSignal: (listener) => {
@@ -220,16 +202,7 @@ export async function buildBrainCli(options: BrainCliOptions = {}) {
       : {}),
     control: async () => {
       const { loadHostControl } = await import('./commands/host-control.ts');
-      const { loadGatewayClient } = await import('./brain/gateway-route.ts');
-      return loadHostControl(home, pkg.version, async () => {
-        const { client } = await loadGatewayClient({
-          home,
-          version: pkg.version,
-          brainEntry: fileURLToPath(import.meta.url),
-          env: launchEnv,
-        });
-        return client.start();
-      });
+      return loadHostControl(home, pkg.version, startHost, launchEnv);
     },
   });
   cli.command.addCommand(running.ps.copyInheritedSettings(cli.command));
@@ -252,16 +225,7 @@ export async function buildBrainCli(options: BrainCliOptions = {}) {
     },
     control: async () => {
       const { loadFolderSyncControl } = await import('./commands/host-control.ts');
-      return loadFolderSyncControl(home, pkg.version, async () => {
-        const { loadGatewayClient } = await import('./brain/gateway-route.ts');
-        const { client } = await loadGatewayClient({
-          home,
-          version: pkg.version,
-          brainEntry: fileURLToPath(import.meta.url),
-          env: launchEnv,
-        });
-        return client.start();
-      });
+      return loadFolderSyncControl(home, pkg.version, startHost, launchEnv);
     },
   });
   cli.command.addCommand(folderSyncCommands.folderSync.copyInheritedSettings(cli.command));
@@ -272,16 +236,7 @@ export async function buildBrainCli(options: BrainCliOptions = {}) {
       platform: options.startAtLoginPlatform,
       control: async () => {
         const { loadStartAtLoginControl } = await import('./commands/host-control.ts');
-        return loadStartAtLoginControl(home, pkg.version, async () => {
-          const { loadGatewayClient } = await import('./brain/gateway-route.ts');
-          const { client } = await loadGatewayClient({
-            home,
-            version: pkg.version,
-            brainEntry: fileURLToPath(import.meta.url),
-            env: launchEnv,
-          });
-          return client.start();
-        });
+        return loadStartAtLoginControl(home, pkg.version, startHost, launchEnv);
       },
     }).copyInheritedSettings(cli.command),
   );

@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
+import { decodeDesktopBuild, requireMatchingBuild } from '@inkeep/openknowledge-core/desktop-build';
 import { listAsarHeaderPaths, readAsarHeader } from './lib/asar-header.mjs';
 import { BUILDER_ARCH_NAMES } from './sqlite-build-targets.mjs';
 
@@ -52,6 +53,17 @@ const BUILD_REMEDY =
   'Run `pnpm run build:desktop` before packaging: it builds out/renderer with an absolute base, and electron-builder.yml ships that folder as Resources/app.';
 
 export const REQUIRED_BUNDLE_PATHS = [
+  { pattern: /^cli\/dist\/cli\.mjs$/, reason: 'cli/dist/cli.mjs' },
+  { pattern: /^cli\/project\/openknowledge\.mjs$/, reason: 'cli/project/openknowledge.mjs' },
+  {
+    pattern: /^app\.asar\.unpacked\/node_modules\/@inkeep\/openknowledge\/dist\/cli\.mjs$/,
+    reason: 'app.asar.unpacked/node_modules/@inkeep/openknowledge/dist/cli.mjs',
+  },
+  { pattern: /^desktop-build\.json$/, reason: 'desktop-build.json' },
+  {
+    pattern: /^app\.asar\/out\/main\/desktop-build\.json$/,
+    reason: 'app.asar/out/main/desktop-build.json',
+  },
   {
     pattern: /^app\/index\.html$/,
     reason: "the app's main page",
@@ -229,18 +241,64 @@ function walk(dir, root, out) {
 function listBundlePaths(resourcesDir) {
   const asarPath = join(resourcesDir, 'app.asar');
   const onDisk = walk(resourcesDir, resourcesDir, []).filter((p) => p !== 'app.asar');
-  const inAsar = existsSync(asarPath)
-    ? listAsarHeaderPaths(readAsarHeader(asarPath)).map((p) => `app.asar/${p}`)
-    : [];
-  return [...onDisk, ...inAsar];
+  const header = existsSync(asarPath) ? readAsarHeader(asarPath) : null;
+  const inAsar = header ? listAsarHeaderPaths(header).map((p) => `app.asar/${p}`) : [];
+  return { paths: [...onDisk, ...inAsar], header };
 }
 
 function withRemedy(line, remedy) {
   return remedy === undefined ? line : `${line}\n    ${remedy}`;
 }
 
-export function assertPackagedBundle(resourcesDir, context) {
-  const paths = listBundlePaths(resourcesDir);
+function readBuildManifest(archive, header, expectedSize) {
+  const entry = header.files.out.files.main.files['desktop-build.json'];
+  if (entry.unpacked || entry.size !== expectedSize || !/^\d+$/.test(entry.offset))
+    throw new Error('Invalid desktop-build.json archive entry.');
+  const fd = openSync(archive, 'r');
+  try {
+    const prefix = Buffer.alloc(8);
+    if (readSync(fd, prefix, 0, 8, 0) !== 8) throw new Error('Truncated ASAR header.');
+    const position = 8 + prefix.readUInt32LE(4) + Number(entry.offset);
+    const bytes = Buffer.alloc(expectedSize);
+    if (
+      !Number.isSafeInteger(position) ||
+      readSync(fd, bytes, 0, expectedSize, position) !== expectedSize
+    )
+      throw new Error('Truncated desktop-build.json in ASAR.');
+    return bytes;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function checkBuild(resourcesDir, header, expectedBytes) {
+  if (!expectedBytes)
+    throw new Error(
+      'Missing desktop-build.json expectation. Package through run-electron-builder.mjs.',
+    );
+  const expected = decodeDesktopBuild(JSON.parse(expectedBytes));
+  const outside = readFileSync(join(resourcesDir, 'desktop-build.json'));
+  requireMatchingBuild(JSON.parse(outside.toString('utf8')), expected);
+  const inside = readBuildManifest(join(resourcesDir, 'app.asar'), header, outside.length);
+  requireMatchingBuild(JSON.parse(inside.toString('utf8')), expected);
+  if (!inside.equals(outside)) throw new Error('The two copies of desktop-build.json differ.');
+  const cli = readFileSync(join(resourcesDir, 'cli/dist/cli.mjs'));
+  const host = readFileSync(
+    join(resourcesDir, 'app.asar.unpacked/node_modules/@inkeep/openknowledge/dist/cli.mjs'),
+  );
+  if (
+    !cli.length ||
+    !cli.equals(host) ||
+    !readFileSync(join(resourcesDir, 'cli/project/openknowledge.mjs')).length
+  )
+    throw new Error('Empty or inconsistent packaged CLI entries.');
+}
+export function assertPackagedBundle(
+  resourcesDir,
+  context,
+  expectedBytes = process.env.OK_EXPECTED_DESKTOP_BUILD,
+) {
+  const { paths, header } = listBundlePaths(resourcesDir);
   const forbidden = findForbiddenBundlePaths(paths);
   const missing = missingRequiredPaths(paths, context);
   const relativeBase = findRelativePageAddresses(resourcesDir);
@@ -259,7 +317,7 @@ export function assertPackagedBundle(resourcesDir, context) {
       ),
     ),
   ];
-  if (problems.length === 0) return;
+  if (problems.length === 0) return checkBuild(resourcesDir, header, expectedBytes);
   const layoutProblem = [...missing, ...forbidden].some((v) => v.remedy === undefined);
   const scope =
     relativeBase.length > 0 || [...missing, ...forbidden].some((v) => v.remedy !== undefined)

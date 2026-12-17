@@ -268,14 +268,27 @@ test.skipIf(WINDOWS_HAS_NO_PROCESS_GROUP_SIGNALS).each(['SIGTERM', 'SIGHUP'] as 
     expect(launcher.stderr()).toBe('listening\nstopped 1\ncleaned up\n');
   },
 );
+const FETCHING_CLI =
+  "fetch(process.argv[2], { signal: AbortSignal.timeout(5000) }).then((r) => console.log(r.status), (e) => console.log('failed', e.cause?.code ?? e.message));";
 function fetchingFixture() {
   const paths = fixture();
   writeFileSync(paths.runtime, nodeRuntimeFixture(), { mode: 0o755 });
-  writeFileSync(
-    paths.cli,
-    "fetch(process.argv[2], { signal: AbortSignal.timeout(5000) }).then((r) => console.log(r.status), (e) => console.log('failed', e.cause?.code ?? e.message));",
-  );
+  writeFileSync(paths.cli, FETCHING_CLI);
   return paths;
+}
+function ossFetchingFixture() {
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'ok-shim-')));
+  roots.push(home);
+  const contents = join(home, 'Applications/OpenKnowledge-OSS.app/Contents');
+  const shim = join(contents, 'Resources/cli/bin/openknowledge-oss.sh');
+  const runtime = join(contents, 'MacOS/OpenKnowledge-OSS');
+  const cli = join(contents, 'Resources/cli/project/openknowledge.mjs');
+  for (const file of [shim, runtime, cli]) mkdirSync(dirname(file), { recursive: true });
+  copyFileSync(new URL('../resources/cli/bin/oss-project.sh', import.meta.url), shim);
+  chmodSync(shim, 0o755);
+  writeFileSync(runtime, nodeRuntimeFixture(), { mode: 0o755 });
+  writeFileSync(cli, FETCHING_CLI);
+  return { home, shim, path: '/usr/bin:/bin' };
 }
 
 async function viaShim(shim: string, url: string, env: Record<string, string>) {
@@ -289,8 +302,15 @@ async function viaShim(shim: string, url: string, env: Record<string, string>) {
   return stdout.trim();
 }
 
-test('the shim sends Cloud calls through a configured proxy but keeps loopback and the user bypass list direct', async () => {
-  const { shim, home } = fetchingFixture();
+async function expectProxyRules({
+  shim,
+  home,
+  path,
+}: {
+  shim: string;
+  home: string;
+  path?: string;
+}) {
   const local = createServer((_, response) => response.end('ok'));
   let proxyHits = 0;
   const proxy = createServer((_, response) => {
@@ -310,6 +330,7 @@ test('the shim sends Cloud calls through a configured proxy but keeps loopback a
       const before = proxyHits;
       await viaShim(shim, url, {
         HOME: home,
+        ...(path && { PATH: path }),
         HTTP_PROXY: `http://127.0.0.1:${portOf(proxy)}`,
         ...env,
       });
@@ -346,6 +367,7 @@ test('the shim sends Cloud calls through a configured proxy but keeps loopback a
     expect(
       await viaShim(shim, loopback, {
         HOME: home,
+        ...(path && { PATH: path }),
         ...codexProxy,
         HTTP_PROXY: `http://127.0.0.1:${portOf(proxy)}`,
         http_proxy: 'http://proxy.corp.invalid:3128',
@@ -354,6 +376,7 @@ test('the shim sends Cloud calls through a configured proxy but keeps loopback a
     expect(
       await viaShim(shim, loopback, {
         HOME: home,
+        ...(path && { PATH: path }),
         ...codexProxy,
         HTTP_PROXY: 'http://proxy.corp.invalid:3128',
       }),
@@ -364,4 +387,12 @@ test('the shim sends Cloud calls through a configured proxy but keeps loopback a
       await new Promise((resolve) => server.close(resolve));
     }
   }
+}
+
+test('the shim sends Cloud calls through a configured proxy but keeps loopback and the user bypass list direct', async () => {
+  await expectProxyRules(fetchingFixture());
+}, 60_000);
+
+test('the OSS project shim applies the same proxy and loopback rules as the official one', async () => {
+  await expectProxyRules(ossFetchingFixture());
 }, 60_000);

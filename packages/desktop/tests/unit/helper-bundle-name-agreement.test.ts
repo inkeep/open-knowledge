@@ -87,7 +87,7 @@ describe('helper-bundle name agreement across spawn site / Info.plist / afterPac
         /^(Frameworks\/[^/]+\.app)\/Contents\/Info\.plist$/,
       )?.[1];
       const executable = extractPlistString(
-        createVariantHelperInfo(readFileSync(helperPlistPath, 'utf8'), variantName),
+        createVariantHelperInfo(readFileSync(helperPlistPath, 'utf8'), variantName, '0.0.0-beta.0'),
         'CFBundleExecutable',
       );
       expect(bundleDir).toBeDefined();

@@ -11,7 +11,7 @@ import { isObject } from '../utils/is-object.ts';
 import { type EditorMcpTarget, entryLaunchesOk } from './editors.ts';
 import { existingFileMode, isCrlfDominant, surgicalJsonDelete } from './jsonc-surgical.ts';
 import {
-  countTopLevelKey,
+  hasDuplicateContainer,
   JSON_CONFIG_MAX_BYTES,
   type McpConfigDeclineReason,
   parseJsoncObjectTree,
@@ -76,7 +76,7 @@ function moveJsonKeys(raw: string, target: EntryFormatTarget, current: string): 
   const tree = parseJsoncObjectTree(raw);
   if (!tree) return { kind: 'declined', reason: 'unparseable' };
   if (
-    countTopLevelKey(tree, target.topLevelKey) > 1 ||
+    hasDuplicateContainer(tree, target.topLevelKey, target.serverMapSubKey) ||
     [current, ...retiredMcpServerNames()].some((name) =>
       serverKeyRepeats(tree, target.topLevelKey, target.serverMapSubKey, name),
     )

@@ -2291,6 +2291,12 @@ describe('workflow wiring', () => {
         body.indexOf(`- name: ${packageName}`),
       );
       const packageStep = step(body, packageName);
+      const compile = step(body, 'Build desktop main/preload/renderer');
+      expect(compile).toContain('build:desktop:official');
+      for (const input of ['OK_CLOUD_ORIGIN', 'BUILD_VERSION']) {
+        expect(compile).toContain(input + ':');
+        expect(packageStep).toContain(input + ':');
+      }
       expect(packageStep).not.toContain('pnpm run build:desktop');
       expect(packageStep).not.toContain('--attempt-timeout');
       expect(packageStep).toContain('--deadline-epoch-ms "$PACKAGING_DEADLINE_EPOCH_MS"');

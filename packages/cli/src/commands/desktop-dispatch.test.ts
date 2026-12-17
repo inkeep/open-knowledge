@@ -497,7 +497,7 @@ describe('detectDesktop — unsupported channel override', () => {
     });
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      `Treating this CLI as OpenKnowledge (Stable) for this command: Unsupported ${OK_CHANNEL_ENV}="nightly". Expected stable or beta or cloud or dev.`,
+      `Treating this CLI as OpenKnowledge (Stable) for this command: Unsupported ${OK_CHANNEL_ENV}="nightly". Expected stable or beta or cloud or oss or dev.`,
     );
   });
 
@@ -939,5 +939,70 @@ describe('detectDesktopForBareCommand — /usr/bin/openknowledge typed into a Li
       statSync: statForFile(DEB_EXE),
     });
     expect(detectDesktopForBareCommand(deps)).toEqual(detectDesktop(deps));
+  });
+});
+
+test.each([
+  [
+    'darwin',
+    '/Applications/OpenKnowledge-OSS.app/Contents/MacOS/OpenKnowledge-OSS',
+    '/Applications/OpenKnowledge-OSS.app',
+  ],
+  ['linux', '/opt/OpenKnowledge-OSS/openknowledge-oss', '/opt/OpenKnowledge-OSS/openknowledge-oss'],
+  [
+    'win32',
+    'C:\\Local\\Programs\\openknowledge-oss-desktop\\OpenKnowledge-OSS.exe',
+    'C:\\Local\\Programs\\openknowledge-oss-desktop\\OpenKnowledge-OSS.exe',
+  ],
+] as const)(
+  'OSS on %s refuses to search or launch vendor installations',
+  (platform, exe, bundlePath) => {
+    const env = { OPENKNOWLEDGE_CHANNEL: ' oss ', DISPLAY: ':0', LOCALAPPDATA: 'C:\\Local' };
+    const searched: string[] = [];
+    const deps = baseDeps({
+      platform,
+      env,
+      statSync: (path) => {
+        searched.push(path);
+        return /openknowledge(?!-oss)/i.test(path) ? { isFile: () => true } : null;
+      },
+    });
+    expect(detectDesktop(deps)).toEqual({
+      available: false,
+      reason: 'no-bundle',
+      cliProduct: 'oss',
+    });
+    expect(searched.length).toBeGreaterThan(0);
+    expect(searched.every((path) => /openknowledge-oss/i.test(path))).toBe(true);
+    expect(detectDesktop({ ...deps, statSync: statForFile(exe) })).toMatchObject({
+      available: true,
+      bundlePath,
+      product: 'oss',
+    });
+    expect(
+      detectDesktop({
+        ...deps,
+        execPath: exe,
+        env: { ...env, OPENKNOWLEDGE_CHANNEL: 'beta', ELECTRON_RUN_AS_NODE: '1' },
+      }),
+    ).toMatchObject({ available: true, bundlePath, product: 'oss' });
+  },
+);
+
+test('an OSS helper launches its enclosing app from a nonstandard location', () => {
+  const bundle = '/Other/OpenKnowledge-OSS.app';
+  const execPath =
+    bundle +
+    '/Contents/Frameworks/OpenKnowledge-OSS Server.app/Contents/MacOS/OpenKnowledge-OSS Helper';
+  expect(
+    detectDesktop(
+      baseDeps({ execPath, env: { ELECTRON_RUN_AS_NODE: '1', OPENKNOWLEDGE_CHANNEL: 'beta' } }),
+    ),
+  ).toEqual({
+    cliProduct: 'oss',
+    product: 'oss',
+    bundlePath: bundle,
+    reason: 'available',
+    available: true,
   });
 });

@@ -1,6 +1,6 @@
-import { DESKTOP_PRODUCTS, type DesktopProductName } from './product.ts';
+import { DESKTOP_PRODUCTS, type PackagedDesktopProductName } from './product.ts';
 
-function identity<const Name extends DesktopProductName>(name: Name) {
+function identity<const Name extends PackagedDesktopProductName>(name: Name) {
   return {
     commandName: DESKTOP_PRODUCTS[name].cliCommandName,
     stateDirectory: DESKTOP_PRODUCTS[name].userHomeDirName,

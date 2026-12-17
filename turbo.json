@@ -72,10 +72,30 @@
       "outputs": ["release.json"],
       "command": ["node", "scripts/write-release-stamp.mjs"]
     },
-    "build:desktop": {
-      "env": ["OK_DESKTOP_VARIANT", "OK_DESKTOP_SIMULATE_OFFLINE", "OK_CLOUD_ORIGIN", "GITHUB_SHA"],
+    "build:desktop:official": {
+      "env": [
+        "OK_DESKTOP_VARIANT",
+        "OK_DESKTOP_SIMULATE_OFFLINE",
+        "OK_CLOUD_ORIGIN",
+        "GITHUB_SHA",
+        "BUILD_VERSION",
+        "OK_DESKTOP_BUILD_PURPOSE"
+      ],
       "dependsOn": ["^build", "@inkeep/openknowledge#build"],
       "outputs": ["out/**"]
+    },
+    "@inkeep/open-knowledge-desktop#build:desktop": {
+      "dependsOn": ["build:desktop:official"],
+      "cache": false,
+      "env": [
+        "OK_DESKTOP_VARIANT",
+        "OK_DESKTOP_SIMULATE_OFFLINE",
+        "OK_CLOUD_ORIGIN",
+        "GITHUB_SHA",
+        "BUILD_VERSION",
+        "OK_DESKTOP_BUILD_PURPOSE"
+      ],
+      "command": ["node", "scripts/compile-desktop.mjs", "official", "verify"]
     },
     "dev:electron": {
       "dependsOn": ["^build"],
@@ -83,8 +103,6 @@
       "persistent": true,
       "passThroughEnv": [
         "OPENKNOWLEDGE_CHANNEL",
-        "OK_DESKTOP_VARIANT",
-        "OK_CLOUD_ORIGIN",
         "OK_CLOUD_ISSUER",
         "OK_INSTANCE",
         "OK_AUTO_INSTANCE",
@@ -94,16 +112,52 @@
         "OK_UNINSTALL_UI_PREVIEW",
         "OK_UPDATER_FORCE_DEV",
         "OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN"
+      ],
+      "env": [
+        "OK_DESKTOP_VARIANT",
+        "OK_DESKTOP_SIMULATE_OFFLINE",
+        "OK_CLOUD_ORIGIN",
+        "GITHUB_SHA",
+        "BUILD_VERSION",
+        "OK_DESKTOP_BUILD_PURPOSE"
       ]
     },
-    "build:desktop:dir": {
-      "dependsOn": ["build:desktop"],
+    "dev:electron:official": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "OPENKNOWLEDGE_CHANNEL",
+        "OK_CLOUD_ISSUER",
+        "OK_INSTANCE",
+        "OK_AUTO_INSTANCE",
+        "OK_DEV_PROTOCOL",
+        "OK_M6B_FORCE",
+        "OPENKNOWLEDGE_RECLAIM_DISABLE",
+        "OK_UNINSTALL_UI_PREVIEW",
+        "OK_UPDATER_FORCE_DEV",
+        "OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN"
+      ],
+      "env": [
+        "OK_DESKTOP_VARIANT",
+        "OK_DESKTOP_SIMULATE_OFFLINE",
+        "OK_CLOUD_ORIGIN",
+        "GITHUB_SHA",
+        "BUILD_VERSION",
+        "OK_DESKTOP_BUILD_PURPOSE"
+      ]
+    },
+    "build:desktop:dir:official": {
+      "dependsOn": ["build:desktop:official"],
       "cache": false,
       "outputs": ["dist-desktop/**"],
       "env": [
         "OK_DESKTOP_VARIANT",
         "OK_DESKTOP_SIMULATE_OFFLINE",
+        "OK_CLOUD_ORIGIN",
+        "GITHUB_SHA",
         "BUILD_VERSION",
+        "OK_DESKTOP_BUILD_PURPOSE",
         "ELECTRON_CACHE",
         "ELECTRON_MIRROR"
       ],
@@ -114,6 +168,19 @@
         "CSC_LINK",
         "CSC_KEY_PASSWORD"
       ]
+    },
+    "@inkeep/open-knowledge-desktop#build:desktop:dir": {
+      "dependsOn": ["build:desktop:dir:official"],
+      "cache": false,
+      "env": [
+        "OK_DESKTOP_VARIANT",
+        "OK_DESKTOP_SIMULATE_OFFLINE",
+        "OK_CLOUD_ORIGIN",
+        "GITHUB_SHA",
+        "BUILD_VERSION",
+        "OK_DESKTOP_BUILD_PURPOSE"
+      ],
+      "command": ["node", "scripts/compile-desktop.mjs", "official", "verify"]
     },
     "rebuild:native": {
       "cache": false,

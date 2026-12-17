@@ -4,17 +4,27 @@ interface AsarDir {
   files: Record<string, AsarDir | { size: number; offset: string }>;
 }
 
-export function writeSyntheticAsar(path: string, header: object): void {
+export function writeSyntheticAsar(
+  path: string,
+  header: object,
+  data: Buffer = Buffer.alloc(0),
+): void {
   const json = Buffer.from(JSON.stringify(header), 'utf8');
   const prefix = Buffer.alloc(16);
+  const padding = Buffer.alloc((4 - (json.length % 4)) % 4);
   prefix.writeUInt32LE(4, 0);
-  prefix.writeUInt32LE(json.length + 8, 4);
-  prefix.writeUInt32LE(json.length + 4, 8);
+  prefix.writeUInt32LE(json.length + padding.length + 8, 4);
+  prefix.writeUInt32LE(json.length + padding.length + 4, 8);
   prefix.writeUInt32LE(json.length, 12);
-  writeFileSync(path, Buffer.concat([prefix, json]));
+  writeFileSync(path, Buffer.concat([prefix, json, padding, data]));
 }
 
-export function writeHeaderOnlyAsar(path: string, files: readonly string[]): void {
+export function writeHeaderOnlyAsar(
+  path: string,
+  files: readonly string[],
+  contents: Record<string, string> = {},
+): void {
+  let data = Buffer.alloc(0);
   const root: AsarDir = { files: {} };
   for (const file of files) {
     const segments = file.split('/');
@@ -29,7 +39,11 @@ export function writeHeaderOnlyAsar(path: string, files: readonly string[]): voi
         dir = created;
       }
     }
-    dir.files[segments[segments.length - 1] as string] = { size: 0, offset: '0' };
+    dir.files[segments[segments.length - 1] as string] = {
+      size: Buffer.byteLength(contents[file] ?? ''),
+      offset: String(data.length),
+    };
+    data = Buffer.concat([data, Buffer.from(contents[file] ?? '')]);
   }
-  writeSyntheticAsar(path, root);
+  writeSyntheticAsar(path, root, data);
 }

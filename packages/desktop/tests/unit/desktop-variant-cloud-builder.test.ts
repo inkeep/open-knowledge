@@ -103,7 +103,7 @@ test.each(['darwin', 'win32', 'linux'] as const)(
       '--publish',
       'never',
     ]);
-    expect(existsSync(join(fixture, 'project-cli.json'))).toBe(true);
+    expect(existsSync(join(fixture, 'project-cli.json'))).toBe(false);
     expect(JSON.parse(readFileSync(join(fixture, 'prepare-sqlite.json'), 'utf8'))).toEqual([
       '--mac',
       '--publish',
@@ -146,7 +146,7 @@ test('a Cloud Linux build stages the glibc-floor SQLite driver beside the cli', 
   expect(generated.npmRebuild).toBe(false);
   expect(generated.linux.icon).toBe('build/linux-icons');
   expect(generated.extraResources).toContainEqual(archKeyedDriver);
-  expect(existsSync(join(fixture, 'project-cli.json'))).toBe(true);
+  expect(existsSync(join(fixture, 'project-cli.json'))).toBe(false);
   expect(generated.extraResources).toEqual(expect.arrayContaining(projectCliResources));
 });
 
@@ -158,7 +158,7 @@ test.each(['darwin', 'win32', 'linux'] as const)(
     expect(result.status, result.stderr).toBe(0);
     expect(JSON.parse(readFileSync(join(fixture, 'prepare-sqlite.json'), 'utf8'))).toEqual(args);
     expect(JSON.parse(readFileSync(join(fixture, 'sqlite-driver.json'), 'utf8'))).toEqual(args);
-    expect(existsSync(join(fixture, 'project-cli.json'))).toBe(true);
+    expect(existsSync(join(fixture, 'project-cli.json'))).toBe(false);
     expect(existsSync(join(fixture, 'menubar.json'))).toBe(false);
     const generated = parseYaml(
       readFileSync(join(fixture, '.variant-build/electron-builder.yml'), 'utf8'),

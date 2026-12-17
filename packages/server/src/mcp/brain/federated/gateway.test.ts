@@ -1,5 +1,6 @@
 import { createServer, request as httpRequest, type Server } from 'node:http';
 import { getRequestListener } from '@hono/node-server';
+import { type GatewayIdentity, gatewayBearer } from '@inkeep/openknowledge-core/server';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { memoryStore } from '../../../bash/crdt-fs.test-helper.ts';
@@ -51,9 +52,11 @@ function projectsFor(scope: GatewayRequestScope): FederatedBrains {
 }
 
 let instructions: string | undefined;
+let owner: GatewayIdentity | undefined;
 
 beforeEach(async () => {
   instructions = undefined;
+  owner = undefined;
   hostAnswer = undefined;
   scopes = [];
   called = [];
@@ -64,7 +67,7 @@ beforeEach(async () => {
   const gateway = createGatewayFetch({
     version: '9.9.9',
     tokenPath: '/home/me/.openknowledge-cloud/run/gateway.token',
-    token: () => TOKEN,
+    token: () => gatewayBearer(TOKEN, owner),
     projectsFor,
     instructions: () => instructions,
     heartbeat: {
@@ -555,6 +558,31 @@ describe('what holds the service through the gateway', () => {
     expect(response.status).toBe(status);
     await response.text();
     expect(admissions).toEqual([]);
+  });
+
+  test('after replacement a stale OSS caller reaches neither a tool nor a heartbeat on the same port and token', async () => {
+    const first = {
+      slot: 'oss',
+      service: { kind: 'device' },
+      buildId: 'a'.repeat(64),
+      instance: 'first',
+    } as const;
+    owner = first;
+    const headers = { ...authorized, authorization: 'Bearer ' + gatewayBearer(TOKEN, first) };
+    const send = async () => {
+      const call = await post('/mcp', { ...headers, ...callHeaders }, toolCall);
+      await call.text();
+      const beat = await post('/_ok/agent', headers, { pipePid: 4242 });
+      await beat.text();
+      return [call.status, beat.status];
+    };
+    expect(await send()).toEqual([200, 204]);
+    expect([called.length, beats.length]).toEqual([1, 1]);
+    owner = { ...first, instance: 'second' };
+    expect(await send()).toEqual([401, 401]);
+    owner = undefined;
+    expect(await send()).toEqual([401, 401]);
+    expect([called.length, beats.length]).toEqual([1, 1]);
   });
 
   test('a tool call takes one hold before it reaches the brain', async () => {

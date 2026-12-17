@@ -262,6 +262,14 @@ export type {
   WIKI_EMBED_EXTENSIONS,
 } from '@inkeep/openknowledge-core/constants/upload';
 export type {
+  betaBuildVersion,
+  cloudOriginSchema,
+  compile,
+  DesktopBuild,
+  decodeDesktopBuild,
+  requireMatchingBuild,
+} from '@inkeep/openknowledge-core/desktop-build';
+export type {
   DocumentSaveNotice,
   DocumentSavesRefusedReason,
   documentSavesRefusalClearedNotice,

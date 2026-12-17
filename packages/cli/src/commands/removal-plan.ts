@@ -700,7 +700,9 @@ export async function runRemoval(
     clearToken,
     clearHostSignIn,
     stopServer,
-    stopBackgroundHost: deps.stopBackgroundHost ?? stopBackgroundHostForRemoval,
+    stopBackgroundHost:
+      deps.stopBackgroundHost ??
+      ((home: string) => stopBackgroundHostForRemoval(home, undefined, deps.env)),
     env: deps.env ?? {},
   };
   const execute = async (op: RemovalOp): Promise<RemovalOpResult> => {
@@ -760,7 +762,7 @@ export async function runRemoval(
         op,
         status: 'blocked',
         detail:
-          'kept because the background process refused to stop; run uninstall again after it stops to remove it',
+          'kept because the background process was not stopped; run uninstall again after it stops to remove it',
       });
       continue;
     }
@@ -1080,6 +1082,8 @@ function backgroundHostStopResult(
       return { op, status: 'removed' };
     case 'not-running':
       return { op, status: 'not-present' };
+    case 'read-failure':
+      return { op, status: 'failed', detail: stop.message };
     case 'refused':
       return {
         op,
@@ -1087,10 +1091,22 @@ function backgroundHostStopResult(
         detail: `the background process (pid ${stop.pid}) refused to stop. ${causeSentence(stop.cause)} Its files and saved sign-ins were kept; resolve that, then run uninstall again`,
       };
     case 'not-asked':
+      if (resolveDesktopProductName() === 'oss')
+        return {
+          op,
+          status: 'failed',
+          detail: `did not ask the background process (pid ${stop.pid}) to stop. ${causeSentence(stop.cause)} Its files and saved sign-ins were kept; stop that running background process (pid ${stop.pid}) first, then run uninstall again`,
+        };
       return {
         op,
         status: 'skipped',
         detail: `did not ask the background process (pid ${stop.pid}) to stop. ${causeSentence(stop.cause)} ${mayStillRunDetail(stop.pid)}`,
+      };
+    case 'other-build':
+      return {
+        op,
+        status: 'failed',
+        detail: `did not ask the background process (pid ${stop.pid}) to stop because it belongs to a different ${currentDesktopProduct().productName} build or server. Its files and saved sign-ins were kept; quit that running ${currentDesktopProduct().productName} build first, then run uninstall again`,
       };
     case 'older':
       return {

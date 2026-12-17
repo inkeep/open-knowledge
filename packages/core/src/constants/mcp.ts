@@ -1,10 +1,11 @@
-import { DESKTOP_PRODUCTS } from './product.ts';
+import { currentMcpServerName, DESKTOP_PRODUCTS } from './product.ts';
 
 export const READ_DOCUMENT_HISTORY_DEPTH = 5;
 
 export const GREP_MAX_RESULTS = 50;
 
 export const MCP_SERVER_NAME = DESKTOP_PRODUCTS.stable.mcpServerName;
+export { currentMcpServerName };
 
 export const LOCAL_MCP_SERVER_NAME_IN_CLOUD_CHATS = 'openknowledge-local';
 

@@ -34,9 +34,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>
-    <string>1.0.0</string>
+    <string>@OK_BUILD_VERSION@</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>@OK_BUILD_VERSION@</string>
     <key>LSEnvironment</key>
     <dict>
       <key>MallocNanoZone</key>

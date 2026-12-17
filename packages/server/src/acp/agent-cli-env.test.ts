@@ -17,6 +17,7 @@ const OWN_MCP_SERVERS = [
   { serverName: 'open-knowledge-beta' },
   { serverName: 'openknowledge-cloud' },
   { serverName: 'open-knowledge-cloud' },
+  { serverName: 'openknowledge-oss' },
   { serverName: 'openknowledge-dev' },
   { serverName: 'open-knowledge-dev' },
 ];

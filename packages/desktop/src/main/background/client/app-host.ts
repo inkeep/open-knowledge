@@ -16,7 +16,9 @@ import {
 } from '@inkeep/openknowledge-core/helper-bundle';
 import {
   backgroundHostPaths,
+  type GatewayExpectation,
   ICON_QUIT_ARGUMENT,
+  ossGatewayExpectation,
   writeLaunchRequest,
 } from '@inkeep/openknowledge-core/server';
 import { enrichedSpawnEnv, getMeter } from '@inkeep/openknowledge-server';
@@ -37,6 +39,7 @@ import { type HostLog, spawnLoggedProcess } from './logged-spawn.ts';
 export interface AppHostLaunch {
   readonly platform: NodeJS.Platform;
   readonly isPackaged: boolean;
+  readonly expectation?: GatewayExpectation | undefined;
   readonly channel: DesktopProductName;
   readonly execPath: string;
   readonly cliMjsPath: string;
@@ -56,12 +59,18 @@ export function appHostLaunchFor(input: {
   readonly mainDir: string;
   readonly execPath: string;
   readonly env: Readonly<Record<string, string | undefined>>;
-  readonly variant: PackagedDesktopProductName;
+  readonly variant: PackagedDesktopProductName | 'oss';
+  readonly explicitOrigin?: string | undefined;
 }): AppHostLaunch {
+  const channel =
+    input.variant === 'oss' ? 'oss' : desktopChannel(input.isPackaged, input.variant, input.env);
   return {
     platform: process.platform,
     isPackaged: input.isPackaged,
-    channel: desktopChannel(input.isPackaged, input.variant, input.env),
+    channel,
+    ...(channel === 'oss'
+      ? { expectation: ossGatewayExpectation(input.resourcesPath, input.explicitOrigin) }
+      : {}),
     execPath: input.execPath,
     cliMjsPath: input.isPackaged
       ? join(
@@ -291,6 +300,7 @@ export function startCloudBackgroundHost(
   };
   const client = createBackgroundHostClient({
     replaceOtherVersion: true,
+    expectation: deps.launch.expectation,
     ...deps,
     paths,
     launch: (trigger) => {

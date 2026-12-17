@@ -36,6 +36,7 @@ export interface GatewayRequestScope {
 export interface GatewayFetchOptions {
   readonly version: string;
   readonly tokenPath: string;
+  readonly tokenRecovery?: string;
   readonly token: () => string | null;
   readonly projectsFor: (scope: GatewayRequestScope) => FederatedBrains;
   readonly projectIndex?: FederatedServeOptions['projectIndex'];
@@ -138,7 +139,8 @@ export function createGatewayFetch(options: GatewayFetchOptions): GatewayFetch {
       return mcpTransportError(
         401,
         'token-invalid',
-        `Send the token from ${options.tokenPath} as an Authorization: Bearer header.`,
+        options.tokenRecovery ??
+          `Send the token from ${options.tokenPath} as an Authorization: Bearer header.`,
       );
     if (options.heartbeat && url.pathname === options.heartbeat.path) {
       if (request.method !== 'POST')

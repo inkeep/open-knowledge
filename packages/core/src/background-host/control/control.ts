@@ -1,5 +1,6 @@
 import { chmodSync, lstatSync } from 'node:fs';
 import { connect, createServer, type Server, type Socket } from 'node:net';
+import { z } from 'zod';
 import {
   CloudAuthError,
   type CloudAuthErrorCode,
@@ -15,7 +16,16 @@ import {
   heldByItsProcess,
   inspectGatewayRecord,
 } from '../gateway/discovery.ts';
-import { proveGatewayOwnerOverHttp } from '../gateway/owner-proof.ts';
+import {
+  acceptsGatewayService,
+  GATEWAY_CONFLICT,
+  GatewayConflictError,
+  type GatewayExpectation,
+  type GatewayIdentity,
+  gatewayBearer,
+  gatewayIdentitySchema,
+  proveGatewayOwnerOverHttp,
+} from '../gateway/owner-proof.ts';
 import { readGatewayToken } from '../gateway/token.ts';
 import type { BackgroundHostPaths } from '../paths.ts';
 import {
@@ -50,13 +60,14 @@ export type ControlTopic = (typeof CONTROL_TOPICS)[number];
 function isControlTopic(value: unknown): value is ControlTopic {
   return CONTROL_TOPICS.some((topic) => topic === value);
 }
-export interface ControlHello {
-  readonly protocol: number;
-  readonly pid: number;
-  readonly port: number;
-  readonly version: string;
-  readonly host: 'app' | 'cli';
-}
+const controlHelloSchema = z.object({
+  protocol: z.number().int(),
+  pid: z.number().int().positive(),
+  port: z.number().int().nonnegative(),
+  version: z.string(),
+  host: z.enum(['app', 'cli']),
+});
+export type ControlHello = Readonly<z.infer<typeof controlHelloSchema>> & Partial<GatewayIdentity>;
 
 type ControlPayload = Record<string, unknown>;
 
@@ -82,11 +93,14 @@ type ControlFrame =
   | { readonly ask: string; readonly kind: string; readonly params: ControlPayload }
   | { readonly replyTo: string; readonly result: unknown };
 
-class ControlUnansweredError extends ControlError {
-  constructor(message: string) {
+export class LostControlCall extends ControlError {
+  readonly delivery: 'unsent' | 'possibly-applied';
+  constructor(delivery: 'unsent' | 'possibly-applied', message: string) {
     super('failed', message);
+    this.delivery = delivery;
   }
 }
+class ControlUnansweredError extends LostControlCall {}
 
 const UNANSWERED_CONNECT_CODES = new Set(['ECONNREFUSED', 'EAGAIN']);
 
@@ -568,7 +582,8 @@ async function connectAtProtocol(
   let nextId = 1;
 
   const failAll = (error: Error) => {
-    for (const entry of waiting.values()) entry.reject(error);
+    for (const entry of waiting.values())
+      entry.reject(new LostControlCall('possibly-applied', error.message));
     waiting.clear();
   };
   socket.once('close', () => {
@@ -638,7 +653,7 @@ async function connectAtProtocol(
     limits: ControlRequestOptions = {},
   ) =>
     new Promise<unknown>((resolve, reject) => {
-      if (socket.destroyed) return reject(new ControlError('failed', 'Control socket closed.'));
+      if (socket.destroyed) return reject(new LostControlCall('unsent', 'Control socket closed.'));
       const id = nextId++;
       const timer =
         limits.timeoutMs === undefined
@@ -647,6 +662,7 @@ async function connectAtProtocol(
               waiting.delete(id);
               reject(
                 new ControlUnansweredError(
+                  'possibly-applied',
                   `No reply to ${kind} within ${(limits.timeoutMs ?? 0) / 1000} seconds.`,
                 ),
               );
@@ -673,7 +689,7 @@ async function connectAtProtocol(
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
       socket.destroy();
-      reject(new ControlUnansweredError('Control socket did not answer.'));
+      reject(new ControlUnansweredError('unsent', 'Control socket did not answer.'));
     }, timeoutMs);
     socket.once('connect', () => {
       clearTimeout(timer);
@@ -692,19 +708,24 @@ async function connectAtProtocol(
       version: options.version,
     }),
     new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new ControlUnansweredError('Hello timed out.')), timeoutMs).unref(),
+      setTimeout(
+        () => reject(new ControlUnansweredError('possibly-applied', 'Hello timed out.')),
+        timeoutMs,
+      ).unref(),
     ),
   ]).catch((error: unknown) => {
     socket.destroy();
     throw error;
   });
-  if (!recordOf(greeting)) {
+  const hello = controlHelloSchema.safeParse(greeting);
+  const identity = gatewayIdentitySchema.safeParse(greeting);
+  if (!hello.success || hello.data.protocol !== protocol) {
     socket.destroy();
     throw new ControlError('failed', 'Malformed hello.');
   }
 
   return {
-    hello: greeting as unknown as ControlHello,
+    hello: { ...hello.data, ...identity.data },
     request,
     async subscribe(topics, onEvent) {
       listeners.push(onEvent);
@@ -739,6 +760,7 @@ type GatewayOwnerState =
       readonly kind: 'owner';
       readonly discovery: GatewayDiscovery;
       readonly control: ControlClient;
+      readonly identity?: GatewayIdentity;
     }
   | { readonly kind: 'none' }
   | { readonly kind: 'stopping'; readonly pid: number }
@@ -766,6 +788,7 @@ type GatewayOwnerPaths = Pick<
 
 type GatewayCheckOptions<Verdict> = ControlClientOptions & {
   readonly lock: GatewayLockJudgement<Verdict>;
+  readonly expectation?: GatewayExpectation | undefined;
 };
 
 type GatewayReplacementOwnerState =
@@ -799,8 +822,12 @@ export async function inspectGatewayOwner<Verdict>(
     readonly readWhileDraining?: boolean;
   },
 ): Promise<GatewayReplacementOwnerState | DiscoveryReadFailure> {
-  const listed = inspectGatewayRecord(paths);
-  if (listed.kind === 'read-failure') return options.reportReadFailure ? listed : NO_OWNER;
+  const listed = inspectGatewayRecord(paths, options.expectation !== undefined);
+  if (listed.kind === 'read-failure') {
+    if (options.reportReadFailure) return listed;
+    if (options.expectation) throw new GatewayConflictError(new Error(listed.message));
+    return NO_OWNER;
+  }
   if (listed.kind !== 'host') return listed;
   const discovery = listed.discovery;
   if (!isProcessAlive(discovery.pid)) return NO_OWNER;
@@ -865,6 +892,24 @@ export async function inspectGatewayOwner<Verdict>(
       'different-owner',
       'Its control socket answered for a different host process.',
     );
+  }
+  if (options.expectation) {
+    const owner = gatewayIdentitySchema.safeParse(control.hello);
+    if (
+      olderProtocol ||
+      !owner.success ||
+      !acceptsGatewayService(owner.data, options.expectation) ||
+      (options.client === 'cli' && owner.data.buildId !== options.expectation.buildId)
+    ) {
+      control.close();
+      return {
+        kind: 'unverified',
+        pid: discovery.pid,
+        category: 'different-owner',
+        cause: GATEWAY_CONFLICT,
+      };
+    }
+    return { kind: 'owner', discovery, control, identity: owner.data };
   }
   if (olderProtocol) {
     control.answer(() => null);
@@ -935,7 +980,14 @@ export async function confirmGatewayOwner<Verdict>(
 }
 
 export type LiveGatewayState =
-  | { readonly kind: 'live'; readonly discovery: GatewayDiscovery; readonly token: string }
+  | {
+      readonly kind: 'live';
+      readonly discovery: GatewayDiscovery;
+      readonly token: string;
+      readonly owner?: GatewayIdentity;
+    }
+  | { readonly kind: 'conflict' }
+  | { readonly kind: 'unverified'; readonly error: GatewayConflictError }
   | { readonly kind: 'stopping'; readonly pid: number }
   | { readonly kind: 'blocked' }
   | { readonly kind: 'older'; readonly pid: number }
@@ -946,27 +998,57 @@ export async function inspectLiveGateway<Verdict>(
   options: GatewayCheckOptions<Verdict>,
 ): Promise<LiveGatewayState> {
   const none = { kind: 'none' } as const;
-  const record = inspectGatewayRecord(paths);
-  if (record.kind !== 'host') return none;
+  const conflict = { kind: 'conflict' } as const;
+  const expected = options.expectation;
+  const unverified = (error: GatewayConflictError) => ({ kind: 'unverified', error }) as const;
+  const record = inspectGatewayRecord(paths, expected !== undefined);
+  if (record.kind === 'read-failure' && expected)
+    return unverified(new GatewayConflictError(new Error(record.message)));
+  if (record.kind !== 'host') return expected && record.kind !== 'none' ? conflict : none;
   const listed = record.discovery;
-  const owner = await inspectGatewayOwner(paths, options);
+  let owner: GatewayOwnerState;
+  try {
+    owner = await inspectGatewayOwner(paths, options);
+  } catch (error) {
+    if (error instanceof GatewayConflictError) return unverified(error);
+    throw error;
+  }
   if (owner.kind === 'stopping') return owner;
   if (owner.kind === 'none') return none;
   if (owner.kind === 'owner') {
     owner.control.close();
     const token = readGatewayToken(paths.tokenPath);
-    return token ? { kind: 'live', discovery: owner.discovery, token } : none;
+    if (!expected) return token ? { kind: 'live', discovery: owner.discovery, token } : none;
+    const { identity } = owner;
+    if (!identity || !token || identity.buildId !== expected.buildId) return conflict;
+    return {
+      kind: 'live',
+      discovery: owner.discovery,
+      token: gatewayBearer(token, identity),
+      owner: identity,
+    };
   }
+  if (
+    expected &&
+    (owner.kind !== 'unverified' ||
+      !['control-unanswered', 'control-failure', 'unsafe-control-socket'].includes(owner.category))
+  )
+    return conflict;
   if (owner.kind === 'unverified' && owner.olderProtocol === true)
     return { kind: 'older', pid: owner.pid };
   if (listed.draining) return none;
   const token = readGatewayToken(paths.tokenPath);
-  if (!token || !isProcessAlive(listed.pid)) return none;
+  if (!token || !isProcessAlive(listed.pid)) return expected ? conflict : none;
   const proof = await proveGatewayOwnerOverHttp(listed, token, {
     protocol: CONTROL_PROTOCOL_VERSION,
     timeoutMs: options.timeoutMs,
+    expectation: expected,
   });
+  if (typeof proof === 'object')
+    return { kind: 'live', discovery: listed, token: gatewayBearer(token, proof), owner: proof };
   if (proof === 'blocked') return { kind: 'blocked' };
+  if (proof === 'unanswered' && expected) return unverified(new GatewayConflictError());
+  if (expected) return conflict;
   if (proof === 'older') return { kind: 'older', pid: listed.pid };
   return proof === 'owner' ? { kind: 'live', discovery: listed, token } : none;
 }
@@ -976,5 +1058,7 @@ export async function confirmLiveGateway<Verdict>(
   options: GatewayCheckOptions<Verdict>,
 ): Promise<{ discovery: GatewayDiscovery; token: string } | null> {
   const state = await inspectLiveGateway(paths, options);
+  if (state.kind === 'unverified') throw state.error;
+  if (state.kind === 'conflict') throw new GatewayConflictError();
   return state.kind === 'live' ? { discovery: state.discovery, token: state.token } : null;
 }

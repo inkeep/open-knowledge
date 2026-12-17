@@ -57,6 +57,15 @@ describe('directory creation modes', () => {
 });
 
 describe('per-channel user home', () => {
+  it('uses a private OSS state directory separate from the vendor home', () => {
+    vi.stubEnv(OK_CHANNEL_ENV, 'oss');
+    const root = openKnowledgeUserHomeDir(HOME);
+    expect(root).toBe(join(HOME, '.openknowledge-oss'));
+    expect(cloudStateDirectoryMode(join(root, 'run'), { home: HOME })).toBe(0o700);
+    expect(currentHomePath(join(HOME, '.open-knowledge-oss'), HOME)).toBe(
+      join(HOME, '.open-knowledge-oss'),
+    );
+  });
   it('keeps Stable on ~/.openknowledge', () => {
     vi.stubEnv(OK_CHANNEL_ENV, 'stable');
     expect(openKnowledgeUserHomeDir(HOME)).toBe(join(HOME, '.openknowledge'));

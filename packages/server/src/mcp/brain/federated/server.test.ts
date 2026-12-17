@@ -1,6 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { type CallToolResult, InMemoryTransport } from '@modelcontextprotocol/server';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { buildFederatedMcpServer } from './server.ts';
 import type { FederatedBrains, ForwardedToolCall } from './types.ts';
 
@@ -236,7 +236,14 @@ test('answers a relayed comment get from a brain on the previous code as the fla
   expect(JSON.parse(text?.text ?? '{}')).toEqual(flat);
 });
 
-test('initialize names OpenKnowledge with a title, a website and public icons', async () => {
+test.each([
+  ['stable', 'openknowledge'],
+  ['oss', 'openknowledge-oss'],
+] as const)('initialize names %s with a title, a website and public icons', async (slot, name) => {
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', slot);
   const lifetime = new AbortController();
   const server = buildFederatedMcpServer(
     '0.0.0',
@@ -253,7 +260,11 @@ test('initialize names OpenKnowledge with a title, a website and public icons', 
   });
 
   const info = client.getServerVersion();
-  expect(info).toMatchObject({ title: 'OpenKnowledge', websiteUrl: 'https://openknowledge.ai' });
+  expect(info).toMatchObject({
+    name,
+    title: 'OpenKnowledge',
+    websiteUrl: 'https://openknowledge.ai',
+  });
   expect(info?.icons).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ mimeType: 'image/png', sizes: ['512x512'] }),

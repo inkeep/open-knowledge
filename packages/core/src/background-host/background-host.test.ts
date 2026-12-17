@@ -73,6 +73,7 @@ describe('per-channel background host settings', () => {
       beta: [24818, true],
       cloud: [24819, true],
       dev: [24820, true],
+      oss: [24821, true],
     });
   });
 

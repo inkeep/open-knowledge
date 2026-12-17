@@ -4745,3 +4745,62 @@ describe('the Discord stable announcement and the notes renderer agree on the no
     expect(stripped).toContain('- A fix.');
   });
 });
+
+test.each(['desktop-release.yml', 'desktop-build-win-linux.yml'])(
+  '%s transfers both outputs from the workspace CLI producer',
+  (workflow) => {
+    const upload = parse(read(workflow)).jobs.prepare.steps.find(
+      (step) => step.with?.name === 'workspace-bundle',
+    );
+    expect(upload.with.path.trim().split(/\s+/)).toEqual(
+      expect.arrayContaining(['packages/cli/dist/', 'packages/cli/project/']),
+    );
+  },
+);
+
+test.each(['build-macos', 'build-windows', 'build-linux'])(
+  '%s selects the official compiler on the selected checkout and refuses a partial migration',
+  (job) => {
+    const steps = parse(desktopRelease).jobs[job].steps;
+    const compile = steps.find((step) => step.name === 'Build desktop main/preload/renderer');
+    const pack = steps.find((step) => step.env?.PKG_CMD);
+    for (const key of ['BUILD_VERSION', 'OK_CLOUD_ORIGIN', 'OK_DESKTOP_BUILD_PURPOSE']) {
+      expect(compile.env[key]).toBeTruthy();
+      expect(pack.env[key]).toBe(compile.env[key]);
+    }
+    const cwd = mkdtempSync(join(tmpdir(), 'ok-official-'));
+    try {
+      const run = () =>
+        execFileSync(
+          'bash',
+          ['--norc', '-e', '-c', 'pnpm() { printf "%s" "$*"; }\n' + compile.run],
+          {
+            cwd,
+            encoding: 'utf8',
+            env: { PATH: dirname(process.execPath) + ':/usr/bin:/bin' },
+            stdio: 'pipe',
+          },
+        );
+      const manifest = join(cwd, 'package.json');
+      writeFileSync(
+        manifest,
+        JSON.stringify({ scripts: { 'build:desktop': 'electron-vite build' } }),
+      );
+      expect(run()).toBe('run build:desktop');
+      mkdirSync(join(cwd, 'scripts'));
+      writeFileSync(join(cwd, 'scripts/compile-desktop.mjs'), 'export {};');
+      expect(run).toThrow('Incomplete desktop checkout');
+      writeFileSync(
+        manifest,
+        JSON.stringify({
+          scripts: { 'build:desktop:official': 'node scripts/compile-desktop.mjs official build' },
+        }),
+      );
+      expect(run).toThrow();
+      writeFileSync(join(cwd, 'scripts/run-electron-builder.mjs'), 'export {};');
+      expect(run()).toBe('run build:desktop:official');
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  },
+);

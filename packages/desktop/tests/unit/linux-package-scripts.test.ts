@@ -48,7 +48,7 @@ const EVERY_CHANNEL = [
   },
 ] as const;
 
-type Channel = { readonly variant: 'stable' | 'beta' | 'cloud' };
+type Channel = { readonly variant: 'stable' | 'beta' | 'cloud' | 'oss' };
 
 function profileOf({ variant }: Channel) {
   return `profile ${DESKTOP_VARIANTS[variant].linuxExecutableName} flags=(unconfined) { userns, }\n`;
@@ -167,6 +167,26 @@ describe.skipIf(process.platform === 'win32')('Linux deb maintainer scripts', ()
       expect(installedProfiles(root, channel)).toHaveLength(1);
     },
   );
+
+  test('OSS installs and removes only its own link without retiring another installation', () => {
+    const channel = { variant: 'oss' } as const;
+    const root = installRoot(channel);
+    const bin = join(root, 'usr/bin');
+    symlinkSync('/opt/OpenKnowledge/resources/cli/bin/ok.sh', join(bin, 'openknowledge'));
+    const profile = join(root, 'etc/apparmor.d/openknowledge-oss');
+    writeFileSync(profile, 'foreign');
+    run(root, postInstall(channel), 'configure');
+    expect(readlinkSync(join(bin, 'openknowledge-oss'))).toBe(
+      join(root, 'opt/OpenKnowledge-OSS/resources/cli/bin/ok.sh'),
+    );
+    run(root, postRemove(channel), 'remove');
+    expect(() => lstatSync(join(bin, 'openknowledge-oss'))).toThrow();
+    expect(readlinkSync(join(bin, 'openknowledge'))).toBe(
+      '/opt/OpenKnowledge/resources/cli/bin/ok.sh',
+    );
+    expect(readFileSync(profile, 'utf8')).toBe('foreign');
+    expect(stubCalls(root, 'update-alternatives')).toEqual([]);
+  });
 
   test.each(EVERY_CHANNEL)(
     'the $variant postinst points $command at the CLI and retires the app link and old commands',

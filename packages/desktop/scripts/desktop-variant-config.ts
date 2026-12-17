@@ -1,5 +1,6 @@
 import { APPLE_TEAM_ID } from '@inkeep/openknowledge-core';
 import { ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
+import { betaBuildVersion } from '@inkeep/openknowledge-core/desktop-build';
 import { parse as parseYaml } from 'yaml';
 import { DESKTOP_VARIANTS, type DesktopVariantName } from '../src/shared/desktop-variant.ts';
 
@@ -20,6 +21,7 @@ interface LinuxPackageTargetConfig {
 interface BuilderConfig {
   appId: string;
   productName: string;
+  fileAssociations?: unknown;
   extraMetadata?: Record<string, unknown>;
   protocols: Array<{ name: string; schemes: string[]; role?: string }>;
   publish: Array<{
@@ -32,6 +34,7 @@ interface BuilderConfig {
     identity?: string | null;
     icon: string;
     artifactName?: string;
+    helperBundleId?: string;
     entitlements: string;
     provisioningProfile?: string;
     extraResources: ResourceEntry[];
@@ -46,7 +49,7 @@ interface BuilderConfig {
     executableName: string;
     extraResources: ResourceEntry[];
   };
-  nsis: { artifactName: string; include: string };
+  nsis: { guid?: string; artifactName: string; include: string };
   deb: LinuxPackageTargetConfig;
   rpm: LinuxPackageTargetConfig;
   npmRebuild?: boolean;
@@ -92,7 +95,7 @@ export function createVariantBuilderConfig(
   base: BuilderConfig,
   variantName: DesktopVariantName,
   paths: VariantConfigPaths,
-  sourceVersion: string,
+  version: string,
 ): BuilderConfig {
   const variant = DESKTOP_VARIANTS[variantName];
   const config = structuredClone(base);
@@ -104,14 +107,23 @@ export function createVariantBuilderConfig(
     productName: variant.productName,
     desktopName: `${variant.linuxExecutableName}.desktop`,
     ...(variant.name === 'stable' ? {} : { name: variant.packageName }),
-    ...(variant.updateChannel === 'beta' ? { version: betaBuildVersion(sourceVersion) } : {}),
+    version,
   };
   config.protocols = [
     { name: `${variant.productName} URL`, schemes: [variant.protocolScheme], role: 'Editor' },
   ];
-  config.publish = ISOLATED_PROFILE
-    ? []
-    : config.publish.map((entry) => ({ ...entry, channel: variant.feedChannel }));
+  const feed = variant.feedChannel;
+  config.publish =
+    feed === null || ISOLATED_PROFILE
+      ? []
+      : config.publish.map((entry) => ({ ...entry, channel: feed }));
+  if (variant.name === 'oss') {
+    delete config.fileAssociations;
+    delete config.mac.extendInfo?.NSUserActivityTypes;
+    config.mac.identity = null;
+    config.mac.helperBundleId = variant.appId + '.helper';
+    config.nsis.guid = '67f2fbd0-b651-4b0c-b1de-3a1d58eadd39';
+  }
   config.mac.icon = variant.macIconPath;
   config.mac.artifactName = `${variant.artifactName}-\${version}-\${arch}-mac.\${ext}`;
   config.win.icon = variant.windowsIconPath;
@@ -165,7 +177,7 @@ export function createVariantBuilderConfig(
     config.mac.identity = null;
     delete config.mac.provisioningProfile;
     config.mac.entitlements = paths.localEntitlementsPath;
-  } else if (variant.name === 'stable' || paths.profileAvailable) {
+  } else if (variant.name === 'stable' || (variant.name !== 'oss' && paths.profileAvailable)) {
     config.mac.provisioningProfile =
       variant.name === 'stable'
         ? 'build/embedded.provisionprofile'
@@ -189,12 +201,7 @@ export function createVariantBuilderConfig(
   return config;
 }
 
-export function betaBuildVersion(sourceVersion: string): string {
-  const base = /^\d+\.\d+\.\d+/.exec(sourceVersion)?.[0];
-  if (!base)
-    throw new Error(`Desktop package version ${JSON.stringify(sourceVersion)} is invalid.`);
-  return /-beta\.\d+(?:\+.*)?$/.test(sourceVersion) ? sourceVersion : `${base}-beta.0`;
-}
+export { betaBuildVersion };
 
 export function createVariantNsisInclude(source: string, variantName: DesktopVariantName): string {
   const variant = DESKTOP_VARIANTS[variantName];
@@ -226,6 +233,13 @@ export function createVariantPostInstall(source: string, variantName: DesktopVar
     `install_cli_link "$OK_WRAPPER" /usr/bin/${cliCommandName}`,
     'the /usr/bin/openknowledge install command in build/deb-postinst.sh',
   );
+  if (variantName === 'oss')
+    return replaceRequired(
+      withCommand,
+      /for RETIRED_LINK in [^\n]*\n[\s\S]*?\ndone\r?\n/,
+      '',
+      'retired link loop',
+    );
   return replaceRequired(
     withCommand,
     /for RETIRED_LINK in \/usr\/bin\/ok \/usr\/bin\/open-knowledge; do(?=\r?\n)/,
@@ -295,7 +309,11 @@ export function createSignedEntitlements(source: string, variantName: DesktopVar
   );
 }
 
-export function createVariantHelperInfo(source: string, variantName: DesktopVariantName): string {
+export function createVariantHelperInfo(
+  source: string,
+  variantName: DesktopVariantName,
+  version: string,
+): string {
   const variant = DESKTOP_VARIANTS[variantName];
   const withAppId = replaceAllRequired(
     source,
@@ -310,7 +328,7 @@ export function createVariantHelperInfo(source: string, variantName: DesktopVari
     'the helper executable name in build/helper-bundle/Info.plist',
   );
   return replaceAllRequired(
-    withExecutable,
+    replaceAllRequired(withExecutable, '@OK_BUILD_VERSION@', version, 'the helper build version'),
     '<string>OpenKnowledge</string>',
     `<string>${variant.productName}</string>`,
     'the helper bundle names in build/helper-bundle/Info.plist',

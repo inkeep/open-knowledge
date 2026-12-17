@@ -88,6 +88,7 @@ describe('resolveWindowInstanceLabels', () => {
       beta: { title: 'Beta', renderer: null },
       'legacy-beta': { title: null, renderer: null },
       cloud: { title: 'Cloud', renderer: null },
+      oss: { title: 'OSS', renderer: null },
     });
   });
 });

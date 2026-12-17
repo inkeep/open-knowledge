@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, sep } from 'node:path';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
+import { compile } from '@inkeep/openknowledge-core/desktop-build';
 import {
   backgroundHostPaths,
   ICON_QUIT_ARGUMENT,
@@ -547,4 +548,38 @@ test("a packaged app starts its own channel's host when OPENKNOWLEDGE_CHANNEL na
   expect(
     directHostSpawnArgs({ ...launch, platform: 'linux' }, 'app').env.OPENKNOWLEDGE_CHANNEL,
   ).toBe('cloud');
+});
+
+test('OSS keeps a default for launching separate from an explicit override when attaching', () => {
+  root = mkdtempSync(join(tmpdir(), 'oss-launch-'));
+  const build = compile('self', {
+    sourceVersion: '0.0.0-unknown',
+    purpose: 'local',
+    command: 'build',
+    embeddedOrigin: 'https://internal.example',
+    buildId: 'f'.repeat(64),
+  });
+  if (build.kind !== 'checked') throw new Error(build.message);
+  writeFileSync(join(root, 'desktop-build.json'), build.bytes);
+  const base = {
+    isPackaged: true,
+    variant: 'oss',
+    resourcesPath: root,
+    mainDir: root,
+    execPath: join(root, 'OpenKnowledge-OSS'),
+    env: hostEnvWithCloudOrigin({}, 'https://internal.example'),
+  } as const;
+  expect(appHostLaunchFor(base).expectation).toEqual({
+    slot: 'oss',
+    buildId: 'f'.repeat(64),
+    explicitOrigin: undefined,
+  });
+  const overridden = appHostLaunchFor({
+    ...base,
+    explicitOrigin: 'https://internal.example/some/path',
+  });
+  expect(overridden.expectation?.explicitOrigin).toBe('https://internal.example');
+  expect(() => appHostLaunchFor({ ...base, explicitOrigin: 'not-an-origin' })).toThrow(
+    'OK_CLOUD_ORIGIN',
+  );
 });

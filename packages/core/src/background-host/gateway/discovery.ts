@@ -136,12 +136,14 @@ export type DiscoveryReadFailure = { readonly kind: 'read-failure'; readonly mes
 
 export function inspectGatewayRecord(
   paths: Pick<BackgroundHostPaths, 'home' | 'discoveryPath' | 'tokenPath'>,
+  strict = false,
 ): GatewayDiscoveryState | DiscoveryReadFailure {
   const read = readRunFileJson(paths.home, paths.discoveryPath);
   const failure = (reason: string): DiscoveryReadFailure => ({
     kind: 'read-failure',
     message: `Could not read discovery record ${paths.discoveryPath}: ${reason}.`,
   });
+  if (read.kind === 'untrusted' && strict) return failure('untrusted record');
   if (read.kind === 'missing' || read.kind === 'untrusted') return NO_HOST;
   if (read.kind === 'unreadable') return failure(read.reason);
   const parsed = read.value;
@@ -162,8 +164,10 @@ export function inspectGatewayRecord(
       ? NO_HOST
       : failure('invalid discovery fields');
   const discovery = result.data;
-  if (!loopbackUrl(discovery.url, discovery.port)) return NO_HOST;
-  if (discovery.tokenPath !== paths.tokenPath) return NO_HOST;
+  if (!loopbackUrl(discovery.url, discovery.port))
+    return strict ? failure('invalid address') : NO_HOST;
+  if (discovery.tokenPath !== paths.tokenPath)
+    return strict ? failure('token path mismatch') : NO_HOST;
   return { kind: 'host', discovery };
 }
 

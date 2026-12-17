@@ -57,6 +57,7 @@ export interface Holds {
   holdSyncFor(connection: ControlConnection, ended?: () => void): void;
   connectionClosed(connection: ControlConnection): void;
   report(): ProcessHolds;
+  working(): ProcessHolds;
   keepingRunning(): ProcessHolds;
   serving(firstWaitMs: number): void;
   replaced(): void;
@@ -140,6 +141,7 @@ export function createHolds(options: HoldsOptions = {}): Holds {
       const count = counts.get(kind) ?? 0;
       return count > 0 ? [{ kind, count }] : [];
     });
+  const working = (): ProcessHolds => report().filter((hold) => delaysReplacedEnd(hold.kind));
   const syncWanted = () => [...SYNC_WANTED_BY].some((kind) => (counts.get(kind) ?? 0) > 0);
 
   const arm = () => {
@@ -265,8 +267,8 @@ export function createHolds(options: HoldsOptions = {}): Holds {
       release?.();
     },
     report,
-    keepingRunning: () =>
-      installReplaced ? report().filter((hold) => delaysReplacedEnd(hold.kind)) : report(),
+    working,
+    keepingRunning: () => (installReplaced ? working() : report()),
     serving: (firstWaitMs) => {
       if (idle === undefined || phase !== 'starting') return;
       phase = 'serving';

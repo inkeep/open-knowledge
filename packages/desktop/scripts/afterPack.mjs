@@ -86,6 +86,7 @@ export default async function afterPack(context) {
       ? join(appOutDir, `${appName}.app`, 'Contents', 'Resources')
       : join(appOutDir, 'resources'),
     context,
+    process.env.OK_EXPECTED_DESKTOP_BUILD,
   );
 
   if (electronPlatformName !== 'darwin') {

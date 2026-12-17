@@ -8,7 +8,7 @@ import {
   planProbes,
 } from '@inkeep/openknowledge-core';
 import { parse as parseToml } from 'smol-toml';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import {
   ALL_EDITOR_IDS,
   buildManagedServerEntry,
@@ -30,6 +30,7 @@ import {
   createCliProbeResolver,
   displayPath,
 } from './registry-probes.ts';
+import { writeUserSkill } from './write-user-skill.ts';
 
 let root: string;
 let ctx: CliProbeContext;
@@ -141,6 +142,61 @@ describe('which bundle a skill row reads', () => {
       strictness: ['reclaim_permissive'],
       path: '~/.claude/skills/openknowledge/',
       alsoLoads: ['~/.claude/skills/open-knowledge/'],
+    });
+  });
+
+  describe('a discovery skill the user edited after OpenKnowledge wrote it', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    function writeEditedCopy(channel: 'stable' | 'oss', dirName: string): string {
+      mkdirSync(join(ctx.home ?? '', '.claude', 'skills'), { recursive: true });
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', channel);
+      const written = writeUserSkill('claude', ctx.home ?? '');
+      expect(written.action).toBe('written');
+      const file = join(ctx.home ?? '', '.claude', 'skills', dirName, 'SKILL.md');
+      const edited = `${readFileSync(file, 'utf8')}\nMy local note.\n`;
+      writeFileSync(file, edited);
+      return edited;
+    }
+
+    test.for([
+      { channel: 'stable', dirName: 'openknowledge' },
+      { channel: 'oss', dirName: 'openknowledge-oss' },
+    ] as const)('reads an edited $channel copy as connected', async ({ channel, dirName }) => {
+      writeEditedCopy(channel, dirName);
+
+      expect(await answerFor('claude/skill/user/skill-bundle-copy')).toMatchObject({
+        state: 'satisfied',
+        path: `~/.claude/skills/${dirName}/`,
+      });
+    });
+
+    it('still reads an edited OSS copy in the official folder as not connected', async () => {
+      const edited = writeEditedCopy('oss', 'openknowledge-oss');
+      const official = join(ctx.home ?? '', '.claude', 'skills', 'openknowledge');
+      mkdirSync(official, { recursive: true });
+      writeFileSync(join(official, 'SKILL.md'), edited);
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+
+      expect(await answerFor('claude/skill/user/skill-bundle-copy')).toMatchObject({
+        state: 'drifted',
+        path: '~/.claude/skills/openknowledge/',
+      });
+    });
+
+    it('reads an edited OSS copy in the official folder as not connected when it also names the official command', async () => {
+      const edited = writeEditedCopy('oss', 'openknowledge-oss');
+      const official = join(ctx.home ?? '', '.claude', 'skills', 'openknowledge');
+      mkdirSync(official, { recursive: true });
+      writeFileSync(join(official, 'SKILL.md'), `${edited}\nAlso try openknowledge mcp.\n`);
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'stable');
+
+      expect(await answerFor('claude/skill/user/skill-bundle-copy')).toMatchObject({
+        state: 'drifted',
+        path: '~/.claude/skills/openknowledge/',
+      });
     });
   });
 

@@ -39,6 +39,7 @@ const entry = {
   'acp-new-chat-settings': 'src/acp/new-chat-settings/index.ts',
   'acp-codex-legacy-notice': 'src/acp/codex-legacy-notice.ts',
   'acp-tool-call-input': 'src/acp/tool-call-input.ts',
+  'desktop-build': 'src/desktop-build.ts',
   'desktop-bridge': 'src/desktop-bridge.ts',
   'config-api': 'src/config-api.ts',
   'user-settings-api': 'src/user-settings-api.ts',

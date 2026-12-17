@@ -5,6 +5,7 @@ import {
   buildProbeSnapshot,
   CLOUD_SKILL_ROOTS,
   classifyMcpLauncherEntry,
+  currentDesktopProduct,
   type EditorId,
   EMPTY_DETECTION_SNAPSHOT,
   type HostSnapshot,
@@ -13,10 +14,8 @@ import {
   type ProbeStrictness,
   parsePathId,
   retiredBuiltinSkillNames,
-  type SkillRootScope,
   skillRootsReadBy,
 } from '@inkeep/openknowledge-core';
-import { BUNDLE_SKILL_NAME, type BundleId } from '@inkeep/openknowledge-server/cli-support';
 import { ownServerMatcherFor } from '../commands/acp-harness-probe.ts';
 import {
   canonicalEntryFor,
@@ -26,6 +25,7 @@ import {
   entryLaunchesOk,
   isEntryUpToDate,
   isOwnManagedEntry,
+  isReclaimableOwnEntry,
   userMcpTarget,
   writerReplacesForeignEntry,
 } from '../commands/editors.ts';
@@ -43,6 +43,10 @@ import {
   findCloudSkillCopy,
   isCloudUserSkillHostPresent,
 } from './cloud-skill-roots.ts';
+import {
+  classifyDiscoverySkillCopy,
+  matchesDiscoverySkillEdition,
+} from './discovery-skill-index.ts';
 import { isOwnPiManagedFileEntry } from './pi-extension.ts';
 import { retiredSkillCopyState } from './retired-skill-copies.ts';
 
@@ -52,40 +56,35 @@ export interface CliProbeContext {
   readonly cliCommandEvidence?: (agent: AgentId) => ProbeAnswer | Promise<ProbeAnswer>;
 }
 
-function retiredSkillsAlsoLoaded(
-  scope: SkillRootScope,
-  editor: EditorId,
-  base: string,
-  name: string,
-  home?: string,
-): string[] {
-  return skillRootsReadBy(editor, scope).flatMap((root) =>
-    retiredBuiltinSkillNames(name).flatMap((retired) => {
-      const dir = join(cloudSkillRootDir(scope, base, root), retired);
+function retiredUserSkills(editor: EditorId, home: string, name: string) {
+  const retiredNames = retiredBuiltinSkillNames(name);
+  return skillRootsReadBy(editor, 'user').flatMap((root) =>
+    retiredNames.flatMap((retired) => {
+      const dir = join(cloudSkillRootDir('user', home, root), retired);
       const state = retiredSkillCopyState(dir);
       if (state === 'absent' || state === 'unreadable') return [];
-      return [scope === 'project' ? `${root}/${retired}/` : `${displayPath(dir, home)}/`];
+      return [{ path: `${displayPath(dir, home)}/`, state }];
     }),
   );
 }
 
-function cloudSkillAnswer(
-  scope: SkillRootScope,
-  editor: EditorId,
-  base: string,
-  bundle: BundleId,
-  home?: string,
-): ProbeAnswer {
-  const name = BUNDLE_SKILL_NAME[bundle];
-  const copy = findCloudSkillCopy(scope, editor, base, name);
-  const dir = copy?.dir ?? cloudSkillDir(scope, editor, base, name);
-  const root = copy?.root ?? CLOUD_SKILL_ROOTS[scope][editor];
-  if (dir === null || root === null) return null;
-  const path = scope === 'project' ? `${root}/${name}/` : `${displayPath(dir, home)}/`;
-  const alsoLoads = retiredSkillsAlsoLoaded(scope, editor, base, name, home);
-  const loaded = alsoLoads.length === 0 ? {} : { alsoLoads };
+function userSkillAnswer(editor: EditorId, home: string): ProbeAnswer {
+  const product = currentDesktopProduct();
+  const name = product.discoverySkillDirName;
+  const copy = findCloudSkillCopy('user', editor, home, name);
+  const dir = copy?.dir ?? cloudSkillDir('user', editor, home, name);
+  if (dir === null) return null;
+  const path = `${displayPath(dir, home)}/`;
+  const retired = retiredUserSkills(editor, home, name);
+  const loaded = retired.length === 0 ? {} : { alsoLoads: retired.map((copy) => copy.path) };
   if (copy !== null) {
-    const sharedWith = cloudSkillCopyPeers(scope, editor, base, name);
+    const found = classifyDiscoverySkillCopy(dir, product);
+    const editedOwnCopy =
+      found.kind === 'changed' &&
+      found.writer?.discoverySkillDirName === product.discoverySkillDirName;
+    if (!editedOwnCopy && !matchesDiscoverySkillEdition(found, product, 'read'))
+      return { state: 'drifted', path, ...loaded };
+    const sharedWith = cloudSkillCopyPeers('user', editor, home, name);
     return {
       state: 'satisfied',
       strictness: ['reclaim_permissive'],
@@ -96,24 +95,10 @@ function cloudSkillAnswer(
   }
   const ownership = cloudSkillFolderState(dir);
   if (ownership === 'unreadable') return null;
-  if (ownership !== 'foreign' && holdsRetiredCopyOf(name, scope, editor, base)) {
+  if (ownership !== 'foreign' && retired.some((copy) => copy.state === 'ours')) {
     return { state: 'drifted', strictness: ['reclaim_permissive'], path, ...loaded };
   }
   return { state: ownership === 'foreign' ? 'foreign' : 'absent', path, ...loaded };
-}
-
-function holdsRetiredCopyOf(
-  name: string,
-  scope: SkillRootScope,
-  editor: EditorId,
-  base: string,
-): boolean {
-  return skillRootsReadBy(editor, scope).some((root) =>
-    retiredBuiltinSkillNames(name).some(
-      (retired) =>
-        retiredSkillCopyState(join(cloudSkillRootDir(scope, base, root), retired)) === 'ours',
-    ),
-  );
 }
 
 export function displayPath(absolute: string, home?: string): string {
@@ -212,6 +197,8 @@ function mcpEntryAnswer(
       return { state: 'absent', path };
     case 'decline':
       return { state: 'unprobed' };
+    case 'foreign':
+      return { state: 'foreign', path };
     case 'present': {
       const { entry } = classification;
       const passed = strictnessPassedBy(editor, entry);
@@ -227,6 +214,7 @@ function mcpEntryAnswer(
             !passed.includes('pre_approval_exact')));
       if (editedSinceWritten) return { state: 'drifted', strictness: passed, path };
       if (passed.length > 0) return { state: 'satisfied', strictness: passed, path };
+      if (isReclaimableOwnEntry(entry)) return { state: 'drifted', strictness: [], path };
       return writerReplacesForeignEntry(target)
         ? { state: 'foreign-replaceable', path }
         : { state: 'foreign', path };
@@ -246,7 +234,7 @@ export function createCliProbeResolver(ctx: CliProbeContext): ProbeResolver {
       if (home === undefined) return null;
       const agent = item.agent as EditorId;
       return isCloudUserSkillHostPresent(agent, home)
-        ? cloudSkillAnswer('user', agent, home, 'discovery', home)
+        ? userSkillAnswer(agent, home)
         : { state: 'structural-na' };
     }
     const editor = location.editor;
@@ -254,7 +242,7 @@ export function createCliProbeResolver(ctx: CliProbeContext): ProbeResolver {
       case 'editor-user-skill-root': {
         if (home === undefined || CLOUD_SKILL_ROOTS.user[editor] === null) return null;
         return isCloudUserSkillHostPresent(editor, home)
-          ? cloudSkillAnswer('user', editor, home, 'discovery', home)
+          ? userSkillAnswer(editor, home)
           : { state: 'structural-na' };
       }
       case 'editor-project-skill-root':

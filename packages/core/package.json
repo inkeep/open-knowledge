@@ -191,6 +191,12 @@
       "types": "./dist/acp-tool-call-input.d.mts",
       "default": "./dist/acp-tool-call-input.mjs"
     },
+    "./desktop-build": {
+      "@inkeep/source": "./src/desktop-build.ts",
+      "development": "./src/desktop-build.ts",
+      "types": "./dist/desktop-build.d.mts",
+      "default": "./dist/desktop-build.mjs"
+    },
     "./desktop-bridge": {
       "@inkeep/source": "./src/desktop-bridge.ts",
       "development": "./src/desktop-bridge.ts",

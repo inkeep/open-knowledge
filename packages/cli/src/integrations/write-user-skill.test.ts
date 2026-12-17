@@ -11,7 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DESKTOP_PRODUCTS, openKnowledgeSkillTextFor } from '@inkeep/openknowledge-core';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { discoverySkillBaseHash } from './discovery-skill-index.ts';
+import { discoverySkillBaseHash, refreshDiscoverySkillIndex } from './discovery-skill-index.ts';
+import { removeUserGlobalSkillBundle } from './skill-teardown.ts';
 import { removeUserSkill, userSkillPresentAnywhere, writeUserSkill } from './write-user-skill.ts';
 
 function renderedCopy(text: string): string {
@@ -145,6 +146,83 @@ describe('userSkillPresentAnywhere', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     rmSync(home, { recursive: true, force: true });
+  });
+
+  test.for([
+    { owner: 'stable', peer: 'oss', dir: 'openknowledge' },
+    { owner: 'oss', peer: 'stable', dir: 'openknowledge-oss' },
+  ] as const)(
+    'keeps an edited $owner discovery copy across OSS and Stable installs and teardown',
+    ({ owner, peer, dir }) => {
+      const skills = join(home, '.claude', 'skills');
+      mkdirSync(skills, { recursive: true });
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', owner);
+      const original = writeUserSkill('claude', home);
+      expect(original.action).toBe('written');
+      const file = join(skills, dir, 'SKILL.md');
+      const edited = readFileSync(file, 'utf8') + '\nMy local note.\n';
+      writeFileSync(file, edited);
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', peer);
+      const installed = writeUserSkill('claude', home);
+      expect(installed.action).toBe('written');
+      expect(readFileSync(file, 'utf8')).toBe(edited);
+      expect(removeUserSkill('claude', home).action).toBe('removed');
+      expect(existsSync(installed.path)).toBe(false);
+      expect(readFileSync(file, 'utf8')).toBe(edited);
+      vi.stubEnv('OPENKNOWLEDGE_CHANNEL', owner);
+      expect(refreshDiscoverySkillIndex({ home, catalog: { kind: 'signed-out' } })).toEqual([
+        { path: file, action: 'conflict' },
+      ]);
+      expect(removeUserSkill('claude', home).action).toBe('kept-changed');
+      expect(writeUserSkill('claude', home).action).toBe('failed');
+      expect(removeUserGlobalSkillBundle(home, 'discovery')).toEqual([join(skills, dir)]);
+      expect(readFileSync(file, 'utf8')).toBe(edited);
+    },
+  );
+
+  test('Cursor refuses an OSS skill alias to a Stable copy in the Claude root', () => {
+    mkdirSync(join(home, '.cursor'));
+    const skills = join(home, '.claude', 'skills');
+    const stable = join(skills, 'openknowledge');
+    const original = writtenBy('stable');
+    seedSkill(stable, original);
+    symlinkSync(stable, join(skills, 'openknowledge-oss'), 'junction');
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+
+    const result = writeUserSkill('cursor', home);
+
+    expect(result.action).toBe('failed');
+    expect(result.error).toBeTruthy();
+    expect(readFileSync(join(stable, 'SKILL.md'), 'utf8')).toBe(original);
+    expect(existsSync(join(home, '.cursor', 'skills', 'openknowledge-oss'))).toBe(false);
+  });
+
+  test('Cursor reuses the matching OSS skill in a shared Claude skills root', () => {
+    mkdirSync(join(home, '.cursor'));
+    mkdirSync(join(home, '.claude'));
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+    const installed = writeUserSkill('claude', home);
+    expect(installed.action).toBe('written');
+    const original = readFileSync(installed.path, 'utf8');
+
+    expect(writeUserSkill('cursor', home)).toMatchObject({
+      action: 'skipped-present',
+      path: installed.path,
+    });
+    expect(readFileSync(installed.path, 'utf8')).toBe(original);
+    expect(existsSync(join(home, '.cursor', 'skills', 'openknowledge-oss'))).toBe(false);
+  });
+
+  test('OSS leaves retired vendor discovery copies beside their installed successor', () => {
+    const skills = join(home, '.claude', 'skills');
+    seedSkill(join(skills, 'openknowledge'), writtenBy('stable'));
+    const retired = join(skills, 'open-knowledge');
+    const earlier = renderedCopy(OPENKNOWLEDGE_WRITTEN_SKILL_MD);
+    seedSkill(retired, earlier);
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+    expect(writeUserSkill('claude', home).action).toBe('written');
+    expect(removeUserGlobalSkillBundle(home, 'discovery', { cloud: true })).toEqual([]);
+    expect(readFileSync(join(retired, 'SKILL.md'), 'utf8')).toBe(earlier);
   });
 
   test('false on an empty home', () => {

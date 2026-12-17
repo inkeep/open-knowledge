@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
-  ALL_EDITOR_IDS,
+  CLOUD_SKILL_CHANNEL,
   currentDesktopProduct,
   DESKTOP_PRODUCTS,
   type DesktopProduct,
@@ -23,8 +23,8 @@ import {
   pathShimBinDir,
   pathShimMarkerPath,
   resolveDesktopProductName,
+  SKILL_CHANNEL_KEY,
   SKILL_DESCRIPTION_MAX_CHARS,
-  skillRootsReadBy,
   stripFrontmatter,
   withBrainIndex,
   withSyncedFolders,
@@ -34,11 +34,8 @@ import {
   PROTECTED_DESKTOP_PRODUCTS,
 } from '@inkeep/openknowledge-core/constants/product';
 import { atomicWriteFileSync, backgroundHostPaths } from '@inkeep/openknowledge-core/server';
-import {
-  BUNDLE_SKILL_NAME,
-  resolveBundledSkillDir,
-} from '@inkeep/openknowledge-server/cli-support';
-import { cloudSkillFolderState, cloudSkillRootDir } from './cloud-skill-roots.ts';
+import { resolveBundledSkillDir } from '@inkeep/openknowledge-server/cli-support';
+import { cloudSkillFolderState, userDiscoverySkillDirs } from './cloud-skill-roots.ts';
 import {
   brainIndexFiles,
   brainIndexPath,
@@ -217,12 +214,11 @@ export function cloudCliInstalled(
   );
 }
 
-function userRootDirs(home: string, env: Env, name: string): string[] {
-  const dirs = new Set<string>();
-  for (const editor of ALL_EDITOR_IDS)
-    for (const root of skillRootsReadBy(editor, 'user'))
-      dirs.add(join(cloudSkillRootDir('user', home, root, env), name));
-  return [...dirs];
+export function discoverySkillTextFor(text: string, product: DesktopProduct): string {
+  return openKnowledgeSkillTextFor(text, product).replace(
+    /^name: openknowledge$/m,
+    `name: ${product.discoverySkillDirName}`,
+  );
 }
 
 export function recordedDiscoveryBaseHashMatches(installed: string): boolean | undefined {
@@ -257,18 +253,20 @@ function editionsNamedIn(text: string): DesktopProduct[] {
 }
 
 export type DiscoverySkillCopy =
-  | { readonly kind: 'ours' | 'changed' }
+  | { readonly kind: 'ours' }
+  | {
+      readonly kind: 'changed';
+      readonly earlierCloud: boolean;
+      readonly writer: DesktopProduct | undefined;
+    }
   | { readonly kind: 'other-edition'; readonly writer: DesktopProduct | undefined };
 
 export function classifyDiscoverySkillCopy(
   dir: string,
   product: DesktopProduct,
-  shippedSkillMd: string = readFileSync(
-    join(resolveBundledSkillDir('discovery'), 'SKILL.md'),
-    'utf8',
-  ),
+  shippedSkillMd = readFileSync(join(resolveBundledSkillDir('discovery'), 'SKILL.md'), 'utf8'),
+  installed = readFileSync(join(dir, 'SKILL.md'), 'utf8'),
 ): DiscoverySkillCopy {
-  const installed = readFileSync(join(dir, 'SKILL.md'), 'utf8');
   const preStamp = isPreStampCloudSkillMd(installed, (text) =>
     createHash('sha256').update(text).digest('hex'),
   );
@@ -278,12 +276,41 @@ export function classifyDiscoverySkillCopy(
     preStamp ||
     generatedUnchanged(
       installed,
-      discoverySkillBaseHash(openKnowledgeSkillTextFor(shippedSkillMd, writer ?? product)),
+      discoverySkillBaseHash(discoverySkillTextFor(shippedSkillMd, writer ?? product)),
     );
-  if (extraFiles(dir).length > 0 || !unchanged) return { kind: 'changed' };
+  if (extraFiles(dir).length > 0) return { kind: 'changed', earlierCloud: false, writer };
+  if (!unchanged) {
+    const metadata = metadataOf(installed);
+    const name = parseFrontmatterRecord(installed)?.name;
+    const earlierCloud =
+      named.length === 0 &&
+      metadata[SKILL_CHANNEL_KEY] === CLOUD_SKILL_CHANNEL &&
+      metadata[DISCOVERY_BASE_HASH_KEY] === undefined &&
+      (name === CHANNEL_PRODUCTS.cloud.discoverySkillDirName ||
+        name === CHANNEL_PRODUCTS.cloud.cliCommandName);
+    return { kind: 'changed', earlierCloud, writer };
+  }
   return writer?.cliCommandName === product.cliCommandName
     ? { kind: 'ours' }
     : { kind: 'other-edition', writer };
+}
+
+export function matchesDiscoverySkillEdition(
+  copy: DiscoverySkillCopy,
+  product: DesktopProduct,
+  access: 'read' | 'write',
+): boolean {
+  if (copy.kind === 'changed')
+    return (
+      access === 'read' &&
+      copy.earlierCloud &&
+      product.discoverySkillDirName === CHANNEL_PRODUCTS.cloud.discoverySkillDirName
+    );
+  return (
+    copy.kind === 'ours' ||
+    (copy.kind === 'other-edition' &&
+      copy.writer?.discoverySkillDirName === product.discoverySkillDirName)
+  );
 }
 
 function publish(dir: string, before: string, next: string): void {
@@ -306,7 +333,7 @@ export interface RefreshDiscoverySkillOptions {
   readonly env?: Env;
   readonly shippedSkillMd?: string;
   readonly syncedFolders?: readonly SyncedFolder[];
-  readonly channel?: 'stable' | 'beta' | 'cloud' | 'dev';
+  readonly channel?: DesktopProductName;
 }
 
 export function refreshDiscoverySkillIndex(
@@ -314,16 +341,14 @@ export function refreshDiscoverySkillIndex(
 ): DiscoverySkillRefreshEntry[] {
   const env = options.env ?? process.env;
   const product = DESKTOP_PRODUCTS[options.channel ?? resolveDesktopProductName()];
-  const shipped = openKnowledgeSkillTextFor(
+  const template =
     options.shippedSkillMd ??
-      readFileSync(join(resolveBundledSkillDir('discovery'), 'SKILL.md'), 'utf8'),
-    product,
-  );
-  const shippedHash = discoverySkillBaseHash(shipped);
+    readFileSync(join(resolveBundledSkillDir('discovery'), 'SKILL.md'), 'utf8');
+  const shipped = discoverySkillTextFor(template, product);
   const { catalog } = options;
   const tag = catalog.kind === 'signed-out' ? undefined : discoveryAccountTag(catalog.account);
   const entries: DiscoverySkillRefreshEntry[] = [];
-  for (const dir of userRootDirs(options.home, env, BUNDLE_SKILL_NAME.discovery)) {
+  for (const dir of userDiscoverySkillDirs(options.home, env, product)) {
     const path = join(dir, 'SKILL.md');
     const state = cloudSkillFolderState(dir, { env });
     if (state === 'absent' || state === 'foreign') continue;
@@ -333,7 +358,8 @@ export function refreshDiscoverySkillIndex(
     }
     try {
       const installed = readFileSync(path, 'utf8');
-      if (extraFiles(dir).length > 0 || !generatedUnchanged(installed, shippedHash)) {
+      const copy = classifyDiscoverySkillCopy(dir, product, template, installed);
+      if (!matchesDiscoverySkillEdition(copy, product, 'write')) {
         entries.push({ path, action: 'conflict' });
         continue;
       }
@@ -406,7 +432,7 @@ export function refreshDiscoverySkill(
   home: string,
   log: (message: string) => void,
   catalog?: DiscoveryCatalog,
-  channel: 'stable' | 'beta' | 'cloud' | 'dev' = resolveDesktopProductName(),
+  channel: DesktopProductName = resolveDesktopProductName(),
 ): void {
   const product = DESKTOP_PRODUCTS[channel];
   if (catalog !== undefined)
@@ -430,7 +456,7 @@ export function refreshDiscoverySkill(
 export function discoverySkillRefresher(
   home: string,
   log: (message: string) => void,
-  channel: 'stable' | 'beta' | 'cloud' | 'dev' = resolveDesktopProductName(),
+  channel: DesktopProductName = resolveDesktopProductName(),
 ): (catalog?: DiscoveryCatalog) => void {
   return (catalog) => refreshDiscoverySkill(home, log, catalog, channel);
 }

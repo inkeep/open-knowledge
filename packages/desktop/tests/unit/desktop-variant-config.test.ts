@@ -129,6 +129,7 @@ describe('desktop variant builder config', () => {
     );
     expect(desktopNames).toEqual({
       stable: 'openknowledge.desktop',
+      oss: 'openknowledge-oss.desktop',
       beta: 'openknowledge-beta.desktop',
       'legacy-beta': 'openknowledge.desktop',
       cloud: 'openknowledge-cloud.desktop',
@@ -191,7 +192,7 @@ describe('desktop variant builder config', () => {
       parseBuilderConfig(configSource),
       'beta',
       paths,
-      '0.77.7',
+      betaBuildVersion('0.77.7'),
     );
     expect(beta).toMatchObject({
       appId: 'com.inkeep.open-knowledge.beta',
@@ -297,7 +298,7 @@ describe('desktop variant builder config', () => {
       },
     });
     expect(cloud.publish[0]).not.toHaveProperty('private');
-    expect(cloud.extraMetadata?.version).toBeUndefined();
+    expect(cloud.extraMetadata?.version).toBe('0.77.7');
     expect(cloud.mac.provisioningProfile).toBeUndefined();
     const signed = createVariantBuilderConfig(
       parseBuilderConfig(configSource),
@@ -466,7 +467,7 @@ describe('desktop variant builder config', () => {
       const source = readFileSync(resolve(desktopRoot, 'build/helper-bundle/Info.plist'), 'utf8');
       const value = (plist: string, key: string) =>
         new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`).exec(plist)?.[1];
-      const helperInfo = createVariantHelperInfo(source, variant);
+      const helperInfo = createVariantHelperInfo(source, variant, '1.2.3');
       expect({
         name: value(helperInfo, 'CFBundleName'),
         displayName: value(helperInfo, 'CFBundleDisplayName'),
@@ -493,7 +494,7 @@ describe('desktop variant builder config', () => {
       expect(() => createVariantPostInstall(postInstall, variant)).not.toThrow();
       expect(() => createVariantPostRemove(postRemove, variant)).not.toThrow();
       expect(() => createVariantPostTransaction(postInstall, variant)).not.toThrow();
-      expect(() => createVariantHelperInfo(helperInfo, variant)).not.toThrow();
+      expect(() => createVariantHelperInfo(helperInfo, variant, '1.2.3')).not.toThrow();
     }
     expect(() => createLocalEntitlements(entitlements)).not.toThrow();
   });
@@ -568,7 +569,7 @@ describe('desktop variant builder config', () => {
     ).toThrow(/retired command link cleanup/);
     expect(() => createVariantPostRemove('missing', 'beta')).toThrow(/CLI removal/);
     expect(() => createLocalEntitlements('<dict/>')).toThrow(/associated-domains/);
-    expect(() => createVariantHelperInfo('OpenKnowledge Server', 'beta')).toThrow(
+    expect(() => createVariantHelperInfo('OpenKnowledge Server', 'beta', '1.2.3')).toThrow(
       /bundle identifier/,
     );
   });
@@ -636,7 +637,7 @@ describe('electron-builder wrapper execution', () => {
       expect(readFileSync(join(fixture, '.variant-build/rpm-posttrans.sh'), 'utf8')).toContain(
         `/opt/${DESKTOP_VARIANTS[variant as keyof typeof DESKTOP_VARIANTS].productName}/`,
       );
-      if (target === '--mac') {
+      if (target === '--mac' && variant !== 'oss') {
         const manifest = parseYaml(
           readFileSync(join(fixture, 'dist-desktop/latest-mac.yml'), 'utf8'),
         );
@@ -712,4 +713,36 @@ describe('electron-builder wrapper execution', () => {
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('electron-builder terminated by SIGTERM');
   });
+});
+
+test('OSS packages only its own identity and protocol without vendor metadata', () => {
+  const source = readFileSync(resolve(desktopRoot, 'electron-builder.yml'), 'utf8');
+  const config = createVariantBuilderConfig(
+    parseBuilderConfig(source),
+    'oss',
+    { ...paths, profileAvailable: true },
+    '0.0.0-unknown',
+  );
+  expect(config).toMatchObject({
+    appId: 'com.openknowledge.oss',
+    productName: 'OpenKnowledge-OSS',
+    extraMetadata: { name: 'openknowledge-oss-desktop', version: '0.0.0-unknown' },
+    protocols: [{ schemes: ['openknowledge-oss'] }],
+    mac: {
+      helperBundleId: 'com.openknowledge.oss.helper',
+      entitlements: paths.localEntitlementsPath,
+      identity: null,
+    },
+    linux: { executableName: 'openknowledge-oss' },
+    nsis: { guid: '67f2fbd0-b651-4b0c-b1de-3a1d58eadd39' },
+  });
+  expect(config).not.toHaveProperty('fileAssociations');
+  expect(config.mac).not.toHaveProperty('provisioningProfile');
+  expect(config.publish).toEqual([]);
+  expect(
+    createVariantPostInstall(
+      readFileSync(resolve(desktopRoot, 'build/deb-postinst.sh'), 'utf8'),
+      'oss',
+    ),
+  ).not.toContain('RETIRED_LINK');
 });

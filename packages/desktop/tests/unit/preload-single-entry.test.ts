@@ -37,6 +37,7 @@ async function buildPreloadForProduction(): Promise<string> {
   process.env.NODE_ENV = 'production';
   process.env.NODE_ENV_ELECTRON_VITE = 'production';
   try {
+    process.env.OK_CLOUD_ORIGIN = 'https://build.example';
     const preload = await new PreloadConfigFactory(
       await preloadConfig(),
       { configFile: false, logLevel: 'warn', mode: 'production' },

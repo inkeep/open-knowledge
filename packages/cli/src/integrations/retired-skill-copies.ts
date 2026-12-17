@@ -3,11 +3,13 @@ import { lstatSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
   ALL_EDITOR_IDS,
+  currentDesktopProduct,
   EDITOR_USER_SKILL_ROOT,
   type EditorId,
   isOpenKnowledgeWrittenSkillMd,
   isPreStampCloudSkillMd,
   RENAMED_BUILTIN_SKILLS,
+  RESERVED_PROJECT_SKILL_NAME,
   skillRootsReadBy,
 } from '@inkeep/openknowledge-core';
 import {
@@ -87,6 +89,7 @@ export interface RetiredSkillCopyOptions {
 export function findRetiredBuiltinSkillCopies(
   options: RetiredSkillCopyOptions,
 ): RetiredSkillCopy[] {
+  if (currentDesktopProduct().discoverySkillDirName !== RESERVED_PROJECT_SKILL_NAME) return [];
   const env = options.env ?? process.env;
   const roots = new Map<string, string>();
   for (const editor of options.editors ?? ALL_EDITOR_IDS)

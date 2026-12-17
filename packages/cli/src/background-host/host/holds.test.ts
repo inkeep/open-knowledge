@@ -86,3 +86,14 @@ test('a command connection holds folder sync on once, and its hold ends with the
   expect(edges).toEqual([true, false]);
   expect(ended).toBe(1);
 });
+
+test('calls, uploads and folder edits count as work, and an open app, menu bar or folder sync does not', () => {
+  const holds = createHolds();
+  for (const kind of ['app', 'icon', 'sync', 'call', 'upload', 'folder-edit'] as const)
+    holds.take(kind);
+  expect(holds.working()).toEqual([
+    { kind: 'call', count: 1 },
+    { kind: 'upload', count: 1 },
+    { kind: 'folder-edit', count: 1 },
+  ]);
+});

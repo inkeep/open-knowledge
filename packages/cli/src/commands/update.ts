@@ -7,7 +7,12 @@ import { ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
 import { Command } from 'commander';
 import { BLOCKED_CONNECTION_MESSAGE } from '../brain/connection-errors.ts';
 import { EXIT, exitWith } from '../brain/generator/exit-codes.ts';
-import { brainCliDownloadUrl, brainCliProduct } from '../brain/running-product.ts';
+import {
+  brainCliDownloadUrl,
+  brainCliProduct,
+  brainCliProductName,
+  OSS_REBUILD_ADVICE,
+} from '../brain/running-product.ts';
 import { NPM_PACKAGE } from '../npm-package.ts';
 import {
   addOutputFormatOptions,
@@ -42,6 +47,12 @@ function describe(report: AppUpdateReport): string {
   }
 }
 
+function updateOutsideCli(): string {
+  const product = brainCliProductName();
+  if (product === 'oss') return `${OSS_REBUILD_ADVICE}.`;
+  return `Use Check for Updates in the app, or download the latest version from ${brainCliDownloadUrl(product)}.`;
+}
+
 export function cloudUpdateCommand(deps: CloudUpdateDeps): Command {
   const update = new Command('update')
     .description(
@@ -62,11 +73,16 @@ export function cloudUpdateCommand(deps: CloudUpdateDeps): Command {
           'Internal builds do not update. Build a new copy from source.',
         );
       const check = options.check === true;
-      if ((await deps.installKind?.()) === 'cli')
+      if ((await deps.installKind?.()) === 'cli') {
+        const product = brainCliProductName();
+        const reinstall = `You’re running the standalone CLI. Reinstall the CLI package to update it (\`npm install -g ${NPM_PACKAGE}@${BETA_PRERELEASE.test(deps.version) ? 'beta' : 'latest'}\`)`;
         return fail(
           'cli-package-managed',
-          `You’re running the standalone CLI. Reinstall the CLI package to update it (\`npm install -g ${NPM_PACKAGE}@${BETA_PRERELEASE.test(deps.version) ? 'beta' : 'latest'}\`), or download the app from ${brainCliDownloadUrl()}.`,
+          product === 'oss'
+            ? `${reinstall}.`
+            : `${reinstall}, or download the app from ${brainCliDownloadUrl(product)}.`,
         );
+      }
       const send = () => (deps.request ?? requestAppUpdate)(deps.home, !check);
       const first = await send();
       const result = first.kind === 'ending' ? await send() : first;
@@ -80,7 +96,7 @@ export function cloudUpdateCommand(deps: CloudUpdateDeps): Command {
       if (result.kind === 'bad-request')
         return fail(
           'app-update-unsupported',
-          `This version of ${brainCliProduct().productName} cannot update from the CLI. Use Check for Updates in the app, or download the latest version from ${brainCliDownloadUrl()}.`,
+          `This version of ${brainCliProduct().productName} cannot update from the CLI. ${updateOutsideCli()}`,
         );
       if (result.kind === 'blocked')
         return fail('local-connection-blocked', BLOCKED_CONNECTION_MESSAGE);
@@ -94,7 +110,7 @@ export function cloudUpdateCommand(deps: CloudUpdateDeps): Command {
       if (result.kind !== 'update')
         return fail(
           `app-update-${result.kind}`,
-          `${brainCliProduct().productName} did not answer the update request (${result.kind}). Use Check for Updates in the app, or download the latest version from ${brainCliDownloadUrl()}.`,
+          `${brainCliProduct().productName} did not answer the update request (${result.kind}). ${updateOutsideCli()}`,
         );
       const { report } = result;
       if (report.action === 'failed') return fail('update-failed', describe(report));

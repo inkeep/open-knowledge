@@ -13,6 +13,15 @@ import { DOCS_BASE_URL } from './origins.ts';
 export { CLOUD_BASE_URL, INTAKE_BASE_URL } from './origins.ts';
 export { ISOLATED_PROFILE };
 
+export const PACKAGED_DESKTOP_PRODUCT_NAMES = ['stable', 'beta', 'cloud'] as const;
+export type PackagedDesktopProductName = (typeof PACKAGED_DESKTOP_PRODUCT_NAMES)[number];
+
+export const INSTALLED_DESKTOP_PRODUCT_NAMES = [...PACKAGED_DESKTOP_PRODUCT_NAMES, 'oss'] as const;
+type InstalledDesktopProductName = (typeof INSTALLED_DESKTOP_PRODUCT_NAMES)[number];
+
+export const DEV_CHANNEL = 'dev';
+export type DesktopProductName = InstalledDesktopProductName | typeof DEV_CHANNEL;
+
 function internalProduct(id: string) {
   const name = `openknowledge-internal-${id}` as const;
   return {
@@ -25,6 +34,7 @@ function internalProduct(id: string) {
     retiredLinuxPackageNames: { deb: [], rpm: [] },
     cliCommandName: name,
     retiredCliCommandNames: [],
+    discoverySkillDirName: name,
     mcpServerName: name,
     retiredMcpServerNames: [],
     mcpChainTag: `-internal-${id}`,
@@ -58,6 +68,7 @@ export const CHANNEL_PRODUCTS = {
     },
     cliCommandName: CLI_NAME,
     retiredCliCommandNames: ['ok', RETIRED_CLI_NAME],
+    discoverySkillDirName: 'openknowledge',
     mcpServerName: 'openknowledge',
     retiredMcpServerNames: ['open-knowledge'],
     mcpChainTag: '',
@@ -88,6 +99,7 @@ export const CHANNEL_PRODUCTS = {
     },
     cliCommandName: `${CLI_NAME}-beta`,
     retiredCliCommandNames: ['ok-beta', `${RETIRED_CLI_NAME}-beta`],
+    discoverySkillDirName: 'openknowledge',
     mcpServerName: 'openknowledge-beta',
     retiredMcpServerNames: ['open-knowledge-beta'],
     mcpChainTag: '-beta',
@@ -118,6 +130,7 @@ export const CHANNEL_PRODUCTS = {
     },
     cliCommandName: `${CLI_NAME}-cloud`,
     retiredCliCommandNames: ['ok-cloud', `${RETIRED_CLI_NAME}-cloud`],
+    discoverySkillDirName: 'openknowledge',
     mcpServerName: 'openknowledge-cloud',
     retiredMcpServerNames: ['open-knowledge-cloud'],
     mcpChainTag: '-cloud',
@@ -130,6 +143,32 @@ export const CHANNEL_PRODUCTS = {
     retiredSignInKeyringServices: ['open-knowledge-cloud-app', 'open-knowledge-cloud-host'],
     hostSignInKeyringService: 'openknowledge-cloud-host',
     gatewayPort: 24819,
+    backgroundHost: true,
+  },
+  oss: {
+    name: 'oss',
+    appId: 'com.openknowledge.oss',
+    productName: 'OpenKnowledge-OSS',
+    packageName: 'openknowledge-oss-desktop',
+    linuxExecutableName: 'openknowledge-oss',
+    protocolScheme: 'openknowledge-oss',
+    linuxPackageNames: { deb: 'openknowledge-oss', rpm: 'openknowledge-oss' },
+    retiredLinuxPackageNames: { deb: [], rpm: [] },
+    cliCommandName: 'openknowledge-oss',
+    retiredCliCommandNames: [],
+    mcpServerName: 'openknowledge-oss',
+    discoverySkillDirName: 'openknowledge-oss',
+    retiredMcpServerNames: [],
+    mcpChainTag: '-oss',
+    npmDistTag: null,
+    userHomeDirName: '.openknowledge-oss',
+    retiredUserHomeDirNames: [],
+    keyringService: 'openknowledge-oss',
+    retiredKeyringServices: [],
+    signInKeyringService: 'openknowledge-oss-signin',
+    retiredSignInKeyringServices: [],
+    hostSignInKeyringService: 'openknowledge-oss-host',
+    gatewayPort: 24821,
     backgroundHost: true,
   },
   dev: {
@@ -148,6 +187,7 @@ export const CHANNEL_PRODUCTS = {
     },
     cliCommandName: `${CLI_NAME}-dev`,
     retiredCliCommandNames: [`${RETIRED_CLI_NAME}-dev`],
+    discoverySkillDirName: 'openknowledge',
     mcpServerName: 'openknowledge-dev',
     retiredMcpServerNames: ['open-knowledge-dev'],
     mcpChainTag: '-dev',
@@ -162,7 +202,7 @@ export const CHANNEL_PRODUCTS = {
     gatewayPort: 24820,
     backgroundHost: true,
   },
-} as const;
+} as const satisfies Record<DesktopProductName, object>;
 
 export const DESKTOP_PRODUCTS = {
   ...CHANNEL_PRODUCTS,
@@ -210,18 +250,7 @@ export function appRevealUrl(protocolScheme: string): string {
   return `${protocolScheme}://${APP_REVEAL_HOST}`;
 }
 
-export type DesktopProductName = keyof typeof DESKTOP_PRODUCTS;
 export type DesktopProduct = (typeof DESKTOP_PRODUCTS)[DesktopProductName];
-
-export const PACKAGED_DESKTOP_PRODUCT_NAMES = [
-  'stable',
-  'beta',
-  'cloud',
-] as const satisfies readonly DesktopProductName[];
-
-export type PackagedDesktopProductName = (typeof PACKAGED_DESKTOP_PRODUCT_NAMES)[number];
-
-export const DEV_CHANNEL = 'dev' satisfies DesktopProductName;
 
 export function desktopWindowsExecutableName(product: DesktopProduct): string {
   return `${product.productName}.exe`;
@@ -275,13 +304,13 @@ function executableBaseName(execPath: string): string {
   return (execPath.split(/[\\/]/).pop() ?? '').replace(/\.exe$/i, '');
 }
 
-const PACKAGED_PRODUCTS_LONGEST_NAME_FIRST: readonly PackagedDesktopProductName[] = [
-  ...PACKAGED_DESKTOP_PRODUCT_NAMES,
-].sort((a, b) => DESKTOP_PRODUCTS[b].productName.length - DESKTOP_PRODUCTS[a].productName.length);
+const PACKAGED_PRODUCTS_LONGEST_NAME_FIRST = [...INSTALLED_DESKTOP_PRODUCT_NAMES].sort(
+  (a, b) => DESKTOP_PRODUCTS[b].productName.length - DESKTOP_PRODUCTS[a].productName.length,
+);
 
 export function packagedDesktopProductForExecutable(
   execPath: string,
-): PackagedDesktopProductName | null {
+): InstalledDesktopProductName | null {
   const exe = executableBaseName(execPath);
   return (
     PACKAGED_PRODUCTS_LONGEST_NAME_FIRST.find((name) => {
@@ -370,7 +399,7 @@ export function desktopProductForCliCommand(command: string | null | undefined):
   return DESKTOP_PRODUCTS[desktopProductNameForCliCommand(command)];
 }
 
-type DesktopInstaller = DesktopProductName | 'legacy-beta';
+type DesktopInstaller = PackagedDesktopProductName | 'dev' | 'legacy-beta';
 
 const DOWNLOAD_PAGES: Readonly<Record<DesktopInstaller, (platform: string) => string>> = {
   stable: () => APP_DOWNLOAD_PAGE_URL,
@@ -380,7 +409,8 @@ const DOWNLOAD_PAGES: Readonly<Record<DesktopInstaller, (platform: string) => st
   dev: () => APP_DOWNLOAD_PAGE_URL,
 };
 
-export function desktopDownloadUrl(installer: DesktopInstaller, platform: string): string {
+export function desktopDownloadUrl(installer: DesktopInstaller | 'oss', platform: string): string {
+  if (installer === 'oss') throw new Error('Rebuild OpenKnowledge-OSS from source to update it.');
   if (ISOLATED_PROFILE) return DOCS_BASE_URL;
   return DOWNLOAD_PAGES[installer](platform);
 }
@@ -443,16 +473,16 @@ export interface ResolveOkCliCommandInput {
 export class OkCliCommand {
   readonly #argv: readonly [string, ...string[]];
   readonly #overlay: EnvOverlay;
-  readonly #fallsBackToStable: boolean;
+  readonly #fallback: 'dev' | 'oss' | undefined;
 
   private constructor(
     argv: readonly [string, ...string[]],
     overlay: EnvOverlay,
-    fallsBackToStable: boolean,
+    fallback: 'dev' | 'oss' | undefined,
   ) {
     this.#argv = argv;
     this.#overlay = overlay;
-    this.#fallsBackToStable = fallsBackToStable;
+    this.#fallback = fallback;
   }
 
   static resolve(input: ResolveOkCliCommandInput = {}): OkCliCommand {
@@ -467,14 +497,20 @@ export class OkCliCommand {
     return new OkCliCommand(
       hostCli
         ? [first, ...rest]
-        : [ISOLATED_PROFILE ? DESKTOP_PRODUCTS.cloud.cliCommandName : CLI_NAME],
+        : [
+            channel === 'oss' || ISOLATED_PROFILE
+              ? DESKTOP_PRODUCTS[channel].cliCommandName
+              : CLI_NAME,
+          ],
       { ...input.host?.cliEnv, ...(pinned ? { [OK_CHANNEL_ENV]: channel } : {}) },
-      channel === DEV_CHANNEL && !hostCli,
+      !hostCli && (channel === DEV_CHANNEL || channel === 'oss') ? channel : undefined,
     );
   }
 
   refusalFor(trailingArgs: readonly string[]): string | undefined {
-    if (!this.#fallsBackToStable) return undefined;
+    if (this.#fallback === 'oss')
+      return 'OpenKnowledge-OSS needs its bundled CLI. Rebuild OpenKnowledge-OSS from source and reopen it.';
+    if (this.#fallback !== DEV_CHANNEL) return undefined;
     const refused = STABLE_FALLBACK_REFUSED_COMMANDS.some((prefix) =>
       prefix.every((part, index) => trailingArgs[index] === part),
     );

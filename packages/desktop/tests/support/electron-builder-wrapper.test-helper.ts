@@ -4,12 +4,18 @@ import {
   mkdirSync,
   mkdtempSync,
   realpathSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  checkedBuild,
+  compiledBuildId,
+  desktopBuildInputs,
+} from '../../scripts/desktop-build-config.ts';
 import { removeTempDirBestEffort } from './temp-dir-cleanup.test-helper';
 
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -95,12 +101,25 @@ export async function runBuilder(
   writesMacManifest = true,
   extraFiles: readonly string[] = [],
   packageManager: 'script' | 'native' | 'unset' = 'script',
+  {
+    omit,
+    manifestChanges,
+    purpose = 'distribution',
+    buildVersion = '',
+  }: {
+    omit?: string;
+    manifestChanges?: Record<string, unknown>;
+    purpose?: 'distribution' | 'isolated-qa';
+    buildVersion?: string;
+  } = {},
 ) {
-  const fixture = mkdtempSync(join(tmpdir(), 'ok-builder-wrapper-'));
-  fixtures.push(fixture);
+  const root = mkdtempSync(join(tmpdir(), 'ok-builder-wrapper-'));
+  fixtures.push(root);
+  const fixture = join(root, 'desktop');
   for (const file of [
     'scripts/run-electron-builder.mjs',
     'scripts/desktop-variant-config.ts',
+    'scripts/desktop-build-config.ts',
     'scripts/mac-update-manifest.ts',
     'scripts/packaging-diagnostics.mjs',
     'scripts/sqlite-build-targets.mjs',
@@ -112,6 +131,11 @@ export async function runBuilder(
     'build/deb-postrm.sh',
     'build/entitlements.mac.plist',
     'build/helper-bundle/Info.plist',
+    'resources/cli/bin/oss.cmd',
+    'resources/cli/bin/oss.ps1',
+    'resources/cli/bin/oss-linux.sh',
+    'resources/cli/bin/oss-mac.sh',
+    'resources/cli/bin/oss-project.sh',
     ...extraFiles,
   ]) {
     const target = join(fixture, file);
@@ -196,12 +220,42 @@ export async function runBuilder(
     syncBuiltinESMExports();
   `,
   );
+  const buildEnv = {
+    OK_CLOUD_ORIGIN: variant === 'oss' || purpose === 'isolated-qa' ? '' : 'https://build.example',
+    OK_DESKTOP_VARIANT: variant === 'oss' ? '' : variant,
+    OK_DESKTOP_SIMULATE_OFFLINE: '',
+    OK_DESKTOP_BUILD_PURPOSE: variant === 'oss' ? '' : purpose,
+    BUILD_VERSION: buildVersion,
+    GITHUB_SHA: '',
+  };
+  for (const file of [
+    'cli/dist/cli.mjs',
+    'cli/project/openknowledge.mjs',
+    'desktop/out/main/index.js',
+  ]) {
+    const path = join(root, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, 'export default 42;');
+  }
+  const main = join(fixture, 'out/main');
+  const intent = variant === 'oss' ? 'self' : 'official';
+  const checked = checkedBuild(
+    intent,
+    desktopBuildInputs('build', intent, buildEnv, fixture),
+    compiledBuildId(main, join(root, 'cli/dist')),
+  );
+  writeFileSync(
+    join(main, 'desktop-build.json'),
+    JSON.stringify({ ...checked.manifest, ...manifestChanges }),
+  );
+  if (omit) rmSync(join(root, omit));
   const child = spawn(
     process.execPath,
     [
       '--import',
       pathToFileURL(preload).href,
       join(fixture, 'scripts/run-electron-builder.mjs'),
+      ...(variant === 'oss' ? ['--self'] : []),
       ...args,
     ],
     {
@@ -212,7 +266,7 @@ export async function runBuilder(
         NODE_OPTIONS: '',
         CSC_LINK: '',
         CSC_KEYCHAIN: '',
-        OK_DESKTOP_VARIANT: variant,
+        ...buildEnv,
         OK_BUILDER_TEST_MARKER: 'forwarded',
         OK_BUILDER_TEST_STATUS: String(status),
         OK_BUILDER_TEST_SIGNAL: signal ? '1' : '0',

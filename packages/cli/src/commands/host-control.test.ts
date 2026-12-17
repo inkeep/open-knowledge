@@ -11,7 +11,12 @@ import {
   registerHostProcess,
 } from '@inkeep/openknowledge-core/server';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
+import { createGatewayClient } from '../background-host/host/gateway-client.ts';
 import { readRegisteredProcessStart } from '../background-host/registry/host-registry.ts';
+import {
+  createHostHome,
+  startHostProcess,
+} from '../background-host/testing/host-process.test-helper.ts';
 import { brainCliProduct } from '../brain/running-product.ts';
 import { requireNativeConfigModule } from '../native/load-native-config.ts';
 import { stopAgainLater } from './host.ts';
@@ -296,6 +301,36 @@ test('a folder listing reads the sync state the background process sends, and ma
       },
     },
   ]);
+});
+
+test('official folder sync starts a fresh host after a crash leaves malformed discovery', async () => {
+  const hostHome = createHostHome();
+  onTestFinished(hostHome.remove);
+  vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'cloud');
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+  });
+  const { home, paths } = hostHome;
+  ensurePrivateRunDir(paths);
+  writeFileSync(paths.discoveryPath, '{', { mode: 0o600 });
+  const client = createGatewayClient({
+    paths,
+    productName: brainCliProduct().productName,
+    client: 'cli',
+    version: 'test',
+    launch: () => {
+      const host = startHostProcess(hostHome, ['--port', '0']);
+      onTestFinished(async () => {
+        host.sigkill();
+        await host.exited;
+      });
+      return undefined;
+    },
+  });
+  const start = vi.fn(client.start);
+  const control = await loadFolderSyncControl(home, 'test', start, {});
+  expect(await control.folders()).toEqual([]);
+  expect(start).toHaveBeenCalledTimes(1);
 });
 
 test('a folder sync command whose start still finds the old process there after its own wait is refused as stopping, in the start’s own words', async () => {

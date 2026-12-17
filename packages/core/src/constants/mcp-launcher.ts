@@ -114,6 +114,7 @@ const MCP_LAUNCHER_REVISION_CATALOGS = {
     },
     'cloud-chain': STABLE_MCP_LAUNCHER_REVISION_CATALOG['cloud-chain'],
   },
+  '-oss': { 'unix-chain': {}, 'windows-chain': {}, 'cloud-chain': {} },
   '-dev': {
     'unix-chain': {},
     'windows-chain': {},
@@ -234,6 +235,7 @@ export function classifyMcpLauncherEntry(
   const extracted = extractLauncher(entry as Record<string, unknown>);
   if ('kind' in extracted) return extracted;
   const family = familyOf(extracted, chainTag);
+  if (chainTag === '-oss' && family === 'cloud-chain') return decline('foreign-command');
 
   const revision = revisionFromFirstLine(extracted.body, family, chainTag);
   if (revision === null) return decline('malformed-marker');

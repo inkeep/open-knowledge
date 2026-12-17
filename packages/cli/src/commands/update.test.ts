@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { type CloudUpdateDeps, cloudUpdateCommand } from './update.ts';
 import { updateWithAppClosed } from './update-next-step.ts';
 
@@ -242,3 +242,41 @@ test('an update refused as ending whose second try finds the app closed says to 
   expect(result.requested).toBe(2);
   expect(JSON.parse(result.out).error.code).toBe('app-not-running');
 });
+
+const OSS_REBUILD = 'Rebuild OpenKnowledge-OSS from source to update it.';
+
+test.each([
+  ['the app is closed', 'app', { kind: 'no-app' }, 'app-not-running', OSS_REBUILD],
+  [
+    'the app cannot update from the CLI',
+    'app',
+    { kind: 'bad-request' },
+    'app-update-unsupported',
+    `This version of OpenKnowledge-OSS cannot update from the CLI. ${OSS_REBUILD}`,
+  ],
+  [
+    'the app gave no usable answer',
+    'app',
+    { kind: 'invalid-response' },
+    'app-update-invalid-response',
+    `OpenKnowledge-OSS did not answer the update request (invalid-response). ${OSS_REBUILD}`,
+  ],
+  [
+    'this is the standalone CLI',
+    'cli',
+    undefined,
+    'cli-package-managed',
+    'You’re running the standalone CLI. Reinstall the CLI package to update it (`npm install -g @inkeep/openknowledge@latest`).',
+  ],
+] as const)(
+  'OSS update guidance when %s advises a source rebuild instead of a download page',
+  async (_case, installKind, answer, code, message) => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+    const result = await run(async () => installKind, answer, '1.2.3', ['--format', 'json']);
+    expect(result.exit).toBe(69);
+    expect(JSON.parse(result.out)).toEqual({ error: { code, message } });
+  },
+);
