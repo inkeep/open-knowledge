@@ -1,30 +1,28 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { page, userEvent } from 'vitest/browser';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
+import { InstanceBadge } from './InstanceBadge';
 
-vi.doMock('@lingui/react/macro', () => ({
-  useLingui: () => ({ t: renderLinguiTemplate }),
-}));
+withAppStylesheet();
 
-function setOkDesktop(
-  value: { instanceLabel: string | null; appVersion?: string } | undefined,
-): void {
-  (window as unknown as { okDesktop?: unknown }).okDesktop = value;
+function setOkDesktop(value: { instanceLabel: string | null; appVersion?: string } | undefined) {
+  vi.stubGlobal('okDesktop', value);
 }
 
 function expectAnnouncedInPlaceOfLabel(badge: HTMLElement, label: string, announced: string) {
   const announcement = within(badge).getByText(announced);
-  expect(announcement.classList.contains('sr-only')).toBe(true);
+  expect(announcement.getBoundingClientRect().width).toBe(1);
+  expect(getComputedStyle(announcement).position).toBe('absolute');
   expect(announcement.closest('[aria-hidden="true"]')).toBeNull();
   expect(within(badge).getByText(label).getAttribute('aria-hidden')).toBe('true');
 }
 
-async function renderInstanceBadge(className?: string) {
-  const { InstanceBadge } = await import('./InstanceBadge');
-  return render(
-    <TooltipProvider delayDuration={0}>
+function renderInstanceBadge(className?: string) {
+  return renderWithI18n(
+    <TooltipProvider>
       <InstanceBadge className={className} />
     </TooltipProvider>,
   );
@@ -33,46 +31,46 @@ async function renderInstanceBadge(className?: string) {
 describe('InstanceBadge runtime behavior', () => {
   afterEach(() => {
     cleanup();
-    setOkDesktop(undefined);
+    vi.unstubAllGlobals();
   });
 
-  test('renders nothing without a desktop host (web / CLI distribution)', async () => {
+  test('renders nothing without a desktop host (web / CLI distribution)', () => {
     setOkDesktop(undefined);
-    await renderInstanceBadge();
+    renderInstanceBadge();
     expect(screen.queryByTestId('instance-badge')).toBeNull();
   });
 
-  test('renders nothing when the host reports no instance label (default install)', async () => {
+  test('renders nothing when the host reports no instance label (default install)', () => {
     setOkDesktop({ instanceLabel: null });
-    await renderInstanceBadge();
+    renderInstanceBadge();
     expect(screen.queryByTestId('instance-badge')).toBeNull();
   });
 
-  test('renders the branch label for a named parallel instance', async () => {
+  test('renders the branch label for a named parallel instance', () => {
     setOkDesktop({ instanceLabel: 'theming-as-plugin' });
-    await renderInstanceBadge('ml-1');
+    renderInstanceBadge('ml-[13px]');
 
     const badge = screen.getByTestId('instance-badge');
     expect(badge.textContent).toContain('theming-as-plugin');
     expectAnnouncedInPlaceOfLabel(badge, 'theming-as-plugin', 'App instance: theming-as-plugin');
     expect(badge.getAttribute('data-variant')).toBe('secondary');
-    expect(badge.classList.contains('ml-1')).toBe(true);
+    expect(getComputedStyle(badge).marginLeft).toBe('13px');
   });
 
-  test('is a static label, not something that looks clickable', async () => {
+  test('is a static label, not something that looks clickable', () => {
     setOkDesktop({ instanceLabel: 'Cloud', appVersion: '0.81.5' });
-    await renderInstanceBadge();
+    renderInstanceBadge();
 
     const badge = screen.getByTestId('instance-badge');
-    expect(badge.tagName).toBe('SPAN');
-    expect(badge.getAttribute('role')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
     expect(badge.querySelector('svg')).toBeNull();
-    expect(badge.classList.contains('cursor-default')).toBe(true);
+    expect(getComputedStyle(badge).cursor).toBe('default');
   });
 
   test('its tooltip names the build and its version', async () => {
     setOkDesktop({ instanceLabel: 'Cloud', appVersion: '0.81.5' });
-    await renderInstanceBadge();
+    renderInstanceBadge();
 
     await userEvent.hover(screen.getByTestId('instance-badge'));
     const tooltip = await screen.findByRole('tooltip');
@@ -80,9 +78,9 @@ describe('InstanceBadge runtime behavior', () => {
     expect(tooltip.textContent).toContain('kept separate from other OpenKnowledge apps');
   });
 
-  test('announces the build and its version to assistive tech', async () => {
+  test('announces the build and its version to assistive tech', () => {
     setOkDesktop({ instanceLabel: 'Cloud', appVersion: '0.81.5' });
-    await renderInstanceBadge();
+    renderInstanceBadge();
 
     expectAnnouncedInPlaceOfLabel(
       screen.getByTestId('instance-badge'),
@@ -93,16 +91,16 @@ describe('InstanceBadge runtime behavior', () => {
 
   test('a keyboard user reaches the build and its version without hovering', async () => {
     setOkDesktop({ instanceLabel: 'Cloud', appVersion: '0.81.5' });
-    await renderInstanceBadge();
+    renderInstanceBadge();
 
     await userEvent.tab();
-    expect(document.activeElement).toBe(screen.getByTestId('instance-badge'));
+    await expect.element(page.getByTestId('instance-badge')).toHaveFocus();
     expect(await screen.findByRole('tooltip', { name: /^Cloud build, v0\.81\.5\./ })).toBeTruthy();
   });
 
   test('treats the 0.0.0 placeholder version as unknown', async () => {
     setOkDesktop({ instanceLabel: 'Cloud', appVersion: '0.0.0' });
-    await renderInstanceBadge();
+    renderInstanceBadge();
 
     const badge = screen.getByTestId('instance-badge');
     expectAnnouncedInPlaceOfLabel(badge, 'Cloud', 'App instance: Cloud');
@@ -114,7 +112,7 @@ describe('InstanceBadge runtime behavior', () => {
 
   test('its tooltip leaves the version out when the host does not report one', async () => {
     setOkDesktop({ instanceLabel: 'Cloud' });
-    await renderInstanceBadge();
+    renderInstanceBadge();
 
     await userEvent.hover(screen.getByTestId('instance-badge'));
     const tooltip = await screen.findByRole('tooltip');

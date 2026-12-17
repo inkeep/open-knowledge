@@ -1,14 +1,20 @@
-import { renderHook } from '@testing-library/react';
+import type { SkillsListEntry } from '@inkeep/openknowledge-core/schemas/api';
+import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { skillPreviewFromHash } from '@/lib/doc-hash';
+import { useOpenSkill } from './use-open-skill';
 
-const openTarget = vi.fn();
-const listSkills = vi.fn();
+const { openTarget, skills } = vi.hoisted(() => ({
+  openTarget: vi.fn(),
+  skills: { current: [] as SkillsListEntry[] },
+}));
 
-vi.doMock('@/editor/DocumentContext', () => ({
+vi.mock('@/editor/DocumentContext', () => ({
   useDocumentContext: () => ({ openTarget }),
 }));
-vi.doMock('@/lib/skills-api', () => ({ listSkills }));
+vi.mock('@/hooks/use-skills', () => ({
+  useSkills: () => ({ status: 'ready', data: skills.current }),
+}));
 
 const entry = {
   scope: 'project' as const,
@@ -17,20 +23,16 @@ const entry = {
   installed: true,
   hosts: [],
 };
-let skills: unknown[] = [];
-vi.doMock('@/hooks/use-skills', () => ({ useSkills: () => ({ status: 'ready', data: skills }) }));
-
-const { useOpenSkill } = await import('./use-open-skill');
-
 afterEach(() => {
+  cleanup();
   openTarget.mockClear();
-  listSkills.mockReset();
+  skills.current = [];
+  window.history.replaceState(null, '', window.location.pathname);
 });
 
 describe('useOpenSkill symlinked-bundle routing', () => {
   test('a symlinked skill opens its read-only linked preview, not the source doc', () => {
-    window.location.hash = '';
-    skills = [
+    skills.current = [
       {
         ...entry,
         name: 'adding-env-variables',
@@ -50,8 +52,7 @@ describe('useOpenSkill symlinked-bundle routing', () => {
   });
 
   test('an ordinary in-place skill still opens its live doc', () => {
-    window.location.hash = '';
-    skills = [{ ...entry, absolutePath: '/repo/.claude/skills/hidden/SKILL.md' }];
+    skills.current = [{ ...entry, absolutePath: '/repo/.claude/skills/hidden/SKILL.md' }];
     const { result } = renderHook(() => useOpenSkill());
     result.current('project', 'hidden');
 
@@ -62,8 +63,7 @@ describe('useOpenSkill symlinked-bundle routing', () => {
   });
 
   test('a managed built-in opens its read-only builtin preview, never the live doc', () => {
-    window.location.hash = '';
-    skills = [
+    skills.current = [
       {
         ...entry,
         managed: true,
@@ -82,8 +82,7 @@ describe('useOpenSkill symlinked-bundle routing', () => {
   });
 
   test('a managed built-in installed in a project store opens the builtin preview of that copy', () => {
-    window.location.hash = '';
-    skills = [
+    skills.current = [
       {
         ...entry,
         name: 'openknowledge',

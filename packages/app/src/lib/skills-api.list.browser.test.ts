@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import type { callBrainSkills, callDeviceSkills } from './brain-api-fetch';
 import { listSkills } from './skills-api';
 
-const brain = vi.hoisted(() => ({ callBrainSkills: vi.fn(), callDeviceSkills: vi.fn() }));
+const brain = vi.hoisted(() => ({
+  callBrainSkills: vi.fn<typeof callBrainSkills>(),
+  callDeviceSkills: vi.fn<typeof callDeviceSkills>(),
+}));
 
-vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/brain-api-fetch')>()),
+vi.mock(import('@/lib/brain-api-fetch'), async (importOriginal) => ({
+  ...(await importOriginal()),
   callBrainSkills: brain.callBrainSkills,
   callDeviceSkills: brain.callDeviceSkills,
 }));
@@ -104,7 +108,7 @@ describe('listSkills', () => {
 
     expect(brain.callDeviceSkills.mock.calls.map(([operation]) => operation)).toEqual(['list']);
     expect(
-      brain.callBrainSkills.mock.calls.map(([operation, { query }]) => [operation, query]),
+      brain.callBrainSkills.mock.calls.map(([operation, request]) => [operation, request?.query]),
     ).toEqual([
       ['list', { scope: 'project' }],
       ['list', undefined],

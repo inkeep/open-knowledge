@@ -7,11 +7,14 @@ import { listingOf } from '@/lib/brain-listing.test-helper';
 import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
 import { resolveNavigationTarget } from './navigation-targets';
 
-const listBrainEntries =
-  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>();
-vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
-vi.doMock('@/lib/documents-events', () => ({
-  subscribeToDocumentsChanged: () => () => {},
+import { PageListProvider, usePageList } from './PageListContext';
+
+const listBrainEntries = vi.hoisted(() =>
+  vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>(),
+);
+vi.mock(import('@/lib/brain-listing'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  listBrainEntries,
 }));
 
 const NFD_DOC = 'People/René';
@@ -59,8 +62,6 @@ function NavigationProbe() {
     </div>
   );
 }
-
-const { PageListProvider, usePageList } = await import('./PageListContext');
 
 describe('PageListContext resolves canonically equivalent link targets', () => {
   test('an NFC link to an NFD-named document or folder resolves and navigates to the stored name', async () => {
