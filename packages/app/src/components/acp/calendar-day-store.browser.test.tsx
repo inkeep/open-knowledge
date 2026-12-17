@@ -1,25 +1,27 @@
-import { renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-
-async function loadStore() {
-  vi.resetModules();
-  return await import('@/components/acp/calendar-day-store');
-}
+import { useCalendarDayNow } from './calendar-day-store';
 
 const dayOf = (ms: number) => new Date(ms).getDate();
 
 beforeEach(() => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
 });
 
 afterEach(() => {
+  cleanup();
   vi.useRealTimers();
 });
 
 describe('useCalendarDayNow', () => {
-  test('a stamp mounting the next morning reads today, not whenever the chunk loaded', async () => {
-    vi.setSystemTime(new Date(2026, 2, 3, 23, 40));
-    const { useCalendarDayNow } = await loadStore();
+  test('a stamp mounting the next morning reads today, not the day the store last refreshed', async () => {
+    vi.setSystemTime(new Date(2026, 2, 2, 23, 59, 30));
+    const overnight = renderHook(() => useCalendarDayNow());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(dayOf(overnight.result.current)).toBe(3);
+    overnight.unmount();
 
     vi.setSystemTime(new Date(2026, 2, 4, 10, 3));
     const { result } = renderHook(() => useCalendarDayNow());
@@ -29,19 +31,20 @@ describe('useCalendarDayNow', () => {
 
   test('the timer survives one of two stamps unmounting', async () => {
     vi.setSystemTime(new Date(2026, 2, 3, 23, 59, 30));
-    const { useCalendarDayNow } = await loadStore();
     const first = renderHook(() => useCalendarDayNow());
     const second = renderHook(() => useCalendarDayNow());
 
     first.unmount();
-    await vi.advanceTimersByTimeAsync(60_000);
+    expect(dayOf(second.result.current)).toBe(3);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
 
     expect(dayOf(second.result.current)).toBe(4);
   });
 
   test('a stamp resubscribing after the last one left is current again', async () => {
     vi.setSystemTime(new Date(2026, 2, 3, 20, 0));
-    const { useCalendarDayNow } = await loadStore();
     const only = renderHook(() => useCalendarDayNow());
     only.unmount();
 
