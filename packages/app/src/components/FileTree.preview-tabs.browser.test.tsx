@@ -245,10 +245,6 @@ vi.doMock('@/components/ui/base-button', async (importOriginal) => {
     ),
   };
 });
-vi.doMock('@/components/ui/dialog', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/ui/dialog')>();
-  return { ...actual, Dialog: PassThrough };
-});
 vi.doMock('@/components/ui/base-dropdown-menu', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/ui/base-dropdown-menu')>();
   return {

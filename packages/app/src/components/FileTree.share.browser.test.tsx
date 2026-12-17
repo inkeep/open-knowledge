@@ -25,10 +25,6 @@ let pierreRefusesRowDrag = false;
 let treeSelectionChange: ((selectedPaths: readonly string[]) => void) | undefined;
 const openTargetMock = vi.fn((..._args: unknown[]) => {});
 
-function PassThrough({ children }: { children?: ReactNode }) {
-  return <>{children}</>;
-}
-
 const DOCUMENTS: FileEntry[] = [
   { kind: 'folder', path: 'notes', size: 0, modified: '2026-05-18T00:00:00.000Z' },
   {
@@ -245,11 +241,6 @@ vi.doMock('@/components/ui/button', async (importOriginal) => {
       </button>
     ),
   };
-});
-
-vi.doMock('@/components/ui/dialog', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/components/ui/dialog')>();
-  return { ...actual, Dialog: PassThrough };
 });
 
 vi.doMock('@/components/ui/skeleton', async (importOriginal) => {
