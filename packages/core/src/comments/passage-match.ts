@@ -22,8 +22,9 @@ function opensAutolink(text: string, i: number): boolean {
 }
 
 function closesAutolink(text: string, i: number): boolean {
-  const open = text.lastIndexOf('<', i);
-  if (open < 0 || i - open > AUTOLINK_WINDOW) return false;
+  const base = Math.max(0, i - AUTOLINK_WINDOW);
+  const open = base + text.slice(base, i).lastIndexOf('<');
+  if (open < base) return false;
   return AUTOLINK.exec(text.slice(open, i + 1))?.[0].length === i + 1 - open;
 }
 
@@ -89,62 +90,6 @@ function renderedCharRefRunAt(
     end += token.length;
   }
   return end === i ? null : { length: end - i, rendered };
-}
-
-interface ComparedCharRefRun {
-  readonly length: number;
-  readonly compared: Iterable<string>;
-}
-
-interface CharRefRunIndex {
-  readonly runEnd: Int32Array;
-  readonly nextCompared: Int32Array;
-  readonly tokenLength: Int32Array;
-  readonly tokenChar: string[];
-}
-
-function indexCharRefRuns(text: string): CharRefRunIndex {
-  const runEnd = new Int32Array(text.length + 1);
-  const nextCompared = new Int32Array(text.length + 1);
-  const tokenLength = new Int32Array(text.length + 1);
-  const tokenChar: string[] = [];
-  runEnd[text.length] = text.length;
-  nextCompared[text.length] = text.length;
-  for (let i = text.length - 1; i >= 0; i -= 1) {
-    runEnd[i] = i;
-    nextCompared[i] = i;
-    if (text[i] !== '&') continue;
-    NUMERIC_CHAR_REF_TOKEN.lastIndex = i;
-    const token = NUMERIC_CHAR_REF_TOKEN.exec(text)?.[0];
-    if (token === undefined) continue;
-    const char = decodeInlineWhitespaceNumericCharRef(token);
-    if (char === null) continue;
-    const next = i + token.length;
-    tokenLength[i] = token.length;
-    tokenChar[i] = char;
-    runEnd[i] = runEnd[next] as number;
-    nextCompared[i] = isSpace(char) ? (nextCompared[next] as number) : i;
-  }
-  return { runEnd, nextCompared, tokenLength, tokenChar };
-}
-
-function* indexedComparedChars(index: CharRefRunIndex, from: number): Generator<string> {
-  const end = index.runEnd[from] as number;
-  let at = index.nextCompared[from] as number;
-  while (at < end) {
-    yield index.tokenChar[at] as string;
-    at = index.nextCompared[at + (index.tokenLength[at] as number)] as number;
-  }
-}
-
-function comparedCharRefRunAt(text: string, i: number): ComparedCharRefRun | null {
-  const decoded = renderedCharRefRunAt(text, i);
-  if (decoded === null) return null;
-  let compared = '';
-  for (const ch of decoded.rendered) {
-    if (!isSpace(ch)) compared += ch;
-  }
-  return { length: decoded.length, compared };
 }
 
 function isSpace(ch: string): boolean {
@@ -214,112 +159,418 @@ function quoteWhitespaceSkips(needle: string, stopAt: string): Int32Array {
   return skips;
 }
 
-export function findAllPassages(
+interface CompactText {
+  readonly raw: string;
+  readonly text: string;
+  readonly offsets: Int32Array;
+  suffixes?: ReturnType<typeof suffixOrder>;
+}
+
+function compact(raw: string): CompactText {
+  const offsets = new Int32Array(raw.length + 1);
+  let count = 0;
+  for (let i = 0; i < raw.length; i++) {
+    if (!isSpace(raw[i])) offsets[count++] = i;
+  }
+  offsets[count] = raw.length;
+  return { raw, text: raw.replace(/[ \t\n\r\f\v]+/g, ''), offsets };
+}
+
+export function literalPassages(
   haystack: string,
+  needle: string,
+  limit = Number.POSITIVE_INFINITY,
+): PassageMatch[] {
+  const hits: PassageMatch[] = [];
+  if (
+    !needle.length ||
+    needle.length > haystack.length ||
+    !haystack.includes(needle[needle.length - 1])
+  )
+    return hits;
+  const fallback = new Int32Array(needle.length);
+  let matched = 0;
+  for (let i = 1; i < needle.length; i++) {
+    while (matched && needle[i] !== needle[matched]) matched = fallback[matched - 1];
+    if (needle[i] === needle[matched]) matched++;
+    fallback[i] = matched;
+  }
+  matched = 0;
+  for (let i = 0; i < haystack.length; i++) {
+    if (!matched) {
+      i = haystack.indexOf(needle[0], i);
+      if (i < 0) break;
+    }
+    while (matched && haystack[i] !== needle[matched]) matched = fallback[matched - 1];
+    if (haystack[i] === needle[matched]) matched++;
+    if (matched === needle.length) {
+      hits.push({ start: i + 1 - matched, end: i + 1 });
+      if (hits.length === limit) break;
+      matched = fallback[matched - 1];
+    }
+  }
+  return hits;
+}
+
+function prefixLengths(text: string, pattern: string): Int32Array {
+  const lengths = new Int32Array(text.length);
+  const prefix = text === pattern ? lengths : prefixLengths(pattern, pattern);
+  let left = 0;
+  let right = 0;
+  for (let i = prefix === lengths ? 1 : 0; i < text.length; i++) {
+    let length = i < right ? Math.min(right - i, prefix[i - left]) : 0;
+    while (length < pattern.length && text[i + length] === pattern[length]) length++;
+    lengths[i] = length;
+    if (i + length > right) {
+      left = i;
+      right = i + length;
+    }
+  }
+  if (prefix === lengths) lengths[0] = pattern.length;
+  return lengths;
+}
+
+function indexRefs(source: CompactText) {
+  const end = new Int32Array(source.text.length + 1);
+  const spaces = new Int32Array(source.text.length + 1);
+  for (let i = source.text.length - 1; i >= 0; i--) {
+    if (source.text[i] !== '&') continue;
+    NUMERIC_CHAR_REF_TOKEN.lastIndex = source.offsets[i];
+    const token = NUMERIC_CHAR_REF_TOKEN.exec(source.raw)?.[0];
+    if (token === undefined) continue;
+    const char = decodeInlineWhitespaceNumericCharRef(token);
+    if (char === null) continue;
+    const next = i + token.length;
+    const adjacent = source.offsets[next] === source.offsets[i] + token.length;
+    end[i] = adjacent && end[next] ? end[next] : next;
+    spaces[i] = (adjacent ? spaces[next] : 0) + (isSpace(char) ? 0 : 1);
+  }
+  return { end, spaces };
+}
+
+function syntaxIndex(source: CompactText) {
+  const skips = new Int32Array(source.text.length + 1);
+  const delimiters = new Set<string>();
+  const refs = indexRefs(source);
+  for (let i = 0; i < source.text.length; i++) {
+    const length = syntaxRunAt(source.raw, source.offsets[i]);
+    if (length) {
+      let next = i + 1;
+      while (source.offsets[next] < source.offsets[i] + length) next++;
+      skips[i] = next;
+    } else if (refs.end[i] && !refs.spaces[i]) {
+      skips[i] = refs.end[i];
+    } else continue;
+    delimiters.add(source.text[i]);
+  }
+  const jumps = new Map<string, Int32Array>();
+  function skip(from: number, target: string): number {
+    if (!skips[from]) return from;
+    const key = delimiters.has(target) ? target : '';
+    let jump = jumps.get(key);
+    if (jump === undefined) {
+      jump = new Int32Array(skips.length);
+      jump[source.text.length] = source.text.length;
+      for (let i = source.text.length - 1; i >= 0; i--) {
+        if (!skips[i] || source.text[i] === key) jump[i] = i;
+        else {
+          const next = jump[skips[i]];
+          jump[i] = refs.end[i] ? -Math.abs(next) : next;
+        }
+      }
+      jumps.set(key, jump);
+    }
+    return jump[from];
+  }
+  return { skip, skips, delimiters, ...refs };
+}
+
+function literalProjection(
+  source: CompactText,
+  other: CompactText,
+  syntax: ReturnType<typeof syntaxIndex>,
+  inPage: boolean,
+): CompactText | null {
+  if (syntax.end.some(Boolean)) return null;
+  if (!syntax.delimiters.size) return source;
+  for (const ch of syntax.delimiters) if (other.text.includes(ch)) return null;
+  const units: string[] = [];
+  const offsets = new Int32Array(source.text.length + 1);
+  for (let i = 0; i < source.text.length; ) {
+    const next = syntax.skips[i];
+    if (next) {
+      if (inPage && next !== i + 1) return null;
+      i = next;
+    } else {
+      offsets[units.length] = source.offsets[i];
+      units.push(source.text[i++]);
+    }
+  }
+  offsets[units.length] = source.raw.length;
+  return { raw: source.raw, text: units.join(''), offsets };
+}
+
+function suffixOrder(text: string, syntax?: ReturnType<typeof syntaxIndex>) {
+  const size = text.length;
+  const alphabet = new Map<string, number>();
+  let rank = new Int32Array(size);
+  for (let i = 0; i < size; i++) {
+    let key = text[i];
+    if (syntax?.skips[i]) key += `:${syntax.skips[i] - i}`;
+    if (syntax?.end[i]) key += `&${syntax.end[i] - i}:${syntax.spaces[i]}`;
+    let id = alphabet.get(key);
+    if (id === undefined) {
+      id = alphabet.size + 1;
+      alphabet.set(key, id);
+    }
+    rank[i] = id;
+  }
+  const symbols = rank.slice();
+  const order = new Int32Array(size);
+  const bySecond = new Int32Array(size);
+  const counts = new Int32Array(size + 1);
+  let next = new Int32Array(size);
+  for (let width = 0; width < size; width = width === 0 ? 1 : width * 2) {
+    for (let i = 0; i < width; i++) bySecond[i] = size - width + i;
+    let at = width;
+    for (let i = 0; i < size; i++) {
+      if (!width) bySecond[i] = i;
+      else if (order[i] >= width) bySecond[at++] = order[i] - width;
+    }
+    counts.fill(0);
+    for (const r of rank) counts[r]++;
+    for (let i = 1; i <= size; i++) counts[i] += counts[i - 1];
+    for (let i = size - 1; i >= 0; i--) {
+      const pos = bySecond[i];
+      order[--counts[rank[pos]]] = pos;
+    }
+    let distinct = 1;
+    next[order[0]] = distinct;
+    for (let i = 1; i < size; i++) {
+      const a = order[i - 1];
+      const b = order[i];
+      if (rank[a] !== rank[b] || rank[a + width] !== rank[b + width]) distinct++;
+      next[b] = distinct;
+    }
+    [rank, next] = [next, rank];
+    if (distinct === size) break;
+  }
+  const common = new Int32Array(size);
+  let length = 0;
+  for (let i = 0; i < size; i++) {
+    const r = rank[i] - 1;
+    if (r === 0) {
+      length = 0;
+      continue;
+    }
+    const j = order[r - 1];
+    while (i + length < size && j + length < size && symbols[i + length] === symbols[j + length])
+      length++;
+    common[r] = length;
+    if (length) length--;
+  }
+  return { order, common };
+}
+
+function matchPassages(
+  page: CompactText,
   needle: string,
   { syntaxIn }: PassageMatchOptions,
 ): PassageMatch[] {
   const out: PassageMatch[] = [];
-  if (needle.length === 0) return out;
-  const syntaxInHaystack = syntaxIn === 'haystack';
-  const whitespaceSkips = new Map<string, Int32Array>();
-  const skipQuoteWhitespace = (from: number, haystackChar: string): number => {
-    const stopAt = isSpace(haystackChar) ? haystackChar : '';
-    let skips = whitespaceSkips.get(stopAt);
-    if (skips === undefined) {
-      skips = quoteWhitespaceSkips(needle, stopAt);
-      whitespaceSkips.set(stopAt, skips);
-    }
-    return skips[from] as number;
-  };
-  let needleSyntaxRuns: Int32Array | undefined;
-  const needleSyntaxRunAt = (i: number): number => {
-    needleSyntaxRuns ??= new Int32Array(needle.length).fill(-1);
-    let run = needleSyntaxRuns[i] as number;
-    if (run < 0) {
-      run = syntaxRunAt(needle, i);
-      needleSyntaxRuns[i] = run;
-    }
-    return run;
-  };
-  let needleCharRefIndex: CharRefRunIndex | undefined;
-  const needleCharRefRunAt = (i: number): ComparedCharRefRun | null => {
-    if (needle[i] !== '&') return null;
-    needleCharRefIndex ??= indexCharRefRuns(needle);
-    const length = (needleCharRefIndex.runEnd[i] as number) - i;
-    if (length === 0) return null;
-    return { length, compared: indexedComparedChars(needleCharRefIndex, i) };
-  };
+  if (!needle.length) return out;
+  const quote = compact(needle);
+  const inPage = syntaxIn === 'haystack';
+  const source = inPage ? page : quote;
+  const other = inPage ? quote : page;
+  const syntax = syntaxIndex(source);
+  if (
+    !inPage &&
+    quote.text.length &&
+    !syntax.skips[0] &&
+    !syntax.end[0] &&
+    !page.text.includes(quote.text[0])
+  )
+    return out;
 
-  for (let start = 0; start < haystack.length; start += 1) {
-    const first = haystack[start];
-    if (first === undefined || isSpace(first)) continue;
-    if (
-      syntaxInHaystack &&
-      first !== needle[0] &&
-      (syntaxRunAt(haystack, start) > 0 || renderedCharRefRunAt(haystack, start) !== null)
-    ) {
+  const whitespace = new Map<string, Int32Array>();
+  const trailingEnds = new Map<string, number>();
+  function coveredEnd(hi: number, ni: number): number {
+    if (!isSpace(page.raw[hi]) || !isSpace(needle[ni])) return hi;
+    const key = `${hi}:${ni}`;
+    const cached = trailingEnds.get(key);
+    if (cached !== undefined) return cached;
+    while (isSpace(page.raw[hi]) && isSpace(needle[ni])) {
+      const ch = page.raw[hi];
+      let skips = whitespace.get(ch);
+      if (skips === undefined) {
+        skips = quoteWhitespaceSkips(needle, ch);
+        whitespace.set(ch, skips);
+      }
+      ni = skips[ni];
+      if (needle[ni] !== ch) break;
+      hi++;
+      ni++;
+    }
+    trailingEnds.set(key, hi);
+    return hi;
+  }
+  const projection = literalProjection(source, other, syntax, inPage);
+  if (quote.text.length && projection?.text.length) {
+    const body = inPage ? projection : page;
+    const pattern = inPage ? quote : projection;
+    const last = pattern.offsets[pattern.text.length - 1];
+    const needsLookahead = last !== quote.offsets[quote.text.length - 1];
+    for (const hit of literalPassages(body.text, pattern.text)) {
+      if (needsLookahead && hit.end === body.text.length) continue;
+      out.push({
+        start: body.offsets[hit.start],
+        end: coveredEnd(body.offsets[hit.end - 1] + 1, last + 1),
+      });
+    }
+    return out;
+  }
+  const prefix = prefixLengths(page.text, quote.text);
+  let nbsp: Int32Array | undefined;
+  const size = page.text.length;
+  let budget = (size + quote.text.length) * (page.suffixes ? 2 : 32 - Math.clz32(size));
+  let suffixes: ReturnType<typeof suffixOrder> | undefined;
+  let traceH = new Int32Array(0);
+  let traceN = new Int32Array(0);
+  const ends = new Int32Array(size);
+  let depth = 0;
+  for (let r = 0; r < size; r++) {
+    if (!suffixes && budget < 0) {
+      page.suffixes ??= suffixOrder(page.text, inPage ? syntax : undefined);
+      suffixes = page.suffixes;
+      traceH = new Int32Array(size + 1);
+      traceN = new Int32Array(size + 1);
+      r = 0;
+    }
+    const start = suffixes ? suffixes.order[r] : r;
+    if (suffixes) {
+      while (depth && traceH[depth] > suffixes.common[r]) depth--;
+    }
+    if (inPage && page.text[start] !== needle[0] && (syntax.skips[start] || syntax.end[start]))
       continue;
-    }
-
-    let hi = start;
-    let ni = 0;
-    let covered = start;
-    while (hi < haystack.length && ni < needle.length) {
-      const hc = haystack[hi] as string;
-      const nc = needle[ni] as string;
-      if (hc === nc) {
-        hi += 1;
-        ni += 1;
-        covered = hi;
-        continue;
-      }
-      if (isSpace(nc)) {
-        ni = skipQuoteWhitespace(ni, hc);
-        continue;
-      }
-      if (isSpace(hc)) {
-        hi += 1;
-        continue;
-      }
-      const run = syntaxInHaystack ? syntaxRunAt(haystack, hi) : needleSyntaxRunAt(ni);
-      if (run > 0) {
-        if (syntaxInHaystack) hi += run;
-        else ni += run;
-        continue;
-      }
-      const decoded = syntaxInHaystack
-        ? comparedCharRefRunAt(haystack, hi)
-        : needleCharRefRunAt(ni);
-      if (decoded !== null) {
-        const other = syntaxInHaystack ? needle : haystack;
-        let oi = syntaxInHaystack ? ni : hi;
-        let supplied = true;
-        for (const ch of decoded.compared) {
-          while (oi < other.length && isSpace(other[oi] as string)) oi += 1;
-          if (other[oi] !== ch) {
-            supplied = false;
-            break;
+    let n = suffixes ? traceN[depth] : prefix[start];
+    let h = start + (suffixes ? traceH[depth] : n);
+    let covered = n ? page.offsets[h - 1] + 1 : page.offsets[start];
+    let after = n ? quote.offsets[n - 1] + 1 : 0;
+    while (h < page.text.length && n < quote.text.length) {
+      budget--;
+      if (page.text[h] === quote.text[n]) {
+        covered = page.offsets[h++] + 1;
+        after = quote.offsets[n++] + 1;
+      } else {
+        const i = inPage ? h : n;
+        const j = inPage ? n : h;
+        const next = syntax.skip(i, other.text[j]);
+        if (next !== i) {
+          if (inPage) h = Math.abs(next);
+          else {
+            n = Math.abs(next);
+            if (next < 0) covered = page.offsets[h];
           }
-          oi += 1;
-        }
-        if (!supplied) break;
-        if (syntaxInHaystack) {
-          hi += decoded.length;
-          ni = oi;
         } else {
-          ni += decoded.length;
-          hi = oi;
+          const end = syntax.end[i];
+          if (!end) break;
+          const count = syntax.spaces[i];
+          if (count) {
+            if (!nbsp) {
+              nbsp = new Int32Array(other.text.length + 1);
+              for (let k = other.text.length - 1; k >= 0; k--) {
+                if (other.text[k] === '\u00a0') nbsp[k] = 1 + nbsp[k + 1];
+              }
+            }
+            if (nbsp[j] < count) break;
+          }
+          h = inPage ? end : h + count;
+          n = inPage ? n + count : end;
+          covered = inPage || count ? page.offsets[h - 1] + 1 : page.offsets[h];
+          after = !inPage || count ? quote.offsets[n - 1] + 1 : quote.offsets[n];
         }
-        covered = hi;
-        continue;
       }
-      break;
+      if (suffixes && h - start > traceH[depth]) {
+        depth++;
+        traceH[depth] = h - start;
+        traceN[depth] = n;
+      }
     }
-    while (ni < needle.length && isSpace(needle[ni] as string)) ni += 1;
-    if (ni === needle.length) out.push({ start, end: covered });
+    if (n === quote.text.length) ends[start] = coveredEnd(covered, after) + 1;
+  }
+  for (let start = 0; start < size; start++) {
+    if (ends[start]) out.push({ start: page.offsets[start], end: ends[start] - 1 });
   }
   return out;
+}
+
+function contextIndex(page: CompactText) {
+  const rank = new Int32Array(page.raw.length + 1);
+  let count = 0;
+  for (let i = 0; i < page.raw.length; i++) {
+    if (page.offsets[count] === i) count++;
+    rank[i + 1] = count;
+  }
+  const reversed = page.text.split('').reverse().join('');
+  return ({ prefix, suffix }: { prefix: string; suffix: string }) => {
+    const left = prefix.length * CONTEXT_WINDOW_FACTOR + CONTEXT_WINDOW_FLOOR;
+    const right = suffix.length * CONTEXT_WINDOW_FACTOR + CONTEXT_WINDOW_FLOOR;
+    const size = page.text.length;
+    const before = prefix.length
+      ? prefixLengths(
+          reversed,
+          condense(prefix, 0, prefix.length, true).split('').reverse().join(''),
+        )
+      : null;
+    const after = suffix.length
+      ? prefixLengths(page.text, condense(suffix, 0, suffix.length, true))
+      : null;
+    return ({ start, end }: PassageMatch) => {
+      let score = 0;
+      if (before && rank[start] > 0)
+        score += Math.min(
+          before[size - rank[start]],
+          rank[start] - rank[Math.max(0, start - left)],
+        );
+      if (after && rank[end] < size)
+        score += Math.min(
+          after[rank[end]],
+          rank[Math.min(page.raw.length, end + right)] - rank[end],
+        );
+      return score;
+    };
+  };
+}
+
+export function createPassageSearch(text: string) {
+  let page: CompactText | undefined;
+  let indexedScore: ReturnType<typeof contextIndex> | undefined;
+  return {
+    find(needle: string) {
+      page ??= compact(text);
+      return matchPassages(page, needle, { syntaxIn: 'needle' });
+    },
+    scorer(context: { prefix: string; suffix: string }, hits: number) {
+      const window =
+        (context.prefix.length + context.suffix.length) * CONTEXT_WINDOW_FACTOR +
+        2 * CONTEXT_WINDOW_FLOOR;
+      if (hits * window <= text.length)
+        return (hit: PassageMatch) =>
+          contextMatchScore(text, hit, context, { syntaxIn: 'none', syntaxInContext: true });
+      page ??= compact(text);
+      indexedScore ??= contextIndex(page);
+      return indexedScore(context);
+    },
+  };
+}
+
+export function findAllPassages(
+  haystack: string,
+  needle: string,
+  options: PassageMatchOptions,
+): PassageMatch[] {
+  return matchPassages(compact(haystack), needle, options);
 }
 
 export function findPassage(

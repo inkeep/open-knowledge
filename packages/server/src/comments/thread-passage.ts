@@ -1,6 +1,6 @@
 import {
   commentRangesQuoteText,
-  createAnchorResolver,
+  createAnchorReporter,
   findCommentThreadRangesByThread,
   normalizeBridge,
   stripFrontmatter,
@@ -17,15 +17,12 @@ export interface CommentPassageThread {
   readonly target: CommentTarget;
 }
 
-type QuoteResolver = ReturnType<typeof createAnchorResolver>;
-
 function commentThreadPassages(
   doc: PmNode,
   threads: readonly CommentPassageThread[],
 ): ReadonlyMap<string, CommentThreadPassage> {
   const marked = findCommentThreadRangesByThread(doc);
-  let resolveQuote: QuoteResolver | undefined;
-  let resolveBestQuote: QuoteResolver | undefined;
+  let resolveQuote: ReturnType<typeof createAnchorReporter> | undefined;
   const passages = new Map<string, CommentThreadPassage>();
   for (const { threadId, target } of threads) {
     if (target.kind !== 'text') continue;
@@ -42,19 +39,13 @@ function commentThreadPassages(
       passages.set(threadId, { kind: 'lost', reason: null });
       continue;
     }
-    const context = { prefix, suffix };
-    resolveQuote ??= createAnchorResolver(doc, { onAmbiguous: 'reject', evidence: 'full' });
-    const located = resolveQuote(quote, context);
-    if (located !== null) {
-      passages.set(threadId, { kind: 'current', text: commentRangesQuoteText(doc, [located]) });
-      continue;
-    }
-    resolveBestQuote ??= createAnchorResolver(doc, { onAmbiguous: 'best', evidence: 'full' });
+    resolveQuote ??= createAnchorReporter(doc, { evidence: 'full' });
+    const located = resolveQuote(quote, { prefix, suffix });
     passages.set(
       threadId,
-      resolveBestQuote(quote, context) === null
-        ? { kind: 'lost', reason: null }
-        : { kind: 'lost', reason: 'ambiguous' },
+      located.kind === 'found'
+        ? { kind: 'current', text: commentRangesQuoteText(doc, [located.range]) }
+        : { kind: 'lost', reason: located.kind === 'ambiguous' ? 'ambiguous' : null },
     );
   }
   return passages;

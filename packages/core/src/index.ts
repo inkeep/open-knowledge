@@ -337,8 +337,10 @@ export {
 } from './commands/command-identity.ts';
 export {
   type AnchorContext,
+  type AnchorResolution,
   buildTextIndex,
   captureSelectionContext,
+  createAnchorReporter,
   createAnchorResolver,
   type FindRangeOptions,
   findQuoteRange,

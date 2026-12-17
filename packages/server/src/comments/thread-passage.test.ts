@@ -1,3 +1,4 @@
+import { Session } from 'node:inspector/promises';
 import { COMMENT_THREAD_MARK_NAME } from '@inkeep/openknowledge-core';
 import type { CommentTarget } from '@inkeep/openknowledge-core/comments-api';
 import type { Node as PmNode } from '@tiptap/pm/model';
@@ -258,4 +259,67 @@ describe('which body a saved document’s passages are read from', () => {
       commentThreadPassagesInDocument(agentWrittenDocument('Pricing starts.\n'), []).body,
     ).toBe('source-ahead');
   });
+});
+
+test('one pass over the same prose distinguishes placed, tied and missing quotes', async ({
+  onTestFinished,
+}) => {
+  const document = savedDocument(parse('Silver. Copper. Copper.'), null);
+  const threads = [
+    textThread('unique', { quote: '*Silver' }),
+    textThread('tied', { quote: '*Copper' }),
+    textThread('removed', { quote: '*Amber' }),
+  ];
+  const profiler = new Session();
+  profiler.connect();
+  onTestFinished(() => profiler.disconnect());
+  await profiler.post('Profiler.enable');
+  await profiler.post('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
+  const passages = passagesIn(document, threads);
+  const { result } = await profiler.post('Profiler.takePreciseCoverage');
+  await profiler.post('Profiler.stopPreciseCoverage');
+  expect(passages).toEqual(
+    new Map([
+      ['unique', { kind: 'current', text: 'Silver' }],
+      ['tied', { kind: 'lost', reason: 'ambiguous' }],
+      ['removed', { kind: 'lost', reason: null }],
+    ]),
+  );
+  const calls = (file: string, name: string) =>
+    result
+      .filter(({ url }) => url.endsWith(`/comments/${file}.ts`))
+      .flatMap((module) => module.functions)
+      .filter((fn) => fn.functionName === name)
+      .reduce((total, fn) => total + fn.ranges[0].count, 0);
+  const builds = calls('anchor-search', 'buildTextIndex');
+  expect(builds).toBeGreaterThan(0);
+  expect.soft(builds).toBeLessThanOrEqual(3);
+  expect.soft(calls('passage-match', 'matchPassages')).toBe(threads.length);
+  expect.soft(calls('passage-match', 'compact')).toBe(threads.length + 1);
+});
+
+test('a tie in prose yields to a unique passage when a block separates the other copy', () => {
+  const doc = parse(['a', '```mermaid', 'graph TD;', '```', 'b', 'and ab here'].join('\n\n'));
+  expect(
+    passagesIn(savedDocument(doc, null), [
+      textThread('placed', { quote: 'ab' }),
+      textThread('brackets', { quote: 'missing', prefix: 'a', suffix: 'b' }),
+    ]),
+  ).toEqual(
+    new Map([
+      ['placed', { kind: 'current', text: 'ab' }],
+      ['brackets', { kind: 'lost', reason: null }],
+    ]),
+  );
+});
+
+test('a tie in prose stays ambiguous when the views with blocks hold no copy', () => {
+  const doc = parse(
+    ['a', '```mermaid', 'graph TD;', '```', 'b', 'a', '```mermaid', 'graph TD;', '```', 'b'].join(
+      '\n\n',
+    ),
+  );
+  expect(passagesIn(savedDocument(doc, null), [textThread('tied', { quote: 'ab' })])).toEqual(
+    new Map([['tied', { kind: 'lost', reason: 'ambiguous' }]]),
+  );
 });
