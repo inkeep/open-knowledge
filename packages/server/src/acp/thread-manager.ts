@@ -82,7 +82,7 @@ import {
   LOOPBACK_VIA_SANDBOX_PROXY_ENV,
   LOOPBACK_VIA_SANDBOX_PROXY_MODES,
 } from '@inkeep/openknowledge-core/cloud-token-client';
-import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
+import { PROTECTED_DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { openKnowledgeUploadsDir } from '@inkeep/openknowledge-core/server';
 import { sessionWriterId, toBroadcasterKey } from '../agent-id.ts';
@@ -716,7 +716,7 @@ function registryAgent(agentRef: { source: 'registry' | 'custom'; id: string }, 
   return agentRef.source === 'registry' && agentRef.id === id;
 }
 
-const OWN_MCP_SERVERS = Object.values(DESKTOP_PRODUCTS).flatMap((product) =>
+const OWN_MCP_SERVERS = PROTECTED_DESKTOP_PRODUCTS.flatMap((product) =>
   [product.mcpServerName, ...product.retiredMcpServerNames].map((serverName) => ({ serverName })),
 );
 

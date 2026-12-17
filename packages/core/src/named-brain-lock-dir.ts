@@ -3,7 +3,12 @@ import { existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { LOCAL_DIR, OPENKNOWLEDGE_DIR } from './constants/openknowledge-dir.ts';
-import { DESKTOP_PRODUCTS } from './constants/product.ts';
+import {
+  DESKTOP_PRODUCTS,
+  ISOLATED_PROFILE,
+  internalHomeId,
+  PROTECTED_DESKTOP_PRODUCTS,
+} from './constants/product.ts';
 import { FOLDER_STATE_DIRNAME } from './constants/shared-home-entries.ts';
 import { atomicWriteFileSync } from './util/atomic-yaml-write.ts';
 
@@ -26,7 +31,11 @@ export function isEphemeralBrainDir(dir: string): boolean {
 }
 
 export function brainStateFoldersDir(home: string = homedir()): string {
-  return join(home, OPENKNOWLEDGE_DIR, FOLDER_STATE_DIRNAME);
+  return join(
+    home,
+    ISOLATED_PROFILE ? DESKTOP_PRODUCTS.cloud.userHomeDirName : OPENKNOWLEDGE_DIR,
+    FOLDER_STATE_DIRNAME,
+  );
 }
 
 function folderStateRoot(folder: string, home: string): string | undefined {
@@ -34,7 +43,8 @@ function folderStateRoot(folder: string, home: string): string | undefined {
   const real = canonicalPath(folder);
   const realHome = canonicalPath(home);
   if (real === realHome) return undefined;
-  for (const product of Object.values(DESKTOP_PRODUCTS)) {
+  if (real.split(sep).some((name) => internalHomeId(name))) return folder;
+  for (const product of PROTECTED_DESKTOP_PRODUCTS) {
     const path = join(realHome, product.userHomeDirName);
     const managed = existsSync(path) ? canonicalPath(path) : path;
     if (real === managed || real.startsWith(managed + sep)) return folder;

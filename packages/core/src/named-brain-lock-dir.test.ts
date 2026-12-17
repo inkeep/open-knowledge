@@ -90,3 +90,11 @@ test('a folder record pointing at different notes cannot redirect cleanup', () =
   fs.writeFileSync(join(state, 'folder.json'), JSON.stringify({ folder: join(home, 'other') }));
   expect(folderOfBrainState(state)).toBe(state);
 });
+
+test('a relocated internal home remains managed when reached through the real path', () => {
+  const name = '.openknowledge-internal-0011223344556677';
+  const target = join(home, 'elsewhere', name);
+  mkdirSync(target, { recursive: true });
+  fs.symlinkSync(target, join(home, name), 'junction');
+  expect(brainStateRoot(target)).toBe(target);
+});

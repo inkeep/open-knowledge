@@ -1,3 +1,4 @@
+import { ISOLATED_PROFILE } from './constants/isolated-profile.ts';
 import { parseCloudBrainId } from './names/references.ts';
 
 export const CLOUD_BRAIN_ROOT = 'brains';
@@ -40,7 +41,11 @@ export function cloudBrainIdOf(value: string): string | undefined {
   return parseCloudBrainId(value);
 }
 
-export const DEV_LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost']);
+export const DEV_LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
+  '127.0.0.1',
+  'localhost',
+  ...(ISOLATED_PROFILE ? ['[::1]'] : []),
+]);
 
 export interface CloudBrainUrlParts {
   readonly origin: string;
@@ -59,6 +64,7 @@ export function parseCloudBrainUrl(input: string): CloudBrainUrlParts | null {
   }
 
   if (url.username.length > 0 || url.password.length > 0) return null;
+  if (ISOLATED_PROFILE && url.origin !== ISOLATED_PROFILE.cloudOrigin) return null;
 
   if (url.protocol === 'http:') {
     if (!DEV_LOOPBACK_HOSTS.has(url.hostname)) return null;

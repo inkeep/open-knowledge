@@ -1,4 +1,4 @@
-import { readFileSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { z } from 'zod';
@@ -6,10 +6,13 @@ import { FOLDER_BINDING_BRAIN_KEYS } from './background-host/folder-sync-binding
 import { backgroundHostPaths } from './background-host/paths.ts';
 import { currentCloudBrainUrl, parseCloudBrainUrl } from './cloud-brain-url.ts';
 import {
+  CHANNEL_PRODUCTS,
   currentDesktopProduct,
-  DESKTOP_PRODUCTS,
+  type DesktopOwner,
   type DesktopProductName,
   desktopChannelLabel,
+  internalHomeId,
+  ownerProduct,
 } from './constants/product.ts';
 import { readStoredBrainKeys } from './stored-brain-keys.ts';
 
@@ -106,7 +109,7 @@ export function lookupCloudFolderBinding(
 }
 
 export interface OtherInstallSync {
-  readonly channel: DesktopProductName;
+  readonly channel: DesktopOwner;
   readonly productLabel: string;
   readonly folder: string;
   readonly projectUrl: string;
@@ -134,10 +137,20 @@ export function otherInstallSyncing(
 ): OtherInstallSync | undefined {
   const own = canonicalPath(ownStateRoot) ?? ownStateRoot;
   const checked = canonicalPath(folder) ?? folder;
-  for (const channel of Object.keys(DESKTOP_PRODUCTS) as DesktopProductName[]) {
-    const { stateRoot } = backgroundHostPaths(DESKTOP_PRODUCTS[channel], callerHome);
+  const owners: DesktopOwner[] = Object.keys(CHANNEL_PRODUCTS) as DesktopProductName[];
+  try {
+    for (const name of readdirSync(callerHome)) {
+      const id = internalHomeId(name);
+      if (id) owners.push(`internal-${id}`);
+    }
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+  }
+  for (const channel of owners) {
+    const product = ownerProduct(channel);
+    const { stateRoot } = backgroundHostPaths(product, callerHome);
     if ((canonicalPath(stateRoot) ?? stateRoot) === own) continue;
-    const productLabel = desktopChannelLabel(channel);
+    const productLabel = channel === 'stable' ? desktopChannelLabel(channel) : product.productName;
     const registry = readRegistryEntries(stateRoot);
     if (registry.kind === 'unreadable') {
       onUnreadable({ productLabel, registryPath: registry.registryPath, detail: registry.detail });

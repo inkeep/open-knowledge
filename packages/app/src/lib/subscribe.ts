@@ -1,4 +1,6 @@
-const SUBSCRIBE_ENDPOINT = 'https://openknowledge.ai/api/subscribe';
+import { INTAKE_BASE_URL } from '@inkeep/openknowledge-core/constants/product';
+
+const SUBSCRIBE_ENDPOINT = new URL('/api/subscribe', INTAKE_BASE_URL).href;
 
 export type SubscribeSource = 'resources_menu' | 'post_update_card' | 'onboarding';
 

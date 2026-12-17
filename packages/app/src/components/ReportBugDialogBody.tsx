@@ -12,6 +12,7 @@ import {
   cloudDiagnosticsBridge,
   initialBugReportSelection,
 } from '@inkeep/openknowledge-core/bug-report-consent';
+import { ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
 import type {
   OkBugReportCrashDetectedEvent,
   OkBugReportScreenshot,
@@ -984,10 +985,9 @@ function ReportBugDialog({
   );
 }
 
-const DETAILED_DIAGNOSTICS_DOCS_URL =
-  'https://openknowledge.ai/docs/features/cloud-brains#detailed-diagnostics-in-the-browser';
-const DESKTOP_DIAGNOSTICS_DOCS_URL =
-  'https://openknowledge.ai/docs/reference/what-openknowledge-writes#what-leaves-your-machine';
+const diagnosticsSite = ISOLATED_PROFILE?.siteOrigin ?? 'https://openknowledge.ai';
+const DETAILED_DIAGNOSTICS_DOCS_URL = `${diagnosticsSite}/docs/features/cloud-brains#detailed-diagnostics-in-the-browser`;
+const DESKTOP_DIAGNOSTICS_DOCS_URL = `${diagnosticsSite}/docs/reference/what-openknowledge-writes#what-leaves-your-machine`;
 
 function WhatsSent({
   included,

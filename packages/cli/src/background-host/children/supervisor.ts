@@ -22,6 +22,7 @@ import {
   importProgressPath,
   localBrainDirectory,
 } from '@inkeep/openknowledge-core/brain-discovery';
+import { desktopOwner } from '@inkeep/openknowledge-core/constants/product';
 import { type KeepaliveHandle, startKeepalive } from '@inkeep/openknowledge-core/keepalive';
 import { isSafePathSegment } from '@inkeep/openknowledge-core/resource-ids';
 import {
@@ -607,6 +608,7 @@ export function createBrainSupervisor(options: SupervisorOptions): BrainSupervis
         held.stops.push({ brainId: entry.brainId, lockDir: entry.lockDir, notStopped });
   };
   const hostRunDir = backgroundHostPaths(DESKTOP_PRODUCTS[options.channel], options.home).runDir;
+  const owner = desktopOwner(options.channel);
   const folderSystem = options.protectedFolderSystem ?? {
     platform: process.platform,
     userHome: homedir(),
@@ -844,7 +846,7 @@ export function createBrainSupervisor(options: SupervisorOptions): BrainSupervis
     entry: ChildRecord,
     lock: ServerLockMetadata,
   ): AttemptResult | undefined => {
-    if (lock.channel === undefined || lock.channel === options.channel) return undefined;
+    if (lock.channel === undefined || lock.channel === owner) return undefined;
     return failed(
       {
         kind: 'other-channel-holder',
@@ -852,7 +854,7 @@ export function createBrainSupervisor(options: SupervisorOptions): BrainSupervis
         holderPid: lock.pid,
         holderChannel: lock.channel,
         holderKind: lock.kind ?? null,
-        selfChannel: options.channel,
+        selfChannel: owner,
       },
       new OtherChannelHolderError(entry.alias, lock.channel),
     );
@@ -900,7 +902,7 @@ export function createBrainSupervisor(options: SupervisorOptions): BrainSupervis
         pid: lock.pid,
         kind: lock.kind ?? null,
         channel: lock.channel ?? null,
-        otherChannel: lock.channel !== undefined && lock.channel !== options.channel,
+        otherChannel: lock.channel !== undefined && lock.channel !== owner,
       },
       failure,
     },

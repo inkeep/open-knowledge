@@ -116,6 +116,7 @@ interface Registry {
 }
 
 export interface HostSyncOptions {
+  readonly callerHome?: string | undefined;
   readonly paths: BackgroundHostPaths;
   readonly cliEntry: string;
   readonly logFd: number | 'ignore';
@@ -828,7 +829,7 @@ export function startHostSync(options: HostSyncOptions): HostSync {
     openPath: openWithOs,
     loadBindings: () => registry.current().bindings,
     otherInstallSyncing: (folder) =>
-      otherInstallSyncing(folder, paths.stateRoot, paths.home, (unreadable) =>
+      otherInstallSyncing(folder, paths.stateRoot, options.callerHome ?? paths.home, (unreadable) =>
         log(
           `could not read the folders ${unreadable.productLabel} syncs (${unreadable.registryPath}): ${unreadable.detail}`,
         ),

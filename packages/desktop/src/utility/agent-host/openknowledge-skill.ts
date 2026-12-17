@@ -6,7 +6,7 @@ import {
   openKnowledgeSkillTextFor,
   parseFrontmatterRecord,
   RESERVED_PROJECT_SKILL_NAME,
-  retiredBuiltinSkillNames,
+  RETIRED_PROJECT_SKILL_NAME,
 } from '@inkeep/openknowledge-core';
 import type { AgentBrain } from '../../shared/agent-host.ts';
 import type { MirroredSkill, readBrainSkillBundles } from './skill-mirror.ts';
@@ -14,12 +14,14 @@ import type { MirroredSkill, readBrainSkillBundles } from './skill-mirror.ts';
 type ReadSkills = typeof readBrainSkillBundles;
 
 const OPENKNOWLEDGE_SKILL_NAMES: ReadonlySet<string> = new Set([
+  'openknowledge',
+  RETIRED_PROJECT_SKILL_NAME,
+  `${RETIRED_PROJECT_SKILL_NAME}-discovery`,
   RESERVED_PROJECT_SKILL_NAME,
-  ...retiredBuiltinSkillNames(RESERVED_PROJECT_SKILL_NAME),
 ]);
 
 export function isOpenKnowledgeSkillName(name: string): boolean {
-  return OPENKNOWLEDGE_SKILL_NAMES.has(name);
+  return OPENKNOWLEDGE_SKILL_NAMES.has(name) || /^openknowledge-internal-[0-9a-f]{16}$/.test(name);
 }
 
 type CommandOf = Pick<AgentBrain, 'cli'>;

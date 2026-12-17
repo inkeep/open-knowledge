@@ -1,7 +1,11 @@
 import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir as nodeHomedir } from 'node:os';
 import { dirname, isAbsolute, join, posix, relative, resolve, win32 } from 'node:path';
-import { DESKTOP_PRODUCTS, openKnowledgeUserHomeDisplayPath } from '@inkeep/openknowledge-core';
+import { openKnowledgeUserHomeDisplayPath } from '@inkeep/openknowledge-core';
+import {
+  internalHomeId,
+  PROTECTED_DESKTOP_PRODUCTS,
+} from '@inkeep/openknowledge-core/constants/product';
 import type {
   CloudFolderUnsafeLocation,
   OkFolderState,
@@ -176,7 +180,7 @@ function isInsideTrash(dir: string, home: string): boolean {
   return trash.every((name, index) => names[index] === name);
 }
 
-const PRODUCT_HOME_DIR_NAMES = Object.values(DESKTOP_PRODUCTS).flatMap(
+const PRODUCT_HOME_DIR_NAMES = PROTECTED_DESKTOP_PRODUCTS.flatMap(
   ({ userHomeDirName, retiredUserHomeDirNames }) => [userHomeDirName, ...retiredUserHomeDirNames],
 );
 
@@ -204,6 +208,7 @@ function isInsideSettingsFolder(dir: string, home: string, platform: NodeJS.Plat
     [...SETTINGS_FOLDER_NAMES, ...(platform === 'darwin' ? [MACOS_LIBRARY] : [])].map(fold),
   );
   const forFiles = new Set(LIBRARY_FOLDERS_FOR_FILES.map(fold));
+  if (dir.split(/[\\/]+/).some((name) => internalHomeId(fold(name)))) return true;
   const productRoots = PRODUCT_HOME_DIR_NAMES.map((name) =>
     canonicalizeForCompare(join(resolve(home), name)),
   );

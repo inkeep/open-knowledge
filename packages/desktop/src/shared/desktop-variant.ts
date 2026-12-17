@@ -1,4 +1,5 @@
 import { DESKTOP_PRODUCTS, type PackagedDesktopProductName } from '@inkeep/openknowledge-core';
+import { ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
 
 const DESKTOP_VARIANT_NAMES = ['stable', 'beta', 'legacy-beta', 'cloud'] as const;
 
@@ -76,12 +77,14 @@ const DESKTOP_PRODUCT_VARIANTS = {
     name: 'cloud',
     appId: DESKTOP_PRODUCTS.cloud.appId,
     productName: DESKTOP_PRODUCTS.cloud.productName,
-    artifactName: 'OpenKnowledge-Cloud',
+    artifactName: ISOLATED_PROFILE
+      ? `OpenKnowledge-Internal-${ISOLATED_PROFILE.id}`
+      : 'OpenKnowledge-Cloud',
     packageName: DESKTOP_PRODUCTS.cloud.packageName,
     protocolScheme: DESKTOP_PRODUCTS.cloud.protocolScheme,
     updateChannel: 'cloud',
     feedChannel: 'cloud',
-    instanceLabel: 'Cloud',
+    instanceLabel: ISOLATED_PROFILE ? 'Internal' : 'Cloud',
     macIconPath: 'build/okglass.icon',
     windowsIconPath: 'build/icon.ico',
     linuxIconsPath: 'build/linux-icons',

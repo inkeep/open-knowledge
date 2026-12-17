@@ -60,7 +60,7 @@ export function menuBarInfoPlist({
       OKProductName: productName,
       OKChannel: channel,
       OKUserHomeDirName: userHomeDirName,
-      OKRetiredUserHomeDirName: retiredUserHomeDirName,
+      ...(retiredUserHomeDirName ? { OKRetiredUserHomeDirName: retiredUserHomeDirName } : {}),
     },
     'LSUIElement',
   );
@@ -85,7 +85,7 @@ export function launcherInfoPlist({
       LSMinimumSystemVersion: '13.0',
       OKMenuBarAppName: `${menuBarName(productName)}.app`,
       OKUserHomeDirName: userHomeDirName,
-      OKRetiredUserHomeDirName: retiredUserHomeDirName,
+      ...(retiredUserHomeDirName ? { OKRetiredUserHomeDirName: retiredUserHomeDirName } : {}),
     },
     'LSBackgroundOnly',
   );

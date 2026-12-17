@@ -1,5 +1,5 @@
 import { CLI_NAME } from './cli-name.ts';
-import { DESKTOP_PRODUCTS, type DesktopProductName } from './product.ts';
+import { DESKTOP_PRODUCTS, type DesktopProductName, ISOLATED_PROFILE } from './product.ts';
 import { posixOpenKnowledgeManagedBinDir } from './user-home.ts';
 
 function posixHome(home: string): string {
@@ -35,10 +35,14 @@ export function pathShimMarkerPath(
 const RETIRED_PATH_SHIM_PREFIXES = ['open-knowledge'] as const;
 
 function blockLabel(prefix: string, channel: DesktopProductName): string {
+  if (ISOLATED_PROFILE && channel === 'cloud')
+    return `${prefix} internal-${ISOLATED_PROFILE.id} cli`;
   return channel === 'stable' ? `${prefix} cli` : `${prefix} ${channel} cli`;
 }
 
 function fishConfFileName(prefix: string, channel: DesktopProductName): string {
+  if (ISOLATED_PROFILE && channel === 'cloud')
+    return `${prefix}-internal-${ISOLATED_PROFILE.id}.fish`;
   return channel === 'stable' ? `${prefix}.fish` : `${prefix}-${channel}.fish`;
 }
 

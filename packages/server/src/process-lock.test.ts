@@ -71,6 +71,33 @@ afterEach(async () => {
 });
 
 describe('acquireProcessLock', () => {
+  test('an internal server records its deployment owner instead of the installed Cloud channel', async () => {
+    vi.resetModules();
+    vi.doMock('../../core/src/constants/isolated-profile.ts', () => ({
+      ISOLATED_PROFILE: {
+        id: '0011223344556677',
+        cloudOrigin: 'https://api.example.test',
+        siteOrigin: 'https://site.example.test',
+      },
+    }));
+    try {
+      const locks = await import('./process-lock.ts');
+      const options = { lockName: LOCK_NAME, lockDir };
+      const handle = locks.acquireProcessLock({
+        ...options,
+        metadata: { port: 3000, worktreeRoot: tmpDir },
+      });
+      try {
+        expect(locks.readProcessLock(options)?.channel).toBe('internal-0011223344556677');
+      } finally {
+        handle.release();
+      }
+    } finally {
+      vi.doUnmock('../../core/src/constants/isolated-profile.ts');
+      vi.resetModules();
+    }
+  });
+
   test('creates lock file at <lockDir>/<lockName>.lock with correct metadata', () => {
     const handle = acquireProcessLock({
       lockName: LOCK_NAME,

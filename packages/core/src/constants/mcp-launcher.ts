@@ -2,6 +2,10 @@ import { currentDesktopProduct, type DesktopProduct } from './product.ts';
 
 type McpChainTag = DesktopProduct['mcpChainTag'];
 
+function isInternalTag(tag: McpChainTag): tag is `-internal-${string}` {
+  return tag.startsWith('-internal-');
+}
+
 export type McpLauncherEnvelope = 'split-command-args' | 'opencode-argv';
 export type McpLauncherFamily = 'unix-chain' | 'windows-chain' | 'cloud-chain';
 
@@ -115,7 +119,9 @@ const MCP_LAUNCHER_REVISION_CATALOGS = {
     'windows-chain': {},
     'cloud-chain': {},
   },
-} as const satisfies Readonly<Record<McpChainTag, McpLauncherRevisionCatalog>>;
+} as const satisfies Readonly<
+  Record<Exclude<McpChainTag, `-internal-${string}`>, McpLauncherRevisionCatalog>
+>;
 
 export const RETIRED_MCP_LAUNCHER_FAMILIES: ReadonlySet<McpLauncherFamily> = new Set([
   'cloud-chain',
@@ -232,7 +238,8 @@ export function classifyMcpLauncherEntry(
   const revision = revisionFromFirstLine(extracted.body, family, chainTag);
   if (revision === null) return decline('malformed-marker');
 
-  const revisions: McpLauncherRevisionCatalog = catalog ?? MCP_LAUNCHER_REVISION_CATALOGS[chainTag];
+  const revisions: McpLauncherRevisionCatalog =
+    catalog ?? MCP_LAUNCHER_REVISION_CATALOGS[isInternalTag(chainTag) ? '-cloud' : chainTag];
   const registry = revisions[family];
   if (retired.has(family))
     return {

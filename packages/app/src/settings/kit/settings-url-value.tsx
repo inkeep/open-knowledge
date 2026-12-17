@@ -1,9 +1,10 @@
+import { CLOUD_BASE_URL } from '@inkeep/openknowledge-core/constants/product';
 import { CopyValue } from '@/components/copy/CopyValue';
 
 export function SettingsUrlValue({
   path,
   copyLabel,
-  origin = 'https://app.openknowledge.com',
+  origin = CLOUD_BASE_URL,
 }: {
   readonly path: string;
   readonly copyLabel: string;

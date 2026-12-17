@@ -256,7 +256,10 @@ describe('unsafeFolderLocation', () => {
   );
 
   test.each(
-    Object.values(DESKTOP_PRODUCTS).flatMap(({ userHomeDirName }) => [
+    [
+      ...Object.values(DESKTOP_PRODUCTS),
+      { userHomeDirName: '.openknowledge-internal-0011223344556677' },
+    ].flatMap(({ userHomeDirName }) => [
       [userHomeDirName, 'an existing'],
       [userHomeDirName, 'a missing'],
     ]),

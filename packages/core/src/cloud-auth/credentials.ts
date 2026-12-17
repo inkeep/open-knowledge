@@ -1,7 +1,9 @@
-import { DESKTOP_PRODUCTS } from '../constants/product.ts';
+import { DESKTOP_PRODUCTS, ISOLATED_PROFILE } from '../constants/product.ts';
 import { isEmailAddress } from '../public-api/string-formats.ts';
 
-export const CLOUD_KEYRING_SERVICE = DESKTOP_PRODUCTS.stable.signInKeyringService;
+export const CLOUD_KEYRING_SERVICE = (
+  ISOLATED_PROFILE ? DESKTOP_PRODUCTS.cloud : DESKTOP_PRODUCTS.stable
+).signInKeyringService;
 
 interface StoredCloudSession {
   readonly cookieName: string;

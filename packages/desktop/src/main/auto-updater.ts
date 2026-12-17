@@ -1,6 +1,9 @@
 import type { OutgoingHttpHeaders } from 'node:http';
 import { MANUAL_CHECK_WATCHDOG_MS } from '@inkeep/openknowledge-core';
-import { currentDesktopProduct } from '@inkeep/openknowledge-core/constants/product';
+import {
+  currentDesktopProduct,
+  ISOLATED_PROFILE,
+} from '@inkeep/openknowledge-core/constants/product';
 import type {
   OkUpdateRelaunchBlockedReason,
   OkUpdateRelaunchResult,
@@ -2453,6 +2456,7 @@ export async function bootAutoUpdater(
   importUpdater: () => Promise<ElectronUpdaterModule>,
   opts: Omit<StartAutoUpdaterOpts, 'updater'>,
 ): Promise<StartAutoUpdaterHandle | null> {
+  if (ISOLATED_PROFILE) return null;
   const logger = opts.logger ?? DEFAULT_LOGGER;
   try {
     const mod = await importUpdater();

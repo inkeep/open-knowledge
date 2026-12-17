@@ -11,6 +11,11 @@ export const SCAN_ROOTS = [
 export const DOCS_ROOT = 'docs/content';
 
 export const FOREIGN_API_ORIGINS = {
+  'site subscription': {
+    reason: 'newsletter signup posts to the hosted site, not the local server',
+    paths: ['/api/subscribe'],
+    files: ['packages/app/src/lib/subscribe.ts'],
+  },
   'openknowledge.ai intake': {
     reason: 'feedback and bug reports post to the hosted intake, resolved against its base URL',
     paths: [

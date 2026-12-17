@@ -3,9 +3,9 @@ import {
   DEV_CHANNEL,
   desktopChannelLabel,
   OK_CHANNEL_ENV,
-  resolveDesktopProductName,
 } from '@inkeep/openknowledge-core';
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
+import { desktopOwner } from '@inkeep/openknowledge-core/constants/product';
 import { BRAIN_ID_HEADER, type BrainServerStatus } from '@inkeep/openknowledge-core/public-api';
 import { LOCAL_BRAIN_ALIAS } from '@inkeep/openknowledge-core/public-api-values';
 import {
@@ -158,9 +158,9 @@ interface StopOutcome {
   declined?: { clients: number } | { otherChannel: string };
 }
 
-function currentChannel(logger: PinoLoggerInstance | undefined): RunStopDeps['selfChannel'] {
+function currentChannel(logger: PinoLoggerInstance | undefined): string | undefined {
   try {
-    return resolveDesktopProductName();
+    return desktopOwner();
   } catch (err) {
     logger?.warn(
       { err },
@@ -250,7 +250,8 @@ export async function runStop(deps: RunStopDeps): Promise<StopOutcome> {
       ? serverState.lock.channel
       : undefined;
   if (deps.force !== true && typeof holder === 'string' && holder.length > 0) {
-    const self = deps.selfChannel ?? currentChannel(logger);
+    const self =
+      deps.selfChannel === undefined ? currentChannel(logger) : desktopOwner(deps.selfChannel);
     if (self !== undefined && holder !== self) {
       error(
         `Not stopping: the server at ${deps.lockDir} belongs to ${desktopChannelLabel(holder)}. ` +

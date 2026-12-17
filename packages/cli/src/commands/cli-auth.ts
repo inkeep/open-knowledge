@@ -16,6 +16,7 @@ import {
   type NativeRevocationOutcome,
   type SignedInAccount,
 } from '@inkeep/openknowledge-core/cloud-auth';
+import { ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
 import {
   type AppCloudToken,
   atomicWriteFileSync,
@@ -240,9 +241,10 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
         const launches = new Set<() => void>();
         let ended = false;
         let startedInteractiveSignIn = false;
+        const pinnedOrigin = ISOLATED_PROFILE?.cloudOrigin;
         const auth = (deps.createAuth ?? createNativeAccountAuth)({
           logger: quietLogger,
-          acceptsOrigin: acceptEveryOrigin,
+          acceptsOrigin: pinnedOrigin ? (origin) => origin === pinnedOrigin : acceptEveryOrigin,
           store: {
             ...store,
             async clear(issuer, resource) {
@@ -312,7 +314,11 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
       if (
         url.origin !== origin ||
         (url.protocol !== 'https:' &&
-          !(url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname)))
+          !(
+            url.protocol === 'http:' &&
+            (['127.0.0.1', 'localhost'].includes(url.hostname) ||
+              origin === ISOLATED_PROFILE?.cloudOrigin)
+          ))
       )
         throw new Error('Use a secure cloud origin URL without a path.');
       return run(async (auth) => {

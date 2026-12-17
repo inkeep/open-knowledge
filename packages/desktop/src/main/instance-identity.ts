@@ -1,10 +1,11 @@
 import { basename } from 'node:path';
+import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
 
 const DEFAULT_USERDATA_NAMES = new Set([
   'OpenKnowledge',
   'Open Knowledge',
   'OpenKnowledge Beta',
-  'OpenKnowledge Cloud',
+  DESKTOP_PRODUCTS.cloud.productName,
   'Electron',
 ]);
 

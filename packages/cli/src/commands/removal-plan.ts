@@ -32,6 +32,7 @@ import {
   LOCAL_BRAINS_FOLDER,
   localBrainsFolder,
 } from '@inkeep/openknowledge-core/brain-discovery';
+import { ISOLATED_PROFILE } from '@inkeep/openknowledge-core/constants/product';
 import { atomicWriteFileSync, openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { resolveShadowDir } from '@inkeep/openknowledge-core/shadow-repo-layout';
 import {
@@ -202,8 +203,21 @@ export function folderCleanupOps(
   const external = stateRoot !== brainRoot && hasExternalBrainState(brainRoot, home);
   const localConfig = join(brainRoot, OPENKNOWLEDGE_DIR);
   const legacyLock = join(localConfig, LOCAL_DIR);
-  const lockDirs = external ? [brainLockDir(brainRoot, 'folder', home)] : [legacyLock];
-  if (external && existsSync(join(legacyLock, 'server.lock'))) lockDirs.push(legacyLock);
+  const lockDirs = external ? [brainLockDir(brainRoot, 'folder', home)] : [];
+  if (!ISOLATED_PROFILE && (!external || existsSync(join(legacyLock, 'server.lock'))))
+    lockDirs.push(legacyLock);
+  function orderedOps(): RemovalOp[] {
+    return ops.map((op) =>
+      op.kind === 'stop-server'
+        ? { ...op, folderPath: brainRoot }
+        : {
+            ...op,
+            folderPath: brainRoot,
+            requiresStoppedServers: lockDirs,
+            ...(op.kind === 'remove-path' ? { requiresSuccessfulCleanup: true } : {}),
+          },
+    );
+  }
   for (const lockDir of lockDirs) {
     ops.push({
       kind: 'stop-server',
@@ -233,6 +247,18 @@ export function folderCleanupOps(
       home,
       configPath,
     });
+  }
+
+  if (ISOLATED_PROFILE) {
+    if (external)
+      ops.push({
+        kind: 'remove-path',
+        group,
+        label: `Remove internal folder records at ${tildify(stateRoot, home)}`,
+        path: stateRoot,
+        containWithin: brainStateFoldersDir(home),
+      });
+    return orderedOps();
   }
 
   ops.push({
@@ -312,16 +338,7 @@ export function folderCleanupOps(
       Number(left.kind === 'remove-path' && left.path === localConfig) -
       Number(right.kind === 'remove-path' && right.path === localConfig),
   );
-  return ops.map((op) =>
-    op.kind === 'stop-server'
-      ? { ...op, folderPath: brainRoot }
-      : {
-          ...op,
-          folderPath: brainRoot,
-          requiresStoppedServers: lockDirs,
-          ...(op.kind === 'remove-path' ? { requiresSuccessfulCleanup: true } : {}),
-        },
-  );
+  return orderedOps();
 }
 
 export interface UninstallPlanInput {
@@ -508,6 +525,22 @@ function globalDirectoryOps(
     ];
   }
   const sharedHome = `~/${OPENKNOWLEDGE_DIR}`;
+  if (ISOLATED_PROFILE) {
+    const preserve = [
+      basename(brainStateFoldersDir(home)),
+      ...(purgeContent ? [] : [LOCAL_BRAIN_BACKUPS_FOLDER]),
+    ];
+    return [
+      {
+        kind: 'remove-path',
+        group: 'Global directory',
+        requiresSuccessfulCleanup: true,
+        label: `Clear ${dir} except ${preserve.join(' and ')}`,
+        path: openKnowledgeUserHomeDir(home),
+        preserve,
+      },
+    ];
+  }
   const ops: RemovalOp[] = [
     {
       kind: 'remove-path',

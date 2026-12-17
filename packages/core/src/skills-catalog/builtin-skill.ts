@@ -1,4 +1,4 @@
-import { DESKTOP_PRODUCTS } from '../constants/product.ts';
+import { CHANNEL_PRODUCTS } from '../constants/product.ts';
 import { stripFrontmatter } from '../extensions/frontmatter.ts';
 import { parseFrontmatterRecord } from '../frontmatter/record.ts';
 import { skillFileDigest } from './served-skill.ts';
@@ -14,8 +14,13 @@ export interface SkillProductNames {
 }
 
 export function openKnowledgeSkillTextFor(text: string, product: SkillProductNames): string {
-  const shipped = DESKTOP_PRODUCTS.cloud;
+  const shipped = CHANNEL_PRODUCTS.cloud;
   return text
+    .replace(/^name: openknowledge\r?$/m, (line) =>
+      product.cliCommandName.startsWith('openknowledge-internal-')
+        ? `name: ${product.cliCommandName}`
+        : line,
+    )
     .replaceAll(`${shipped.productName} app`, `${product.productName} app`)
     .replaceAll(shipped.cliCommandName, product.cliCommandName);
 }

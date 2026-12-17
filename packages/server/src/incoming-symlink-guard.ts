@@ -1,5 +1,4 @@
 import {
-  DESKTOP_PRODUCTS,
   OK_MACHINE_LOCAL_ROOT_DIRS,
   OK_MACHINE_LOCAL_ROOT_FILES,
   OK_USER_HOME_CREDENTIAL_FILES,
@@ -13,11 +12,15 @@ import {
   type ResolvedName,
   shortNamePattern,
 } from '@inkeep/openknowledge-core/constants/openknowledge-dir';
+import {
+  internalHomeId,
+  PROTECTED_DESKTOP_PRODUCTS,
+} from '@inkeep/openknowledge-core/constants/product';
 
 const CONFIG_DIR_NAMES: ReadonlySet<string> = new Set(
   [
     ...RESERVED_CONFIG_SEGMENTS,
-    ...Object.values(DESKTOP_PRODUCTS).flatMap(({ userHomeDirName, retiredUserHomeDirNames }) => [
+    ...PROTECTED_DESKTOP_PRODUCTS.flatMap(({ userHomeDirName, retiredUserHomeDirNames }) => [
       userHomeDirName,
       ...retiredUserHomeDirNames,
     ]),
@@ -34,7 +37,11 @@ const MACHINE_LOCAL_NAMES: ReadonlySet<string> = new Set(
 const CONFIG_DIR_SHORT_NAME = shortNamePattern(CONFIG_DIR_NAMES);
 
 function isConfigDirName(folded: string): boolean {
-  return CONFIG_DIR_NAMES.has(folded) || CONFIG_DIR_SHORT_NAME.test(folded);
+  return (
+    CONFIG_DIR_NAMES.has(folded) ||
+    internalHomeId(folded) !== undefined ||
+    CONFIG_DIR_SHORT_NAME.test(folded)
+  );
 }
 
 function privateStateIndex(resolved: readonly ResolvedName[]): number {

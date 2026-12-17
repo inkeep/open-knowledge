@@ -1,5 +1,6 @@
 import { DEV_LOOPBACK_HOSTS } from '../cloud-brain-url.ts';
 import type { FetchLike } from '../constants/cloud.ts';
+import { ISOLATED_PROFILE } from '../constants/isolated-profile.ts';
 import { CLOUD_BASE_URL } from '../constants/origins.ts';
 import { CloudAuthError } from './errors.ts';
 
@@ -25,6 +26,8 @@ function isSecureTransportUrl(value: string): boolean {
   } catch {
     return false;
   }
+  if (ISOLATED_PROFILE)
+    return url.origin === ISOLATED_PROFILE.cloudOrigin && !url.username && !url.password;
   if (url.protocol === 'https:') return true;
   return url.protocol === 'http:' && DEV_LOOPBACK_HOSTS.has(url.hostname);
 }
@@ -63,6 +66,7 @@ function protectedResourceMetadataUrl(resource: string): string {
 }
 
 function envIssuer(env: Record<string, string | undefined>): string | null {
+  if (ISOLATED_PROFILE) return null;
   const raw = env.OK_CLOUD_ISSUER?.trim();
   return raw && raw.length > 0 ? raw : null;
 }
@@ -71,6 +75,7 @@ export function isTrustedIssuer(
   issuer: string,
   env: Record<string, string | undefined> = {},
 ): boolean {
+  if (ISOLATED_PROFILE) return issuer === `${ISOLATED_PROFILE.cloudOrigin}/auth`;
   const override = envIssuer(env);
   if (override && trimTrailingSlash(issuer) === trimTrailingSlash(override)) return true;
   if (issuer === `${CLOUD_BASE_URL}/auth`) return true;
@@ -120,6 +125,7 @@ async function readJson(
   try {
     response = await fetchImpl(url, {
       headers: { accept: 'application/json' },
+      ...(ISOLATED_PROFILE ? { redirect: 'error' } : {}),
       signal: AbortSignal.timeout(DISCOVERY_TIMEOUT_MS),
     });
   } catch {
@@ -140,6 +146,8 @@ async function readJson(
 }
 
 export async function resolveIssuer(brainUrl: string, deps: DiscoveryDeps): Promise<string> {
+  if (ISOLATED_PROFILE && !isSecureTransportUrl(brainUrl))
+    throw new CloudAuthError('discovery-failed', 'This resource belongs to another deployment.');
   const env = deps.env ?? {};
   const override = envIssuer(env);
   if (override) return override;

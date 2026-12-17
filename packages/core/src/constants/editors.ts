@@ -1,4 +1,4 @@
-import { DESKTOP_PRODUCTS, type DesktopProduct } from './product.ts';
+import { DESKTOP_PRODUCTS, type DesktopProduct, ISOLATED_PROFILE } from './product.ts';
 
 export type EditorId =
   | 'claude'
@@ -93,7 +93,9 @@ export const USER_SKILL_EDITOR_IDS = ALL_EDITOR_IDS.filter(
   (id) => EDITOR_USER_SKILL_ROOT[id] !== null,
 );
 
-export const RESERVED_PROJECT_SKILL_NAME = 'openknowledge';
+export const RESERVED_PROJECT_SKILL_NAME = ISOLATED_PROFILE
+  ? DESKTOP_PRODUCTS.cloud.cliCommandName
+  : 'openknowledge';
 
 export const PROJECT_SKILL_PROJECTION_PATHS: readonly string[] = ALL_EDITOR_IDS.flatMap((id) => {
   const root = EDITOR_PROJECT_SKILL_ROOT[id];

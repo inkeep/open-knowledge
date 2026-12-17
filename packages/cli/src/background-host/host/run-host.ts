@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { createServer as createNetServer, type Server } from 'node:net';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   DESKTOP_PRODUCTS,
@@ -937,6 +937,7 @@ export async function runBackgroundHost(
   const sync = credentials
     ? startHostSync({
         paths,
+        callerHome: options.home ?? homedir(),
         cliEntry,
         logFd,
         log,
