@@ -459,7 +459,7 @@ test('a Global copy moved to the brain in one call leaves its same-name sibling 
           ],
     moveScope: (body) => {
       moves.push(body);
-      return { skill: deviceSkill(name, { path: destination.path }) };
+      return deviceSkill(name, { path: destination.path });
     },
   });
   const { read } = mountMoveWorkspace(true);
@@ -487,7 +487,7 @@ test('a Global copy moved to the brain in one call leaves its same-name sibling 
     expect(await read().move({ scope: 'global', name }, 'project')).toBe(true);
     read().catalog.refresh();
   });
-  expect(moves).toEqual([{ name, from: { kind: 'global' }, to: { kind: 'brain', brainId } }]);
+  expect(moves).toEqual([{ name, brainId, fromScope: 'global', toScope: 'brain' }]);
   await waitFor(() =>
     expect(read().catalog).toMatchObject({ status: 'ready', data: [destination, sibling] }),
   );

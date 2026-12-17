@@ -14,6 +14,17 @@ function accepts(procedure: { '~orpc': { inputSchemas?: readonly unknown[] } }, 
   return true;
 }
 
+test('only the device host needs a brain ID for the same skill move', () => {
+  const move = { name: 'notes', fromScope: 'brain', toScope: 'global', toName: 'field-notes' };
+  const selected = { ...move, brainId: '7c1f0f0e-52a4-4a5e-9d3b-0a4f7b1c2d3e' };
+  const server = localApiContract.skills.moveScope;
+  const device = localApiContract.device.skills.moveScope;
+  expect(accepts(server, move)).toBe(true);
+  expect(accepts(server, selected)).toBe(false);
+  expect(accepts(device, selected)).toBe(true);
+  expect(accepts(device, move)).toBe(false);
+});
+
 describe('document notice and refresh inputs', () => {
   test('dismiss requires a document path and a notice id, and refuses any other field', () => {
     const { dismiss } = localApiContract.docNotices;

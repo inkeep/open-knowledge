@@ -5556,45 +5556,6 @@
         ],
         "description": "The skill afterward, as reading it returns it, whether it was updated, and the source it was checked against."
       },
-      "LocalDeviceSkillBrainPlace": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "brain"
-          },
-          "brainId": {
-            "type": "string",
-            "description": "Brain ID only, not an alias: a brain on this computer, as `local_brains_list` lists it, or a Cloud brain the signed-in account can edit."
-          }
-        },
-        "required": ["kind", "brainId"],
-        "additionalProperties": false,
-        "description": "The skills of one brain."
-      },
-      "LocalDeviceSkillGlobalPlace": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "const": "global"
-          }
-        },
-        "required": ["kind"],
-        "additionalProperties": false,
-        "description": "The Global skills."
-      },
-      "LocalDeviceSkillPlace": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/LocalDeviceSkillBrainPlace"
-          },
-          {
-            "$ref": "#/components/schemas/LocalDeviceSkillGlobalPlace"
-          }
-        ],
-        "description": "Where a skill lives: a brain, or Global."
-      },
       "DeviceSkillMoveRefused": {
         "title": "DeviceSkillMoveRefused",
         "type": "object",
@@ -10586,8 +10547,8 @@
     "/v1/local/skills/detected": {
       "get": {
         "operationId": "local_skills_detected_list",
-        "summary": "List skills detected around the brain",
-        "description": "Lists skills that agents load in this brain's folder but that the brain does not manage, mostly from agent plugins. Pass `nextCursor` as `cursor` for the next page. Returns `404` if the brain is not stored in a folder on this computer.\n\nDefault order: `path` ascending.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
+        "summary": "List skills the local brain server detects for this brain",
+        "description": "Lists skills agents load for this brain but the brain does not manage. Plugin files can live outside the brain folder (`outsideBrain: true`). Pass `nextCursor` as `cursor` for the next page. Returns `404` if the brain is not stored in a folder on this computer.\n\nDefault order: `path` ascending.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
         "tags": ["Skills"],
         "parameters": [
           {
@@ -10933,8 +10894,8 @@
     "/v1/local/skills/move-scope": {
       "post": {
         "operationId": "local_skills_moveScope",
-        "summary": "Move a skill between brain and user folders",
-        "description": "Moves a skill and its lock entry to the brain’s or user’s `.agents/skills` folder, chosen by `toScope`; `toName` renames it. A move removes matching source copies. Check `droppedLocations` for the editor folders and custom paths that lost theirs.\n\nCheck `warnings` for unfinished steps on success and `moveState` after a failure. A name conflict or same source and destination (`SAME_STORAGE`) returns `409` (`DOC_ALREADY_EXISTS`). Copies that differ across editor folders also return `409`; reconcile them before retrying.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
+        "summary": "Move a skill between the local server’s brain folder and Global",
+        "description": "Use the local brain server when bootstrap reports `serverSkillMoves: true`. Moves the skill and lock entry to the destination’s `.agents/skills`. Removes matching copies from the source, including editor folders and custom paths; `droppedLocations` lists lost installs. A taken name or identical source and destination (`SAME_STORAGE`) returns `409 DOC_ALREADY_EXISTS`. Differing copies also return `409`. Check `warnings` on success and `moveState` on failure.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
         "tags": ["Skills"],
         "responses": {
           "200": {
@@ -11289,7 +11250,7 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "description": "Skill name."
+                    "description": "Name of the skill at its current home."
                   },
                   "toName": {
                     "description": "Skill name after the move. Defaults to `name`. OpenKnowledge updates the `name` in the frontmatter of `SKILL.md` to match.",
@@ -11298,12 +11259,12 @@
                   "fromScope": {
                     "type": "string",
                     "enum": ["brain", "global"],
-                    "description": "Where the skill is now: `brain` for the open brain, `global` for the user level."
+                    "description": "Where the skill is now."
                   },
                   "toScope": {
                     "type": "string",
                     "enum": ["brain", "global"],
-                    "description": "Where the skill moves to: `brain` for the open brain, `global` for the user level."
+                    "description": "Where the skill moves to. Must differ from `fromScope`."
                   },
                   "summary": {
                     "description": "Brief summary of the change shown in the brain’s history.",
@@ -14462,7 +14423,7 @@
     "/v1/local/device/skills/detected": {
       "get": {
         "operationId": "local_device_skills_detected_list",
-        "summary": "List skills detected outside Global",
+        "summary": "List skills the device host detects outside Global",
         "description": "Lists the user-level skills a person's agents have on this computer that are not Global skills, mostly from agent plugins, reading the home folder each time. Pass back `nextCursor` as `cursor`; a malformed `cursor` answers `400`. `outsideBrain` is always true. `detected` cannot name a Global skill: creating, importing, duplicating or renaming to it answers `400`.\n\nDefault order: `path` ascending.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
@@ -15039,34 +15000,12 @@
     "/v1/local/device/skills/move-scope": {
       "post": {
         "operationId": "local_device_skills_moveScope",
-        "summary": "Move a skill between a brain and Global",
-        "description": "Moves a whole skill folder between a brain's `.agents/skills` and `~/.agents/skills`; `from` and `to` name one brain and Global. It copies and checks the skill, then removes the source (via the trash from a brain, for good from Global). It answers `409` `DOC_ALREADY_EXISTS` when the name is taken, `404` for a missing skill or brain, and `409` `DEVICE_SKILL_MOVE_REFUSED`, whose `copyRemoved` says whether the copy was cleaned up, when the move did not finish.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "summary": "Move a skill between a local or Cloud brain and Global on this device",
+        "description": "Use the desktop background process when bootstrap reports `serverSkillMoves: false`. Moves the skill between `brainId` and Global and returns the skill. Brain sources go to trash; Global sources are permanently removed. Import records stay behind. A missing brain or skill returns `404`, a taken name `409 DOC_ALREADY_EXISTS`. On `409 DEVICE_SKILL_MOVE_REFUSED`, `copyRemoved` says whether the destination copy was cleaned up.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "responses": {
           "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "skill": {
-                      "description": "The skill at its new home.",
-                      "$ref": "#/components/schemas/BrainSkillSummary"
-                    },
-                    "warnings": {
-                      "minItems": 1,
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Warning"
-                      },
-                      "description": "Warnings in the order they occurred. Omitted if there are none."
-                    }
-                  },
-                  "required": ["skill"]
-                }
-              }
-            }
+            "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
             "$ref": "#/components/responses/BadRequest2"
@@ -15141,16 +15080,8 @@
                     "maxLength": 64,
                     "description": "Name of the skill at its current home."
                   },
-                  "from": {
-                    "description": "Where the skill is now.",
-                    "$ref": "#/components/schemas/LocalDeviceSkillPlace"
-                  },
-                  "to": {
-                    "description": "Where the skill moves to.",
-                    "$ref": "#/components/schemas/LocalDeviceSkillPlace"
-                  },
                   "toName": {
-                    "description": "Name for the skill at the destination: lowercase letters and digits, with single hyphens between them. Null or left out keeps `name`. The SKILL.md `name` frontmatter is rewritten to match.",
+                    "description": "Destination name: lowercase letters and digits, with single hyphens between them. Null or omitted keeps `name`. Renaming updates the frontmatter in `SKILL.md`.",
                     "anyOf": [
                       {
                         "type": "string",
@@ -15162,9 +15093,23 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "fromScope": {
+                    "type": "string",
+                    "enum": ["brain", "global"],
+                    "description": "Where the skill is now."
+                  },
+                  "toScope": {
+                    "type": "string",
+                    "enum": ["brain", "global"],
+                    "description": "Where the skill moves to. Must differ from `fromScope`."
+                  },
+                  "brainId": {
+                    "type": "string",
+                    "description": "Brain ID only, not an alias: a local brain from `local_brains_list` or a Cloud brain the signed-in account can edit."
                   }
                 },
-                "required": ["name", "from", "to"],
+                "required": ["name", "fromScope", "toScope", "brainId"],
                 "additionalProperties": false
               }
             }

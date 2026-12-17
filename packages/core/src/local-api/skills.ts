@@ -37,19 +37,20 @@ const SkillOpenExternalSuccessSchema = z.strictObject({
 
 const scopeField = z.enum(SKILL_SCOPE_NAMES);
 
+export const skillMoveScopes = {
+  fromScope: scopeField.meta({ description: 'Where the skill is now.' }),
+  toScope: scopeField.meta({
+    description: 'Where the skill moves to. Must differ from `fromScope`.',
+  }),
+};
+
 const SkillMoveScopeRequestSchema = z.strictObject({
-  name: z.string().meta({ description: 'Skill name.' }),
+  name: z.string().meta({ description: 'Name of the skill at its current home.' }),
   toName: z.string().optional().meta({
     description:
       'Skill name after the move. Defaults to `name`. OpenKnowledge updates the `name` in the frontmatter of `SKILL.md` to match.',
   }),
-  fromScope: scopeField.meta({
-    description: 'Where the skill is now: `brain` for the open brain, `global` for the user level.',
-  }),
-  toScope: scopeField.meta({
-    description:
-      'Where the skill moves to: `brain` for the open brain, `global` for the user level.',
-  }),
+  ...skillMoveScopes,
   summary: WriteAttributionShape.summary,
 });
 
@@ -125,14 +126,20 @@ export const DetectedSkillFileRequestSchema = z.strictObject({
   }),
 });
 
+export const DetectedSkillsRequestSchema = z.strictObject({
+  cursor: CursorSchema,
+  limit: LimitSchema,
+  includeTotalCount: IncludeTotalCountSchema,
+});
+
 const listDetectedSkills = procedure(
   {
     method: 'GET',
     path: '/v1/local/skills/detected',
     operationId: 'local_skills_detected_list',
-    summary: 'List skills detected around the brain',
+    summary: 'List skills the local brain server detects for this brain',
     description:
-      "Lists skills that agents load in this brain's folder but that the brain does not manage, mostly from agent plugins. Pass `nextCursor` as `cursor` for the next page. Returns `404` if the brain is not stored in a folder on this computer.",
+      'Lists skills agents load for this brain but the brain does not manage. Plugin files can live outside the brain folder (`outsideBrain: true`). Pass `nextCursor` as `cursor` for the next page. Returns `404` if the brain is not stored in a folder on this computer.',
     tags,
   },
   {
@@ -144,13 +151,7 @@ const listDetectedSkills = procedure(
   },
 )
   .errors({ NOT_FOUND: {} })
-  .input(
-    z.strictObject({
-      cursor: CursorSchema,
-      limit: LimitSchema,
-      includeTotalCount: IncludeTotalCountSchema,
-    }),
-  )
+  .input(DetectedSkillsRequestSchema)
   .output(DetectedSkillsSchema);
 
 const editExternalSkill = procedure(
@@ -174,9 +175,9 @@ const moveSkillScope = procedure(
     method: 'POST',
     path: '/v1/local/skills/move-scope',
     operationId: 'local_skills_moveScope',
-    summary: 'Move a skill between brain and user folders',
+    summary: 'Move a skill between the local server’s brain folder and Global',
     description:
-      'Moves a skill and its lock entry to the brain’s or user’s `.agents/skills` folder, chosen by `toScope`; `toName` renames it. A move removes matching source copies. Check `droppedLocations` for the editor folders and custom paths that lost theirs.\n\nCheck `warnings` for unfinished steps on success and `moveState` after a failure. A name conflict or same source and destination (`SAME_STORAGE`) returns `409` (`DOC_ALREADY_EXISTS`). Copies that differ across editor folders also return `409`; reconcile them before retrying.',
+      'Use the local brain server when bootstrap reports `serverSkillMoves: true`. Moves the skill and lock entry to the destination’s `.agents/skills`. Removes matching copies from the source, including editor folders and custom paths; `droppedLocations` lists lost installs. A taken name or identical source and destination (`SAME_STORAGE`) returns `409 DOC_ALREADY_EXISTS`. Differing copies also return `409`. Check `warnings` on success and `moveState` on failure.',
     tags,
   },
   {

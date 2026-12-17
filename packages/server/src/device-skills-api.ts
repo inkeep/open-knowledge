@@ -124,7 +124,7 @@ interface SkillHome {
   read(name: string): Promise<SkillBundle | undefined>;
   write(name: string, bundle: SkillBundle, source: string): Promise<void>;
   remove(name: string): Promise<void>;
-  record(name: string): Promise<Outputs['moveScope']['skill']>;
+  record(name: string): Promise<Outputs['moveScope']>;
   imported(name: string): Promise<boolean>;
 }
 
@@ -431,7 +431,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
       record: async (name) => {
         const skill = await record(name);
         if (skill === undefined) throw operationProblem(404, 'not-found', 'Skill not found.');
-        return summaryOf(skill) as Outputs['moveScope']['skill'];
+        return summaryOf(skill) as Outputs['moveScope'];
       },
       imported: async (name) => carriesSource((await record(name))?.origin),
     };
@@ -455,9 +455,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
     const missing = (message: string, cause?: unknown) => errors.NOT_FOUND({ message, cause });
     const taken = (message: string, cause?: unknown) =>
       errors.DOC_ALREADY_EXISTS({ message, data: {}, cause });
-    const place = input.from.kind === 'brain' ? input.from : input.to;
-    if (place.kind !== 'brain') throw invalid('One of from and to must be a brain.');
-    const brain = (await options.brain?.(place.brainId)) ?? { kind: 'not_found' as const };
+    const brain = (await options.brain?.(input.brainId)) ?? { kind: 'not_found' as const };
     if (brain.kind !== 'brain') {
       if (brain.kind === 'not_found')
         throw errors.NOT_FOUND({
@@ -523,7 +521,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
       }
     };
     const [from, to] =
-      input.from.kind === 'brain' ? [brainHome(brain), globalHome] : [globalHome, brainHome(brain)];
+      input.fromScope === 'brain' ? [brainHome(brain), globalHome] : [globalHome, brainHome(brain)];
     const toName = input.toName ?? input.name;
     const source = await attempt(() => from.read(input.name));
     if (source === undefined) throw missing(`No skill named ${input.name} is there.`);
@@ -568,7 +566,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
     const undoWhileSourceIsWhole = async () =>
       (await held(from, input.name, source)) === 'intact' && (await undo());
     try {
-      await to.write(toName, bundle, `${input.from.kind}:${input.name}`);
+      await to.write(toName, bundle, `${input.fromScope}:${input.name}`);
     } catch (error) {
       if (error instanceof NameTaken)
         throw taken(`A skill named ${toName} is already there, so nothing was moved.`);
@@ -582,7 +580,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
     }
     let copied: Awaited<ReturnType<typeof holds>>;
     let kept: Awaited<ReturnType<typeof holds>>;
-    let moved: Outputs['moveScope']['skill'];
+    let moved: Outputs['moveScope'];
     try {
       [copied, kept, moved] = await Promise.all([
         holds(to, toName, bundle),
@@ -618,7 +616,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
       );
     }
     return {
-      skill: moved,
+      ...moved,
       ...(wasImported &&
         replyWarnings([
           {
