@@ -2,7 +2,7 @@ import type { PublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import type { WorkspaceKind } from '@inkeep/openknowledge-core/public-api-values';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeftIcon, ChevronDown, ExternalLink, PlusIcon } from 'lucide-react';
+import { ArrowLeftIcon, ChevronDown, PlusIcon } from 'lucide-react';
 import {
   Activity,
   type ComponentProps,
@@ -35,8 +35,9 @@ import {
   FieldTitle,
 } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
+import { TextLink } from '@/components/ui/text-link';
 import { welcomeHref } from '@/components/welcome/welcome';
-import { PlanBadge, TrialLine } from '@/components/workspace-plan/WorkspacePlan';
+import { PlanBadge } from '@/components/workspace-plan/WorkspacePlan';
 import { CLOUD_LINKS } from '@/lib/cloud-links';
 import {
   fileInvitationsForYouReadOptions,
@@ -53,9 +54,9 @@ import type { KindOffer } from '@/lib/plan-offers';
 import { connectPublicApi } from '@/lib/public-api-client';
 import { subscribeToReturn } from '@/lib/return-refresh';
 import { useThemeColorTransitions } from '@/lib/theme-color-transitions';
+import { absoluteTime } from '@/lib/time-display';
 import { useApplyCachedLanguage } from '@/lib/use-apply-cached-language';
 import { workspaceArrivalPath } from '@/lib/workspace-arrival';
-import { billingDate } from '@/settings/sections/billing-view';
 import { CreateWorkspaceActions, mayCreate } from './CreateWorkspaceActions';
 import {
   type CreateFormEvent,
@@ -852,7 +853,7 @@ function WorkspaceTypeForm({
           id={`${ids}-personal`}
           value="personal"
           title={t`Personal`}
-          description={t`A private workspace for your own notes and AI tools.`}
+          description={t`A private workspace for your notes and AI tools.`}
           offer={account.offers === null ? null : account.offers.personal}
         />
         <StartChoice
@@ -873,32 +874,40 @@ function WorkspaceTypeForm({
       )}
 
       {account.offers?.billingConfigured === true ? (
-        <p
-          className="-mt-3 flex flex-wrap items-center justify-center gap-x-2 text-center text-muted-foreground text-sm"
-          data-testid="setup-plans-line"
-        >
-          {editsWithoutCard(account.offers[start]) ? (
-            <>
-              <span>
-                <Trans>No card required</Trans>
-              </span>
-              <span aria-hidden="true">·</span>
-            </>
-          ) : null}
-          <a
-            href={CLOUD_LINKS.comparePlans}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={t`Compare plans (opens in a new tab)`}
-            className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
-            data-testid="setup-compare-plans"
-          >
-            <Trans>Compare plans</Trans>
-            <ExternalLink aria-hidden="true" className="size-3" />
-          </a>
-        </p>
+        <PlansLine offer={account.offers[start]} />
       ) : null}
     </form>
+  );
+}
+
+function PlansLine({ offer }: { offer: KindOffer }) {
+  const { t, i18n } = useLingui();
+  const shown = deriveStartOffer(offer);
+  const trialEnd =
+    shown.kind === 'trial'
+      ? absoluteTime(shown.trialEndsAt, i18n.locale, 'date', undefined, 'UTC')
+      : null;
+  return (
+    <p className="-mt-3 text-center text-1sm text-muted-foreground" data-testid="setup-plans-line">
+      {trialEnd === null ? null : (
+        <span>
+          <Trans>Free until {trialEnd}.</Trans>{' '}
+        </span>
+      )}
+      {editsWithoutCard(offer) ? (
+        <span>
+          <Trans>No card required.</Trans>{' '}
+        </span>
+      ) : null}
+      <TextLink
+        href={CLOUD_LINKS.comparePlans}
+        external
+        aria-label={t`See details about plans`}
+        data-testid="setup-compare-plans"
+      >
+        <Trans>See details</Trans>
+      </TextLink>
+    </p>
   );
 }
 
@@ -915,32 +924,16 @@ function StartChoice({
   description: string;
   offer: KindOffer | null;
 }) {
-  const { i18n } = useLingui();
   const shown = deriveStartOffer(offer);
-  const trialEnd = shown.kind === 'trial' ? billingDate(shown.trialEndsAt, i18n.locale) : null;
   return (
     <FieldLabel htmlFor={id}>
       <Field orientation="horizontal" data-testid={`setup-start-${value}`}>
-        <FieldContent>
+        <FieldContent className="gap-1">
           <FieldTitle>
             {title}
-            {shown.kind === 'unknown' ? null : <PlanBadge name={shown.badge} />}
+            {shown.kind === 'unknown' ? null : <PlanBadge name={shown.badge} kind={value} />}
           </FieldTitle>
           <FieldDescription className="text-foreground">{description}</FieldDescription>
-          {shown.kind === 'trial' ? (
-            <FieldDescription>
-              {shown.afterTrial === null ? (
-                <span>
-                  <Trans>
-                    Free until {trialEnd}. After that, the workspace is read-only until an owner
-                    subscribes.
-                  </Trans>
-                </span>
-              ) : (
-                <TrialLine trialEndsAt={shown.trialEndsAt} afterName={shown.afterTrial} />
-              )}
-            </FieldDescription>
-          ) : null}
           {shown.kind === 'read-only' ? (
             <FieldDescription>
               <Trans>Read-only until an owner subscribes in Billing.</Trans>

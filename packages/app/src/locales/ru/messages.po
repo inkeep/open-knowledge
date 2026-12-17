@@ -1975,7 +1975,7 @@ msgstr "Изменение разрешений ещё применяется. �
 msgid "A PR reviewer, a release-notes writer, a deploy checklist..."
 msgstr "Рецензент пул-реквестов, автор заметок о выпуске, чек-лист развёртывания..."
 
-msgid "A private workspace for your own notes and AI tools."
+msgid "A private workspace for your notes and AI tools."
 msgstr "Личное рабочее пространство для ваших заметок и ИИ-инструментов."
 
 msgid "A pull quote stands out from the surrounding text."
@@ -3971,12 +3971,6 @@ msgstr "Еду на работу."
 
 msgid "Company access"
 msgstr "Корпоративный доступ"
-
-msgid "Compare plans"
-msgstr "Сравнить тарифы"
-
-msgid "Compare plans (opens in a new tab)"
-msgstr "Сравнить тарифы (откроется в новой вкладке)"
 
 msgid "Compare to current"
 msgstr "Сравнить с текущей версией"
@@ -7001,6 +6995,9 @@ msgstr "Бесплатный пробный период до {trialEnd}"
 msgid "Free until {date}, then {afterName} (free)."
 msgstr "Бесплатно до {date}, затем тариф {afterName} (бесплатный)."
 
+msgid "Free until {trialEnd}."
+msgstr "Бесплатно до {trialEnd}."
+
 msgid "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 msgstr "Бесплатно до {trialEnd}. После этого рабочее пространство будет доступно только для чтения, пока владелец не оформит подписку."
 
@@ -9476,8 +9473,8 @@ msgstr "Отчётов об ошибках пока нет."
 msgid "No card needed"
 msgstr "Карта не нужна"
 
-msgid "No card required"
-msgstr "Банковская карта не требуется"
+msgid "No card required."
+msgstr "Банковская карта не требуется."
 
 msgid "No changes"
 msgstr "Нет изменений"
@@ -12755,6 +12752,12 @@ msgstr "Показать всех ({0})"
 
 msgid "See all {count} skills"
 msgstr "Показать все навыки ({count})"
+
+msgid "See details"
+msgstr "Подробнее"
+
+msgid "See details about plans"
+msgstr "Подробнее о тарифах"
 
 msgid "See how moving this brain to the cloud is going."
 msgstr "Посмотрите, как идёт перенос этого мозга в облако."

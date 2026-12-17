@@ -1973,8 +1973,8 @@ msgstr "Perubahan izin masih sedang diterapkan. Coba lagi sebentar lagi."
 msgid "A PR reviewer, a release-notes writer, a deploy checklist..."
 msgstr "Peninjau PR, penulis catatan rilis, daftar periksa penerapan..."
 
-msgid "A private workspace for your own notes and AI tools."
-msgstr "Ruang kerja pribadi untuk catatan dan alat AI Anda sendiri."
+msgid "A private workspace for your notes and AI tools."
+msgstr "Ruang kerja pribadi untuk catatan dan alat AI Anda."
 
 msgid "A pull quote stands out from the surrounding text."
 msgstr "Kutipan sorot menonjol dari teks di sekitarnya."
@@ -3969,12 +3969,6 @@ msgstr "Lagi berangkat kerja."
 
 msgid "Company access"
 msgstr "Akses perusahaan"
-
-msgid "Compare plans"
-msgstr "Bandingkan paket"
-
-msgid "Compare plans (opens in a new tab)"
-msgstr "Bandingkan paket (terbuka di tab baru)"
 
 msgid "Compare to current"
 msgstr "Bandingkan dengan halaman saat ini"
@@ -6999,6 +6993,9 @@ msgstr "Uji coba gratis sampai {trialEnd}"
 msgid "Free until {date}, then {afterName} (free)."
 msgstr "Gratis hingga {date}, lalu {afterName} (gratis)."
 
+msgid "Free until {trialEnd}."
+msgstr "Gratis hingga {trialEnd}."
+
 msgid "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 msgstr "Gratis hingga {trialEnd}. Setelah itu, ruang kerja menjadi hanya-baca sampai seorang pemilik berlangganan."
 
@@ -9474,8 +9471,8 @@ msgstr "Belum ada laporan bug."
 msgid "No card needed"
 msgstr "Tanpa kartu"
 
-msgid "No card required"
-msgstr "Tidak perlu kartu"
+msgid "No card required."
+msgstr "Tidak perlu kartu."
 
 msgid "No changes"
 msgstr "Tidak ada perubahan"
@@ -12753,6 +12750,12 @@ msgstr "Lihat semua {0}"
 
 msgid "See all {count} skills"
 msgstr "Lihat semua {count} keterampilan"
+
+msgid "See details"
+msgstr "Lihat detail"
+
+msgid "See details about plans"
+msgstr "Lihat detail paket"
 
 msgid "See how moving this brain to the cloud is going."
 msgstr "Lihat perkembangan pemindahan otak ini ke cloud."

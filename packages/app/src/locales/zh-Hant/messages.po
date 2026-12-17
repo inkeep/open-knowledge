@@ -1973,8 +1973,8 @@ msgstr "權限變更仍在套用中。請稍後再試一次。"
 msgid "A PR reviewer, a release-notes writer, a deploy checklist..."
 msgstr "一位 PR 審查者、一位發行說明撰稿人、一份部署檢查清單……"
 
-msgid "A private workspace for your own notes and AI tools."
-msgstr "專屬於你個人筆記與 AI 工具的私人工作區。"
+msgid "A private workspace for your notes and AI tools."
+msgstr "用於你的筆記與 AI 工具的私人工作區。"
 
 msgid "A pull quote stands out from the surrounding text."
 msgstr "引言區塊會從周圍的內文中凸顯出來。"
@@ -3969,12 +3969,6 @@ msgstr "通勤中。"
 
 msgid "Company access"
 msgstr "公司存取權"
-
-msgid "Compare plans"
-msgstr "比較方案"
-
-msgid "Compare plans (opens in a new tab)"
-msgstr "比較方案（在新分頁中開啟）"
 
 msgid "Compare to current"
 msgstr "與目前頁面比較"
@@ -6999,6 +6993,9 @@ msgstr "免費試用至 {trialEnd}"
 msgid "Free until {date}, then {afterName} (free)."
 msgstr "{date} 前免費，之後轉為 {afterName}（免費）。"
 
+msgid "Free until {trialEnd}."
+msgstr "{trialEnd} 前免費。"
+
 msgid "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 msgstr "{trialEnd} 前免費。之後，在擁有者訂閱之前，工作區為唯讀。"
 
@@ -9474,8 +9471,8 @@ msgstr "還沒有錯誤回報。"
 msgid "No card needed"
 msgstr "無需信用卡"
 
-msgid "No card required"
-msgstr "無需信用卡"
+msgid "No card required."
+msgstr "無需信用卡。"
 
 msgid "No changes"
 msgstr "沒有變更"
@@ -12753,6 +12750,12 @@ msgstr "查看全部 {0} 人"
 
 msgid "See all {count} skills"
 msgstr "查看全部 {count} 個技能"
+
+msgid "See details"
+msgstr "查看詳情"
+
+msgid "See details about plans"
+msgstr "查看詳情：方案"
 
 msgid "See how moving this brain to the cloud is going."
 msgstr "查看這個大腦移到雲端的進度。"

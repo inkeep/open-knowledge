@@ -1973,8 +1973,8 @@ msgstr "अनुमतियों का एक बदलाव अभी ल�
 msgid "A PR reviewer, a release-notes writer, a deploy checklist..."
 msgstr "एक PR समीक्षक, एक रिलीज़-नोट्स लेखक, एक तैनाती चेकलिस्ट…"
 
-msgid "A private workspace for your own notes and AI tools."
-msgstr "आपके अपने नोट्स और AI टूल के लिए एक निजी कार्यक्षेत्र।"
+msgid "A private workspace for your notes and AI tools."
+msgstr "आपके नोट्स और AI टूल के लिए एक निजी कार्यक्षेत्र।"
 
 msgid "A pull quote stands out from the surrounding text."
 msgstr "एक पुल कोट आसपास के पाठ से अलग दिखता है।"
@@ -3969,12 +3969,6 @@ msgstr "रास्ते में हूँ।"
 
 msgid "Company access"
 msgstr "कंपनी पहुँच"
-
-msgid "Compare plans"
-msgstr "प्लान की तुलना करें"
-
-msgid "Compare plans (opens in a new tab)"
-msgstr "प्लान की तुलना करें (नए टैब में खुलता है)"
 
 msgid "Compare to current"
 msgstr "मौजूदा पेज से तुलना करें"
@@ -6999,6 +6993,9 @@ msgstr "{trialEnd} तक मुफ़्त ट्रायल"
 msgid "Free until {date}, then {afterName} (free)."
 msgstr "{date} तक मुफ़्त, फिर {afterName} (मुफ़्त)।"
 
+msgid "Free until {trialEnd}."
+msgstr "{trialEnd} तक मुफ़्त।"
+
 msgid "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 msgstr "{trialEnd} तक मुफ़्त। उसके बाद, जब तक कोई स्वामी सदस्यता नहीं लेता, कार्यक्षेत्र केवल पढ़ने के लिए रहेगा।"
 
@@ -9474,8 +9471,8 @@ msgstr "अभी कोई बग रिपोर्ट नहीं।"
 msgid "No card needed"
 msgstr "कार्ड की ज़रूरत नहीं"
 
-msgid "No card required"
-msgstr "कार्ड की ज़रूरत नहीं"
+msgid "No card required."
+msgstr "कार्ड की ज़रूरत नहीं।"
 
 msgid "No changes"
 msgstr "कोई बदलाव नहीं"
@@ -12753,6 +12750,12 @@ msgstr "सभी {0} देखें"
 
 msgid "See all {count} skills"
 msgstr "सभी {count} स्किलें देखें"
+
+msgid "See details"
+msgstr "विवरण देखें"
+
+msgid "See details about plans"
+msgstr "विवरण देखें: प्लान"
 
 msgid "See how moving this brain to the cloud is going."
 msgstr "देखें कि इस ब्रेन को क्लाउड में ले जाने का काम कैसा चल रहा है।"

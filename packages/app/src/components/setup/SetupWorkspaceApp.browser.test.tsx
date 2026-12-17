@@ -647,7 +647,7 @@ describe('SetupWorkspaceApp', () => {
     });
     renderSetup();
     const personal = await screen.findByTestId('setup-start-personal');
-    expect(personal.textContent).toContain('A private workspace for your own notes and AI tools.');
+    expect(personal.textContent).toContain('A private workspace for your notes and AI tools.');
     expect(within(personal).queryByTestId('plan-badge')).toBeNull();
     expect(personal.textContent).not.toContain('Free until');
     const team = screen.getByTestId('setup-start-team');
@@ -2241,22 +2241,20 @@ describe('SetupWorkspaceApp', () => {
     expect(target.searchParams.get('next')).toBe('/setup?notice=invitation-declined');
   });
 
-  test('offers Personal on Max and Team on Teams Pro without a team free-plan promise', async () => {
+  test('offers Personal on Max and Team on Teams Pro, with the trial end under the button rather than on the cards', async () => {
     signedIn();
     renderSetup();
     expect((await screen.findByTestId('setup-account')).textContent).toBe('sarah@inkeep.test');
     const personal = await screen.findByTestId('setup-start-personal');
     expect(within(personal).getByTestId('plan-badge').textContent).toBe('Max');
-    expect(personal.textContent).toContain('A private workspace for your own notes and AI tools.');
-    expect(personal.textContent).toContain('Free until January 1, 2099, then Creator (free).');
+    expect(personal.textContent).toContain('A private workspace for your notes and AI tools.');
     const team = screen.getByTestId('setup-start-team');
     expect(within(team).getByTestId('plan-badge').textContent).toBe('Teams Pro');
-    expect(
-      within(team).getByText(
-        'Free until January 1, 2099. After that, the workspace is read-only until an owner subscribes.',
-      ),
-    ).toBeTruthy();
-    expect(team.textContent).not.toContain('then Creator');
+    expect(personal.textContent).not.toContain('Free until');
+    expect(team.textContent).not.toContain('Free until');
+    expect(screen.getByTestId('setup-plans-line').textContent).toBe(
+      'Free until Jan 1, 2099. No card required. See details',
+    );
     expect(screen.getByRole('radio', { name: /^Personal/ }).getAttribute('aria-checked')).toBe(
       'true',
     );
@@ -2306,14 +2304,15 @@ describe('SetupWorkspaceApp', () => {
     },
   );
 
-  test('says no card is needed and links to the plans in a new tab', async () => {
+  test('says no card is needed and links to the plan details in a new tab', async () => {
     signedIn();
     renderSetup();
     const line = await screen.findByTestId('setup-plans-line');
-    expect(line.textContent).toContain('No card required');
-    const link = within(line).getByRole('link', { name: 'Compare plans (opens in a new tab)' });
+    expect(line.textContent).toContain('No card required.');
+    const link = within(line).getByRole('link', { name: 'See details about plans' });
     expect(link.getAttribute('href')).toBe('https://openknowledge.com/pricing');
     expect(link.getAttribute('target')).toBe('_blank');
+    expect(link).toHaveAccessibleDescription('Opens in a new tab');
   });
 
   test('does not mention cards or plans on a deployment without billing', async () => {
@@ -2370,7 +2369,7 @@ describe('SetupWorkspaceApp', () => {
     expect(target.searchParams.get('next')).toBe('/setup?start=team');
   });
 
-  test('names the paid plans from the API and the personal free plan', async () => {
+  test('names the paid plans from the API', async () => {
     signedIn({
       plansList: servedPlans([
         { ...CREATOR_PLAN, name: 'Starter' },
@@ -2381,15 +2380,8 @@ describe('SetupWorkspaceApp', () => {
     renderSetup();
     const team = await screen.findByTestId('setup-start-team');
     expect(within(team).getByTestId('plan-badge').textContent).toBe('Teams Plus');
-    expect(
-      within(team).getByText(
-        'Free until January 1, 2099. After that, the workspace is read-only until an owner subscribes.',
-      ),
-    ).toBeTruthy();
-    expect(team.textContent).not.toContain('then Starter');
     const personal = screen.getByTestId('setup-start-personal');
     expect(within(personal).getByTestId('plan-badge').textContent).toBe('Max');
-    expect(personal.textContent).toContain('Free until January 1, 2099, then Starter (free).');
   });
 
   test('names the plan a new workspace starts on, with no trial, once the launch trial is over', async () => {
@@ -2398,12 +2390,15 @@ describe('SetupWorkspaceApp', () => {
     });
     renderSetup();
     const personal = await screen.findByTestId('setup-start-personal');
-    expect(personal.textContent).toContain('A private workspace for your own notes and AI tools.');
+    expect(personal.textContent).toContain('A private workspace for your notes and AI tools.');
     expect(within(personal).getByTestId('plan-badge').textContent).toBe('Creator');
     expect(personal.textContent).not.toContain('Free until');
     const team = screen.getByTestId('setup-start-team');
     expect(within(team).getByTestId('plan-badge').textContent).toBe('Teams Pro');
     expect(team.textContent).not.toContain('Free until');
+    expect(screen.getByTestId('setup-plans-line').textContent).toBe(
+      'No card required. See details',
+    );
   });
 
   test('says a new team is read-only until an owner subscribes, and promises no card-free start for it, once the launch trial is over', async () => {
@@ -2421,9 +2416,7 @@ describe('SetupWorkspaceApp', () => {
 
     const line = screen.getByTestId('setup-plans-line');
     expect(line.textContent).not.toContain('No card required');
-    expect(
-      within(line).getByRole('link', { name: 'Compare plans (opens in a new tab)' }),
-    ).toBeTruthy();
+    expect(within(line).getByRole('link', { name: 'See details about plans' })).toBeTruthy();
   });
 
   test('still says no card is needed for a new team during the launch trial', async () => {

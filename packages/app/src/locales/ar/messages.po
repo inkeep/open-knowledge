@@ -1973,8 +1973,8 @@ msgstr "لا يزال تغيير في الأذونات قيد التطبيق. أ
 msgid "A PR reviewer, a release-notes writer, a deploy checklist..."
 msgstr "مراجع لطلبات السحب، كاتب ملاحظات إصدار، قائمة تحقق للنشر..."
 
-msgid "A private workspace for your own notes and AI tools."
-msgstr "مساحة عمل خاصة لملاحظاتك وأدوات الذكاء الاصطناعي الخاصة بك."
+msgid "A private workspace for your notes and AI tools."
+msgstr "مساحة عمل خاصة لملاحظاتك وأدوات الذكاء الاصطناعي."
 
 msgid "A pull quote stands out from the surrounding text."
 msgstr "الاقتباس البارز يتميز عن النص المحيط به."
@@ -3969,12 +3969,6 @@ msgstr "في الطريق إلى العمل."
 
 msgid "Company access"
 msgstr "وصول الشركة"
-
-msgid "Compare plans"
-msgstr "قارن بين الخطط"
-
-msgid "Compare plans (opens in a new tab)"
-msgstr "قارن بين الخطط (يفتح في علامة تبويب جديدة)"
 
 msgid "Compare to current"
 msgstr "قارن بالصفحة الحالية"
@@ -6999,6 +6993,9 @@ msgstr "فترة تجريبية مجانية حتى {trialEnd}"
 msgid "Free until {date}, then {afterName} (free)."
 msgstr "مجانًا حتى {date}، ثم {afterName} (مجانًا)."
 
+msgid "Free until {trialEnd}."
+msgstr "مجاني حتى {trialEnd}."
+
 msgid "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 msgstr "مجاني حتى {trialEnd}. بعد ذلك تصبح مساحة العمل للقراءة فقط حتى يشترك أحد المالكين."
 
@@ -9474,8 +9471,8 @@ msgstr "لا توجد تقارير علل بعد."
 msgid "No card needed"
 msgstr "لا حاجة إلى بطاقة"
 
-msgid "No card required"
-msgstr "لا حاجة إلى بطاقة"
+msgid "No card required."
+msgstr "لا حاجة إلى بطاقة."
 
 msgid "No changes"
 msgstr "لا تغييرات"
@@ -12753,6 +12750,12 @@ msgstr "عرض الكل ({0})"
 
 msgid "See all {count} skills"
 msgstr "عرض جميع المهارات ({count})"
+
+msgid "See details"
+msgstr "عرض التفاصيل"
+
+msgid "See details about plans"
+msgstr "عرض التفاصيل حول الخطط"
 
 msgid "See how moving this brain to the cloud is going."
 msgstr "اطّلع على تقدّم نقل هذا الدماغ إلى السحابة."

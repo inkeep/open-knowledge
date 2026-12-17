@@ -1973,8 +1973,8 @@ msgstr "권한 변경 사항이 아직 적용되는 중입니다. 잠시 후 다
 msgid "A PR reviewer, a release-notes writer, a deploy checklist..."
 msgstr "PR 리뷰어, 릴리스 노트 작성자, 배포 체크리스트…"
 
-msgid "A private workspace for your own notes and AI tools."
-msgstr "나만의 노트와 AI 도구를 위한 개인 워크스페이스입니다."
+msgid "A private workspace for your notes and AI tools."
+msgstr "내 노트와 AI 도구를 위한 개인 워크스페이스입니다."
 
 msgid "A pull quote stands out from the surrounding text."
 msgstr "인용문이 주변 텍스트에서 돋보입니다."
@@ -3969,12 +3969,6 @@ msgstr "출근 중."
 
 msgid "Company access"
 msgstr "회사 접근 권한"
-
-msgid "Compare plans"
-msgstr "요금제 비교"
-
-msgid "Compare plans (opens in a new tab)"
-msgstr "요금제 비교(새 탭에서 열림)"
 
 msgid "Compare to current"
 msgstr "현재 페이지와 비교"
@@ -6999,6 +6993,9 @@ msgstr "{trialEnd}까지 무료 체험"
 msgid "Free until {date}, then {afterName} (free)."
 msgstr "{date}까지 무료, 이후 {afterName} (무료)."
 
+msgid "Free until {trialEnd}."
+msgstr "{trialEnd}까지 무료입니다."
+
 msgid "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 msgstr "{trialEnd}까지 무료입니다. 그 후에는 소유자가 구독할 때까지 워크스페이스가 읽기 전용입니다."
 
@@ -9474,8 +9471,8 @@ msgstr "아직 버그 보고서가 없습니다."
 msgid "No card needed"
 msgstr "카드 불필요"
 
-msgid "No card required"
-msgstr "카드가 필요 없습니다"
+msgid "No card required."
+msgstr "카드가 필요 없습니다."
 
 msgid "No changes"
 msgstr "변경 없음"
@@ -12753,6 +12750,12 @@ msgstr "{0}명 모두 보기"
 
 msgid "See all {count} skills"
 msgstr "스킬 {count}개 모두 보기"
+
+msgid "See details"
+msgstr "자세히 보기"
+
+msgid "See details about plans"
+msgstr "자세히 보기: 요금제"
 
 msgid "See how moving this brain to the cloud is going."
 msgstr "이 브레인을 클라우드로 옮기는 진행 상황을 확인하세요."

@@ -1973,8 +1973,8 @@ msgstr "Uma alteração de permissões ainda está sendo aplicada. Tente de novo
 msgid "A PR reviewer, a release-notes writer, a deploy checklist..."
 msgstr "Um revisor de PR, um redator de notas de versão, uma lista de verificação de publicação..."
 
-msgid "A private workspace for your own notes and AI tools."
-msgstr "Um espaço de trabalho privado para suas próprias notas e ferramentas de IA."
+msgid "A private workspace for your notes and AI tools."
+msgstr "Um espaço de trabalho privado para suas notas e ferramentas de IA."
 
 msgid "A pull quote stands out from the surrounding text."
 msgstr "Uma citação em destaque se sobressai do texto ao redor."
@@ -3969,12 +3969,6 @@ msgstr "Indo pro trabalho."
 
 msgid "Company access"
 msgstr "Acesso da empresa"
-
-msgid "Compare plans"
-msgstr "Comparar planos"
-
-msgid "Compare plans (opens in a new tab)"
-msgstr "Comparar planos (abre em uma nova aba)"
 
 msgid "Compare to current"
 msgstr "Comparar com a página atual"
@@ -6999,6 +6993,9 @@ msgstr "Teste grátis até {trialEnd}"
 msgid "Free until {date}, then {afterName} (free)."
 msgstr "Grátis até {date}; depois, {afterName} (grátis)."
 
+msgid "Free until {trialEnd}."
+msgstr "Grátis até {trialEnd}."
+
 msgid "Free until {trialEnd}. After that, the workspace is read-only until an owner subscribes."
 msgstr "Grátis até {trialEnd}. Depois disso, o espaço de trabalho fica em somente leitura até que um proprietário assine."
 
@@ -9474,8 +9471,8 @@ msgstr "Ainda não há relatórios de erro."
 msgid "No card needed"
 msgstr "Sem cartão"
 
-msgid "No card required"
-msgstr "Não precisa de cartão"
+msgid "No card required."
+msgstr "Não precisa de cartão."
 
 msgid "No changes"
 msgstr "Sem alterações"
@@ -12753,6 +12750,12 @@ msgstr "Ver todas as {0}"
 
 msgid "See all {count} skills"
 msgstr "Ver todas as {count} habilidades"
+
+msgid "See details"
+msgstr "Ver detalhes"
+
+msgid "See details about plans"
+msgstr "Ver detalhes dos planos"
 
 msgid "See how moving this brain to the cloud is going."
 msgstr "Veja como está a mudança deste cérebro para a nuvem."
