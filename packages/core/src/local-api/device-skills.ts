@@ -32,12 +32,13 @@ import { IncludeTotalCountSchema } from '../public-api/list-count.ts';
 import {
   booleanQuery,
   CursorSchema,
+  detailedInputHeaders,
   LimitSchema,
   NotFoundResourceSchema,
   PAGE_PAGINATION,
 } from '../public-api/schemas.ts';
 import { ResourceIdSchemas } from '../resource-ids.ts';
-import { SkillPutRequestSchema } from '../schemas/api/tags-search.ts';
+import { SkillHostIdArgSchema, SkillPutRequestSchema } from '../schemas/api/tags-search.ts';
 import { localEndpoint } from './admission.ts';
 import {
   DetectedSkillFileRequestSchema,
@@ -173,15 +174,28 @@ const deleteLocalDeviceSkill = procedure(
     method: 'DELETE',
     path: skillPath,
     operationId: 'local_device_skills_delete',
+    inputStructure: 'detailed',
     summary: 'Delete a Global skill for good',
     description:
-      'Removes the skill folder from the home folder, and the links and identical copies of it in the other AI tool folders. The delete is permanent: the home folder has no trash, so the skill cannot be restored afterwards. A different copy made by hand in another AI tool folder is kept, and the list then shows the skill from that copy. A skill that does not exist answers `existed: false` without `If-Match` and `412` with it.',
+      'Removes one copy of the skill from the home folder, with the links and identical copies of it in the other AI tool folders. The delete is permanent: the home folder has no trash, so the skill cannot be restored afterwards. A skill whose copies differ (the list shows them as `forks`) answers `409` `SKILL_FORKED` unless `host` names one. A copy or skill that does not exist answers `existed: false` without `If-Match` and `412` with it.',
     tags,
   },
   { permission: localEndpoint(), stability: 'beta', effect: 'delete', idempotent: true },
 )
-  .errors(errors)
-  .input(z.strictObject({ name }))
+  .errors({ ...errors, ...causes('SKILL_FORKED') })
+  .input(
+    z.strictObject({
+      params: z.strictObject({ name }),
+      query: z.strictObject({
+        host: SkillHostIdArgSchema.optional().meta({
+          description:
+            "Host ID of the copy to delete: `agents` for `~/.agents/skills`, or an AI tool ID such as `claude`. The listed copy's hosts are in `hosts`, and each differing copy's in `forks`. Needed when the skill has differing copies.",
+        }),
+      }),
+      body: z.undefined().optional(),
+      headers: detailedInputHeaders,
+    }),
+  )
   .output(SkillDeleteSuccessSchema.omit({ trashEntry: true }));
 
 const renameLocalDeviceSkill = procedure(

@@ -173,6 +173,13 @@ export function skillFolderRoots(skill: SkillsListEntry): string[] {
   ];
 }
 
+export function globalSkillPathHost(path: string): string | undefined {
+  if (path.startsWith(`${AGENTS_SKILLS_ROOT}/`)) return 'agents';
+  return Object.entries(EDITOR_USER_SKILL_ROOT).find(
+    ([, root]) => root !== null && path.startsWith(`${root}/`),
+  )?.[0];
+}
+
 export function isGlobalSkillFork(
   skill: Pick<SkillsListEntry, 'scope' | 'hostQualifier'>,
 ): boolean {

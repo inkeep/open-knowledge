@@ -3039,6 +3039,49 @@
         ],
         "description": "Skill details without file contents."
       },
+      "SkillForked": {
+        "title": "SkillForked",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "SKILL_FORKED",
+            "description": "`SKILL_FORKED` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "copies": {
+                "description": "Each copy of the skill, for choosing one by `folderId`.",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Path of the copy's `SKILL.md`."
+                    },
+                    "folderId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "ID of the copy’s folder."
+                    }
+                  },
+                  "required": ["path", "folderId"]
+                }
+              }
+            },
+            "description": "Error details for `SKILL_FORKED`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The skill has more than one copy, so nothing was changed. Where the operation takes `folderId` or `host`, name one copy by it; otherwise keep one by resolving the fork. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
       "SkillMovedToAgents": {
         "type": "object",
         "properties": {
@@ -11639,11 +11682,39 @@
       "delete": {
         "operationId": "local_device_skills_delete",
         "summary": "Delete a Global skill for good",
-        "description": "Removes the skill folder from the home folder, and the links and identical copies of it in the other AI tool folders. The delete is permanent: the home folder has no trash, so the skill cannot be restored afterwards. A different copy made by hand in another AI tool folder is kept, and the list then shows the skill from that copy. A skill that does not exist answers `existed: false` without `If-Match` and `412` with it.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Removes one copy of the skill from the home folder, with the links and identical copies of it in the other AI tool folders. The delete is permanent: the home folder has no trash, so the skill cannot be restored afterwards. A skill whose copies differ (the list shows them as `forks`) answers `409` `SKILL_FORKED` unless `host` names one. A copy or skill that does not exist answers `existed: false` without `If-Match` and `412` with it.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
             "$ref": "#/components/parameters/SkillName"
+          },
+          {
+            "in": "query",
+            "name": "host",
+            "schema": {
+              "description": "Host ID of the copy to delete: `agents` for `~/.agents/skills`, or an AI tool ID such as `claude`. The listed copy's hosts are in `hosts`, and each differing copy's in `forks`. Needed when the skill has differing copies.",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "claude",
+                    "cursor",
+                    "codex",
+                    "copilot",
+                    "opencode",
+                    "pi",
+                    "antigravity",
+                    "lm-studio"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "agents"
+                }
+              ]
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true
           },
           {
             "$ref": "#/components/parameters/IfMatch"
@@ -11694,6 +11765,38 @@
           },
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SkillForked"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["SKILL_FORKED"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"

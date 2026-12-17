@@ -837,15 +837,58 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
         ),
         delete: api.delete.handler(({ input, errors, signal }) =>
           runOperation(errors, async () => {
-            const [skill] = skillRecords(await entries(false, input.name));
-            const deleted = await operations.deleteSkill(
-              input.name,
-              undefined,
-              undefined,
-              requiresExistingTarget(signal) ? ifMatchFailed : undefined,
-            );
+            const { name } = input.params;
+            const { host } = input.query;
+            const ifMissing = requiresExistingTarget(signal) ? ifMatchFailed : undefined;
+            const [skill] = skillRecords(await entries(false, name));
+            const rows = scan().filter((row) => row.name === name);
+            if (host === undefined && rows.length > 1)
+              throw new BrainOperationError({
+                status: 409,
+                type: 'urn:openknowledge:error:skill-forked',
+                title: `${name} has differing copies in ${rows.flatMap((row) => row.hosts).join(', ')}, so nothing was deleted. Name one with host.`,
+              });
+            const chosen =
+              host === undefined ? rows[0] : rows.find((row) => row.hosts.includes(host));
+            if (host !== undefined && chosen === undefined) {
+              if (ifMissing !== undefined) throw ifMissing();
+              return { existed: false, skill: null };
+            }
+            if (chosen !== undefined && chosen !== rows[0] && host !== undefined) {
+              const gone: string[] = [];
+              try {
+                for (const copyHost of [
+                  ...chosen.hosts.filter((h) => h !== host).toReversed(),
+                  host,
+                ]) {
+                  if (find(name, copyHost)?.contentHash !== chosen.contentHash) continue;
+                  const removed = await operations.deleteSkill(name, copyHost);
+                  if (removed.ok ? removed.existed : removed.removed === true) gone.push(copyHost);
+                  if (!removed.ok && removed.status !== 404) throw refusal(removed);
+                }
+              } catch (error) {
+                if (gone.length === 0) throw error;
+                throw new CommittedChangeError(
+                  error instanceof BrainOperationError
+                    ? new BrainOperationError({
+                        ...error.problem,
+                        title: `${error.problem.title} The copies in these AI tool folders were already deleted: ${gone.join(', ')}.`,
+                      })
+                    : operationProblem(
+                        503,
+                        'internal',
+                        `${messageOf(error)} The copies in these AI tool folders were already deleted: ${gone.join(', ')}.`,
+                      ),
+                  'skill-copy-delete',
+                  {},
+                );
+              }
+              if (gone.length === 0 && ifMissing !== undefined) throw ifMissing();
+              return { existed: gone.length > 0, skill: gone.length > 0 ? (skill ?? null) : null };
+            }
+            const deleted = await operations.deleteSkill(name, undefined, undefined, ifMissing);
             if (!deleted.ok) throw refusal(deleted);
-            const kept = find(input.name);
+            const kept = find(name);
             return {
               existed: deleted.existed,
               skill: deleted.existed ? (skill ?? null) : null,
@@ -853,7 +896,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                 replyWarnings([
                   {
                     code: 'skill_copy_kept',
-                    detail: `A different copy of ${input.name} in ${kept.dir} was made by hand and was kept.`,
+                    detail: `A different copy of ${name} in ${kept.dir} was made by hand and was kept.`,
                   },
                 ])),
             };
