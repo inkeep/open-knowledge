@@ -1,4 +1,4 @@
-import { builtInComponents } from './built-ins.ts';
+import { builtInComponents } from './default-components.ts';
 
 export interface JsxSrcRefTagSpec {
   readonly tagName: string;

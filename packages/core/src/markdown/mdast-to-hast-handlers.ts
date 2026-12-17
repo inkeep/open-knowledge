@@ -2,7 +2,7 @@ import type { Comment, Element, ElementContent, Properties } from 'hast';
 import type { FootnoteDefinition, FootnoteReference } from 'mdast';
 import type { MdxJsxFlowElement, MdxJsxTextElement } from 'mdast-util-mdx';
 import type { Handler, Handlers } from 'mdast-util-to-hast';
-import { builtInComponents } from '../registry/built-ins.ts';
+import { builtInComponents } from '../registry/default-components.ts';
 import type { CompatMeta } from '../registry/types.ts';
 import { wikiLinkHref } from '../utils/slug.ts';
 import type {

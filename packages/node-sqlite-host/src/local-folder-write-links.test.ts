@@ -96,6 +96,30 @@ test.each(['on', 'off'])(
   },
 );
 
+test('a write that gives a component a prop it does not take returns component_prop_invalid, but a code document gets no such warning', async () => {
+  const host = await bootFolder(async (folder) => {
+    await writeFile(join(folder, 'index.html'), '<!doctype html>\n');
+  });
+  const answer = await writeDocument(
+    host,
+    'plan',
+    '# Plan\n\n<Callout kind="tip">\nShip it.\n</Callout>\n',
+  );
+  expect(answer.warnings).toEqual([
+    {
+      code: 'component_prop_invalid',
+      detail: expect.stringContaining('<Callout> on line 3 has no prop kind.\nCallout props:'),
+    },
+  ]);
+  const code = await writeDocumentAt(`${host.url}/v1/brains/local`, 'index.html', {
+    content: '<!doctype html>\n<img src="logo.png" class="hero" />\n',
+    mode: 'replace',
+    idempotencyKey: randomUUID(),
+  });
+  expect(code.status).toBe(200);
+  expect(warningCodes((await code.json()) as WriteAnswer)).toEqual([]);
+});
+
 test('a write links to an indexed code document as an existing file', async () => {
   const host = await bootFolder(async (folder) => {
     await mkdir(join(folder, 'src'));

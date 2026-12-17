@@ -3876,16 +3876,6 @@ html [data-slot="shell-sidebar"] > [data-slot="sidebar-inner"] {
   background-color: var(--desk);
 }
 
-/* prose-no-margin — margin reset for first/last children inside wrappers.
-   Applied to the jsx-component-wrapper's nested editable region so block
-   children don't carry their natural top/bottom prose margins into the
-   component chrome. Surviving consumer: the wildcard UnregisteredBadgeRender
-   in componentMap.tsx wraps children in <div className="prose-no-margin">,
-   and this file's rawMdxFallback chrome + future DIY Callout/Accordion chrome
-   rely on the same selector shape. Pre-US-004 the fumadocs cherry-pick section
-   (Steps utility classes + Accordion/Collapsible animation keyframes) sat above
-   this block; removed alongside the per-component CSS-variable token bridge
-   in D-MF2. */
 .prose-no-margin > :first-child {
   margin-top: 0;
 }

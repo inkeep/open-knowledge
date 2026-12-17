@@ -27,6 +27,8 @@ const entry = {
   'launcher-shell': 'src/launcher-shell.ts',
   'public-api-alias': 'src/public-api/alias-schema.ts',
   index: 'src/index.ts',
+  'custom-components': 'src/custom-components.ts',
+  'schemas-custom-components': 'src/schemas/custom-components.ts',
   'git-repository': 'src/git-repository.ts',
   'shadow-repo-layout': 'src/shadow-repo-layout.ts',
   server: 'src/server.ts',

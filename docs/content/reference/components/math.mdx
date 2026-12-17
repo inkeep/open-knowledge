@@ -1,45 +1,29 @@
 ---
 title: "Math"
-description: "Block math equation rendered with KaTeX from a LaTeX source string"
+description: "A block equation in LaTeX, rendered with KaTeX. In Markdown it sits between `$$` lines, or between single `$` signs in a sentence"
 keywords: "math, latex, equation, formula, katex, tex"
 ---
+
+A `$` in ordinary prose starts math too, so `Cost $5$ each` turns into math. `` `$5` `` or `\$5` keeps a literal dollar sign.
+
+An ID or a language needs the JSX form, as `<Math formula="E = mc^2" id="eq-energy" />`.
 
 ## Example
 
 <ComponentPreview>
-  <MathPreview formula="E = mc^2" />
+  <MathPreview formula="c = \pm\sqrt{a^2 + b^2}" />
 </ComponentPreview>
 
 ```md
 $$
-E = mc^2
+c = \pm\sqrt{a^2 + b^2}
 $$
 ```
 
 ## Props
 
-<TypeTable
-  type={{
-  "formula": {
-    description: "LaTeX math source (rendered with KaTeX in the browser)",
-    type: "string",
-    required: true,
-  },
-  "id": {
-    description: "HTML id attribute for deep-linking (e.g. \\`#eq-pythagoras\\`)",
-    type: "string",
-    required: false,
-  },
-  "language": {
-    description: "Forward-compat hint for the math source language (default \\`latex\\`). Reserved for future MathJax / Typst / AsciiMath substrates.",
-    type: "string",
-    required: false,
-  },
-}}
-/>
-
-_Also matches:_ `math`, `latex`, `equation`, `formula`, `katex`, `tex`
+<ComponentTypeTable name="Math" />
 
 ## Author it
 
-Type `/math` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source. For tag-specific options, use the `<Math>` form in source mode.
+Type `/math` in the editor or write the block in source mode. You can also search the slash menu for `latex`, `equation`, `formula`, `katex` or `tex`. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source. For tag-specific options, use the `<Math>` form in source mode.

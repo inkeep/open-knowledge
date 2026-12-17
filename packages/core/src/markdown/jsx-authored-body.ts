@@ -22,6 +22,8 @@ interface AuthoredElement {
 
 const TAG_NAME_END = /[\s/>{]/;
 
+const AUTHORED_TAG_NAME = /^\s*<([A-Za-z][\w.-]*)/;
+
 const AUTHORED_ELEMENT_CACHE_LIMIT = 256;
 
 function canonicalJson(value: unknown): string {
@@ -66,6 +68,18 @@ function splitAuthoredOpenTag(sourceRaw: string, name: string): AuthoredJsxBody 
   return null;
 }
 
+function legacyAuthoredBody(sourceRaw: string, componentName: string): AuthoredJsxBody | null {
+  const authoredName = AUTHORED_TAG_NAME.exec(sourceRaw)?.[1];
+  if (authoredName === undefined || authoredName === componentName) return null;
+  const body = splitAuthoredOpenTag(sourceRaw, authoredName);
+  if (!body) return null;
+  const closing = body.afterOpenTag.lastIndexOf(`</${authoredName}>`);
+  return {
+    leading: body.leading,
+    afterOpenTag: `${body.afterOpenTag.slice(0, closing)}</${componentName}>${body.afterOpenTag.slice(closing + authoredName.length + 3)}`,
+  };
+}
+
 export function createAuthoredJsxSourceReader(
   parsers: readonly ((sourceRaw: string) => PmNode)[],
 ): AuthoredJsxSourceReader {
@@ -108,11 +122,14 @@ export function createAuthoredJsxSourceReader(
 
   return {
     read(node, emitted, serialize) {
-      const { componentName, sourceRaw, kind } = node.attrs;
+      const { sourceRaw, kind } = node.attrs;
+      const componentName = emitted.name;
       if (kind !== 'element' || node.childCount === 0) return null;
       if (typeof componentName !== 'string' || componentName === '') return null;
       if (typeof sourceRaw !== 'string' || sourceRaw === '') return null;
-      const body = splitAuthoredOpenTag(sourceRaw, componentName);
+      const body =
+        splitAuthoredOpenTag(sourceRaw, componentName) ??
+        legacyAuthoredBody(sourceRaw, componentName);
       if (!body) return null;
       const emittedChildren = canonicalJson(emitted.children);
       for (let parser = 0; parser < parsers.length; parser++) {

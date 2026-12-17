@@ -3839,9 +3839,6 @@ msgstr "Réduire le graphe"
 msgid "Collapse notifications"
 msgstr "Replier les notifications"
 
-msgid "Collapsible block, the same as Accordion."
-msgstr "Bloc repliable, identique à Accordion."
-
 msgid "Collapsible section with a clickable summary."
 msgstr "Section repliable avec un résumé cliquable."
 

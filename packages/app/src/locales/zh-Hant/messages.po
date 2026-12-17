@@ -3839,9 +3839,6 @@ msgstr "摺疊關係圖"
 msgid "Collapse notifications"
 msgstr "收合通知"
 
-msgid "Collapsible block, the same as Accordion."
-msgstr "可摺疊區塊，與 Accordion 相同。"
-
 msgid "Collapsible section with a clickable summary."
 msgstr "帶可點擊摘要的可摺疊區塊。"
 

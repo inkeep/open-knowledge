@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { builtInComponents } from './built-ins.ts';
+import { builtInComponents } from './default-components.ts';
 import { propDescription, resolveLegacyProps } from './legacy-props.ts';
 
 function propsOf(componentName: string) {
@@ -46,7 +46,7 @@ describe('propDescription', () => {
     const name = propsOf('Mirror').find((prop) => prop.name === 'name');
     if (!name) throw new Error('no Mirror name prop');
     expect(propDescription(name)).toBe(
-      'Name of the `<MirrorSource>` block in the source doc. Also read as `anchor`; write `name` instead.',
+      'The name of the MirrorSource block in that page. Also read as `anchor`; write `name` instead.',
     );
   });
 

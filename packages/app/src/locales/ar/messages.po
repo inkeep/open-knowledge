@@ -3839,9 +3839,6 @@ msgstr "طيّ الرسم البياني"
 msgid "Collapse notifications"
 msgstr "طيّ الإشعارات"
 
-msgid "Collapsible block, the same as Accordion."
-msgstr "كتلة قابلة للطي، مماثلة لـ Accordion."
-
 msgid "Collapsible section with a clickable summary."
 msgstr "قسم قابل للطي بملخص قابل للنقر."
 

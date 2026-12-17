@@ -14,8 +14,8 @@ describe('canonical/compat split — registry shape', () => {
     }
   });
 
-  test('exactly 17 canonical descriptors (5-pack + Math + MermaidFence + Pdf + File + Excalidraw + Tabs + Tab + Embed + Mirror + MirrorSource + HtmlAlignBlock + Toggle)', () => {
-    expect(canonicalDescriptors.length).toBe(17);
+  test('exactly 16 canonical descriptors (5-pack + Math + MermaidFence + Pdf + File + Excalidraw + Tabs + Tab + Embed + Mirror + MirrorSource + HtmlAlignBlock)', () => {
+    expect(canonicalDescriptors.length).toBe(16);
     expect(canonicalDescriptors.map((m) => m.name).sort()).toEqual(
       [
         'Accordion',
@@ -31,7 +31,6 @@ describe('canonical/compat split — registry shape', () => {
         'Pdf',
         'Tab',
         'Tabs',
-        'Toggle',
         'audio',
         'img',
         'video',

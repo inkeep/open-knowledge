@@ -1,6 +1,6 @@
 ---
 title: "Mirror"
-description: "Render a read-only copy of a `<MirrorSource>` block from another doc. Use to keep the same content in sync across multiple docs without copy-paste — edits land at the source, every Mirror reflects the change"
+description: "A read-only copy of a MirrorSource block from another page. Its src is the page name, and its name is the block name"
 keywords: "mirror, sync, synced, transclude, embed, reference, shared block"
 ---
 
@@ -13,32 +13,17 @@ keywords: "mirror, sync, synced, transclude, embed, reference, shared block"
   </MirrorPreview>
 </ComponentPreview>
 
-````text
 ```mdx
-<Mirror src="specs/architecture" name="overview-diagram" />
+<Mirror src="api-spec" name="auth-flow" />
 ```
-````
 
 ## Props
 
-<TypeTable
-  type={{
-  "src": {
-    description: "Path of the source doc, extension-less (e.g. \\`api-spec\\`).",
-    type: "string",
-    required: true,
-  },
-  "name": {
-    description: "Name of the \\`<MirrorSource>\\` block in the source doc. Also read as \\`anchor\\`; write \\`name\\` instead.",
-    type: "string",
-    required: true,
-  },
-}}
-/>
+<ComponentTypeTable name="Mirror" />
 
 ## Also: `<MirrorSource>`
 
-Mark a block as the source of truth for content that appears in multiple docs. Wrap any block content; `<Mirror src="…" name="…">` references render this verbatim read-only at every call-site. Edit here, propagate everywhere.
+A block that is the source of truth for Mirror blocks. Each Mirror of it updates live as you edit it.
 
 <ComponentPreview>
   <MirrorSourcePreview name="overview-diagram">
@@ -48,30 +33,17 @@ Mark a block as the source of truth for content that appears in multiple docs. W
 </ComponentPreview>
 
 ```mdx
-<MirrorSource name="overview-diagram">
-  Authoritative content lives inside this block — edits here propagate to every `<Mirror>` that references this name.
+<MirrorSource name="auth-flow">
+
+Shared content that other pages mirror.
+
 </MirrorSource>
 ```
 
-<TypeTable
-  type={{
-  "name": {
-    description: "Stable name a \\`<Mirror>\\` uses to reference this block. Also read as \\`id\\`; write \\`name\\` instead.",
-    type: "string",
-    required: true,
-  },
-  "children": {
-    description: "Block content this MirrorSource owns — paragraphs, callouts, code, nested JSX, anything.",
-    type: "ReactNode",
-    required: true,
-  },
-}}
-/>
-
-_Also matches:_ `mirror`, `sync`, `synced`, `transclude`, `embed`, `reference`, `shared block`
+<ComponentTypeTable name="MirrorSource" />
 
 ## Author it
 
-Type `/mirror` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
+Type `/mirror` in the editor or write the block in source mode. You can also search the slash menu for `sync`, `synced`, `transclude`, `embed` or `reference`. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
 
 A Mirror Source inserted from the slash menu takes its name from the nearest heading above it, as a slug of at most 40 characters cut at a word: `## Pricing Plans` gives `pricing-plans`. With no heading above it the name is `source`, and `-1`, `-2` and so on are added when another Mirror Source in the doc already has that name. A Mirror with no source offers **Choose a source**, which opens the Properties panel. There, `src` lists the pages that hold a Mirror Source block and `name` lists the Mirror Source names in the chosen page. When the brain cannot tell which pages hold one, `src` lists every page. To use a page that is not listed, type its path in `src`. If that page has no Mirror Source block, **Open page** takes you to it, so you can add one.

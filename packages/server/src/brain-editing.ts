@@ -109,6 +109,8 @@ import {
 import { composeAndWriteRawBody } from './bridge-intake.ts';
 import { caseClashProblem } from './case-clash-refusal.ts';
 import { isTextOnlyDoc } from './cc1-broadcast.ts';
+import { componentPropWarnings } from './component-prop-advice.ts';
+import { BUILT_IN_COMPONENTS } from './component-reference.ts';
 import { DocInConflictError } from './conflict-errors.ts';
 import type { AgentWriteContentDivergence } from './content-divergence-gate.ts';
 import { isSupportedDocFile } from './doc-extensions.ts';
@@ -1195,7 +1197,11 @@ export async function editResponse(
       brokenLinkSuppression: advice.brokenLinkSuppression ?? null,
     },
     divergence,
-    [...(diskWarning === undefined ? [] : [diskWarning]), ...(render ?? [])],
+    [
+      ...(diskWarning === undefined ? [] : [diskWarning]),
+      ...(render ?? []),
+      ...(isTextOnlyDoc(name) ? [] : componentPropWarnings(source, BUILT_IN_COMPONENTS)),
+    ],
   );
 }
 

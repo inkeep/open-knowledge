@@ -3839,9 +3839,6 @@ msgstr "Ciutkan graf"
 msgid "Collapse notifications"
 msgstr "Ciutkan notifikasi"
 
-msgid "Collapsible block, the same as Accordion."
-msgstr "Blok yang dapat dilipat, sama seperti Accordion."
-
 msgid "Collapsible section with a clickable summary."
 msgstr "Bagian yang bisa diciutkan dengan ringkasan yang bisa diklik."
 

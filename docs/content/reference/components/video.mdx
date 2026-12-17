@@ -1,8 +1,10 @@
 ---
 title: "Video"
-description: "HTML5 video player with native controls"
+description: "A video player with native controls. It is the component for YouTube, Vimeo and Loom links, not Embed"
 keywords: "video, media, player, mp4, webm, movie"
 ---
+
+When the wiki embed `![[demo.mp4]]` is alone in its paragraph, it shows the same player, with fewer props than the tag.
 
 ## Example
 
@@ -13,78 +15,16 @@ keywords: "video, media, player, mp4, webm, movie"
   />
 </ComponentPreview>
 
-```md
-![[demo-clip.mp4]]
+```mdx
+<video src="./media/demo.mp4" />
 ```
 
 ## Props
 
-<TypeTable
-  type={{
-  "src": {
-    description: "Video source URL",
-    type: "string",
-    required: true,
-    default: "",
-  },
-  "controls": {
-    description: "Show native HTML5 video controls (defaults to true)",
-    type: "boolean",
-    required: false,
-    default: "true",
-  },
-  "autoplay": {
-    description: "Begin playback as soon as possible (usually requires muted)",
-    type: "boolean",
-    required: false,
-  },
-  "poster": {
-    description: "Poster image URL shown before playback. A relative path starts from the page folder, and a path that starts with / starts from the brain root.",
-    type: "string",
-    required: false,
-  },
-  "width": {
-    description: "Video width",
-    type: "number",
-    required: false,
-  },
-  "height": {
-    description: "Video height",
-    type: "number",
-    required: false,
-  },
-  "title": {
-    description: "Native HTML title attribute (tooltip)",
-    type: "string",
-    required: false,
-  },
-  "muted": {
-    description: "Mute audio on load",
-    type: "boolean",
-    required: false,
-  },
-  "loop": {
-    description: "Restart from the beginning when playback ends",
-    type: "boolean",
-    required: false,
-  },
-  "playsinline": {
-    description: "Play inline on iOS rather than entering fullscreen",
-    type: "boolean",
-    required: false,
-  },
-  "preload": {
-    description: "Hint for how much of the video to preload. Leave it out for the default, shown as Default in the Properties panel.",
-    type: "'none' | 'metadata' | 'auto'",
-    required: false,
-  },
-}}
-/>
-
-_Also matches:_ `video`, `media`, `player`, `mp4`, `webm`, `movie`
+<ComponentTypeTable name="video" />
 
 ## Author it
 
-Type `/video` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source. For tag-specific options, use the `<video>` form in source mode.
+Type `/video` in the editor or write the block in source mode. You can also search the slash menu for `media`, `player`, `mp4`, `webm` or `movie`. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
 
 An embed written as `![[clip.mp4]]` in its own paragraph, with a blank line between it and other text, has its own Properties panel. There, `target` lists the files that this form can show, so you can point the embed at another file, and `alias` is its title.

@@ -1,31 +1,23 @@
 ---
 title: "Align block"
-description: "GitHub-style `<div align>` wrapper. Children render as normal blocks with the alignment applied; the `<div align>` syntax is preserved on round-trip"
+description: "A block that aligns its content left, center, right or justified. In Markdown it is a GitHub-style `<div align=\"center\">`"
 keywords: "align, center, centered, div"
 ---
 
 ## Example
 
-```mdx
-<HtmlAlignBlock>
-  Content goes here.
-</HtmlAlignBlock>
+```md
+<div align="center">
+
+Centered text.
+
+</div>
 ```
 
 ## Props
 
-<TypeTable
-  type={{
-  "align": {
-    description: "Block alignment from the \\`<div align>\\` attribute. Leave it out for none, shown as None in the Properties panel. A block inserted from the slash menu starts at \\`center\\`.",
-    type: "'center' | 'left' | 'right' | 'justify'",
-    required: false,
-  },
-}}
-/>
-
-_Also matches:_ `align`, `center`, `centered`, `div`
+<ComponentTypeTable name="HtmlAlignBlock" />
 
 ## Author it
 
-Type `/align` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
+Type `/align` in the editor or write the block in source mode. You can also search the slash menu for `center`, `centered` or `div`. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.

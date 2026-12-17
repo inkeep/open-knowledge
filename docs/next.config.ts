@@ -10,6 +10,7 @@ const RENAMED_PAGES = [
   ['/docs/features/cloud-projects', '/docs/features/cloud-brains'],
   ['/docs/features/skills/cloud-projects', '/docs/features/skills/cloud-brains'],
   ['/docs/reference/what-open-knowledge-writes', '/docs/reference/what-openknowledge-writes'],
+  ['/docs/reference/components/toggle', '/docs/reference/components/accordion'],
 ] as const;
 
 function temporaryPageRedirects(source: string, destination: string, markdownBase = destination) {

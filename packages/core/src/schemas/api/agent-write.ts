@@ -145,6 +145,24 @@ export const RenderWarningSchema = z
   .loose();
 export type RenderWarning = z.infer<typeof RenderWarningSchema>;
 
+export const ComponentPropWarningSchema = z
+  .object({
+    kind: z.literal('component_prop_invalid'),
+    component: z.string(),
+    problems: z.array(
+      z
+        .object({
+          line: z.number().int().positive().optional(),
+          prop: z.string(),
+          value: z.string().optional(),
+        })
+        .loose(),
+    ),
+    props: z.array(z.string()),
+  })
+  .loose();
+export type ComponentPropWarning = z.infer<typeof ComponentPropWarningSchema>;
+
 export const LocalTargetDiagnosticEvidenceSchema = z
   .object({
     href: z.string(),
@@ -200,6 +218,7 @@ export const AdvisoryWarningSchema = z.discriminatedUnion('kind', [
   ContentDivergenceWarningSchema,
   DiskEditReconciledWarningSchema,
   RenderWarningSchema,
+  ComponentPropWarningSchema,
   LintViolationWarningSchema,
   NotApplicableFilterWarningSchema,
   LinkCheckDeferredWarningSchema,

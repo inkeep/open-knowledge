@@ -66,6 +66,7 @@ export const WARNING_CODES = [
   'site_html_hidden',
   'site_callout_color_dropped',
   'folder_not_moved',
+  'component_prop_invalid',
 ] as const;
 
 export type WarningCode = (typeof WARNING_CODES)[number];
@@ -114,6 +115,8 @@ export const WARNING_CODE_MEANINGS = {
   content_divergence:
     'The saved text differs from the text you sent. Read the document again before editing it',
   mermaid_parse_error: 'A Mermaid diagram in the document cannot render',
+  component_prop_invalid:
+    'A component in the document has a prop that it does not take, or a value that it does not allow',
   disk_edit_reconciled:
     'OpenKnowledge merged a change from disk into your edit. Read the document again',
   capacity_near_full:

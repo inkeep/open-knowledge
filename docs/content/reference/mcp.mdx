@@ -490,6 +490,12 @@ A successful undo returns `undone: true` and `undoneSteps: 1`; send `steps` to u
 
 When the folder host needs another writer slot, it releases an idle session if one is available. If all slots are in use, `exec` returns `error.code: "brain-busy"`, `retryable: true`, and an empty `wrote` list. The host also refuses the command with `brain-busy` and `retryable: true` if it cannot confirm that a page's pending editor changes were saved. If a collaborator has already removed text the command would replace on a page open in the editor when the command saves, it refuses with `error.code: "brain-changed"` and a message naming that page, and applies nothing. Re-read that page and run the command against its current text.
 
+## Page components
+
+In `exec`, `components` lists the components that a page can use, each with the first paragraph of its description. `components <Name>` prints the whole description of one component, an example, and the type, default and description of each prop. The [component reference](./components/index.mdx) shows the same information.
+
+The `component_prop_invalid` write warning reports a prop that a built-in component does not take. It also reports a value that an enum prop does not allow. The check covers components written as JSX tags. The warning gives the line of each problem and lists the props of the component with their descriptions. An `exec` write lists it in `advisories`, and a `/v1` write in `warnings`. Like the other warnings, it never blocks or undoes the write.
+
 ## Write outcomes
 
 The `/v1` document edit and undo procedures, and the Cloud MCP operations built on them such as `shared_with_me` `write_content` and `undo`, spell `outcome` and `nextStep` in snake_case (`merged_first`, `both_kept`, `projection_held`, `re_read`); the `/api` routes and the in-app agent's file writes over ACP spell them as below.

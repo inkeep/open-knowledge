@@ -1,12 +1,12 @@
 import { describe, expect, test, vi } from 'vitest';
-import { builtInComponents } from './built-ins.ts';
+import { builtInComponents } from './default-components.ts';
 import { JSX_SRC_REF_TAGS } from './jsx-src-ref-tags.ts';
 
 describe('JSX_SRC_REF_TAGS registry', () => {
   test('module load fails when a registry tagName has no descriptor', async () => {
     vi.resetModules();
-    vi.doMock('./built-ins.ts', async (importOriginal) => {
-      const actual = await importOriginal<typeof import('./built-ins.ts')>();
+    vi.doMock('./default-components.ts', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('./default-components.ts')>();
       return {
         builtInComponents: actual.builtInComponents.filter(
           (component) => component.name !== 'Mirror',
@@ -18,7 +18,7 @@ describe('JSX_SRC_REF_TAGS registry', () => {
         /no built-in component descriptor named 'Mirror'/,
       );
     } finally {
-      vi.doUnmock('./built-ins.ts');
+      vi.doUnmock('./default-components.ts');
       vi.resetModules();
     }
   });

@@ -1,26 +1,24 @@
 ---
 title: "Mermaid"
-description: "Diagram rendered from Mermaid source (flowchart, sequence, class, state, ER, gantt, pie). Authored exclusively as ` ```mermaid ` fenced code"
+description: "A Mermaid diagram: flowchart, sequence, class, state, ER, gantt or pie. In Markdown it is a `mermaid` code fence"
 keywords: "mermaid, diagram, flowchart, graph, sequence, sequencediagram, class, state, er, erdiagram, gantt, pie"
 ---
+
+In sequence diagrams, a raw `;` or `#` ends the message or label text. A comma, or the escapes `#59;` and `#35;`, keeps the text whole. A flowchart label with punctuation needs quotes: `A["label (with) punctuation"]`.
+
+If a write returns a Mermaid parse warning, fix the fence and write it again.
 
 ## Example
 
 <ComponentPreview>
   <Mermaid chart={`graph LR
-    Author((Author)) --> Editor[OK Editor]
-    Editor -- CRDT --> Server[(Hocuspocus)]
-    Server --> Agent{{AI Agent}}
-    Agent --> Editor`} />
+  A[Start] --> B[End]`} />
 </ComponentPreview>
 
-````text
+````md
 ```mermaid
 graph LR
-    Author((Author)) --> Editor[OK Editor]
-    Editor -- CRDT --> Server[(Hocuspocus)]
-    Server --> Agent{{AI Agent}}
-    Agent --> Editor
+  A[Start] --> B[End]
 ```
 ````
 
@@ -28,10 +26,8 @@ graph LR
 
 _No public props._
 
-_Also matches:_ `mermaid`, `diagram`, `flowchart`, `graph`, `sequence`, `sequencediagram`, `class`, `state`, `er`, `erdiagram`, `gantt`, `pie`, `chart`
-
 ## Author it
 
-Type `/mermaid` and enter the diagram in the source dialog, or write a `mermaid` code fence in source mode.
+Type `/mermaid` and enter the diagram in the source dialog, or write a `mermaid` code fence in source mode. You can also search the slash menu for `diagram`, `flowchart`, `graph`, `sequence`, `sequencediagram`, `class`, `state`, `er`, `erdiagram`, `gantt`, `pie` or `chart`.
 
 If the brain has `.mmd` or `.mermaid` files, the source dialog shows **Copy from a file**. It copies a file's diagram into the block. A later edit to the file does not change the copy.

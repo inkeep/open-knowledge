@@ -1,74 +1,32 @@
 ---
 title: "Callout"
-description: "Alert / admonition with 15 type variants — 5 GFM (note, tip, important, warning, caution) plus 10 extended (abstract, info, todo, success, question, failure, danger, bug, example, quote)"
+description: "A note, tip or warning that stands out. In Markdown it is a GitHub alert, such as `> [!NOTE]`"
 keywords: "note, tip, important, warning, caution, abstract, info, todo, success, question, failure, danger"
 ---
+
+The type is `note`, `tip`, `important`, `warning`, `caution`, `abstract`, `info`, `todo`, `success`, `question`, `failure`, `danger`, `bug`, `example` or `quote`, as in `> [!WARNING]`. Text after the marker is the title. A `+` or `-` right after the marker makes the callout foldable, open or closed at first: `> [!NOTE]+` or `> [!NOTE]-`.
+
+The icon and the color need the JSX form: `<Callout type="tip" icon="lucide:Rocket" color="#F05032">`. The icon is a Lucide name, and the color is a hex value.
 
 ## Example
 
 <ComponentPreview>
-  <CalloutPreview type="tip" title="Ship a good default">
-    Pick the type that matches the intent — <code>tip</code> for advice,
-    <code>warning</code> for things that can bite, <code>note</code> for
-    background context. The icon and accent color track the type automatically.
+  <CalloutPreview type="tip">
+    Save your work before you deploy.
   </CalloutPreview>
 </ComponentPreview>
 
 ```md
 > [!TIP]
-> Pick the type that matches the intent — `tip` for advice, `warning`
-> for things that can bite, `note` for background context.
+> Save your work before you deploy.
 ```
 
 ## Props
 
-<TypeTable
-  type={{
-  "type": {
-    description: "Callout variant",
-    type: "'note' | 'tip' | 'important' | 'warning' | 'caution' | 'abstract' | 'info' | 'todo' | 'success' | 'question' | 'failure' | 'danger' | 'bug' | 'example' | 'quote'",
-    required: false,
-    default: "note",
-  },
-  "title": {
-    description: "Optional heading shown above the body",
-    type: "string",
-    required: false,
-  },
-  "icon": {
-    description: "Custom lucide icon override (e.g. \\`lucide:Lightbulb\\`)",
-    type: "string",
-    required: false,
-  },
-  "color": {
-    description: "Optional accent color override (hex — e.g. \\`#F05032\\`)",
-    type: "string",
-    required: false,
-  },
-  "collapsible": {
-    description: "Render as a foldable \\`<details>\\`; in the blockquote form, \\`> [!TYPE]+\\` starts open and \\`> [!TYPE]-\\` starts closed",
-    type: "boolean",
-    required: false,
-    default: "false",
-  },
-  "defaultOpen": {
-    description: "When collapsible, start in the open state",
-    type: "boolean",
-    required: false,
-    default: "true",
-  },
-  "children": {
-    description: "Callout content",
-    type: "ReactNode",
-    required: true,
-  },
-}}
-/>
-
-_Also matches:_ `note`, `tip`, `important`, `warning`, `caution`, `abstract`, `info`, `todo`, `success`, `question`, `failure`, `danger`, `bug`, `example`, `quote`, `alert`, `admonition`, `callout`
+<ComponentTypeTable name="Callout" />
 
 ## Author it
 
-Type `/note` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source. For tag-specific options, use the `<Callout>` form in source mode.
+Type `/note` in the editor or write the block in source mode. You can also search the slash menu for `alert`, `admonition`, `callout` or a `type` value. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source. For tag-specific options, use the `<Callout>` form in source mode.
 
 To edit a callout title in place, click it. On a collapsible callout, a click on the title opens or closes the callout instead, so double-click the title to edit it. Press Enter or click away to keep the change, or press Escape to discard it.

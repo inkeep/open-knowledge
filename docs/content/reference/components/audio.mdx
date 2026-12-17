@@ -1,8 +1,10 @@
 ---
 title: "Audio"
-description: "HTML5 audio player with native controls"
+description: "An audio player with native controls"
 keywords: "audio, sound, music, mp3, podcast, player"
 ---
+
+When the wiki embed `![[interview.mp3]]` is alone in its paragraph, it shows the same player, with fewer props than the tag.
 
 ## Example
 
@@ -13,58 +15,16 @@ keywords: "audio, sound, music, mp3, podcast, player"
   />
 </ComponentPreview>
 
-```md
-![[podcast-episode.mp3]]
+```mdx
+<audio src="./media/interview.mp3" />
 ```
 
 ## Props
 
-<TypeTable
-  type={{
-  "src": {
-    description: "Audio source URL",
-    type: "string",
-    required: true,
-    default: "",
-  },
-  "controls": {
-    description: "Show native HTML5 audio controls (defaults to true)",
-    type: "boolean",
-    required: false,
-    default: "true",
-  },
-  "autoplay": {
-    description: "Begin playback as soon as possible (usually requires muted)",
-    type: "boolean",
-    required: false,
-  },
-  "title": {
-    description: "Native HTML title attribute (tooltip)",
-    type: "string",
-    required: false,
-  },
-  "muted": {
-    description: "Mute audio on load",
-    type: "boolean",
-    required: false,
-  },
-  "loop": {
-    description: "Restart from the beginning when playback ends",
-    type: "boolean",
-    required: false,
-  },
-  "preload": {
-    description: "Hint for how much of the audio to preload. Leave it out for the default, shown as Default in the Properties panel.",
-    type: "'none' | 'metadata' | 'auto'",
-    required: false,
-  },
-}}
-/>
-
-_Also matches:_ `audio`, `sound`, `music`, `mp3`, `podcast`, `player`
+<ComponentTypeTable name="audio" />
 
 ## Author it
 
-Type `/audio` in the editor or write the block in source mode. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source. For tag-specific options, use the `<audio>` form in source mode.
+Type `/audio` in the editor or write the block in source mode. You can also search the slash menu for `sound`, `music`, `mp3`, `podcast` or `player`. To see which fields you can edit, select the block and click its properties button at the top right. The fields depend on the syntax and source.
 
 An embed written as `![[song.mp3]]` in its own paragraph, with a blank line between it and other text, has its own Properties panel. There, `target` lists the files that this form can show, so you can point the embed at another file, and `alias` is its title.

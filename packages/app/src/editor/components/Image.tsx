@@ -38,7 +38,7 @@ export interface ImageProps {
   decoding?: 'sync' | 'async' | 'auto';
   fetchpriority?: 'high' | 'low' | 'auto';
   crossorigin?: '' | 'anonymous' | 'use-credentials';
-  referrerpolicy?: ImgHTMLAttributes<HTMLImageElement>['referrerPolicy'];
+  referrerpolicy?: string;
 }
 
 function resolveLoading(loading: 'eager' | 'lazy' | undefined): 'eager' | 'lazy' {
@@ -159,7 +159,7 @@ function ReadyImg(
     decoding: props.decoding,
     fetchPriority: props.fetchpriority,
     crossOrigin: props.crossorigin,
-    referrerPolicy: props.referrerpolicy,
+    referrerPolicy: props.referrerpolicy as ImgHTMLAttributes<HTMLImageElement>['referrerPolicy'],
   };
   if (noSource) {
     const retry = () => {

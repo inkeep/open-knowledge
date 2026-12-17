@@ -2,6 +2,7 @@ import type {
   AdvisoryWarning,
   AgentWriteMdSuccess,
   BrokenLinkReason,
+  ComponentPropWarning,
   ContentDivergenceWarning,
   ProblemType,
 } from '@inkeep/openknowledge-core';
@@ -388,6 +389,16 @@ function divergenceDetail(advisory: ContentDivergenceWarning): string {
   return `The write landed and is saved, but ${sizes}.${merged} Read the document again before the next edit.`;
 }
 
+function componentPropDetail({ component, problems, props }: ComponentPropWarning): string {
+  const found = problems.map(({ line, prop, value }) => {
+    const where = line === undefined ? `<${component}>` : `<${component}> on line ${line}`;
+    return value === undefined
+      ? `${where} has no prop ${prop}.`
+      : `${where} sets ${prop} to ${JSON.stringify(value)}, a value that ${component} does not allow.`;
+  });
+  return [...found, `${component} props:`, ...props].join('\n');
+}
+
 function publicEditWarning(advisory: AdvisoryWarning): Warning | undefined {
   switch (advisory.kind) {
     case 'content_divergence':
@@ -399,6 +410,8 @@ function publicEditWarning(advisory: AdvisoryWarning): Warning | undefined {
       };
     case 'disk_edit_reconciled':
       return { code: 'disk_edit_reconciled', detail: advisory.hint ?? RECONCILED_DETAIL };
+    case 'component_prop_invalid':
+      return { code: 'component_prop_invalid', detail: componentPropDetail(advisory) };
     case 'lint_violation':
     case 'not_applicable_filter':
     case 'link_check_deferred':

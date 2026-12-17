@@ -1,5 +1,7 @@
 import { validateMermaidFences } from '#optional-services';
 import type { AdviseDocument } from '../../../bash/exec-report.ts';
+import { componentPropWarnings } from '../../../component-prop-advice.ts';
+import { BUILT_IN_COMPONENTS } from '../../../component-reference.ts';
 import type { DocRegistry } from '../../../storage/providers.ts';
 import { createWriteAdvisor } from '../../../write-advisor.ts';
 import type { WriteAdvisoryTargets } from '../../../write-advisory-links.ts';
@@ -21,7 +23,7 @@ export function brainDocumentAdvisor(
       ...(advice.brokenLinkSuppression === undefined
         ? {}
         : { brokenLinkSuppression: advice.brokenLinkSuppression }),
-      warnings: render ?? [],
+      warnings: [...(render ?? []), ...componentPropWarnings(source, BUILT_IN_COMPONENTS)],
     };
   };
 }
