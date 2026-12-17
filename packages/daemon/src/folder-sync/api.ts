@@ -202,10 +202,10 @@ function classifyFolderSyncError(error: unknown, qualification?: 'edit-access'):
     return NO_ANSWER;
   if (failure.source === 'client') return { kind: 'invalid' };
   const status = failure.status ?? 500;
+  const retryAfterMs = publicApiRefusalRetryAfterMs(error, Date.now()) ?? null;
   if (failure.source === 'gateway') {
     if (status === 404) return { kind: 'route-missing' };
-    if (status >= 500 || status === 429)
-      return { kind: 'unavailable', cause: null, retryAfterMs: null };
+    if (status >= 500 || status === 429) return { kind: 'unavailable', cause: null, retryAfterMs };
     return { kind: 'malformed' };
   }
   if (failure.kind === 'client-outdated') return { kind: 'client-outdated' };
@@ -238,7 +238,6 @@ function classifyFolderSyncError(error: unknown, qualification?: 'edit-access'):
     };
   }
   if (cause === 'WRITE_OUTCOME_UNKNOWN') return { kind: 'unreachable', answered: true };
-  const retryAfterMs = publicApiRefusalRetryAfterMs(error, Date.now()) ?? null;
   if (cause === 'FOLDER_SYNC_UNAVAILABLE')
     return {
       kind: 'unavailable',

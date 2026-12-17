@@ -131,6 +131,7 @@ export interface StuckMark extends HeldStuckFacts {
   readonly shape?: ConflictShape | null;
   readonly detail?: string | null;
   readonly limitBytes?: number;
+  readonly retryAfterMs?: number;
   readonly attempts?: number;
   readonly trigger?: string;
   readonly originalOperationId?: string;
@@ -558,7 +559,7 @@ export class StuckRegistry {
         ...(origin !== undefined && { origin }),
         recovery,
       };
-      this.#applySchedule(entry, now);
+      this.#applySchedule(entry, now, input.retryAfterMs);
       this.#persist(entry, input.originalOperationId);
       countDocStuck(entry.reason, entry.owner);
       this.#emitStuck(entry);
@@ -659,7 +660,7 @@ export class StuckRegistry {
       this.#emitStuck(existing);
       return existing;
     } else if (!quiet) existing.attempts += 1;
-    this.#applySchedule(existing, now);
+    this.#applySchedule(existing, now, input.retryAfterMs);
     this.#persist(
       existing,
       input.originalOperationId,
@@ -1003,7 +1004,7 @@ export class StuckRegistry {
     entry.recovery = { ...entry.recovery, lifecycle: 'exhausted', outcome: limit };
   }
 
-  #applySchedule(entry: StuckEntry, now: number): void {
+  #applySchedule(entry: StuckEntry, now: number, retryAfterMs = 0): void {
     if (this.#suspendedRetries.has(entry.docId)) entry.owner = 'user';
     if (entry.recovery.outcome === 'identity-uncertain') {
       entry.recovery = { ...entry.recovery, lifecycle: 'blocked' };
@@ -1027,9 +1028,12 @@ export class StuckRegistry {
       entry.recovery = {
         ...entry.recovery,
         lifecycle: entry.owner !== 'system' ? 'blocked' : 'scheduled',
+        deadlineAtMs: entry.recovery.deadlineAtMs + retryAfterMs,
       };
     entry.nextRetryAtMs =
-      entry.owner === 'system' && !escalated ? now + this.#backoff(entry) : null;
+      entry.owner === 'system' && !escalated
+        ? now + Math.max(this.#backoff(entry), retryAfterMs)
+        : null;
   }
 
   #backoff(entry: StuckEntry): number {

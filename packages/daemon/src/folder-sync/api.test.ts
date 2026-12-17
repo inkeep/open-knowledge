@@ -136,6 +136,56 @@ describe('a folder sync write whose outcome the cloud lost', () => {
 });
 
 describe('a folder sync answer that asks for a wait', () => {
+  test.for([
+    ['a plain text', 'Too Many Requests', 'text/plain'],
+    ['an empty', null, 'text/plain'],
+    ['an unreadable JSON', '<html>Too Many Requests</html>', 'application/json'],
+  ] as const)(
+    'a gateway 429 with %s body keeps its Retry-After without claiming the cloud refused the write',
+    async ([, body, contentType]) => {
+      const api = createFolderSyncApi(
+        URL_OF_BRAIN,
+        createAuthenticatedTransport(
+          URL_OF_BRAIN,
+          async () => ({ authorization: 'Bearer test' }),
+          async () =>
+            new Response(body, {
+              status: 429,
+              headers: { 'Content-Type': contentType, 'Retry-After': '7' },
+            }),
+        ),
+      );
+      expect(await api.capabilities().catch(failureOf)).toEqual({
+        kind: 'unavailable',
+        cause: null,
+        retryAfterMs: 7_000,
+      });
+    },
+  );
+
+  test.for([502, 503] as const)(
+    'a gateway %i with a plain text body keeps its Retry-After',
+    async (status) => {
+      const api = createFolderSyncApi(
+        URL_OF_BRAIN,
+        createAuthenticatedTransport(
+          URL_OF_BRAIN,
+          async () => ({ authorization: 'Bearer test' }),
+          async () =>
+            new Response('Service Unavailable', {
+              status,
+              headers: { 'Content-Type': 'text/plain', 'Retry-After': '7' },
+            }),
+        ),
+      );
+      expect(await api.capabilities().catch(failureOf)).toEqual({
+        kind: 'unavailable',
+        cause: null,
+        retryAfterMs: 7_000,
+      });
+    },
+  );
+
   test.each([
     [503, 'FOLDER_SYNC_UNAVAILABLE', { cause: 'busy' }, '7', 7_000],
     [429, 'BRAIN_BUSY', {}, '3', 3_000],

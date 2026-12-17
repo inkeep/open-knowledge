@@ -112,6 +112,46 @@ describe('StuckRegistry', () => {
     });
   });
 
+  test('a first rate limit longer than the retry window keeps the incident retrying until the wait ends', () => {
+    const registry = build();
+    const wait = 15 * 60_000;
+    registry.mark({
+      docId: 'note',
+      relPath: 'note.md',
+      reason: 'cloud-rejected',
+      owner: 'system',
+      retryAfterMs: wait,
+    });
+    now += wait - 1;
+    registry.sweepEscalations();
+    expect(registry.get('note')).toMatchObject({ recovery: { lifecycle: 'scheduled' } });
+    expect(registry.dueForRetry(1)).toEqual([]);
+    now += 1;
+    registry.sweepEscalations();
+    expect(registry.dueForRetry(1)).toMatchObject([{ docId: 'note', attempts: 1 }]);
+  });
+
+  test('a second rate limit can outlast the local retry window and a restart', () => {
+    const registry = build();
+    const file = {
+      docId: 'note',
+      relPath: 'note.md',
+      reason: 'cloud-rejected',
+      owner: 'system',
+    } as const;
+    registry.mark(file);
+    now += 100;
+    const wait = 15 * 60_000;
+    registry.mark({ ...file, retryAfterMs: wait });
+    const restarted = build();
+    restarted.hydrate();
+    now += wait - 1;
+    restarted.sweepEscalations();
+    expect(restarted.dueForRetry(1)).toEqual([]);
+    now += 1;
+    expect(restarted.dueForRetry(1)).toMatchObject([{ docId: 'note', attempts: 2 }]);
+  });
+
   test('re-marking the same document keeps the incident id and bumps attempts', () => {
     const registry = build();
     const first = registry.mark({

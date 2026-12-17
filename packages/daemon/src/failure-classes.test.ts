@@ -310,6 +310,19 @@ describe('classifyFailure', () => {
     });
   });
 
+  test('a folder sync lookup the cloud rate limits before sending waits at most 15 minutes, whatever its Retry-After asks', () => {
+    expect(
+      classifyFailure(
+        new FolderSyncOperationFailedError(
+          'Too Many Requests',
+          { kind: 'unavailable', cause: 'rate-limited', retryAfterMs: 9_999_999_999_999_000 },
+          { beforeSend: true },
+        ),
+        'batch-op',
+      ),
+    ).toMatchObject({ reason: 'cloud-rejected', owner: 'system', retryAfterMs: 15 * 60_000 });
+  });
+
   test('a folder sync batch the cloud refuses to register retries on the budget even when the brain is full, since only a page create is held for a person', () => {
     const refusedRegistration = (reason: 'storage_full' | 'batch_active') =>
       new FolderSyncOperationFailedError(
