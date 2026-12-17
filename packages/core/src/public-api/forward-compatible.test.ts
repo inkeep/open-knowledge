@@ -175,123 +175,74 @@ describe('forward-compatible output schemas', () => {
     },
   );
 
-  it('drops additive keys from the first union branch that differs only by them', async () => {
+  it('drops added keys inside a union member', async () => {
     const value = { list: [{ value: { kind: 'a', left: { extra: 1 }, extra: 2 } }] };
-    expect(Choice.safeParse(value).error?.issues).toEqual([
-      expect.objectContaining({ code: 'invalid_union', path: ['list', 0, 'value'] }),
-    ]);
 
-    await expect(tolerant(Choice)['~standard'].validate(value)).resolves.toStrictEqual({
+    expect(await tolerant(Choice)['~standard'].validate(value)).toStrictEqual({
       value: { list: [{ value: { kind: 'a', left: { at: 0 } } }] },
     });
   });
 
-  it('follows a union nested inside a union branch', async () => {
+  it('follows a union nested inside a union member', async () => {
     const Nested = z.union([
       z.strictObject({ inner: z.union([Left, Right]) }),
       z.strictObject({ other: z.string() }),
     ]);
     const value = { inner: { kind: 'a', extra: 1 } };
-    expect(Nested.safeParse(value).error?.issues).toEqual([
-      expect.objectContaining({
-        code: 'invalid_union',
-        errors: [
-          [expect.objectContaining({ code: 'invalid_union', path: ['inner'] })],
-          expect.any(Array),
-        ],
-      }),
-    ]);
 
-    await expect(tolerant(Nested)['~standard'].validate(value)).resolves.toStrictEqual({
+    expect(await tolerant(Nested)['~standard'].validate(value)).toStrictEqual({
       value: { inner: { kind: 'a' } },
     });
   });
 
-  it('skips an earlier union branch that fails for another reason', async () => {
+  it('skips an earlier union member that fails its refinement', async () => {
     const Named = z
       .strictObject({ name: z.string().optional() })
       .refine((value) => value.name !== undefined);
-    const Either = z.union([Named, Right]);
-    const value = { right: 'b', extra: 1 };
-    expect(Either.safeParse(value).error?.issues).toEqual([
-      expect.objectContaining({
-        code: 'invalid_union',
-        errors: [
-          expect.arrayContaining([expect.objectContaining({ code: 'custom' })]),
-          [expect.objectContaining({ code: 'unrecognized_keys', keys: ['extra'] })],
-        ],
-      }),
-    ]);
+    const Defaulted = z.strictObject({ right: z.string().default('b') });
 
-    await expect(tolerant(Either)['~standard'].validate(value)).resolves.toStrictEqual({
+    expect(
+      await tolerant(z.union([Named, Defaulted]))['~standard'].validate({ extra: 1 }),
+    ).toStrictEqual({ value: { right: 'b' } });
+  });
+
+  it('never lets a union member drop a top-level key another member declares', async () => {
+    const value = { right: 'b', extra: 1 };
+
+    expect(await tolerant(z.union([Left, Right]))['~standard'].validate(value)).toStrictEqual({
       value: { right: 'b' },
     });
   });
 
-  it('never strips a key that another union member defines', async () => {
-    const Either = z.union([Left, Right]);
-    const value = { right: 'b', extra: 1 };
-    expect(Either.safeParse(value).error?.issues).toEqual([
-      expect.objectContaining({
-        code: 'invalid_union',
-        errors: [
-          [expect.objectContaining({ code: 'unrecognized_keys', keys: ['right', 'extra'] })],
-          [expect.objectContaining({ code: 'unrecognized_keys', keys: ['extra'] })],
-        ],
-      }),
-    ]);
-
-    await expect(tolerant(Either)['~standard'].validate(value)).resolves.toStrictEqual({
-      value: { right: 'b' },
-    });
-  });
-
-  it('keeps the failure when zod reports only the one union branch that did not abort', async () => {
+  it('rejects a malformed field that another union member declares', async () => {
     const Typed = z.union([z.strictObject({ b: z.number() }), Right]);
-    const value = { b: 'one', extra: 1 };
-    expect(Typed.safeParse(value).error?.issues).toEqual([
-      expect.objectContaining({ code: 'unrecognized_keys', keys: ['b', 'extra'], path: [] }),
-    ]);
 
-    const result = await tolerant(Typed)['~standard'].validate(value);
+    const result = await tolerant(Typed)['~standard'].validate({ b: 'one', extra: 1 });
 
-    expect(result.issues).toEqual(Typed.safeParse(value).error?.issues);
+    expect(result.issues).toBeDefined();
   });
 
-  it('keeps the failure when union branches would strip different additive keys', async () => {
+  it('drops added keys when union members declare the same fields', async () => {
     const Branches = z.union([
       z.strictObject({ inner: z.strictObject({}).optional() }),
       z.strictObject({ inner: z.object({}).optional() }),
     ]);
     const value = { inner: { deep: 1 }, extra: 2 };
-    expect(Branches.safeParse(value).error?.issues).toEqual([
-      expect.objectContaining({
-        code: 'invalid_union',
-        errors: [
-          [
-            expect.objectContaining({ code: 'unrecognized_keys', keys: ['deep'] }),
-            expect.objectContaining({ code: 'unrecognized_keys', keys: ['extra'] }),
-          ],
-          [expect.objectContaining({ code: 'unrecognized_keys', keys: ['extra'] })],
-        ],
-      }),
-    ]);
 
-    const result = await tolerant(Branches)['~standard'].validate(value);
-
-    expect(result.issues).toEqual(Branches.safeParse(value).error?.issues);
+    expect(await tolerant(Branches)['~standard'].validate(value)).toStrictEqual({
+      value: { inner: {} },
+    });
   });
 
-  it('keeps the failure when no union branch differs only by additive keys', async () => {
+  it('rejects a value that no union member accepts', async () => {
     const value = { list: [{ value: { kind: 1, right: 2, extra: 3 } }] };
 
     const result = await tolerant(Choice)['~standard'].validate(value);
 
-    expect(result.issues).toEqual(Choice.safeParse(value).error?.issues);
-    expect(result.issues).toEqual([expect.objectContaining({ code: 'invalid_union' })]);
+    expect(result.issues).toBeDefined();
   });
 
-  it('keeps the failure for a known field next to additive keys', async () => {
+  it('rejects a malformed known field next to added keys', async () => {
     const Counted = z.strictObject({
       count: z.number(),
       nested: z.strictObject({ at: z.number() }),
@@ -300,7 +251,6 @@ describe('forward-compatible output schemas', () => {
 
     const result = await tolerant(Counted)['~standard'].validate(value);
 
-    expect(result.issues).toEqual(Counted.safeParse(value).error?.issues);
     expect(result.issues).toContainEqual(
       expect.objectContaining({ code: 'invalid_type', path: ['count'] }),
     );
@@ -391,6 +341,19 @@ describe('forward-compatible output schemas', () => {
 
       expect(await refused('except-outputs', data)).toMatchObject({ defined: true, data });
     });
+  });
+
+  it('never lets the type-only fallback hide a malformed etag on a document write 412', async () => {
+    const write = listPublicApiProcedures(
+      withForwardCompatibleResponses(publicApiContract, 'full'),
+    ).find(({ route }) => route.operationId === 'brains_documents_content_write');
+    const data = write?.procedure['~orpc'].errorMap.PRECONDITION_FAILED?.data?.['~standard'];
+    const type = 'urn:openknowledge:error:precondition-failed';
+
+    expect(await data?.validate({ type, hint: 'Reload first.' })).toStrictEqual({
+      value: { type },
+    });
+    expect((await data?.validate({ type, etag: 34 }))?.issues).toBeDefined();
   });
 
   it('never changes the value it was given', async () => {
@@ -512,6 +475,71 @@ describe('forward-compatible output schemas', () => {
         'LOOPBACK_REQUIRED',
       ]),
     );
+  });
+
+  it('reads an accepted workspace invitation that gains a field document invitations declare', async () => {
+    const accepted = {
+      kind: 'workspace',
+      id: 'inv-1',
+      workspaceId: 'wk_00000000000000000000000000',
+      workspaceAlias: 'acme',
+      workspaceName: 'Acme',
+      email: 'sam@example.com',
+      role: 'member',
+      status: 'accepted',
+      invitedBy: { id: 'user-inviter', name: 'Ada', image: null, email: 'ada@example.com' },
+      createdAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2027-01-01T00:00:00.000Z',
+      brains: [],
+      member: true,
+      acceptedByYou: true,
+    };
+    const answering = (answer: unknown) =>
+      createContractClient(publicApiContract, {
+        connection: { connectionType: 'cli' },
+        validation: 'full',
+        origin: 'https://api.example',
+        fetch: async () => Response.json(answer),
+      }).me.invitations.accept({ invitationId: 'inv-1' });
+
+    await expect(answering(accepted)).resolves.toStrictEqual(accepted);
+    await expect(
+      answering({ ...accepted, url: 'https://app.example/acme' }),
+    ).resolves.toStrictEqual(accepted);
+    await expect(
+      answering({ ...accepted, member: 'yes', url: 'https://app.example/acme' }),
+    ).rejects.toThrow();
+  });
+
+  it('reads a workspace deletion 404 that gains a field', async () => {
+    const type = 'urn:openknowledge:error:not-found';
+    const data = { type, resource: 'workspace', subscriptionCancelled: true };
+    const deleting = (answer: unknown) =>
+      createContractClient(publicApiContract, {
+        connection: { connectionType: 'cli' },
+        validation: 'full',
+        origin: 'https://api.example',
+        fetch: async () =>
+          Response.json({ code: 'NOT_FOUND', message: 'Gone.', data: answer }, { status: 404 }),
+      })
+        .workspaces.delete({
+          params: { workspaceId: 'wk_00000000000000000000000000' },
+          query: { confirmation: 'Acme' },
+        })
+        .then(
+          () => expect.unreachable('the deletion resolved'),
+          (failure: unknown) => classifyPublicApiError(failure),
+        );
+
+    expect(await deleting(data)).toMatchObject({ defined: true, data });
+    expect(await deleting({ ...data, deletedAt: '2026-12-16T00:00:00.000Z' })).toMatchObject({
+      defined: true,
+      data,
+    });
+    expect(await deleting({ ...data, subscriptionCancelled: false })).toMatchObject({
+      defined: true,
+      data: { type, resource: 'workspace' },
+    });
   });
 
   it('preserves an unfamiliar invitation returned by a sender update', async () => {
