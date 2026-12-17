@@ -1,5 +1,9 @@
 import * as z from 'zod';
-import { COMMENT_THREAD_STATUSES, COMMENT_VISIBILITIES } from '../comments/v1-contract.ts';
+import {
+  COMMENT_BODY_MAX_LENGTH,
+  COMMENT_THREAD_STATUSES,
+  COMMENT_VISIBILITIES,
+} from '../comments/v1-contract.ts';
 import { ARCHIVE_MAX_TEXT_BYTES, documentSourceBytes } from '../constants/cloud.ts';
 import { CLOUD_UPLOAD_IDLE_EXPIRY_MS } from '../constants/upload.ts';
 import { DocumentEpochSchema, type ResourceIdKind, ResourceIdSchemas } from '../resource-ids.ts';
@@ -9,6 +13,8 @@ import { nullableTimestampInputSchema, timestampInputSchema } from './timestamps
 
 export const MAX_NEW_IMPORTED_DOCUMENT_ID_BYTES = 2048;
 
+export const IMPORT_COMMENT_TARGET_MAX_BYTES = 256 * 1024;
+export const IMPORT_SKILL_BASELINE_METADATA_MAX_BYTES = 512 * 1024;
 export const IMPORT_FORMAT_VERSION = 3;
 export const UNSEALED_IMPORT_EXPIRY_MS = CLOUD_UPLOAD_IDLE_EXPIRY_MS;
 export const CATALOG_EVENT_OPERATIONS = [
@@ -19,9 +25,21 @@ export const CATALOG_EVENT_OPERATIONS = [
   'restore',
 ] as const;
 
+const utf8Limit = (maxBytes: number) => `At most ${maxBytes} UTF-8 bytes.`;
+const utf8Text = (maxBytes: number) =>
+  z
+    .string()
+    .max(maxBytes, { error: utf8Limit(maxBytes), abort: true })
+    .refine((value) => documentSourceBytes(value) <= maxBytes, { error: utf8Limit(maxBytes) });
+const archiveTextLimit = utf8Limit(ARCHIVE_MAX_TEXT_BYTES);
+const archiveText = utf8Text(ARCHIVE_MAX_TEXT_BYTES);
 const text = (description: string) => z.string().meta({ description });
 const nonEmpty = (description: string) => z.string().min(1).meta({ description });
 const nullableText = (description: string) => z.string().nullable().meta({ description });
+const segmentText = (description: string) =>
+  archiveText.min(1).meta({ description: `${description} ${archiveTextLimit}` });
+const nullableSegmentText = (description: string) =>
+  archiveText.nullable().meta({ description: `${description} ${archiveTextLimit}` });
 const whole = (description: string) => z.number().int().nonnegative().meta({ description });
 const fromOne = (description: string) => z.number().int().positive().meta({ description });
 const rank = (description: string) => z.number().int().nullable().meta({ description });
@@ -40,9 +58,11 @@ const epoch = (description: string) => DocumentEpochSchema.meta({ description })
 
 const parentFolderId = () => nullableId('folder', 'Parent folder ID, or `null` at the brain root.');
 const entryName = (what: string) =>
-  nonEmpty(`Name of the ${what}. Use one path segment. The names \`.\` and \`..\` are reserved.`);
+  segmentText(
+    `Name of the ${what}. Use one path segment. The names \`.\` and \`..\` are reserved.`,
+  );
 const nameFold = () =>
-  nullableText('Exported `name` in Unicode NFC form, or `null` if unavailable.');
+  nullableSegmentText('Exported `name` in Unicode NFC form, or `null` if unavailable.');
 const sortFields = () => ({
   sortKey: nullableBytes('Exported natural sort key, or `null` if not precomputed.'),
   sortUnicodeKey: nullableBytes(
@@ -52,13 +72,6 @@ const sortFields = () => ({
   sortLowerRank: rank('Exported lowercase-first sort rank, or `null` if not precomputed.'),
 });
 const principalId = (description: string) => nonEmpty(`Principal ID of ${description}`);
-const archiveTextLimit = `At most ${ARCHIVE_MAX_TEXT_BYTES} UTF-8 bytes.`;
-const archiveText = z
-  .string()
-  .max(ARCHIVE_MAX_TEXT_BYTES, { error: archiveTextLimit, abort: true })
-  .refine((value) => documentSourceBytes(value) <= ARCHIVE_MAX_TEXT_BYTES, {
-    error: archiveTextLimit,
-  });
 const updateEpoch = () => epoch('Must match `currentEpoch` of the imported document.');
 export const IMPORT_WRITER_FIELD_MAX_LENGTH = 1024;
 const recorded = (description: string) =>
@@ -118,11 +131,13 @@ export const IMPORT_RECORD_SCHEMAS = {
         `Exported document ID: one path segment of up to ${MAX_NEW_IMPORTED_DOCUMENT_ID_BYTES} UTF-8 bytes, without whitespace, control characters, slashes, backslashes, colons or \`#\`, and not \`.\` or \`..\`. \`document:<brain ID>_<document ID>\` must fit in ${MAX_DOCUMENT_AUTHORIZATION_OBJECT_CODE_POINTS} code points.`,
       ),
       parentFolderId: parentFolderId(),
-      name: nonEmpty(
+      name: segmentText(
         'Single-segment filename with extension (e.g. `notes.md` or `config.yaml`). `.md` and `.mdx` import as Markdown documents (valid without extension); others as text documents. `.` and `..` are invalid.',
       ),
       nameFold: nameFold(),
-      sortExtension: text('File extension used for sorting in the export.'),
+      sortExtension: archiveText.meta({
+        description: `File extension used for sorting in the export. ${archiveTextLimit}`,
+      }),
       ...sortFields(),
       contentModifiedAt: timestampInputSchema('When the document’s content last changed.'),
       currentEpoch: epoch('GUID identifying the current document history.'),
@@ -137,7 +152,7 @@ export const IMPORT_RECORD_SCHEMAS = {
       id: id('symlink', 'Unique symbolic link ID from the export.'),
       parentFolderId: parentFolderId(),
       name: entryName('link'),
-      nameFold: nonEmpty('Lowercase `name` in Unicode NFC form, as exported.'),
+      nameFold: segmentText('Lowercase `name` in Unicode NFC form, as exported.'),
       target: nonEmpty('Relative target path.'),
       targetKind: z.enum(SYMLINK_TARGET_KINDS).meta({
         description:
@@ -173,7 +188,9 @@ export const IMPORT_RECORD_SCHEMAS = {
       documentSequence: z.number().int().nonnegative().nullable().meta({
         description: 'Associated `document_update` sequence number, or `null` if none.',
       }),
-      summary: nullableText('Author’s change summary, or `null` if none.'),
+      summary: archiveText.nullable().meta({
+        description: `Author’s change summary, or \`null\` if none. ${archiveTextLimit}`,
+      }),
       createdAt: timestampInputSchema('When the event was recorded.'),
       ...writerAttribution(),
     })
@@ -214,7 +231,11 @@ export const IMPORT_RECORD_SCHEMAS = {
     .strictObject({
       id: id('commentThread', 'Unique comment thread ID from the export.'),
       documentId: id('document', 'Document containing the thread.'),
-      target: nonEmpty('Thread location as a JSON string from the export.'),
+      target: utf8Text(IMPORT_COMMENT_TARGET_MAX_BYTES)
+        .min(1)
+        .meta({
+          description: `Thread location as a JSON string from the export. ${utf8Limit(IMPORT_COMMENT_TARGET_MAX_BYTES)}`,
+        }),
       visibility: z.enum(COMMENT_VISIBILITIES).meta({
         description:
           '`shared` threads are visible to anyone with comment access to the document. Imported `private` threads go to the destination owner, who alone sees them. Threads an agent started are dropped at seal.',
@@ -235,7 +256,12 @@ export const IMPORT_RECORD_SCHEMAS = {
       id: id('commentMessage', 'Unique comment message ID from the export.'),
       threadId: id('commentThread', 'Parent comment thread ID.'),
       createdBy: principalId('the user or agent who wrote the message.'),
-      body: text('Text of the message.'),
+      body: z
+        .string()
+        .max(COMMENT_BODY_MAX_LENGTH)
+        .meta({
+          description: `Text of the message. At most ${COMMENT_BODY_MAX_LENGTH} characters.`,
+        }),
       createdAt: timestampInputSchema('When the message was written.'),
       updatedAt: nullableTimestampInputSchema(
         'When the message was last edited, or `null` if unedited.',
@@ -255,7 +281,11 @@ export const IMPORT_RECORD_SCHEMAS = {
       id: id('historyCapture', 'Unique skill baseline ID from the export.'),
       subjectKey: text('Key identifying the skill.'),
       path: text('Path of the skill when the baseline was taken.'),
-      metadata: nonEmpty('Baseline metadata as a JSON string.'),
+      metadata: utf8Text(IMPORT_SKILL_BASELINE_METADATA_MAX_BYTES)
+        .min(1)
+        .meta({
+          description: `Baseline metadata as a JSON string. ${utf8Limit(IMPORT_SKILL_BASELINE_METADATA_MAX_BYTES)}`,
+        }),
       bytes: bytes('Baseline or its first chunk if `chunkCount` exceeds 1.'),
       byteLength: whole('Size of the whole baseline in bytes.'),
       chunkCount: fromOne(

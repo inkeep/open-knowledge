@@ -3944,6 +3944,9 @@ msgstr "留言無法確認你的帳戶。"
 msgid "Comments matching \"{query}\""
 msgstr "符合 \"{query}\" 的註解"
 
+msgid "Comments too long for the cloud"
+msgstr "註解過長，無法移到雲端"
+
 msgid "Comments, links, search and other brain data"
 msgstr "留言、連結、搜尋及其他大腦資料"
 

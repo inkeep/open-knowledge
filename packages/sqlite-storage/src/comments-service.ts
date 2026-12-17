@@ -16,6 +16,7 @@ import {
   type CommentTokenPart,
   type CommentWriter,
   commentOperationTarget,
+  commentTextLength,
   commentTimestamps,
   escapeCommentTokenText,
   isUserMentionId,
@@ -299,7 +300,7 @@ function decodeMessage(
     return {
       ...message,
       body:
-        body.length > COMMENT_BODY_MAX_LENGTH || !readableTextPreserved
+        commentTextLength(body) > COMMENT_BODY_MAX_LENGTH || !readableTextPreserved
           ? 'Comment unavailable'
           : body,
       resolvedMentions: [],

@@ -12659,6 +12659,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "body": {
+                    "maxLength": 10000,
                     "minLength": 1,
                     "type": "string"
                   },
@@ -12705,13 +12706,16 @@
                             "type": "string"
                           },
                           "prefix": {
+                            "maxLength": 1000,
                             "type": "string"
                           },
                           "quote": {
+                            "maxLength": 65536,
                             "minLength": 1,
                             "type": "string"
                           },
                           "suffix": {
+                            "maxLength": 1000,
                             "type": "string"
                           }
                         },
@@ -12724,6 +12728,7 @@
                         "additionalProperties": false,
                         "properties": {
                           "key": {
+                            "maxLength": 1000,
                             "minLength": 1,
                             "type": "string"
                           },
@@ -12735,6 +12740,7 @@
                             "items": {
                               "anyOf": [
                                 {
+                                  "maxLength": 1000,
                                   "minLength": 1,
                                   "type": "string"
                                 },
@@ -12745,6 +12751,7 @@
                                 }
                               ]
                             },
+                            "maxItems": 32,
                             "type": "array"
                           }
                         },
@@ -12755,8 +12762,7 @@
                         ],
                         "type": "object"
                       }
-                    ],
-                    "x-openknowledge-closed-union": true
+                    ]
                   },
                   "visibility": {
                     "enum": [
@@ -12839,6 +12845,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "body": {
+                    "maxLength": 10000,
                     "minLength": 1,
                     "type": "string"
                   },
@@ -12867,6 +12874,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "body": {
+                    "maxLength": 10000,
                     "minLength": 1,
                     "type": "string"
                   },

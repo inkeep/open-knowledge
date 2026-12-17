@@ -80,16 +80,23 @@ export type BrainRequestRefusalAnswer = z.input<typeof BrainRequestRefusalSchema
 
 type BodyAttributionField = Exclude<keyof typeof agentIdentityFields, 'agentId' | 'agentName'>;
 
+const IDENTITY_SHORTENED = 'Longer values are shortened to 128 characters.';
+
 export const WriteAttributionShape = {
   summary: summaryField.meta({
-    description: 'Brief summary of the change shown in the brain’s history.',
+    description:
+      'Brief summary of the change shown in the brain’s history. Longer summaries are shortened to 80 characters.',
   }),
   colorSeed: agentIdentityFields.colorSeed.meta({
-    description: 'Seed for the color that marks the agent in the editor.',
+    description: `Seed for the color that marks the agent in the editor. ${IDENTITY_SHORTENED}`,
   }),
-  clientName: agentIdentityFields.clientName.meta({ description: 'Name of the agent client.' }),
+  clientName: agentIdentityFields.clientName.meta({
+    description: `Name of the agent client. ${IDENTITY_SHORTENED}`,
+  }),
   clientVersion: agentIdentityFields.clientVersion.meta({
-    description: 'Version of the agent client.',
+    description: `Version of the agent client. ${IDENTITY_SHORTENED}`,
   }),
-  label: agentIdentityFields.label.meta({ description: 'Label for the agent session.' }),
+  label: agentIdentityFields.label.meta({
+    description: `Label for the agent session. ${IDENTITY_SHORTENED}`,
+  }),
 } satisfies Record<'summary' | BodyAttributionField, z.ZodType>;

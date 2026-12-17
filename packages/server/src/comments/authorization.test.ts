@@ -700,6 +700,70 @@ describe('one author rule for people and their agents', () => {
     expect(store.applyOperation).not.toHaveBeenCalled();
     expect(store.editMessage).not.toHaveBeenCalled();
   });
+
+  test.for([
+    { text: '5,001 emoji, which is 10,002 UTF-16 units', body: '😀'.repeat(5_001), written: true },
+    { text: '10,000 emoji', body: '😀'.repeat(10_000), written: true },
+    { text: '10,001 emoji', body: '😀'.repeat(10_001), written: false },
+  ])(
+    'a reply of $text is measured in characters, as the published limit is',
+    async ({ body, written }) => {
+      const { providers, store } = providersFor(threadWith(context.actor.id));
+      const answer = await providers.applyOperation?.(context, {
+        kind: 'reply',
+        operationId: '00000000-0000-4000-8000-000000000009',
+        threadId: 't',
+        payload: { body },
+      });
+      if (written) expect(store.applyOperation).toHaveBeenCalled();
+      else {
+        expect(answer).toEqual({ ok: false, reason: 'too-large' });
+        expect(store.applyOperation).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  test.for([
+    { field: 'key', key: 'k'.repeat(1_001), path: [] },
+    { field: 'path length', key: 'owners', path: Array.from({ length: 33 }, () => 0) },
+    { field: 'path key', key: 'owners', path: ['p'.repeat(1_001)] },
+  ])(
+    'a property thread whose $field is over its limit is refused before any write',
+    async ({ key, path }) => {
+      const { providers, store } = providersFor(threadWith(context.actor.id));
+      expect(
+        await providers.applyOperation?.(context, {
+          kind: 'create',
+          operationId: '00000000-0000-4000-8000-000000000007',
+          payload: {
+            documentId: 'doc',
+            body: 'Who owns this?',
+            target: { kind: 'property', key, path },
+            visibility: 'shared',
+          },
+        }),
+      ).toEqual({ ok: false, reason: 'too-large' });
+      expect(store.applyOperation).not.toHaveBeenCalled();
+    },
+  );
+
+  test('a property thread exactly at every limit is written', async () => {
+    const { providers, store } = providersFor(threadWith(context.actor.id));
+    const target = {
+      kind: 'property' as const,
+      key: 'k'.repeat(1_000),
+      path: Array.from({ length: 32 }, (_, index) => `${index}`.padEnd(1_000, 'p')),
+    };
+    await providers.applyOperation?.(context, {
+      kind: 'create',
+      operationId: '00000000-0000-4000-8000-000000000008',
+      payload: { documentId: 'doc', body: 'Who owns this?', target, visibility: 'shared' },
+    });
+    expect(store.applyOperation).toHaveBeenCalledWith(
+      context.actor.id,
+      expect.objectContaining({ payload: expect.objectContaining({ target }) }),
+    );
+  });
 });
 
 test('a listing page asks the store for one row past the limit and returns a cursor after it', async () => {

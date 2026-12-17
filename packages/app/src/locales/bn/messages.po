@@ -3944,6 +3944,9 @@ msgstr "মন্তব্য আপনার অ্যাকাউন্ট ন
 msgid "Comments matching \"{query}\""
 msgstr "\"{query}\"-এর সাথে মেলে এমন মন্তব্য"
 
+msgid "Comments too long for the cloud"
+msgstr "ক্লাউডের জন্য খুব দীর্ঘ মন্তব্য"
+
 msgid "Comments, links, search and other brain data"
 msgstr "মন্তব্য, লিংক, সার্চ ও ব্রেইনের অন্যান্য ডেটা"
 

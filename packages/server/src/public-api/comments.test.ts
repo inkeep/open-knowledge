@@ -1335,22 +1335,123 @@ describe('agent attribution and document paths on comment writes', () => {
       body: 'x'.repeat(COMMENT_BODY_MAX_LENGTH + 1),
     },
   ])(
-    'an agent create whose $field is longer than a comment accepts is refused as too large without reading the document',
+    'an agent create whose $field is longer than a comment accepts is refused as invalid without reading the document',
     async ({ target, body }) => {
       const readDoc = vi.fn(documents.readDoc);
-      const { handler } = fixture(true, {}, async () => signedIn, registry, { readDoc });
+      const { handler, applyOperation } = fixture(true, {}, async () => signedIn, registry, {
+        readDoc,
+      });
       const answer = await post(
         handler,
         { documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73', target, body },
         'claude',
       );
       expect({ status: answer.status, body: await answer.json() }).toMatchObject({
-        status: 413,
-        body: { code: 'PAYLOAD_TOO_LARGE', data: { committed: false } },
+        status: 400,
+        body: { code: 'BAD_REQUEST' },
       });
       expect(readDoc).not.toHaveBeenCalled();
+      expect(applyOperation).not.toHaveBeenCalled();
     },
   );
+
+  const send = (
+    handler: (request: Request) => Promise<Response>,
+    method: 'POST' | 'PATCH',
+    path: string,
+    body: Record<string, unknown>,
+  ) =>
+    handler(
+      new Request(`${ORIGIN}/v1/brains/local/comments/${path}`, {
+        method,
+        headers: { 'openknowledge-connection-type': 'cli', 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    );
+
+  test.for([
+    {
+      write: 'a reply',
+      method: 'POST',
+      path: 'thread-3/messages',
+      extra: { idempotencyKey: crypto.randomUUID() },
+    },
+    { write: 'an edit', method: 'PATCH', path: 'thread-3/messages/message-1', extra: {} },
+  ] as const)(
+    '$write whose body is longer than a comment accepts is refused as invalid and stores nothing',
+    async ({ method, path, extra }) => {
+      const editMessage = vi.fn<CommentsApiProviders['editMessage']>(async (_context, command) => ({
+        ok: true,
+        thread: {
+          ...stored(3),
+          messages: [storedMessage('thread-3', 'message-1', command.body)],
+        },
+      }));
+      const { handler, applyOperation } = fixture(true, { editMessage }, async () => signedIn);
+      const answer = await send(handler, method, path, {
+        body: 'x'.repeat(COMMENT_BODY_MAX_LENGTH + 1),
+        ...extra,
+      });
+      expect({ status: answer.status, body: await answer.json() }).toMatchObject({
+        status: 400,
+        body: { code: 'BAD_REQUEST' },
+      });
+      expect(applyOperation).not.toHaveBeenCalled();
+      expect(editMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  test('a create, reply and edit exactly at every comment text limit are written', async () => {
+    const editMessage = vi.fn<CommentsApiProviders['editMessage']>(async (_context, command) => ({
+      ok: true,
+      thread: { ...stored(3), messages: [storedMessage('thread-3', 'message-1', command.body)] },
+    }));
+    const { handler, applyOperation } = fixture(
+      true,
+      { editMessage },
+      async () => signedIn,
+      registry,
+      documents,
+    );
+    const body = 'x'.repeat(COMMENT_BODY_MAX_LENGTH);
+    const target = {
+      kind: 'text',
+      quote: 'q'.repeat(COMMENT_QUOTE_MAX_LENGTH),
+      prefix: 'p'.repeat(COMMENT_CONTEXT_MAX_LENGTH),
+      suffix: 's'.repeat(COMMENT_CONTEXT_MAX_LENGTH),
+    };
+    const answers = [
+      await post(handler, { documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73', target, body }),
+      await send(handler, 'POST', 'thread-3/messages', {
+        body,
+        idempotencyKey: crypto.randomUUID(),
+      }),
+      await send(handler, 'PATCH', 'thread-3/messages/message-1', { body }),
+    ];
+    expect(answers.map((answer) => answer.status)).toEqual([201, 201, 200]);
+    expect(applyOperation.mock.calls.map((call) => call[1])).toEqual([
+      expect.objectContaining({
+        kind: 'create',
+        payload: expect.objectContaining({ body, target }),
+      }),
+      expect.objectContaining({ kind: 'reply', payload: { body } }),
+    ]);
+    expect(editMessage.mock.calls[0]?.[1]).toMatchObject({ body });
+  });
+
+  test('a stored message longer than a new comment may be still reads back in full', async () => {
+    const body = 'x'.repeat(COMMENT_BODY_MAX_LENGTH * 2);
+    const { client } = fixture(true, {
+      read: async () => ({
+        ok: true,
+        thread: { ...stored(3), messages: [storedMessage('thread-3', 'message-1', body)] },
+      }),
+    });
+    const ref = { brainId: 'local', threadId: 'thread-3' };
+    const thread = await client.brains.comments.get(ref);
+    const message = await client.brains.comments.messages.get({ ...ref, messageId: 'message-1' });
+    expect([thread.messages[0]?.body, message.body]).toEqual([body, body]);
+  });
 
   test('a hosted connector without a session name is still an agent and must quote a passage', async () => {
     const hosted = {
@@ -1415,6 +1516,65 @@ describe('agent attribution and document paths on comment writes', () => {
       ).status,
     ).toBe(201);
     expect(applyOperation.mock.calls[0]?.[0]).not.toHaveProperty('agent');
+  });
+
+  test.for([
+    { field: 'key', target: { kind: 'property', key: 'k'.repeat(1_001), path: [] } },
+    {
+      field: 'path length',
+      target: { kind: 'property', key: 'owners', path: Array.from({ length: 33 }, () => 0) },
+    },
+    {
+      field: 'path key',
+      target: { kind: 'property', key: 'owners', path: ['p'.repeat(1_001)] },
+    },
+  ])(
+    'a create whose property target $field is over its limit is refused as invalid and stores nothing',
+    async ({ target }) => {
+      const { handler, applyOperation } = fixture(
+        true,
+        {},
+        async () => signedIn,
+        registry,
+        documents,
+      );
+      const answer = await post(handler, { documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73', target });
+      expect({ status: answer.status, body: await answer.json() }).toMatchObject({
+        status: 400,
+        body: { code: 'BAD_REQUEST' },
+      });
+      expect(applyOperation).not.toHaveBeenCalled();
+    },
+  );
+
+  test('a create whose property target is exactly at every limit is written', async () => {
+    const { handler, applyOperation } = fixture(
+      true,
+      {},
+      async () => signedIn,
+      registry,
+      documents,
+    );
+    const target = {
+      kind: 'property',
+      key: 'k'.repeat(1_000),
+      path: Array.from({ length: 32 }, (_, index) => `${index}`.padEnd(1_000, 'p')),
+    };
+    const answer = await post(handler, { documentId: 'doc_01m7p56r9wf3jtg6dpvx1etd73', target });
+    expect(answer.status).toBe(201);
+    expect(applyOperation.mock.calls[0]?.[1]).toMatchObject({
+      kind: 'create',
+      payload: { target },
+    });
+  });
+
+  test('a stored property thread whose key is longer than a new comment may use still reads back', async () => {
+    const target = { kind: 'property' as const, key: 'k'.repeat(5_000), path: ['p'.repeat(5_000)] };
+    const { client } = fixture(true, {
+      read: async () => ({ ok: true, thread: { ...stored(1), target } }),
+    });
+    const thread = await client.brains.comments.get({ brainId: 'local', threadId: 'thread-1' });
+    expect(thread.target).toEqual(target);
   });
 
   test('lists and creates by path, and refuses both or neither of documentId and path', async () => {

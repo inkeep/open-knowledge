@@ -40,6 +40,8 @@ export {
 export {
   COMMENT_BODY_MAX_LENGTH,
   COMMENT_CONTEXT_MAX_LENGTH,
+  COMMENT_PROPERTY_KEY_MAX_LENGTH,
+  COMMENT_PROPERTY_PATH_MAX_ITEMS,
   COMMENT_QUOTE_MAX_LENGTH,
   COMMENT_THREAD_STATUSES,
   COMMENT_VISIBILITIES,
@@ -86,6 +88,7 @@ export {
   CreateCommentThreadRequestSchema,
   commentAnswerFilledIn,
   commentDocName,
+  commentTextLength,
   commentThreadFilledIn,
   commentThreadStatusOf,
   commentTimestamps,

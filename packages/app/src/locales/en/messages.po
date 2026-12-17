@@ -3944,6 +3944,9 @@ msgstr "Comments couldn’t confirm your account."
 msgid "Comments matching \"{query}\""
 msgstr "Comments matching \"{query}\""
 
+msgid "Comments too long for the cloud"
+msgstr "Comments too long for the cloud"
+
 msgid "Comments, links, search and other brain data"
 msgstr "Comments, links, search and other brain data"
 
