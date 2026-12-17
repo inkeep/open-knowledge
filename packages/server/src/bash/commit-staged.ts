@@ -54,6 +54,7 @@ import type {
   CollaborationPersistence,
   CommittedCommand,
   CommittedDocumentVersion,
+  DocumentMutationCondition,
   ExecCatalogPlan,
   ExecCatalogRefusal,
   ExecCatalogRequest,
@@ -383,6 +384,7 @@ export async function stagedUpdate(
 
 export interface StagedCommitRequest {
   readonly changes: StagedChanges;
+  readonly documentCondition?: DocumentMutationCondition;
   readonly deletes?: 'trash' | 'none';
   readonly actionAccess?: BrainActionAccess;
   readonly onAuthorizedWrite?: () => void;
@@ -754,6 +756,7 @@ async function commitStoredChanges(
     renamedDocs: renames.map((rename) => ({
       from: rename.from,
       to: rename.to,
+      ...(request.documentCondition && { assertContent: request.documentCondition.assertContent }),
       ...(rename.expectedId === undefined ? {} : { expectedId: rename.expectedId }),
     })),
     createdFolders: catalog.createdFolders,
@@ -913,6 +916,7 @@ async function commitStoredChanges(
           staged.destroy();
         }
       }
+      if (request.documentCondition) await request.documentCondition.assertCurrent();
       authority?.assertCurrent();
       if (mutating && request.flash !== undefined && changes.documents.length > 0) {
         if (writer !== undefined)

@@ -269,7 +269,6 @@ const router = os.router({
         document: documentMetadata(input.path),
         etag: '"r1"',
         summary: null,
-        warnings: [],
         brokenLinks: [],
         brokenLinkSuppression: null,
         hints: [],
@@ -334,6 +333,48 @@ async function serve(request: Request): Promise<Response> {
 }
 
 const server = createServer(getRequestListener(serve, { overrideGlobalObjects: false }));
+
+test('If-Match on collection POST runs after authorization and input validation', async () => {
+  const create = (condition: string, content: unknown, authorized = true) =>
+    serve(
+      new Request(`http://localhost/v1/brains/${BRAIN}/documents`, {
+        method: 'POST',
+        headers: {
+          ...(authorized ? AUTHORIZED : {}),
+          'content-type': 'application/json',
+          'if-match': condition,
+        },
+        body: JSON.stringify({ path: 'alpha.md', content }),
+      }),
+    );
+  expect((await create('"old"', 'text', false)).status).toBe(401);
+  expect((await create('"old"', 42)).status).toBe(400);
+  expect((await create('"old"', 'text')).status).toBe(412);
+  expect((await create('*', 'text')).status).toBe(201);
+});
+
+test('a stale If-Match overrides the slide source cache response', async () => {
+  const read = (tag: string) =>
+    sendAs('conditional-deck', `/v1/brains/${BRAIN}/documents/${ALPHA_ID}/slide-source`, {
+      headers: { 'if-match': tag, 'if-none-match': '"r1"' },
+    });
+  expect((await read('"r1"')).status).toBe(304);
+  expect((await read('"old"')).status).toBe(412);
+});
+
+test('If-Match on an untagged GET preserves normal failures and requires an existing representation for *', async () => {
+  const read = (path: string, value: string, authorized = true) =>
+    serve(
+      new Request(`http://localhost/v1/brains/${BRAIN}/documents/content?path=${path}`, {
+        headers: { ...(authorized ? AUTHORIZED : {}), 'if-match': value },
+      }),
+    );
+  expect((await read('alpha.md', '*')).status).toBe(200);
+  expect((await read('alpha.md', '"r1"')).status).toBe(412);
+  expect((await read('missing.md', '"r1"')).status).toBe(404);
+  expect((await read('missing.md', '*')).status).toBe(404);
+  expect((await read('alpha.md', '"r1"', false)).status).toBe(401);
+});
 let origin = '';
 
 beforeAll(async () => {

@@ -22,7 +22,12 @@ import type {
 import type { DocRegistry, NamespaceRepository, StoredFileRow } from '../storage/providers.ts';
 import type { BrainRequestContext } from './brain-authorization.ts';
 import { type BrainFamilyOptions, brainFamily } from './family.ts';
-import { answeringCreatedOrExisting, withoutRetryAfter, withRetryAfter } from './handler.ts';
+import {
+  answeringCreatedOrExisting,
+  enforceIfMatch,
+  withoutRetryAfter,
+  withRetryAfter,
+} from './handler.ts';
 import { localV1Routes } from './local-v1-routes.ts';
 
 export interface LocalUploadsPublicApiOptions extends BrainFamilyOptions {
@@ -146,14 +151,20 @@ export function createLocalUploadsPublicApi(options: LocalUploadsPublicApiOption
           get: uploadsApi.get.handler(async ({ input, context }) =>
             answered(await uploads.get(callerOf(context), input.uploadId, reads)),
           ),
-          complete: uploadsApi.complete.handler(async ({ input, context }) =>
-            answered(await uploads.complete(callerOf(context), input.uploadId, reads)),
+          complete: uploadsApi.complete.handler(async ({ input, context, signal }) =>
+            answered(
+              await uploads.complete(callerOf(context), input.uploadId, reads, () =>
+                enforceIfMatch(signal),
+              ),
+            ),
           ),
-          end: uploadsApi.end.handler(({ input, context }) =>
-            answered(uploads.end(callerOf(context), input.uploadId)),
+          end: uploadsApi.end.handler(({ input, context, signal }) =>
+            answered(uploads.end(callerOf(context), input.uploadId, () => enforceIfMatch(signal))),
           ),
-          delete: uploadsApi.delete.handler(({ input, context }) =>
-            answered(uploads.discard(callerOf(context), input.uploadId)),
+          delete: uploadsApi.delete.handler(({ input, context, signal }) =>
+            answered(
+              uploads.discard(callerOf(context), input.uploadId, () => enforceIfMatch(signal)),
+            ),
           ),
         },
         assets: {

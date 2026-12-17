@@ -68,7 +68,12 @@ export type VersionWrite = Pick<
 
 export async function restoreBrainVersion(
   { application, attribution, actionAccess, requestId }: VersionWrite,
-  requested: { readonly docName: string; readonly docId?: DocId; readonly version: string },
+  requested: {
+    readonly docName: string;
+    readonly docId?: DocId;
+    readonly version: string;
+    readonly assertSource?: (source: string) => void;
+  },
 ): Promise<{
   readonly version: string | null;
   readonly restoredAt: string;
@@ -81,6 +86,7 @@ export async function restoreBrainVersion(
     docName: admittedPath(input.docName),
     ...(input.docId === undefined ? {} : { docId: input.docId }),
     version: input.version,
+    assertSource: input.assertSource,
     attribution: { ...attribution, session: restoreSession(attribution.session) },
   });
   if (!result.ok) {

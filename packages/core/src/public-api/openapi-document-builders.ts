@@ -34,6 +34,7 @@ import {
 import type { PublicApiProcedure } from './procedures.ts';
 import { REFERENCE_WITHHELD } from './reference-withheld.ts';
 import { REFUSAL_CAUSES } from './refusal-causes.ts';
+import { ifMatchParameter } from './request-headers.ts';
 import { STANDARD_STRING_FORMATS } from './string-formats.ts';
 
 type Json = unknown;
@@ -226,6 +227,7 @@ interface GuardableResponse {
 }
 
 interface GuardableOperation {
+  parameters?: ParameterObject[];
   readonly operationId: string;
   readonly security?: readonly unknown[];
   readonly 'x-openknowledge'?: {
@@ -420,11 +422,14 @@ export function describeStatusResponses(paths: Record<string, Json>): void {
   }
 }
 
-export function declareRequestIdOnInternalErrors(paths: Record<string, Json>): void {
+export function declareCommonHeaders(paths: Record<string, Json>): void {
   for (const item of Object.values(paths))
     for (const value of Object.values(item as Record<string, Json>)) {
       if (typeof value !== 'object' || value === null || !('operationId' in value)) continue;
-      const response = (value as GuardableOperation).responses?.['500'];
+      const operation = value as GuardableOperation;
+      if (!operation.parameters?.some((p) => p.in === 'header' && p.name === 'If-Match'))
+        operation.parameters = [...(operation.parameters ?? []), ifMatchParameter()];
+      const response = operation.responses?.['500'];
       if (response === undefined) continue;
       response.headers = { ...response.headers, 'x-request-id': REQUEST_ID_RESPONSE_HEADER };
     }

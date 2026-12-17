@@ -17,6 +17,9 @@ import {
 } from './page-stand-in.test-helper.ts';
 
 export const NO_DEVICE_SETTINGS_CALLS: LocalEndpointDeviceSettings = {
+  validateChange: () => {
+    throw new Error('this test does not validate changes to settings kept on this device');
+  },
   read: async () => {
     throw new Error('this test does not read settings kept on this device');
   },

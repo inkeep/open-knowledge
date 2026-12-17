@@ -26,6 +26,7 @@ import { createDocuments, editBrain, uploadFiles } from '../brain/actions.ts';
 import { procedure } from '../define.ts';
 import { FOLDER_SYNC_OPERATION_ROUTE_HEADERS } from '../folder-sync-refusals.ts';
 import { brainAction, brainActionsLimitedByWrite } from '../permission.ts';
+import { DOCUMENT_IF_MATCH_HEADER } from '../request-headers.ts';
 import { detailedInputHeaders, NotFoundResourceSchema } from '../schemas.ts';
 import { FolderNotFoundSchema, SymlinkNotFoundSchema } from './files.ts';
 import {
@@ -41,6 +42,21 @@ import {
   operationTooLarge,
   writeErrors,
 } from './shared.ts';
+
+const documentActionHeaders = [
+  ...AGENT_IDENTITY_HEADERS,
+  ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS,
+  DOCUMENT_IF_MATCH_HEADER,
+];
+const assetActionHeaders = [
+  ...AGENT_IDENTITY_HEADERS,
+  ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS,
+  {
+    name: 'If-Match',
+    description:
+      'Send the current asset’s quoted `etag`, a list of acceptable tags or `*` for any existing asset. A stale tag returns `412` and leaves the asset in place.',
+  },
+];
 
 const foldersBase = `${brainBase}/folders`;
 const folderIdBase = `${foldersBase}/{folderId}`;
@@ -143,15 +159,17 @@ export const moveDocument = procedure(
     path: `${documentIdBase}/move`,
     operationId: 'brains_documents_move',
     summary: 'Move or rename a document',
-    description: `Moves or renames the document to \`path\`, keeping its ID and history; a new extension can change \`documentType\`. A Markdown document moved to a name without a document extension keeps its extension, so \`image.png\` becomes \`image.png.md\`; a text document answers \`400\` instead. ${moveLinks} ${missing.document}`,
+    description:
+      'Moves the document to `path`, preserving its ID and history. Check `links.skipped` and `links.incomplete` for links the move could not rewrite. A new extension can change `documentType`. Without a document extension, Markdown keeps its extension and text returns `400`. Occupied destinations return `409`, unindexed links `503` `LINKS_NOT_READY`, and missing or trashed documents `404` (`data.resource` is `document`). With a quoted `If-Match` tag, the move can wait up to five seconds for an editor save, returning `429` on timeout.',
   },
   {
     credentials: 'api-client',
     permission: brainEditAction,
     stability: 'beta',
+    ifMatch: 'handler',
     effect: 'action',
     idempotent: true,
-    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+    headers: documentActionHeaders,
   },
 )
   .errors(notFound(DocumentNotFoundSchema))
@@ -178,6 +196,7 @@ export const moveFolder = procedure(
     credentials: 'api-client',
     permission: brainEditAction,
     stability: 'beta',
+    ifMatch: 'handler',
     effect: 'action',
     idempotent: true,
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
@@ -213,9 +232,10 @@ export const moveAsset = procedure(
     credentials: 'api-client',
     permission: brainEditAction,
     stability: 'beta',
+    ifMatch: 'handler',
     effect: 'action',
     idempotent: true,
-    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+    headers: assetActionHeaders,
   },
 )
   .errors({ ...notFound(AssetNotFoundSchema), ...assetMoveTooLarge })
@@ -246,8 +266,9 @@ export const duplicateDocument = procedure(
       'Copying a document requires `createDocument`. Local requests need no credentials.',
     ),
     stability: 'beta',
+    ifMatch: 'handler',
     effect: 'create',
-    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+    headers: documentActionHeaders,
   },
 )
   .errors({ ...notFound(DocumentNotFoundSchema), ...operationTooLarge })
@@ -278,6 +299,7 @@ export const duplicateFolder = procedure(
       'Copying documents requires `createDocument`. Copying assets requires `upload`. Folders may require both. Local requests need no credentials.',
     ),
     stability: 'beta',
+    ifMatch: 'handler',
     effect: 'create',
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
   },
@@ -316,8 +338,9 @@ export const duplicateAsset = procedure(
       'Copying an asset requires `upload`. Local requests need no credentials.',
     ),
     stability: 'beta',
+    ifMatch: 'handler',
     effect: 'create',
-    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+    headers: assetActionHeaders,
   },
 )
   .errors(notFound(AssetNotFoundSchema))
@@ -338,18 +361,22 @@ export const deleteDocument = procedure(
     path: documentIdBase,
     operationId: 'brains_documents_delete',
     summary: 'Delete a document',
-    description: `Deletes the document. ${deleteTrash} ${missing.document}`,
+    description: `Deletion is permanent with \`permanent=true\` or if trash is unavailable. Otherwise, use \`trashEntry\` to restore the document. Cloud keeps trashed documents for seven days. If you lose the response, find the entry with \`brains_trash_list\`. ${missing.document} With a quoted \`If-Match\` tag, deletion can wait up to five seconds for an editor save, returning \`429\` on timeout.`,
   },
   {
     credentials: 'api-client',
-    permission: deletePermission,
+    permission: brainAction(
+      editBrain,
+      'Deletion can free space even at the storage limit. Local requests need no credentials.',
+    ),
     stability: 'beta',
+    ifMatch: 'handler',
     effect: 'delete',
     idempotent: true,
-    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+    headers: documentActionHeaders,
   },
 )
-  .errors(deleteErrors(DocumentNotFoundSchema))
+  .errors(notFound(DocumentNotFoundSchema))
   .input(
     z.strictObject({
       params: params.document,
@@ -373,6 +400,7 @@ export const deleteFolder = procedure(
     credentials: 'api-client',
     permission: deletePermission,
     stability: 'beta',
+    ifMatch: 'handler',
     effect: 'delete',
     idempotent: true,
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
@@ -409,9 +437,10 @@ export const deleteAsset = procedure(
     credentials: 'api-client',
     permission: deletePermission,
     stability: 'beta',
+    ifMatch: 'handler',
     effect: 'delete',
     idempotent: true,
-    headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],
+    headers: assetActionHeaders,
   },
 )
   .errors(deleteErrors(AssetNotFoundSchema))
@@ -438,6 +467,7 @@ export const deleteSymlink = procedure(
     credentials: 'api-client',
     permission: deletePermission,
     stability: 'beta',
+    ifMatch: 'handler',
     effect: 'delete',
     idempotent: true,
     headers: [...AGENT_IDENTITY_HEADERS, ...FOLDER_SYNC_OPERATION_ROUTE_HEADERS],

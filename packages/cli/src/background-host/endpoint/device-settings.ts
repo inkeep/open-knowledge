@@ -4,6 +4,7 @@ import {
   type SettingsAnswer,
   type SettingsList,
   type SettingsStore,
+  settingsChangeSchema,
 } from '@inkeep/openknowledge-core/settings';
 
 type DeviceList = readonly (SettingEntry & { readonly per: readonly ['device'] })[];
@@ -28,6 +29,7 @@ function createSettingsResource<L extends SettingsList>(options: SettingsResourc
   const service = createSettingsService(options);
   return {
     read: () => service.read({ canChange: true }),
+    validateChange: (input: unknown) => settingsChangeSchema(options.settings).safeParse(input),
     change: async (input: unknown) => {
       const finish = options.changing?.(input);
       let answer: SettingsAnswer<L> | undefined;

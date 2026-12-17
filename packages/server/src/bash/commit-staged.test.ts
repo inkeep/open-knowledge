@@ -5,6 +5,7 @@ import { describe, expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
 import { parseAgentBodyFields, toBroadcasterKey } from '../agent-id.ts';
 import { DocumentAdmission } from '../document-admission.ts';
+import { placePageOverTextSibling } from '../document-to-stored-file.ts';
 import { rewriteStoreRenameReferences } from '../services/store-rename-references.ts';
 import { parseDocId } from '../storage/doc-id.ts';
 import { LinkCandidatesOverCapError } from '../storage/document-corpus-read-service.ts';
@@ -23,6 +24,7 @@ import {
 } from './commit-staged.ts';
 import { ConnectionViews } from './connection-views.ts';
 import type { StagedDocument, StagedStoredFile } from './crdt-fs.ts';
+import { ExecQueue } from './exec-call.ts';
 
 test('a link rewrite that lands while a linking page is open reports the page and refreshes it', async () => {
   const index = new Y.Doc();
@@ -975,6 +977,56 @@ describe('a staged replace of a stored file', () => {
       },
     });
   }
+
+  test('moving a page refuses a source changed while storing its text sibling', async () => {
+    const { deps } = rig();
+    const text = storedDocumentPath('README');
+    const id = parseDocId('doc-readme');
+    let changed = false;
+    let committed = false;
+    const move = placePageOverTextSibling(
+      {
+        docRegistry: {
+          resolvePath: (path) =>
+            path === text ? { ok: true, path: text, id } : { ok: false, reason: 'not-found' },
+          pathForId: (found) => (found === id ? text : undefined),
+        },
+        persistence: { readStoredHead: async () => ({ ok: true, content: 'Read me.' }) },
+        settleReceivedEdits: async () => {},
+        exec: () => ({
+          queue: new ExecQueue(),
+          commit: {
+            ...deps,
+            storeFile: async () => {
+              changed = true;
+              return 'exists';
+            },
+            persistence: {
+              ...deps.persistence,
+              commitStagedWrites: async () => {
+                committed = true;
+                return { kind: 'committed', committed: [], unsettled: [] };
+              },
+            },
+          },
+        }),
+      },
+      {
+        kind: 'rename',
+        from: storedDocumentPath('draft.md'),
+        path: storedDocumentPath('README.md'),
+        documentCondition: {
+          assertContent: () => {},
+          assertCurrent: async () => {
+            if (changed) throw new Error('Stale source');
+          },
+        },
+      },
+      { attribution: { actor: 'writer', session: 'move', summary: undefined } },
+    );
+    await expect(move).rejects.toThrow('Stale source');
+    expect(committed).toBe(false);
+  });
 
   test('stores the new bytes and records each replace', async () => {
     const { deps, stored, requests } = rig();

@@ -35,6 +35,8 @@ import {
   recordNamespaceRename,
 } from '../../namespace/revisions.ts';
 import { namespaceSortMetadata } from '../../namespace/sort-key.ts';
+import type { RebuildGuard } from '../../persistence/rebuild-guard.ts';
+import { readStoredHeadInTransaction } from '../../persistence/stored-head-read.ts';
 import { type AssetRecordRef, assetStoredLeafOf } from '../asset-records.ts';
 import type { AssetRowInput, FolderRowInput } from '../namespace-replica.ts';
 import { docFileSuffix } from './names.ts';
@@ -52,6 +54,7 @@ export interface CatalogObserver {
 
 export interface CatalogContext {
   readonly brainId: string;
+  readonly rebuildGuard?: RebuildGuard;
   readonly deletedDocCleanup?: true;
   now(): number;
   readonly observer?: CatalogObserver;
@@ -525,6 +528,7 @@ export function sqlDeleteDoc(
   name: DocumentPath | undefined,
   attribution: DocMutationAttribution | undefined,
   trashLifetimeMs: number | null,
+  assertContent?: (content: string) => void,
 ): string {
   conn.wrote('document');
   const deletedAt = ctx.now();
@@ -533,6 +537,10 @@ export function sqlDeleteDoc(
     [id, ctx.brainId],
   ).rows[0];
   if (source === undefined) throw new Error(`Document disappeared before deletion: ${id}`);
+  assertContent?.(
+    readStoredHeadInTransaction(conn, id, source.current_epoch, undefined, ctx.rebuildGuard)
+      .content,
+  );
   conn.query(
     `UPDATE docs SET deleted_at = $1, restorable_until = $4, updated_at = $1,
        path_revision = path_revision + 1
@@ -1007,6 +1015,7 @@ export function sqlRenameDoc(
     readonly from: string;
     readonly to: string;
     readonly attribution: DocMutationAttribution;
+    readonly assertContent?: (content: string) => void;
   },
 ): string {
   conn.wrote('document');
@@ -1021,6 +1030,10 @@ export function sqlRenameDoc(
     [id, ctx.brainId],
   ).rows[0];
   if (source === undefined) throw new Error(`Document disappeared before rename: ${id}`);
+  plan.assertContent?.(
+    readStoredHeadInTransaction(conn, id, source.current_epoch, undefined, ctx.rebuildGuard)
+      .content,
+  );
   const timestamp = ctx.now();
   conn.query(
     `UPDATE docs SET parent_folder_id = $1, name = $2, name_fold = $3,

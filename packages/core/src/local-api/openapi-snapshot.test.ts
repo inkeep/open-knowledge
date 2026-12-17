@@ -284,7 +284,7 @@ describe('local API OpenAPI snapshot', () => {
       Object.keys(account?.responses ?? {})
         .filter((status) => !status.endsWith('XX'))
         .sort(),
-    ).toEqual(['200', '403', '421', '503']);
+    ).toEqual(['200', '403', '412', '421', '503']);
     expect(account?.responses?.['503']).toMatchObject({
       headers: { 'openknowledge-local-state': { schema: { const: 'cloud_unreachable' } } },
     });

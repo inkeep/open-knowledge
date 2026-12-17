@@ -993,6 +993,55 @@ test('two replaces made from the same etag and completed together: one lands, th
   expect(await readFile(join(folder, 'media', 'chart.png'))).toEqual(landed[0]?.bytes);
 });
 
+test('If-Match checks the local upload before completion, ending or deletion', async () => {
+  const { host, folder } = await bootFolder();
+  const client = uploadsClient(host);
+  const id = await startedUpload(host, 'conditional-complete.png');
+  const write = (uploadId: string, suffix: string, ifMatch: string) =>
+    fetch(`${host.url}/v1/brains/local/uploads/${uploadId}${suffix}`, {
+      method: suffix ? 'POST' : 'DELETE',
+      headers: { 'if-match': ifMatch, 'openknowledge-connection-type': 'cli' },
+    });
+  expect((await write(id, '/complete', '"stale"')).status).toBe(409);
+  expect(
+    await client.putPart(id, 1, Uint8Array.from(PNG), { sha256: await sha256Hex(PNG) }),
+  ).toMatchObject({ ok: true });
+  const missing = generateResourceId('upload');
+  for (const suffix of ['/complete', '/end', '']) {
+    expect((await write(missing, suffix, '"stale"')).status).toBe(404);
+    expect((await write(id, suffix, '"stale"')).status).toBe(412);
+  }
+  expect(await stagedFiles(host)).toHaveLength(1);
+  expect((await write(id, '/complete', '*')).status).toBe(200);
+  expect(await readFile(join(folder, 'media', 'conditional-complete.png'))).toEqual(PNG);
+});
+
+test('If-Match checks the received part and preserves it on failure', async () => {
+  const { host, folder } = await bootFolder();
+  const uploadId = await startedUpload(host, 'conditional.png');
+  const put = async (bytes: Buffer<ArrayBuffer>, ifMatch: string) =>
+    fetch(`${host.url}/v1/brains/local/uploads/${uploadId}/parts/1`, {
+      method: 'PUT',
+      headers: { 'openknowledge-sha256': await sha256Hex(bytes), 'if-match': ifMatch },
+      body: Uint8Array.from(bytes),
+    });
+  expect((await put(OTHER_PNG, '*')).status).toBe(400);
+  expect((await put(PNG, '*')).status).toBe(412);
+  expect(await stagedFiles(host)).toEqual([]);
+  const client = uploadsClient(host);
+  expect(
+    await client.putPart(uploadId, 1, Uint8Array.from(PNG), { sha256: await sha256Hex(PNG) }),
+  ).toMatchObject({ ok: true });
+  expect((await put(PNG, '*')).status).toBe(200);
+  const refused = await put(FLIPPED_PNG, `"sha256-${await sha256Hex(PNG)}"`);
+  expect(refused.status).toBe(412);
+  expect(await refused.json()).toMatchObject({
+    type: 'urn:openknowledge:error:precondition-failed',
+  });
+  expect(await client.complete(uploadId)).toMatchObject({ ok: true });
+  expect(await readFile(join(folder, 'media', 'conditional.png'))).toEqual(PNG);
+});
+
 test('a part needs its length, a lowercase digest and a known connection type before its body is read', async () => {
   const { host } = await bootFolder();
   const uploadId = await startedUpload(host, 'headers.png');

@@ -56,8 +56,12 @@ type DuplicateOutcome =
     };
 
 export type DuplicateSource =
-  | { readonly kind: 'file'; readonly path: DocumentPath }
-  | { readonly kind: 'folder'; readonly path: string };
+  | {
+      readonly kind: 'file';
+      readonly path: DocumentPath;
+      readonly assertContent?: (content: string) => void;
+    }
+  | { readonly kind: 'folder'; readonly path: string; readonly assertFolder?: () => void };
 
 export type StoreDuplicate = (
   source: DuplicateSource,
@@ -180,12 +184,15 @@ export function createStoreDuplicate(deps: StoreDuplicateDeps): StoreDuplicate {
 
     const writes: StagedDocumentWrite[] = [];
     const nonemptyCopies = new Set<DocumentPath>();
+    let assertSource = duplicated.kind === 'folder' ? duplicated.assertFolder : undefined;
     for (const source of sources) {
       const read = await deps.readService.readDoc(source);
       if (!read.ok) return { ok: false, reason: 'not-found' };
       const bytes = new TextEncoder().encode(read.content).byteLength;
       if (bytes > maxDocBytes)
         return { ok: false, reason: 'too-large', size: { bytes, maxBytes: maxDocBytes } };
+      if (duplicated.kind === 'file')
+        assertSource = duplicated.assertContent?.bind(null, read.content);
       writes.push({ documentName: rebaseDocument(source), update: seedUpdate(read.content) });
       if (read.content !== '') nonemptyCopies.add(rebaseDocument(source));
     }
@@ -195,6 +202,7 @@ export function createStoreDuplicate(deps: StoreDuplicateDeps): StoreDuplicate {
     refuseSymlinkedPaths(deps.findSymlink, 'destination', destinations);
     for (const destination of destinations) deps.admitContentPath?.(destination, 'entry');
     const catalog: ExecCatalogRequest = {
+      ...(assertSource && { assertSource }),
       origin: 'http',
       deletedDocs: [],
       deletedFolders: [],

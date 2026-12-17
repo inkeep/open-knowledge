@@ -14,9 +14,11 @@ import { causes } from '../errors/causes/index.ts';
 import { FOLDER_SYNC_OPERATION_ROUTE_HEADERS } from '../folder-sync-refusals.ts';
 import { brainActionsLimitedByWrite } from '../permission.ts';
 import { REFERENCE_WITHHELD } from '../reference-withheld.ts';
+import { DOCUMENT_IF_MATCH_HEADER } from '../request-headers.ts';
 import { warningsField } from '../warnings.ts';
 import {
   DocumentCreatedSchema,
+  DocumentCurrentEtagSchema,
   publicHeldSaveDetail,
   publicWriteOutcomeShape,
   WriteSummarySchema,
@@ -244,7 +246,7 @@ export const restoreDocumentVersion = procedure(
     path: `${documentIdBase}/versions/{version}/restore`,
     operationId: 'brains_documents_versions_restore',
     summary: 'Restore a document version',
-    description: `Restores the source at \`version\` as a new edit visible in open editors. The response includes the document and its new version.\n\nFor \`404\`, \`data.resource\` can identify a missing brain, document or version. If the document is in the trash, restore it first. A \`410\` means the version’s history is no longer readable. A \`503\` with \`committed: true\` restored it without an answer: read the document, don’t restore again. Other \`503\`s change nothing. Follow \`Retry-After\` if present.`,
+    description: `Restores \`version\` as a new edit visible in open editors. A stale \`If-Match\` returns \`412\` with the current tag in \`data.etag\` and changes nothing.\n\nFor \`404\`, check \`data.resource\` for a missing brain, document or version. Restore trashed documents first. Unreadable history returns \`410\`. For \`503\` with \`committed: true\`, the restore succeeded. Reread the document. Other \`503\`s change nothing. Follow \`Retry-After\` if present.`,
   },
   {
     credentials: 'api-client',
@@ -252,13 +254,15 @@ export const restoreDocumentVersion = procedure(
     stability: 'beta',
     effect: 'action',
     earlierAnswer: nullFilledIn('summary', 'summary.hint', 'summary.truncatedFrom'),
-    headers: AGENT_IDENTITY_HEADERS,
+    ifMatch: 'handler',
+    headers: [...AGENT_IDENTITY_HEADERS, DOCUMENT_IF_MATCH_HEADER],
   },
 )
   .errors({
     ...historyWriteErrors,
     ...operationTooLarge,
     NOT_FOUND: { data: MissingVersionSchema.optional() },
+    PRECONDITION_FAILED: { data: DocumentCurrentEtagSchema },
   })
   .input(
     z.strictObject({

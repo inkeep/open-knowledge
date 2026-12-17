@@ -6555,6 +6555,24 @@
         "allowEmptyValue": true,
         "allowReserved": true
       },
+      "IfMatch": {
+        "in": "header",
+        "name": "If-Match",
+        "description": "Send the current quoted `etag`, a list of acceptable tags or `*` for any existing target. The required `ifMatch` field still applies. Both conditions must pass.",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "IfMatch2": {
+        "in": "header",
+        "name": "If-Match",
+        "description": "Use `*` to require an existing target. A quoted tag or list can match only a strong HTTP `ETag` for this resource. Without one, only `*` can match. A failed condition returns `412`.",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
       "IncludeContent": {
         "in": "query",
         "name": "includeContent",
@@ -7408,6 +7426,114 @@
                 {
                   "allOf": [
                     {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["PRECONDITION_FAILED"],
+                          "x-enumDescriptions": {
+                            "PRECONDITION_FAILED": "A condition in the request no longer matches the resource. Review the current state before trying again."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["PRECONDITION_FAILED"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "PreconditionFailed2": {
+        "description": "Precondition Failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PreconditionFailed"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "etag": {
+                              "minLength": 1,
+                              "description": "The file’s current `etag`. Read the file again and review the changes before retrying with this tag."
+                            }
+                          },
+                          "anyOf": [
+                            {
+                              "required": ["etag"]
+                            },
+                            {
+                              "required": ["type"],
+                              "description": "Details that carry only the problem `type`."
+                            }
+                          ],
+                          "description": "The current `etag` when a conditional save or delete fails on an existing file."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["PRECONDITION_FAILED"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "PreconditionFailed3": {
+        "description": "Precondition Failed",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
                       "$ref": "#/components/schemas/PreconditionFailed"
                     },
                     {
@@ -8123,6 +8249,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -8162,6 +8291,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ]
       }
@@ -8198,6 +8330,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
@@ -8255,6 +8390,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ]
       }
@@ -8284,6 +8422,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -8309,6 +8450,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "security": [],
@@ -8397,6 +8541,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -8422,6 +8569,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "security": [],
@@ -8518,6 +8668,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -8543,6 +8696,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "security": [],
@@ -8617,6 +8773,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -8642,6 +8801,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "security": [],
@@ -8690,6 +8852,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -8715,6 +8880,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "requestBody": {
@@ -8813,6 +8981,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -8838,6 +9009,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "security": [],
@@ -8895,6 +9069,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -8945,6 +9122,9 @@
           },
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
@@ -9022,6 +9202,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -9047,6 +9230,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "requestBody": {
@@ -9118,6 +9304,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -9143,6 +9332,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "requestBody": {
@@ -9207,6 +9399,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -9232,6 +9427,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "security": [],
@@ -9309,6 +9507,9 @@
               }
             }
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -9334,6 +9535,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "requestBody": {
@@ -9419,6 +9623,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -9444,6 +9651,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "security": [],
@@ -9562,6 +9772,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -9587,6 +9800,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "security": [],
@@ -9641,6 +9857,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -9741,6 +9960,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -9809,6 +10031,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -9834,6 +10059,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "security": [],
@@ -10082,6 +10310,9 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenOrLoopbackRequiredOrHostNotAllowedOrInvalidOrigin"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -10142,6 +10373,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "requestBody": {
@@ -10276,6 +10510,9 @@
               }
             }
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -10301,6 +10538,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "requestBody": {
@@ -10370,6 +10610,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -10384,6 +10627,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
@@ -10450,6 +10696,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -10471,6 +10720,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
@@ -10607,6 +10859,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -10632,6 +10887,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "requestBody": {
@@ -10918,6 +11176,9 @@
               }
             }
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
@@ -11014,6 +11275,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "requestBody": {
@@ -11094,6 +11358,9 @@
           "403": {
             "$ref": "#/components/responses/Status403"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
@@ -11122,7 +11389,12 @@
             },
             "text": "Requires the desktop background process. The local brain server returns `404`."
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch2"
+          }
+        ]
       }
     },
     "/v1/local/brains": {
@@ -11140,6 +11412,9 @@
           },
           {
             "$ref": "#/components/parameters/IncludeTotalCount"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -11178,6 +11453,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Status403"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -11236,6 +11514,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/BrainId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -11257,6 +11538,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound2"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -11309,6 +11593,9 @@
             },
             "allowEmptyValue": true,
             "allowReserved": true
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -11406,6 +11693,9 @@
                 "$ref": "#/components/headers/RetryAfter"
               }
             }
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -11517,6 +11807,9 @@
           },
           {
             "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -11649,6 +11942,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "413": {
             "description": "Payload Too Large",
@@ -11908,11 +12204,20 @@
           "403": {
             "$ref": "#/components/responses/Status403"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
           "503": {
             "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
+          "4XX": {
+            "$ref": "#/components/responses/UnlistedStatus"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -11930,7 +12235,12 @@
             },
             "text": "Requires the desktop background process. The local brain server returns `404`."
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch2"
+          }
+        ]
       }
     },
     "/v1/local/cloud-slide-source": {
@@ -11979,6 +12289,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -12061,6 +12374,9 @@
           "404": {
             "$ref": "#/components/responses/NotFound2"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
@@ -12118,11 +12434,20 @@
           "403": {
             "$ref": "#/components/responses/Status403"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
           "503": {
             "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
+          "4XX": {
+            "$ref": "#/components/responses/UnlistedStatus"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/UnlistedStatus"
           }
         },
         "security": [
@@ -12140,7 +12465,12 @@
             },
             "text": "Requires the desktop background process. The local brain server returns `404`."
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch2"
+          }
+        ]
       },
       "patch": {
         "operationId": "local_device_settings_update",
@@ -12166,6 +12496,9 @@
           },
           "409": {
             "$ref": "#/components/responses/SettingsUnreadable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -12351,7 +12684,12 @@
             "text": "Requires the desktop background process. The local brain server returns `404`."
           },
           "idempotent": true
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch2"
+          }
+        ]
       }
     },
     "/v1/local/device/start-at-login": {
@@ -12376,6 +12714,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -12405,7 +12746,12 @@
             },
             "text": "Requires the desktop background process. The local brain server returns `404`."
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch2"
+          }
+        ]
       },
       "put": {
         "operationId": "local_device_startAtLogin_update",
@@ -12481,6 +12827,9 @@
               }
             }
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
@@ -12523,7 +12872,12 @@
             "text": "Requires the desktop background process. The local brain server returns `404`."
           },
           "idempotent": true
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch2"
+          }
+        ]
       }
     },
     "/v1/local/device/brains/{brainKey}/settings": {
@@ -12535,6 +12889,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/BrainKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -12599,6 +12956,9 @@
           "403": {
             "$ref": "#/components/responses/Status403"
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
@@ -12637,6 +12997,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/BrainKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -12658,6 +13021,9 @@
           },
           "409": {
             "$ref": "#/components/responses/SettingsUnreadable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -12787,6 +13153,9 @@
           },
           {
             "$ref": "#/components/parameters/IncludeTotalCount"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -12853,6 +13222,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -12921,6 +13293,9 @@
           },
           {
             "$ref": "#/components/parameters/IncludeContent"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -12945,6 +13320,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -12993,6 +13371,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/Name3"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -13061,6 +13442,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -13148,6 +13532,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/Name3"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -13165,6 +13552,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -13233,11 +13623,14 @@
       "delete": {
         "operationId": "local_device_skills_delete",
         "summary": "Delete a Global skill for good",
-        "description": "Removes the skill folder from the home folder, and the links and identical copies of it in the other AI tool folders. The delete is permanent: the home folder has no trash, so the skill cannot be restored afterwards. A different copy made by hand in another AI tool folder is kept, and the list then shows the skill from that copy. A skill that does not exist answers `existed: false`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Removes the skill folder from the home folder, and the links and identical copies of it in the other AI tool folders. The delete is permanent: the home folder has no trash, so the skill cannot be restored afterwards. A different copy made by hand in another AI tool folder is kept, and the list then shows the skill from that copy. A skill that does not exist answers `existed: false` without `If-Match` and `412` with it.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
             "$ref": "#/components/parameters/Name2"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -13288,6 +13681,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -13340,6 +13736,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/Name2"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -13357,6 +13756,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -13429,6 +13831,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/Name2"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -13446,6 +13851,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -13517,6 +13925,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/Name3"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -13541,6 +13952,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrNotForkedOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -13592,6 +14006,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/Name3"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -13609,6 +14026,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrNotForkedOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -13725,6 +14145,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -13845,7 +14268,12 @@
             "text": "Requires the desktop background process. The local brain server returns `404`."
           },
           "reachesOutside": ["skills.sh", "github"]
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch2"
+          }
+        ]
       }
     },
     "/v1/local/device/skills/{name}/reimport": {
@@ -13857,6 +14285,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/Name"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -13881,6 +14312,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -13933,6 +14367,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/Name"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -13977,6 +14414,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -14034,6 +14474,9 @@
           },
           {
             "$ref": "#/components/parameters/IncludeTotalCount"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -14045,6 +14488,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Status403"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -14103,6 +14549,9 @@
           },
           {
             "$ref": "#/components/parameters/Path2"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -14124,6 +14573,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound3"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -14168,6 +14620,9 @@
           },
           {
             "$ref": "#/components/parameters/Path"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -14192,6 +14647,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -14243,6 +14701,15 @@
           },
           {
             "$ref": "#/components/parameters/Path"
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "description": "Send the file’s quoted `etag`, a list of acceptable tags or `*` for any existing file. Any body condition still applies.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -14279,64 +14746,7 @@
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
           },
           "412": {
-            "description": "Precondition Failed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/PreconditionFailed"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "data": {
-                              "type": "object",
-                              "properties": {
-                                "etag": {
-                                  "minLength": 1,
-                                  "description": "The file's current `etag`. Read the file again, check that your change still applies, and send it with the `etag` from that read as `ifMatch`."
-                                }
-                              },
-                              "anyOf": [
-                                {
-                                  "required": ["etag"]
-                                },
-                                {
-                                  "required": ["type"],
-                                  "description": "Details that carry only the problem `type`."
-                                }
-                              ],
-                              "description": "The `etag` the file has now, returned when the save carried an older `ifMatch`."
-                            }
-                          }
-                        }
-                      ]
-                    },
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ErrorBody"
-                        },
-                        {
-                          "not": {
-                            "required": ["code"],
-                            "properties": {
-                              "code": {
-                                "enum": ["PRECONDITION_FAILED"]
-                              }
-                            }
-                          }
-                        }
-                      ],
-                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                    }
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/PreconditionFailed2"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -14408,15 +14818,34 @@
       },
       "delete": {
         "operationId": "local_device_skills_files_delete",
-        "summary": "Delete a file of a Global skill for good",
-        "description": "Removes one file of the skill. The delete is permanent: the home folder has no trash. `SKILL.md` cannot be deleted this way; delete the skill instead. A file that does not exist answers `existed: false`, and a skill that does not exist answers `404`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "summary": "Delete a file or folder from a Global skill",
+        "description": "Permanently deletes a file or a folder and all its contents. To remove `SKILL.md`, delete the skill. For a folder, omit `If-Match` or send `*`. Other values return `412` without an `etag`. A stale file tag returns `412` with the current tag in `data.etag`. A missing path returns `existed: false` by default. Sending `If-Match` for a missing path returns `412` without an `etag`. A missing skill returns `404`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
             "$ref": "#/components/parameters/Name3"
           },
           {
-            "$ref": "#/components/parameters/Path"
+            "in": "query",
+            "name": "path",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096,
+              "description": "Path of a file or folder inside the skill, such as `references/guide.md` or `references`."
+            },
+            "allowEmptyValue": true,
+            "allowReserved": true,
+            "required": true
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "description": "Send the file’s quoted `etag`, a list of acceptable tags or `*` for any existing file or folder. Only `*` matches a folder.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -14431,11 +14860,11 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 4096,
-                      "description": "Path of the file inside the skill folder, such as `references/guide.md`."
+                      "description": "Path of a file or folder inside the skill, such as `references/guide.md` or `references`."
                     },
                     "existed": {
                       "type": "boolean",
-                      "description": "Whether the file existed; false when there was nothing to delete."
+                      "description": "Whether the file or folder existed before deletion."
                     }
                   },
                   "required": ["path", "existed"]
@@ -14454,6 +14883,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed2"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -14506,6 +14938,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/Name3"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -14530,6 +14965,9 @@
           },
           "409": {
             "$ref": "#/components/responses/RenameTooManyDocumentsOrStoreRefusedOrDocAlreadyExistsOrNameCollisionOrNotAFolderOrParentDeletedOrTrashEntryStaleOrDocInConflictOrDocHasNoHistoryOrConcurrentOperationOrGitOperationInProgressOrAssetUploadingOrConcurrentOverwriteRefusedOrStaleExternalWriteOrDocRemovedOrConfigNotWritable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -14674,6 +15112,9 @@
               }
             }
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
@@ -14745,7 +15186,12 @@
             "text": "Requires the desktop background process. The local brain server returns `404`."
           },
           "idempotent": false
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch2"
+          }
+        ]
       }
     },
     "/v1/local/me/settings": {
@@ -14767,6 +15213,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Status403"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -14796,7 +15245,12 @@
             },
             "text": "Requires the desktop background process. The local brain server returns `404`."
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch2"
+          }
+        ]
       },
       "patch": {
         "operationId": "local_me_settings_update",
@@ -14825,6 +15279,9 @@
           },
           "409": {
             "$ref": "#/components/responses/SettingsUnreadable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -15009,7 +15466,12 @@
             "text": "Requires the desktop background process. The local brain server returns `404`."
           },
           "idempotent": true
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch2"
+          }
+        ]
       }
     },
     "/v1/local/me/settings/themes": {
@@ -15027,6 +15489,9 @@
           },
           {
             "$ref": "#/components/parameters/IncludeTotalCount"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -15045,6 +15510,9 @@
           },
           "403": {
             "$ref": "#/components/responses/Status403"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -15163,6 +15631,9 @@
               }
             }
           },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
           "421": {
             "$ref": "#/components/responses/Status421"
           },
@@ -15204,7 +15675,12 @@
             },
             "text": "Requires the desktop background process. The local brain server returns `404`."
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IfMatch2"
+          }
+        ]
       }
     },
     "/v1/local/me/settings/themes/{themeId}": {
@@ -15216,6 +15692,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/ThemeId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch2"
           }
         ],
         "responses": {
@@ -15240,6 +15719,9 @@
           },
           "409": {
             "$ref": "#/components/responses/SettingsUnreadable"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -15279,6 +15761,9 @@
         "parameters": [
           {
             "$ref": "#/components/parameters/ThemeId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -15308,7 +15793,7 @@
             "$ref": "#/components/responses/SettingsUnreadable"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
+            "$ref": "#/components/responses/PreconditionFailed3"
           },
           "421": {
             "$ref": "#/components/responses/Status421"
@@ -15422,6 +15907,9 @@
             "allowReserved": true,
             "required": true,
             "description": "The theme’s latest `etag`, including the double quotes."
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
           }
         ],
         "responses": {
@@ -15451,7 +15939,7 @@
             "$ref": "#/components/responses/SettingsUnreadable"
           },
           "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
+            "$ref": "#/components/responses/PreconditionFailed3"
           },
           "421": {
             "$ref": "#/components/responses/Status421"

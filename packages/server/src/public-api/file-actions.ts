@@ -1,14 +1,18 @@
 import { publicTrashEntry, type RenamePathSuccess } from '@inkeep/openknowledge-core';
+import { BRAIN_FULL_AGENT_MESSAGE } from '@inkeep/openknowledge-core/cloud-constants';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { causeError } from '@inkeep/openknowledge-core/public-api';
 import type {
   KnownFileEntry,
   KnownFileReference,
   KnownLinkReport,
 } from '@inkeep/openknowledge-core/schemas/api';
 import { implement, ORPCError } from '@orpc/server';
+import { ifMatchSatisfied } from '../asset-conditional.ts';
 import type { BrainApplication } from '../brain-application.ts';
 import { CommittedChangeError, operationProblem } from '../brain-operation-error.ts';
 import {
+  checkDocumentMove,
   createBrainFolder,
   deleteBrainSymlink,
   duplicateBrainPath,
@@ -21,6 +25,7 @@ import {
   deleteBrainPathPermanently,
   deleteBrainPathThroughJournal,
 } from '../brain-trash.ts';
+import { documentSettlingRefusal } from '../brain-work-budget.ts';
 import type { DocumentItemReader } from '../document-listing.ts';
 import { type FileItemOptions, fileItemsOf } from '../file-listing.ts';
 import {
@@ -29,13 +34,16 @@ import {
 } from '../folder-sync/refusal.ts';
 import { classifyOperationError } from '../operation-tracing.ts';
 import { getLogger } from '../runtime-logger.ts';
-import { parseDocId } from '../storage/doc-id.ts';
+import { type DocId, parseDocId } from '../storage/doc-id.ts';
 import type {
+  AssetRecordDeleteRequest,
   CatalogTrash,
+  DocumentMutationCondition,
   NamespaceRepository,
   StoredFileKind,
   StoredFileRow,
 } from '../storage/providers.ts';
+import { documentEtag } from '../version-hash.ts';
 import { inboundRequestId } from './boundary.ts';
 import {
   type BrainAbandonedWorkOptions,
@@ -47,12 +55,20 @@ import {
   createBrainPublicApiHandler,
 } from './brain-authorization.ts';
 import type { BrainIdOptions } from './brain-id.ts';
+import { refusedBeforeWriting } from './document-edits.ts';
 import { type BrainCallSemanticsOptions, callSemanticsOf } from './family.ts';
+import { enforceIfMatch, ifMatchFailed, ifMatchHeader, withoutRetryAfter } from './handler.ts';
 import { publicApiOperations } from './host.ts';
 import { createKeyedChanges, type KeyedChanges } from './keyed-changes.ts';
 import { runKeyedOperation } from './keyed-operation.ts';
 import { localV1Routes } from './local-v1-routes.ts';
-import { creatorWriterId, type OperationContext, pageWrite, runOperation } from './operations.ts';
+import {
+  brainBusyRefusal,
+  creatorWriterId,
+  type OperationContext,
+  pageWrite,
+  runOperation,
+} from './operations.ts';
 
 export interface BrainFileActionsPublicApiOptions
   extends BrainIdOptions,
@@ -87,6 +103,52 @@ type NotFoundFactory<Kind extends ItemKind> = (options: (typeof NOT_FOUND)[Kind]
 const PATH_KIND = { document: 'file', folder: 'folder', asset: 'asset' } as const;
 
 const MOVED_KINDS: ReadonlySet<StoredFileRow['kind']> = new Set(['document', 'asset', 'folder']);
+
+function assertFileMatch(signal: AbortSignal | undefined, etag?: string): void {
+  if (!ifMatchSatisfied(ifMatchHeader(signal), etag, true))
+    throw refusedBeforeWriting(ifMatchFailed());
+}
+
+function assetCondition(signal: AbortSignal | undefined) {
+  return ifMatchHeader(signal) === null
+    ? {}
+    : { assertEtag: (etag: string) => assertFileMatch(signal, etag) };
+}
+
+function assertDocumentSaved(
+  result: Awaited<ReturnType<BrainApplication['settleDocumentWrites']>>,
+): void {
+  if (result === 'capacity')
+    throw causeError('STORAGE_FULL', {
+      message: BRAIN_FULL_AGENT_MESSAGE,
+      data: { committed: false },
+    });
+  if (result === 'failed')
+    throw withoutRetryAfter(
+      causeError('STORAGE_ERROR', {
+        message: 'The server cannot save this document. Contact the brain administrator.',
+        data: { committed: false },
+      }),
+    );
+  if (result === 'busy') throw refusedBeforeWriting(brainBusyRefusal(documentSettlingRefusal()));
+}
+
+function documentConditionOf(
+  brain: BrainApplication,
+  signal: AbortSignal | undefined,
+  id: DocId,
+  path: DocumentPath,
+): DocumentMutationCondition {
+  const assertContent = (content: string) => assertFileMatch(signal, documentEtag(id, content));
+  return {
+    assertContent,
+    assertCurrent: async () => {
+      const read = await brain.documentReadService.readDoc(path);
+      if (!read.ok) throw operationProblem(404, 'doc-not-found', 'Document not found.');
+      assertContent(read.content);
+    },
+  };
+}
 
 export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicApiOptions) {
   const authorized = brainAuthorization(options);
@@ -127,13 +189,31 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
     const item = await read(path);
     return item === undefined ? undefined : { ...item, brainId: options.projectId };
   };
-  const documentOfId = async (documentId: string) => {
-    const registry = application().docRegistry;
-    const docName = registry.pathForId(parseDocId(documentId));
-    const item = docName === undefined ? undefined : await documentItem(docName);
-    return docName === undefined || item === undefined
-      ? undefined
-      : { docName, path: item.path, item };
+  const documentOfId = async (
+    documentId: string,
+    change?: { signal: AbortSignal | undefined; moveTo?: string },
+  ) => {
+    const brain = application();
+    const id = parseDocId(documentId);
+    const signal = change?.signal;
+    const tag = ifMatchHeader(signal);
+    const conditional = tag !== null && tag !== '*';
+    if (conditional) {
+      const from = brain.docRegistry.pathForId(id);
+      if (from === undefined) return undefined;
+      const move =
+        change?.moveTo === undefined ? undefined : checkDocumentMove(brain, from, change.moveTo);
+      if (move !== 'unchanged')
+        assertDocumentSaved(
+          move === 'storage-full' ? 'capacity' : await brain.settleDocumentWrites(id),
+        );
+    }
+    const path = brain.docRegistry.pathForId(id);
+    if (path === undefined) return undefined;
+    const item = await documentItem(path);
+    if (item?.id !== id) return undefined;
+    const condition = conditional ? documentConditionOf(brain, signal, id, path) : undefined;
+    return { path: item.path, item, condition };
   };
 
   const linkReportOf = async (moved: RenamePathSuccess): Promise<KnownLinkReport> => {
@@ -209,6 +289,8 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
       readonly kind: 'file' | 'folder' | 'asset';
       readonly path: string;
       readonly expectedId: string;
+      readonly documentCondition?: DocumentMutationCondition;
+      readonly beforeDelete?: AssetRecordDeleteRequest['beforeDelete'];
     },
     permanent: boolean,
   ) => {
@@ -226,7 +308,11 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
     input: Readonly<Record<string, unknown>> & { readonly idempotencyKey?: string | undefined },
     errors: Parameters<typeof runKeyedOperation>[2],
     apply: () => Promise<T>,
-  ) => runKeyedOperation(keyedChanges, { operation, input, context }, errors, apply);
+  ) => {
+    const ifMatch = context.request.headers.get('if-match');
+    const request = ifMatch === null ? input : { ...input, ifMatch };
+    return runKeyedOperation(keyedChanges, { operation, input: request, context }, errors, apply);
+  };
 
   const os = implement(localV1Routes.fileActions.contract).$context<BrainRequestContext>();
   const api = os
@@ -237,7 +323,7 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
   const router = os.router({
     brains: {
       documents: {
-        move: api.brains.documents.move.handler(async ({ input, errors, context }) => {
+        move: api.brains.documents.move.handler(async ({ input, errors, context, signal }) => {
           await admitFolderSyncPathRequest(options.folderSync, context);
           const { params, body } = input;
           return keyed(
@@ -246,19 +332,24 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
             { ...params, ...body },
             errors,
             async () => {
-              const found = await documentOfId(params.documentId);
-              if (found === undefined) throw errors.NOT_FOUND(NOT_FOUND.document);
               const moved = await refused(
                 'document',
                 errors.NOT_FOUND,
                 errors,
-                () =>
-                  moveBrainPath(write(context, body.summary), {
+                async () => {
+                  const found = await documentOfId(params.documentId, {
+                    moveTo: body.path,
+                    signal,
+                  });
+                  if (found === undefined) throw errors.NOT_FOUND(NOT_FOUND.document);
+                  return moveBrainPath(write(context, body.summary), {
                     kind: PATH_KIND.document,
                     fromPath: found.path,
                     toPath: body.path,
                     expectedId: params.documentId,
-                  }),
+                    ...(found.condition && { documentCondition: found.condition }),
+                  });
+                },
                 inboundRequestId(context.request),
               );
               return answered('brains_documents_move', errors, async () => {
@@ -270,44 +361,55 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
             },
           );
         }),
-        duplicate: api.brains.documents.duplicate.handler(async ({ input, errors, context }) => {
-          await admitFolderSyncPathRequest(options.folderSync, context);
-          const { params, body } = input;
-          return keyed(
-            'brains_documents_duplicate',
-            context,
-            { ...params, ...body },
-            errors,
-            async () => {
-              const found = await documentOfId(params.documentId);
-              if (found === undefined) throw errors.NOT_FOUND(NOT_FOUND.document);
-              const copied = await refused('document', errors.NOT_FOUND, errors, () => {
-                const page = write(context, body?.summary);
-                return duplicateBrainPath(page, {
-                  kind: PATH_KIND.document,
-                  path: found.path,
-                  suppliedWriterId: creatorWriterId(context, page.attribution.session),
-                  expectedDocId: params.documentId,
+        duplicate: api.brains.documents.duplicate.handler(
+          async ({ input, errors, context, signal }) => {
+            await admitFolderSyncPathRequest(options.folderSync, context);
+            const { params, body } = input;
+            return keyed(
+              'brains_documents_duplicate',
+              context,
+              { ...params, ...body },
+              errors,
+              async () => {
+                const found = await documentOfId(params.documentId);
+                if (found === undefined) throw errors.NOT_FOUND(NOT_FOUND.document);
+                const copied = await refused('document', errors.NOT_FOUND, errors, () => {
+                  const page = write(context, body?.summary);
+                  return duplicateBrainPath(page, {
+                    kind: PATH_KIND.document,
+                    path: found.path,
+                    suppliedWriterId: creatorWriterId(context, page.attribution.session),
+                    expectedDocId: params.documentId,
+                    ...(ifMatchHeader(signal) !== null && {
+                      assertContent: (content) =>
+                        assertFileMatch(signal, documentEtag(params.documentId, content)),
+                    }),
+                  });
                 });
-              });
-              return answered('brains_documents_duplicate', errors, async () => {
-                const [docName] = copied.duplicatedDocNames;
-                const document = docName === undefined ? undefined : await documentItem(docName);
-                if (document === undefined)
-                  throw new Error(`The copy of ${found.path} has no document item`);
-                return document;
-              });
-            },
-          );
-        }),
-        delete: api.brains.documents.delete.handler(async ({ input, errors, context }) => {
+                return answered('brains_documents_duplicate', errors, async () => {
+                  const [docName] = copied.duplicatedDocNames;
+                  const document = docName === undefined ? undefined : await documentItem(docName);
+                  if (document === undefined)
+                    throw new Error(`The copy of ${found.path} has no document item`);
+                  return document;
+                });
+              },
+            );
+          },
+        ),
+        delete: api.brains.documents.delete.handler(async ({ input, errors, context, signal }) => {
           await admitFolderSyncPathRequest(options.folderSync, context);
-          const found = await documentOfId(input.params.documentId);
+          const found = await documentOfId(input.params.documentId, { signal });
           if (found === undefined) throw errors.NOT_FOUND(NOT_FOUND.document);
           const deleted = await refused('document', errors.NOT_FOUND, errors, () =>
             removeTarget(
               context,
-              { kind: PATH_KIND.document, path: found.path, expectedId: input.params.documentId },
+              {
+                kind: PATH_KIND.document,
+                path: found.path,
+                expectedId: input.params.documentId,
+                ...(found.condition && { documentCondition: found.condition }),
+              },
               input.query?.permanent === true,
             ),
           );
@@ -342,7 +444,7 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
             },
           );
         }),
-        move: api.brains.folders.move.handler(async ({ input, errors, context }) => {
+        move: api.brains.folders.move.handler(async ({ input, errors, context, signal }) => {
           await admitFolderSyncPathRequest(options.folderSync, context);
           const { params, body } = input;
           const includeMoved = input.query?.includeMoved === true;
@@ -365,6 +467,7 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
                     fromPath: found.path,
                     toPath: body.path,
                     expectedId: params.folderId,
+                    assertFolder: () => assertFileMatch(signal),
                   }),
                 inboundRequestId(context.request),
               );
@@ -393,43 +496,47 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
             },
           );
         }),
-        duplicate: api.brains.folders.duplicate.handler(async ({ input, errors, context }) => {
-          await admitFolderSyncPathRequest(options.folderSync, context);
-          const { params, body } = input;
-          const includeCreated = input.query?.includeCreated === true;
-          return keyed(
-            'brains_folders_duplicate',
-            context,
-            { ...params, ...body, includeCreated },
-            errors,
-            async () => {
-              const found = await rowById('folder', params.folderId);
-              if (found === undefined) throw errors.NOT_FOUND(NOT_FOUND.folder);
-              const copied = await refused('folder', errors.NOT_FOUND, errors, () => {
-                const page = write(context, body?.summary);
-                return duplicateBrainPath(page, {
-                  kind: PATH_KIND.folder,
-                  path: found.path,
-                  suppliedWriterId: creatorWriterId(context, page.attribution.session),
+        duplicate: api.brains.folders.duplicate.handler(
+          async ({ input, errors, context, signal }) => {
+            await admitFolderSyncPathRequest(options.folderSync, context);
+            const { params, body } = input;
+            const includeCreated = input.query?.includeCreated === true;
+            return keyed(
+              'brains_folders_duplicate',
+              context,
+              { ...params, ...body, includeCreated },
+              errors,
+              async () => {
+                const found = await rowById('folder', params.folderId);
+                if (found === undefined) throw errors.NOT_FOUND(NOT_FOUND.folder);
+                const copied = await refused('folder', errors.NOT_FOUND, errors, () => {
+                  const page = write(context, body?.summary);
+                  return duplicateBrainPath(page, {
+                    kind: PATH_KIND.folder,
+                    path: found.path,
+                    assertFolder: () => assertFileMatch(signal),
+                    suppliedWriterId: creatorWriterId(context, page.attribution.session),
+                  });
                 });
-              });
-              return answered('brains_folders_duplicate', errors, async () => {
-                const copy = await files().namespace.fileAtPath('folder', copied.path);
-                const folder = await itemOf('folder', copy);
-                if (copy === undefined || folder === undefined)
-                  throw new Error(`The copy of ${found.path} has no folder item`);
-                if (!includeCreated) return { folder };
-                return { folder, created: await itemsOf(await subtreeRows(copy.id)) };
-              });
-            },
-          );
-        }),
-        delete: api.brains.folders.delete.handler(async ({ input, errors, context }) => {
+                return answered('brains_folders_duplicate', errors, async () => {
+                  const copy = await files().namespace.fileAtPath('folder', copied.path);
+                  const folder = await itemOf('folder', copy);
+                  if (copy === undefined || folder === undefined)
+                    throw new Error(`The copy of ${found.path} has no folder item`);
+                  if (!includeCreated) return { folder };
+                  return { folder, created: await itemsOf(await subtreeRows(copy.id)) };
+                });
+              },
+            );
+          },
+        ),
+        delete: api.brains.folders.delete.handler(async ({ input, errors, context, signal }) => {
           await admitFolderSyncPathRequest(options.folderSync, context);
           const { folderId } = input.params;
           const found = await rowById('folder', folderId);
           const folder = await itemOf('folder', found);
           if (found === undefined || folder === undefined) throw errors.NOT_FOUND(NOT_FOUND.folder);
+          enforceIfMatch(signal);
           const held = input.query?.includeDeleted === true ? await subtreeRows(folderId) : null;
           const deleted = await refused('folder', errors.NOT_FOUND, errors, () =>
             removeTarget(
@@ -446,7 +553,7 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
         }),
       },
       assets: {
-        move: api.brains.assets.move.handler(async ({ input, errors, context }) => {
+        move: api.brains.assets.move.handler(async ({ input, errors, context, signal }) => {
           await admitFolderSyncPathRequest(options.folderSync, context);
           const { params, body } = input;
           return keyed('brains_assets_move', context, { ...params, ...body }, errors, async () => {
@@ -462,6 +569,7 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
                   fromPath: found.path,
                   toPath: body.path,
                   expectedId: params.assetId,
+                  ...assetCondition(signal),
                 }),
               inboundRequestId(context.request),
             );
@@ -473,63 +581,77 @@ export function createBrainFileActionsPublicApi(options: BrainFileActionsPublicA
             });
           });
         }),
-        duplicate: api.brains.assets.duplicate.handler(async ({ input, errors, context }) => {
-          await admitFolderSyncPathRequest(options.folderSync, context);
-          const { params, body } = input;
-          return keyed(
-            'brains_assets_duplicate',
-            context,
-            { ...params, ...body },
-            errors,
-            async () => {
-              const found = await rowById('asset', params.assetId);
-              if (found === undefined) throw errors.NOT_FOUND(NOT_FOUND.asset);
-              const copied = await refused('asset', errors.NOT_FOUND, errors, () => {
-                const page = write(context, body?.summary);
-                return duplicateBrainPath(page, {
-                  kind: PATH_KIND.asset,
-                  path: found.path,
-                  suppliedWriterId: creatorWriterId(context, page.attribution.session),
-                  expectedAssetId: params.assetId,
+        duplicate: api.brains.assets.duplicate.handler(
+          async ({ input, errors, context, signal }) => {
+            await admitFolderSyncPathRequest(options.folderSync, context);
+            const { params, body } = input;
+            return keyed(
+              'brains_assets_duplicate',
+              context,
+              { ...params, ...body },
+              errors,
+              async () => {
+                const found = await rowById('asset', params.assetId);
+                if (found === undefined) throw errors.NOT_FOUND(NOT_FOUND.asset);
+                const copied = await refused('asset', errors.NOT_FOUND, errors, () => {
+                  const page = write(context, body?.summary);
+                  return duplicateBrainPath(page, {
+                    kind: PATH_KIND.asset,
+                    path: found.path,
+                    suppliedWriterId: creatorWriterId(context, page.attribution.session),
+                    expectedAssetId: params.assetId,
+                    ...assetCondition(signal),
+                  });
                 });
-              });
-              return answered('brains_assets_duplicate', errors, async () => {
-                const asset = await itemOf(
-                  'asset',
-                  await files().namespace.fileAtPath('asset', copied.path),
-                );
-                if (asset === undefined)
-                  throw new Error(`The copy of ${found.path} has no asset item`);
-                return asset;
-              });
-            },
-          );
-        }),
-        delete: api.brains.assets.delete.handler(async ({ input, errors, context }) => {
+                return answered('brains_assets_duplicate', errors, async () => {
+                  const asset = await itemOf(
+                    'asset',
+                    await files().namespace.fileAtPath('asset', copied.path),
+                  );
+                  if (asset === undefined)
+                    throw new Error(`The copy of ${found.path} has no asset item`);
+                  return asset;
+                });
+              },
+            );
+          },
+        ),
+        delete: api.brains.assets.delete.handler(async ({ input, errors, context, signal }) => {
           await admitFolderSyncPathRequest(options.folderSync, context);
           const found = await rowById('asset', input.params.assetId);
-          const asset = await itemOf('asset', found);
-          if (found === undefined || asset === undefined) throw errors.NOT_FOUND(NOT_FOUND.asset);
+          if (found?.kind !== 'asset') throw errors.NOT_FOUND(NOT_FOUND.asset);
+          if (found.state === 'complete') enforceIfMatch(signal, found.etag);
+          let removed = found;
           const deleted = await refused('asset', errors.NOT_FOUND, errors, () =>
             removeTarget(
               context,
-              { kind: PATH_KIND.asset, path: found.path, expectedId: input.params.assetId },
+              {
+                kind: PATH_KIND.asset,
+                path: found.path,
+                expectedId: input.params.assetId,
+                beforeDelete: (current) => {
+                  enforceIfMatch(signal, current.state === 'complete' ? current.etag : undefined);
+                  removed = { ...found, ...current };
+                },
+              },
               input.query?.permanent === true,
             ),
           );
-          return answered('brains_assets_delete', errors, async () => ({
-            asset,
-            trashEntry: await trashEntryOf(deleted.trashEntryId),
-          }));
+          return answered('brains_assets_delete', errors, async () => {
+            const asset = await itemOf('asset', removed);
+            if (!asset) throw new Error('The deleted asset has no file item');
+            return { asset, trashEntry: await trashEntryOf(deleted.trashEntryId) };
+          });
         }),
       },
       symlinks: {
-        delete: api.brains.symlinks.delete.handler(async ({ input, errors, context }) => {
+        delete: api.brains.symlinks.delete.handler(async ({ input, errors, context, signal }) => {
           await admitFolderSyncPathRequest(options.folderSync, context);
           const found = await rowById('symlink', input.params.symlinkId);
           const symlink = await itemOf('symlink', found);
           if (found === undefined || symlink === undefined)
             throw errors.NOT_FOUND(NOT_FOUND.symlink);
+          enforceIfMatch(signal);
           await refused('symlink', errors.NOT_FOUND, errors, () =>
             deleteBrainSymlink(write(context), found.path, input.params.symlinkId),
           );

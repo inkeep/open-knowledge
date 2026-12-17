@@ -1826,6 +1826,52 @@ describe('document edits through the public API', () => {
     },
   );
 
+  test('If-Match checks the live source and never overrides a body condition', async () => {
+    const live = new Document('alpha.md');
+    applyAgentMarkdownWrite(live, '# Alpha\n', 'replace');
+    const before = live.getText('source').toString();
+    const tag = documentEtag(ALPHA_FIXTURE_ID, before);
+    const kernel = kernelOver(live);
+    const { handler } = editingFixture((request) => editBrainDocumentWithSource(kernel, request));
+    const edit = (action: string, body: object, condition: string) =>
+      handler(
+        new Request(`${ORIGIN}/v1/brains/local/documents/${ALPHA_FIXTURE_ID}/content/${action}`, {
+          method: 'POST',
+          headers: {
+            'openknowledge-connection-type': 'cli',
+            'content-type': 'application/json',
+            'if-match': condition,
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+    const write = (condition: string, ifMatch?: string, idempotencyKey?: string) =>
+      edit('write', { content: 'Appended.', mode: 'append', ifMatch, idempotencyKey }, condition);
+
+    for (const response of [
+      await edit('find-replace', { find: 'Alpha', replace: 'Beta' }, '"old"'),
+      await edit('frontmatter/patch', { set: { title: 'Beta' } }, '"old"'),
+      await write('"old"'),
+      await write(`W/${tag}`, tag),
+      await write('*', '"old"'),
+    ]) {
+      expect(response.status).toBe(412);
+      expect(await response.json()).toMatchObject({
+        code: 'PRECONDITION_FAILED',
+        data: { etag: tag },
+      });
+    }
+    expect(live.getText('source').toString()).toBe(before);
+    const matching = `"old", ${tag}`;
+    expect((await write(matching, undefined, KEY)).status).toBe(200);
+    const after = live.getText('source').toString();
+    expect(after).toContain('Appended.');
+    expect((await write(matching, undefined, KEY)).status).toBe(200);
+    expect((await write('*', undefined, KEY)).status).toBe(409);
+    expect((await write(tag)).status).toBe(412);
+    expect(live.getText('source').toString()).toBe(after);
+  });
+
   test('only a write with the current version changes the document and records an effect', async () => {
     const live = new Document('alpha.md');
     applyAgentMarkdownWrite(live, '# Alpha\n', 'replace');

@@ -24,9 +24,10 @@ export async function acquireDocumentAdmission(
   admission: DocumentAdmission,
   owner: AdmissionOwner | undefined,
   keys: Iterable<AdmissionKey>,
+  purpose: 'load' | 'mutation' = 'mutation',
 ): Promise<AdmissionOwner> {
   try {
-    return await admission.acquire(owner, keys, 'mutation');
+    return await admission.acquire(owner, keys, purpose);
   } catch (error) {
     throw admissionRefusalOf(error) ?? error;
   }

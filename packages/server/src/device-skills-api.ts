@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import {
   AGENTS_SKILLS_ROOT,
@@ -37,6 +37,7 @@ import { readSkillDirMeta, type SkillHostId } from '@inkeep/openknowledge-core/s
 import { SKILL_INLINE_IMPORT_MAX_BODY_BYTES } from '@inkeep/openknowledge-core/skills-catalog/companion-bytes';
 import { implement, ORPCError, type ORPCErrorConstructorMap } from '@orpc/server';
 import { z } from 'zod';
+import { ifMatchSatisfied } from './asset-conditional.ts';
 import { BrainOperationError, operationProblem } from './brain-operation-error.ts';
 import { keepUpstreamSkillMd, patchSkillMd } from './content/skill-content.ts';
 import {
@@ -47,7 +48,7 @@ import {
 } from './content/skills-write.ts';
 import { extractActorIdentity } from './extract-actor-identity.ts';
 import { describeFmEditError, fmEditProblemInWords } from './fm-edit-error.ts';
-import { tracedWriteFileSync } from './fs-traced.ts';
+import { tracedWriteExistingFileSync, tracedWriteFileSync } from './fs-traced.ts';
 import { detectedSkill } from './local-server-api/machine-skill-procedures.ts';
 import { getLogger } from './logger.ts';
 import { createMachineSkillCatalog } from './machine-skill-catalog.ts';
@@ -61,7 +62,13 @@ import {
   readListedSkillFile,
   skillFileEtag,
 } from './machine-skill-operations.ts';
-import { answeringCreatedOrExisting, createPublicApiPolicyHandler } from './public-api/handler.ts';
+import {
+  answeringCreatedOrExisting,
+  createPublicApiPolicyHandler,
+  ifMatchFailed,
+  ifMatchHeader,
+  requiresExistingTarget,
+} from './public-api/handler.ts';
 import { runOperation } from './public-api/operations.ts';
 import { skillNamePage } from './public-api/skill-list-page.ts';
 import { type BrainSkillRecord, skillRecords } from './public-api/skill-records.ts';
@@ -659,7 +666,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
           runOperation(errors, () => skillNamed(input.name, input.includeContent === true)),
         ),
         update: api.update.handler(
-          answeringCreatedOrExisting(({ input, errors }) =>
+          answeringCreatedOrExisting(({ input, errors, signal }) =>
             runOperation(errors, async () => {
               const { name } = input;
               if (isProtectedSkillName(name))
@@ -706,6 +713,8 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                   options: { detail: describeFmEditError(kept.error) },
                 });
               const written = await changing(() => {
+                if (requiresExistingTarget(signal) && (dir === null || !existsSync(abs)))
+                  throw ifMatchFailed();
                 const result = applySkillWrite({ ...write, settledContent: kept.text });
                 if (result.ok) synced.wrote(abs, kept.text);
                 return result;
@@ -726,7 +735,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
             }),
           ),
         ),
-        patch: api.patch.handler(({ input, errors }) =>
+        patch: api.patch.handler(({ input, errors, signal }) =>
           runOperation(errors, async () => {
             const { abs } = editableFile(input.name, 'SKILL.md');
             const patched = patchSkillMd(
@@ -742,16 +751,24 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                 options: { detail: describeFmEditError(patched.error) },
               });
             await changing(() => {
-              tracedWriteFileSync(abs, patched.text);
+              if (!tracedWriteExistingFileSync(abs, patched.text)) {
+                if (requiresExistingTarget(signal)) throw ifMatchFailed();
+                throw operationProblem(404, 'not-found', 'Skill not found.');
+              }
               synced.wrote(abs, patched.text);
             });
             return skillNamed(input.name);
           }),
         ),
-        delete: api.delete.handler(({ input, errors }) =>
+        delete: api.delete.handler(({ input, errors, signal }) =>
           runOperation(errors, async () => {
             const [skill] = skillRecords(await entries(false, input.name));
-            const deleted = await operations.deleteSkill(input.name);
+            const deleted = await operations.deleteSkill(
+              input.name,
+              undefined,
+              undefined,
+              requiresExistingTarget(signal) ? ifMatchFailed : undefined,
+            );
             if (!deleted.ok) throw refusal(deleted);
             const kept = find(input.name);
             return {
@@ -1114,7 +1131,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
             runOperation(errors, () => skillFile(input.name, input.path)),
           ),
           update: api.files.update.handler(
-            answeringCreatedOrExisting(({ input, errors }) =>
+            answeringCreatedOrExisting(({ input, errors, signal }) =>
               runOperation(errors, async () => {
                 const { name } = input.params;
                 const { path } = input.query;
@@ -1124,6 +1141,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                   const current = existsSync(abs) ? readFileSync(abs) : undefined;
                   const tag = current === undefined ? undefined : skillFileEtag(current);
                   if (
+                    !ifMatchSatisfied(ifMatchHeader(signal), tag, current !== undefined) ||
                     (ifNoneMatch !== undefined && tag !== undefined) ||
                     (ifMatch !== undefined && tag !== ifMatch)
                   )
@@ -1160,18 +1178,31 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
               }),
             ),
           ),
-          delete: api.files.delete.handler(({ input, errors }) =>
+          delete: api.files.delete.handler(({ input, errors, signal }) =>
             runOperation(errors, async () => {
               const { name } = input.params;
               const { path } = input.query;
               const { dir, abs } = editableFile(name, path);
               const forget = synced.forgetting(abs);
+              const condition = ifMatchHeader(signal);
               const deleted = await changing(() => {
                 const removed = applySkillBundleFileDelete({
                   boundary: home,
                   skillsRoot: resolve(home, dirname(dir)),
                   name,
                   relPath: path,
+                  assertTarget: (target) => {
+                    if (condition === null) return;
+                    if (target === undefined) throw ifMatchFailed();
+                    if (condition === '*') return;
+                    if (!statSync(target).isFile()) throw ifMatchFailed();
+                    const etag = skillFileEtag(readFileSync(target));
+                    if (!ifMatchSatisfied(condition, etag, true))
+                      throw errors.PRECONDITION_FAILED({
+                        message: 'The file changed since it was read, so nothing was deleted.',
+                        data: { etag },
+                      });
+                  },
                 });
                 if (removed.ok) forget();
                 return removed;

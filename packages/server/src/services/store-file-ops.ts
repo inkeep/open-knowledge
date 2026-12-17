@@ -159,6 +159,15 @@ export interface StoreFileOps {
   readonly admitContentPath?: ContentPathAdmission;
 }
 
+export function checkRenamePaths(
+  policy: Pick<StoreFileOps, 'findSymlink' | 'admitContentPath'>,
+  { scope, from, to }: Pick<DocRenameRequest, 'scope' | 'from' | 'to'>,
+): void {
+  refuseSymlinkedPaths(policy.findSymlink, 'destination', [to]);
+  policy.admitContentPath?.(from, scope === 'subtree' ? 'subtree-source' : 'source');
+  policy.admitContentPath?.(to, 'entry');
+}
+
 export function createStoreFileOps(
   registry: StoreRegistry | undefined,
   cleanup: StoreFileOpsCleanup,
@@ -365,9 +374,7 @@ export function createStoreFileOps(
         return serializeRename(async () => {
           const admitted = admittedRename(request);
           const { scope, from, to } = admitted;
-          refuseSymlinkedPaths(cleanup.findSymlink, 'destination', () => [to]);
-          cleanup.admitContentPath?.(from, scope === 'subtree' ? 'subtree-source' : 'source');
-          cleanup.admitContentPath?.(to, 'entry');
+          checkRenamePaths(cleanup, admitted);
           const renamedAssets =
             scope === 'subtree' && foldCatalogName(from) !== foldCatalogName(to)
               ? (cleanup.renamedAssetsForFolder?.(from, to) ?? [])
@@ -420,6 +427,7 @@ export function createStoreFileOps(
         for (const { path } of deleted) recentlyRemovedDocs?.setDeleted(path);
         const cleanupFailures = await closeAndDropDerived(deleted, 'deleted-upstream', [
           admitted.path,
+          ...(result.removedSymlinks ?? []),
         ]);
         await cleanup.onDocumentsDeleted?.(deleted);
         return { ...result, deleted, cleanupFailures };

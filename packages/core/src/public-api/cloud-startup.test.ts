@@ -42,6 +42,7 @@ test('the served API describes the NDJSON startup transport without publishing i
     '401': ['UNAUTHORIZED'],
     '403': ['FORBIDDEN'],
     '404': ['NOT_FOUND'],
+    '412': ['PRECONDITION_FAILED'],
   });
   for (const match of JSON.stringify(document.paths?.[CLOUD_STARTUP_ROUTE.path]).matchAll(
     /"\$ref":"#\/components\/schemas\/([^"]+)"/g,

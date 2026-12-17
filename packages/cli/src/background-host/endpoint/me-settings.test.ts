@@ -695,6 +695,35 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
     expect(readdirSync(themesDir())).toEqual(['first-light.yaml']);
   });
 
+  test('a conditional theme update or delete returns the current etag on a header mismatch', async () => {
+    const window = await page();
+    const themes = savedThemesThroughTheEndpoint(window);
+    const created = await themes.create(themeInput('Harbour'));
+    const { id, etag } = created.json as { id: string; etag: string };
+    const remove = (condition: string) =>
+      window.request({
+        method: 'DELETE',
+        path: `/v1/local/me/settings/themes/${id}?ifMatch=${encodeURIComponent(etag)}`,
+        headers: { 'if-match': condition },
+      });
+    const update = (ifMatch: string) =>
+      window.request({
+        method: 'PATCH',
+        path: `/v1/local/me/settings/themes/${id}`,
+        headers: { 'if-match': '"stale"', 'content-type': 'application/json' },
+        body: JSON.stringify({ schemaVersion: 1, ifMatch, scheme: themeScheme('Changed') }),
+      });
+    for (const answer of [await update(etag), await update('"old"'), await remove('"stale"')]) {
+      expect(answer.status).toBe(412);
+      expect(JSON.parse(answer.body)).toMatchObject({
+        code: 'PRECONDITION_FAILED',
+        data: { etag, type: 'urn:openknowledge:error:precondition-failed' },
+      });
+    }
+    expect((await remove(`"old", ${etag}`)).status).toBe(200);
+    expect((await remove('"stale"')).status).toBe(404);
+  });
+
   test('each refusal of the themes folder answers with the family’s status and envelope', async () => {
     mkdirSync(themesDir(), { recursive: true });
     writeFileSync(join(themesDir(), 'broken.yaml'), 'name: [unclosed\n');
@@ -1197,6 +1226,26 @@ test.each([
     });
   },
 );
+
+test('a local brain settings PATCH writes only when If-Match is satisfied', async () => {
+  const window = await page();
+  const original = '# keep\n';
+  writeFileSync(settingsPath, original);
+  const patch = (condition: string, value: unknown = true) =>
+    window.request({
+      method: 'PATCH',
+      path: LOCAL_DEVICE_BRAIN_SETTINGS_PATH.replace('{brainKey}', encodeURIComponent(LOCAL_KEY)),
+      headers: { 'if-match': condition },
+      body: JSON.stringify({ set: { [BRAIN_SETTING.name]: value } }),
+    });
+  expect((await patch('"stale"', 'invalid')).status).toBe(400);
+  expect((await patch('"stale"')).status).toBe(412);
+  expect(readFileSync(settingsPath, 'utf8')).toBe(original);
+  expect((await patch('*')).status).toBe(200);
+  expect(parseYaml(readFileSync(settingsPath, 'utf8')).brains[LOCAL_KEY]).toEqual({
+    example: { enabled: true },
+  });
+});
 
 test('a PATCH to the local endpoint stores a Files tree sort order in its current spelling and refuses an earlier one', async () => {
   const brains = await startLocalEndpoint({

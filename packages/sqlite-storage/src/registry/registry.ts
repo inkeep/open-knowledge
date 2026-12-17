@@ -1804,22 +1804,46 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   private async renameExclusive(request: DocRenameRequest): Promise<DocRenameResult> {
     if (!validateDestinationPath(request.to, request.scope === 'doc' ? 'file' : 'folder').ok)
       return { ok: false, reason: 'invalid-name' };
-    if (isReservedDocName(request.from) || isReservedDocName(request.to)) {
+    if (request.scope === 'doc') return this.renameDocExclusive(request);
+    if (isReservedDocName(request.from) || isReservedDocName(request.to))
       return { ok: false, reason: 'reserved-name' };
-    }
-    return request.scope === 'doc'
-      ? this.renameDocExclusive(request)
-      : this.renameSubtreeExclusive(request);
+    return this.renameSubtreeExclusive(request);
   }
 
-  private async renameDocExclusive(
-    request: Extract<DocRenameRequest, { scope: 'doc' }>,
-  ): Promise<DocRenameResult> {
-    const source = this.replica.resolveDoc(request.from);
-    if (!source || !occupiedBy(source.id, request.expectedId))
-      return { ok: false, reason: 'not-found' };
-    const to = this.storedPath(request.to);
-    if (to !== request.to && !validateDestinationPath(to).ok)
+  checkDocumentRename(from: DocumentPath, to: DocumentPath, replaceableSibling?: string) {
+    const plan = this.planDocumentRename(from, to);
+    if (!plan.ok) {
+      if (
+        plan.reason !== 'duplicate' ||
+        replaceableSibling === undefined ||
+        this.replica.resolveDoc(to) ||
+        !this.replica.resolveDoc(storedDocumentPath(replaceableSibling))
+      )
+        return plan;
+    } else if (plan.unchanged) return undefined;
+    return this.db.capacity.admitsGrowth(0) ? undefined : ('storage-full' as const);
+  }
+
+  private planDocumentRename(
+    from: DocumentPath,
+    requested: DocumentPath,
+    expectedId?: string,
+  ):
+    | Extract<DocRenameResult, { ok: false }>
+    | {
+        ok: true;
+        source: ReplicaDocNode;
+        to: DocumentPath;
+        leaf: string;
+        ancestors: PlannedAncestors;
+        unchanged: boolean;
+      } {
+    if (isReservedDocName(from) || isReservedDocName(requested))
+      return { ok: false, reason: 'reserved-name' };
+    const source = this.replica.resolveDoc(from);
+    if (!source || !occupiedBy(source.id, expectedId)) return { ok: false, reason: 'not-found' };
+    const to = this.storedPath(requested);
+    if (to !== requested && !validateDestinationPath(to).ok)
       return { ok: false, reason: 'invalid-name' };
     const { parentPath, leaf } = splitPath(to);
     const ancestors = this.resolveOrPlanAncestors(parentPath);
@@ -1828,17 +1852,38 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if ((exactOccupant && exactOccupant !== source) || this.stemSiblingAt(ancestors, leaf, source))
       return { ok: false, reason: 'duplicate' };
 
-    if (movesIntoSecretPath(request.from, to)) return { ok: false, reason: 'secret-path' };
-    if (foldCatalogName(request.from) === foldCatalogName(to)) {
+    if (movesIntoSecretPath(from, to)) return { ok: false, reason: 'secret-path' };
+    const unchanged = foldCatalogName(from) === foldCatalogName(to);
+    if (!unchanged) {
+      const clashesWith =
+        this.clashAt(ancestors, leaf, source.id) ?? this.docTwinAt(ancestors, leaf, source);
+      if (clashesWith !== undefined) return { ok: false, reason: 'case-clash', clashesWith };
+      if (this.landsOnFile(parentFolderId, missingFolders, leaf))
+        return { ok: false, reason: 'asset-collision' };
+    }
+    return { ok: true, source, to, leaf, ancestors, unchanged };
+  }
+
+  private async renameDocExclusive(
+    request: Extract<DocRenameRequest, { scope: 'doc' }>,
+  ): Promise<DocRenameResult> {
+    const plan = this.planDocumentRename(request.from, request.to, request.expectedId);
+    if (!plan.ok) return plan;
+    if (plan.unchanged) {
       assertBrainMutationAuthority(request.authority);
+      if (request.documentCondition) await request.documentCondition.assertCurrent();
       return { ok: true, renamed: [] };
     }
-
-    const clashesWith =
-      this.clashAt(ancestors, leaf, source.id) ?? this.docTwinAt(ancestors, leaf, source);
-    if (clashesWith !== undefined) return { ok: false, reason: 'case-clash', clashesWith };
-    if (this.landsOnFile(parentFolderId, missingFolders, leaf))
-      return { ok: false, reason: 'asset-collision' };
+    const {
+      source,
+      to,
+      leaf,
+      ancestors: { parentFolderId, missingFolders },
+    } = plan;
+    if (request.documentCondition) {
+      this.db.capacity.assertGrowthAllowed('doc-rename');
+      await request.documentCondition.assertCurrent();
+    }
     const mutation = await this.catalogMutation({
       scope: publicationScopeOf([request.from, to]),
       body: (conn) => {
@@ -1846,6 +1891,9 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         this.db.capacity.assertGrowthAllowed('doc-rename');
         insertFolderRows(this.catalog, conn, missingFolders);
         const renamedEpoch = sqlRenameDoc(this.catalog, conn, source.id, {
+          ...(request.documentCondition && {
+            assertContent: request.documentCondition.assertContent,
+          }),
           parentFolderId,
           leaf,
           from: request.from,
@@ -1881,6 +1929,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
 
     if (foldCatalogName(request.from) === foldCatalogName(request.to)) {
       assertBrainMutationAuthority(request.authority);
+      request.assertFolder?.();
       return { ok: true, renamed: [] };
     }
 
@@ -1910,6 +1959,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       body: (conn) => {
         assertBrainMutationAuthority(request.authority);
         this.db.capacity.assertGrowthAllowed('doc-rename');
+        request.assertFolder?.();
         insertFolderRows(this.catalog, conn, missingFolders);
         sqlRenameFolder(this.catalog, conn, {
           folderId: source.folderId,
@@ -2012,6 +2062,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if (!source || !occupiedBy(source.id, request.expectedId))
       return { ok: false, reason: 'not-found' };
 
+    if (request.documentCondition) await request.documentCondition.assertCurrent();
     const mutation = await this.catalogMutation({
       scope: publicationScopeOf([request.path]),
       body: (conn) => {
@@ -2023,6 +2074,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           request.path,
           request.attribution,
           this.trashLifetimeFor(request),
+          request.documentCondition?.assertContent,
         );
         return {
           epoch: deletedEpoch,
@@ -2048,13 +2100,23 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const source = this.replica.resolveFolder(request.path);
     if (!source || !occupiedBy(source.folderId, request.expectedId))
       return { ok: false, reason: 'not-found' };
+    if (
+      request.requiredDocument !== undefined &&
+      !this.replica.resolveDoc(request.requiredDocument)
+    )
+      return { ok: false, reason: 'not-found' };
 
+    const links = (request.symlinksToRemove ?? []).flatMap(({ path, target }) => {
+      const link = this.symlinkAt(path);
+      return link?.target === target ? [link] : [];
+    });
     let deleted: DocDeleteEntry[] = [];
     let discards: UploadMove[] = [];
     const mutation = await this.catalogMutation({
       scope: publicationScopeOf([], [request.path]),
       body: (conn) => {
         assertBrainMutationAuthority(request.authority);
+        for (const link of links) this.deleteSymlinkInTransaction(conn, link, request.attribution);
         discards = this.discardUploadsUnder(conn, source.folderId);
         const lifetimeMs = this.trashLifetimeFor(request);
         deleted = sqlDeleteSubtree(
@@ -2073,9 +2135,17 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
             : undefined;
         return { ref, trashEntry: state?.kind === 'trashed' ? state.entry : undefined };
       },
-      apply: () => this.replica.removeNode(source.folderId),
+      apply: () => {
+        for (const link of links) this.replica.removeSymlink(link.symlinkId);
+        this.replica.removeNode(source.folderId);
+      },
       settled: () => {
         this.bump();
+        for (const link of links)
+          traceSymlinkMutation('install', 'remove', {
+            outcome: 'ok',
+            target_kind: link.targetKind,
+          });
         this.notifyDiscards(discards);
       },
     });
@@ -2084,6 +2154,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     return {
       ok: true,
       deleted,
+      ...(links.length > 0 && { removedSymlinks: links.map((link) => link.path) }),
       tombstone: { scope: 'subtree', folderId: source.folderId, deletedAt: ref.deletedAt },
       ...this.trashEntryIdFor(request, ref),
       ...(trashEntry === undefined ? {} : { trashEntry }),
@@ -2441,12 +2512,14 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         : { ok: false, reason: 'uploading' };
     if (request.fromPath === request.toPath) {
       assertBrainMutationAuthority(request.authority);
+      request.assertEtag?.(assetEtagOf(source));
       return { ok: true, from: request.fromPath, to: request.toPath };
     }
     if (foldCatalogName(request.fromPath) === foldCatalogName(request.toPath)) {
       if (this.liveAssetAt(request.toPath)?.assetId !== source.assetId)
         return { ok: false, reason: 'destination-exists' };
       assertBrainMutationAuthority(request.authority);
+      request.assertEtag?.(assetEtagOf(source));
       return { ok: true, from: request.fromPath, to: request.toPath };
     }
     if (!validateDestinationPath(request.toPath).ok) return { ok: false, reason: 'invalid-name' };
@@ -2472,6 +2545,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       return { ok: false, reason: 'destination-exists' };
     }
 
+    request.assertEtag?.(assetEtagOf(source));
     const timestamp = this.db.now();
     try {
       await this.withCatalogTransaction((conn) => {
@@ -2753,6 +2827,21 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         traceAssetMutation('http', 'delete', { outcome: 'refused', refusal: discarded.reason });
       return discarded;
     }
+    request.beforeDelete?.({
+      kind: 'asset',
+      state: 'complete',
+      id: source.assetId,
+      parentFolderId: source.parentFolderId,
+      path: request.path,
+      size: source.byteLength,
+      assetClass: source.ext,
+      contentType: source.contentType,
+      sha256: source.digestKind === 'sha256' ? source.sha256 : null,
+      etag: assetEtagOf(source),
+      executable: source.executable,
+      ...(source.createdAt === undefined ? {} : { createdAt: source.createdAt }),
+      updatedAt: source.contentModifiedAt,
+    });
     const deletedAt = await this.withCatalogTransaction((conn) => {
       assertBrainMutationAuthority(request.authority);
       sqlDeleteAsset(
@@ -2835,6 +2924,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     });
     if (!plan.ok && plan.reason === 'invalid-name') return { ok: false, reason: plan.reason };
     if (!plan.ok) throw new Error(`asset duplicate planned no copy: ${plan.reason}`);
+    request.assertEtag?.(assetEtagOf(source));
     await this.withCatalogTransaction((conn) => {
       assertBrainMutationAuthority(request.authority);
       plan.sql(conn as never);
@@ -3194,6 +3284,23 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     );
   }
 
+  private deleteSymlinkInTransaction(
+    conn: BrainTransaction,
+    record: SymlinkRecord,
+    attribution: DocMutationAttribution,
+  ): void {
+    sqlDeleteSymlink(this.catalog, conn, record.symlinkId);
+    insertCatalogEvent(this.catalog, conn, {
+      docId: null,
+      folderId: null,
+      symlinkId: record.symlinkId,
+      op: 'delete',
+      fromName: record.path,
+      toName: null,
+      attribution,
+    });
+  }
+
   private async removeSymlinkExclusive(
     request: SymlinkRemoveRequest,
   ): Promise<SymlinkRemoveResult> {
@@ -3203,16 +3310,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const record = this.symlinkRecordOf(source);
     await this.withCatalogTransaction((conn) => {
       assertBrainMutationAuthority(request.authority);
-      sqlDeleteSymlink(this.catalog, conn, source.symlinkId);
-      insertCatalogEvent(this.catalog, conn, {
-        docId: null,
-        folderId: null,
-        symlinkId: source.symlinkId,
-        op: 'delete',
-        fromName: record.path,
-        toName: null,
-        attribution: request.attribution,
-      });
+      this.deleteSymlinkInTransaction(conn, record, request.attribution);
     });
     this.replica.removeSymlink(source.symlinkId);
     this.bump();
@@ -3453,6 +3551,18 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       const stored = sqlReadUpload(conn, this.brainId, node.uploadId);
       if (stored === undefined) return undefined;
       const settled = this.expireIfDueInTx(conn, stored, now);
+      if (settled.upload.state === 'unfinished')
+        request.beforeDelete?.({
+          kind: 'asset',
+          state: 'unfinished',
+          id: settled.upload.assetId,
+          parentFolderId: settled.upload.parentFolderId,
+          path,
+          size: settled.upload.declaredSize,
+          assetClass: settled.upload.declaredExt,
+          createdAt: settled.upload.createdAt,
+          updatedAt: settled.upload.lastProgressAt,
+        });
       const deleted = this.moveUploadInTx(conn, settled.upload, 'member-delete', now);
       const discards = settled.discard === undefined ? [] : [settled.discard];
       if (deleted.kind === 'moved') discards.push(deleted);
@@ -4051,6 +4161,8 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         const busyUntil = held?.leaseToken === null ? 0 : (held?.leaseExpiresAt ?? 0);
         if (busyUntil > input.now)
           return { kind: 'busy', upload, retryAfterMs: busyUntil - input.now };
+        if (input.partMatches?.(held !== undefined && held.sha256 !== null) === false)
+          return { kind: 'precondition-failed' };
         sqlLeasePart(conn, input.uploadId, input.partNumber, input.token, input.leaseExpiresAt);
         if (upload.agentHold)
           sqlSlideUploadExpiry(
@@ -4610,6 +4722,8 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       }
       const overQuota = await this.storageQuotaRefusal(request);
       if (overQuota !== undefined) return commit(overQuota);
+      if (request.renamedDocs.some((rename) => rename.assertContent))
+        this.db.capacity.assertGrowthAllowed('exec-commit');
       const publication = this.armPublication(execPublicationScope(request));
       let canonicalWriteStarted = false;
       const plan = this.planExecCatalog(request, {
@@ -4700,7 +4814,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       ...plan,
       ...(token === undefined ? {} : { repair: () => this.repairReplica() }),
       sql: (transaction) => {
-        publication?.onCanonicalWrite();
         if (
           request.createdDocs.length > 0 ||
           request.createdFolders.length > 0 ||
@@ -4718,6 +4831,8 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           assertWorkspaceAdmits(this.workspaceStorage, 'createDocument');
         if (request.createdAssets.length > 0 || (request.importedAssets?.length ?? 0) > 0)
           assertWorkspaceAdmits(this.workspaceStorage, 'upload');
+        request.assertSource?.();
+        publication?.onCanonicalWrite();
         plan.sql(transaction);
         this.observer.settled?.(transaction);
       },
@@ -4727,6 +4842,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   private get catalog(): CatalogContext {
     return {
       brainId: this.brainId,
+      rebuildGuard: this.db.rebuildGuard,
       ...(this.deletedDocCleanup === undefined ? {} : { deletedDocCleanup: true }),
       now: () => this.db.now(),
       observer: this.observer,

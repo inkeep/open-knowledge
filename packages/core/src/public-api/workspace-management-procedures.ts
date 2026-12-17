@@ -158,6 +158,7 @@ export const removeWorkspaceCompanyDomain = procedure(
       `${COMPANY_DOMAIN_ACTION} You can remove a domain another Owner or Admin approved.`,
     ),
     stability: 'beta',
+    ifMatch: 'handler',
     effect: 'delete',
     idempotent: true,
   },

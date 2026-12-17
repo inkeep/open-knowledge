@@ -9,7 +9,11 @@ import type { SettleReceivedEdits } from './received-edits.ts';
 import { getLogger } from './runtime-logger.ts';
 import type { LinkRewriteReport } from './services/store-rename-references.ts';
 import type { DocId } from './storage/doc-id.ts';
-import { type CollaborationPersistence, StaleStagedWriteError } from './storage/providers.ts';
+import {
+  type CollaborationPersistence,
+  type DocumentMutationCondition,
+  StaleStagedWriteError,
+} from './storage/providers.ts';
 import {
   type StoredFileCaller,
   type StoredFileWriteDeps,
@@ -31,6 +35,7 @@ export type PageOverTextSibling =
       readonly from: DocumentPath;
       readonly path: DocumentPath;
       readonly expectedId?: DocId;
+      readonly documentCondition?: DocumentMutationCondition;
     };
 
 export type PageOverTextSiblingResult =
@@ -88,6 +93,8 @@ export async function placePageOverTextSibling(
     const outcome = await exec.queue.enter(() =>
       commitStagedChanges(exec.commit, {
         changes: withPage(page, stagedFileChanges(file, [{ path: textPath }])),
+        ...(page.kind === 'rename' &&
+          page.documentCondition && { documentCondition: page.documentCondition }),
         attribution: caller.attribution,
         ...(caller.actionAccess === undefined ? {} : { actionAccess: caller.actionAccess }),
         command: `${page.kind === 'create' ? 'create' : 'move a page to'} ${page.path}, storing the document ${textPath} as a file`,

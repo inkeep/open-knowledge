@@ -39,7 +39,7 @@ import {
 import type { CatalogTrash } from '../storage/providers.ts';
 import type { BrainRequestContext } from './brain-authorization.ts';
 import { type BrainFamilyOptions, brainFamily } from './family.ts';
-import { answeringCreatedOrExisting } from './handler.ts';
+import { answeringCreatedOrExisting, ifMatchFailed, requiresExistingTarget } from './handler.ts';
 import {
   agentAttribution,
   creatorWriterId,
@@ -256,18 +256,21 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
           runOperation(errors, () => readSkill(input.name, input.includeContent, signal)),
         ),
         update: skillsApi.update.handler(
-          answeringCreatedOrExisting(({ input, errors, context }) =>
+          answeringCreatedOrExisting(({ input, errors, context, signal }) =>
             runOperation(errors, async () => {
               const { known, other } = skillFrontmatter(input.name, input.frontmatter);
               const put = await putStudioSkill(
                 await store(context),
-                SkillPutRequestSchema.parse({
-                  scope,
-                  name: input.name,
-                  frontmatter: known,
-                  body: input.body,
-                  summary: input.summary,
-                }),
+                {
+                  ...SkillPutRequestSchema.parse({
+                    scope,
+                    name: input.name,
+                    frontmatter: known,
+                    body: input.body,
+                    summary: input.summary,
+                  }),
+                  ...(requiresExistingTarget(signal) && { ifMissing: ifMatchFailed }),
+                },
                 other,
               );
               return {
@@ -290,13 +293,14 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
             return writtenSkill(input.name);
           }),
         ),
-        delete: skillsApi.delete.handler(({ input, errors, context }) =>
+        delete: skillsApi.delete.handler(({ input, errors, context, signal }) =>
           runOperation(errors, async () => {
             const skillStore = await store(context);
             const [skill] = options.catalog ? await named(input.name) : [];
             const { existed, deletion, keptWarnings } = await deletePreferredSkill(
               skillStore,
               input.name,
+              requiresExistingTarget(signal) ? ifMatchFailed : undefined,
             );
             return {
               existed,

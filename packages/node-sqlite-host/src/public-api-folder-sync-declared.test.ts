@@ -287,6 +287,15 @@ const LOCAL_GUARD_RECIPES = {
       },
     }),
   },
+  'if-match': {
+    provoke: 'socket',
+    collect: socketShapes({
+      'a tag on a read without a validator': {
+        send: (port, call) => send(port, call, { 'if-match': '"old"' }),
+        retryAfter: null,
+      },
+    }),
+  },
   'agent-header': {
     provoke: 'socket',
     collect: socketShapes({

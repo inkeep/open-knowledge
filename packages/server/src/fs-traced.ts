@@ -185,6 +185,28 @@ export function tracedWriteFileSync(
   );
 }
 
+export function tracedWriteExistingFileSync(path: string, data: string): boolean {
+  return withSpanSync(
+    'fs.writeFileSync',
+    { attributes: buildAttrs('writeFileSync', path, { 'fs.bytes': byteLength(data) }) },
+    () => {
+      let fd: number;
+      try {
+        fd = openSync(path, constants.O_WRONLY | constants.O_TRUNC);
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;
+        throw error;
+      }
+      try {
+        writeFileSync(fd, data);
+        return true;
+      } finally {
+        closeSync(fd);
+      }
+    },
+  );
+}
+
 export function tracedAppendFileSync(
   path: string,
   data: string | Uint8Array,

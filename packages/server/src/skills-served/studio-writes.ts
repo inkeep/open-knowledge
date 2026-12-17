@@ -156,6 +156,8 @@ export interface SkillFolderDeletion {
 export interface SkillFolderDeleteOptions {
   readonly permanent?: true;
   readonly includeTrashEntry?: true;
+  readonly ifMissing?: () => Error;
+  readonly symlinksToRemove?: ReturnType<StudioSkillLinks['list']>;
 }
 
 export function skillDocumentPath(folder: string, file: string): DocumentPath {
@@ -184,8 +186,14 @@ export interface StudioSkillDocuments {
     patch: Readonly<Record<string, FrontmatterValue>>,
     summary: string,
     listChanges?: FrontmatterListChanges,
+    ifMissing?: () => Error,
   ) => Promise<boolean>;
-  readonly replaceMarkdown: (path: string, markdown: string, summary: string) => Promise<void>;
+  readonly replaceMarkdown: (
+    path: string,
+    markdown: string,
+    summary: string,
+    ifMissing?: () => Error,
+  ) => Promise<void>;
 }
 
 export interface SkillBaselineRequest {
@@ -407,8 +415,9 @@ async function patchSkillFrontmatter(
   patch: Readonly<Record<string, FrontmatterValue>>,
   summary: string,
   listChanges?: FrontmatterListChanges,
+  ifMissing?: () => Error,
 ): Promise<void> {
-  if (await store.documents.patchFrontmatter(path, patch, summary, listChanges)) return;
+  if (await store.documents.patchFrontmatter(path, patch, summary, listChanges, ifMissing)) return;
   throw operationProblem(
     400,
     'invalid-request',
@@ -434,7 +443,7 @@ async function skillToPut(
 
 export async function putStudioSkill(
   store: StudioSkillStore,
-  request: SkillPutRequest,
+  request: SkillPutRequest & { readonly ifMissing?: () => Error },
   otherFrontmatter: Readonly<Record<string, FrontmatterValue>> = {},
   listChanges?: FrontmatterListChanges,
 ): Promise<SkillPutAnswer> {
@@ -461,17 +470,26 @@ export async function putStudioSkill(
   if (composedContent === undefined)
     throw operationProblem(400, 'invalid-request', 'The frontmatter cannot be written.');
   const { existing, folder } = await skillToPut(store, request);
-  if (!existing) newSkillName(request.name, store.local);
+  if (!existing) {
+    newSkillName(request.name, store.local);
+    if (request.ifMissing) throw request.ifMissing();
+  }
   const path = `${folder}/SKILL.md`;
   if (existing) {
     const summary = request.summary ?? `skill-edit: ${path}`;
     await exclusively(store, async () => {
       if (request.body === undefined)
-        return patchSkillFrontmatter(store, path, patch, summary, listChanges);
+        return patchSkillFrontmatter(store, path, patch, summary, listChanges, request.ifMissing);
       const current = await store.catalog.readServedSkillFile(path);
+      if (current === undefined && request.ifMissing) throw request.ifMissing();
       const rewritten =
         current === undefined ? undefined : withFrontmatter(current.text, patch, request.body);
-      await store.documents.replaceMarkdown(path, rewritten ?? composedContent, summary);
+      await store.documents.replaceMarkdown(
+        path,
+        rewritten ?? composedContent,
+        summary,
+        request.ifMissing,
+      );
     });
   } else {
     await commit(
@@ -1704,13 +1722,16 @@ async function deleteFolders(
   try {
     for (const folder of folders) {
       const unlinked: (typeof linked)[number][] = [];
+      const symlinksToRemove: (typeof linked)[number][] = [];
       try {
         for (const link of linked) {
           const real = links === undefined ? undefined : realTarget(links, link);
           if (real === undefined || !within(real, folder)) continue;
-          if (await links?.remove(link.path, summary)) unlinked.push(link);
+          if (options.ifMissing) symlinksToRemove.push(link);
+          else if (await links?.remove(link.path, summary)) unlinked.push(link);
         }
-        deletions.push(await store.documents.deleteFolder(folder, summary, options));
+        const deletion = symlinksToRemove.length === 0 ? options : { ...options, symlinksToRemove };
+        deletions.push(await store.documents.deleteFolder(folder, summary, deletion));
       } catch (error) {
         for (const link of unlinked) {
           const refused = await links
@@ -1783,6 +1804,7 @@ function otherCopies(skills: readonly ServedSkill[], preferred: string): string[
 export async function deletePreferredSkill(
   store: StudioSkillStore,
   name: string,
+  ifMissing?: () => Error,
 ): Promise<{
   readonly existed: boolean;
   readonly deletion?: SkillFolderDeletion;
@@ -1793,6 +1815,7 @@ export async function deletePreferredSkill(
   if (preferred === undefined) {
     if (!wellFormedSkillName(name))
       throw operationProblem(400, 'invalid-request', 'Invalid skill name.');
+    if (ifMissing) throw ifMissing();
     return { existed: false, keptWarnings: [] };
   }
   const folder = preferred.path;
@@ -1803,7 +1826,7 @@ export async function deletePreferredSkill(
       [folder],
       `skill-delete: ${name}`,
       [],
-      { includeTrashEntry: true },
+      { includeTrashEntry: true, ...(ifMissing && { ifMissing }) },
       store.links,
     );
     await placeCopies({ deleted: [folder], kept: [] }, () => store.copies?.forget(name, [folder]));

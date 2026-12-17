@@ -8,10 +8,13 @@ import {
 } from '../brain-document-name.ts';
 import { operationProblem } from '../brain-operation-error.ts';
 import { directoryScopeOf } from '../cc1-broadcast.ts';
+import type { AssetRecordDeleteRequest, DocumentMutationCondition } from '../storage/providers.ts';
 import { assetKindNamesDocument, type PageWrite } from './context.ts';
 import { assetMissing, assetUploading, unavailable } from './problems.ts';
 
 interface DeletePathInput {
+  readonly documentCondition?: DocumentMutationCondition;
+  readonly beforeDelete?: AssetRecordDeleteRequest['beforeDelete'];
   readonly kind: 'file' | 'folder' | 'asset';
   readonly path: string;
   readonly permanent?: true;
@@ -46,6 +49,7 @@ export async function deleteBrainPath(
       authority,
       ...(input.permanent === true ? { permanent: true } : {}),
       ...(input.expectedId === undefined ? {} : { expectedAssetId: input.expectedId }),
+      ...(input.beforeDelete && { beforeDelete: input.beforeDelete }),
     });
     if (!outcome.ok) throw outcome.reason === 'uploading' ? assetUploading() : assetMissing();
     application.signal('files', directoryScopeOf([input.path]));
@@ -56,6 +60,7 @@ export async function deleteBrainPath(
     authority,
     ...(input.permanent === true ? { permanent: true as const } : {}),
     ...(input.expectedId === undefined ? {} : { expectedId: input.expectedId }),
+    ...(input.documentCondition && { documentCondition: input.documentCondition }),
   };
   const result = await application.deleteDocuments?.(
     input.kind === 'folder'

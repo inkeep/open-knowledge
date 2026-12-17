@@ -1,10 +1,11 @@
 import { screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { switchBrainScope } from '@/lib/brain-scope';
 import { queryClient } from '@/lib/data/query-client';
 import type { SettingsApiFake, SettingsApiOperation } from '@/lib/data/settings-api.test-helper';
 import { cleanupCloudWeb, renderCloudWebAt } from './cloud-web-shell.test-helper';
+import { brainDocumentSocket } from './desktop-window/brain-document-socket.test-helper';
 import { ACME, GLOBEX, HANDBOOK_ID, handbook } from './settings-search.test-helper';
 
 const SEARCH_NAME = /^Search(\s|$)/;
@@ -117,6 +118,7 @@ test('the palette offers no setting a brain page would not show the person', asy
 });
 
 test('typing in the palette reads the access the pages are gated on, once, and no settings page', async () => {
+  vi.stubGlobal('WebSocket', brainDocumentSocket('Handbook'));
   const startupSkills = Promise.withResolvers<SettingsApiFake['requests'][number]>();
   const workspaceListAfterVisit = Promise.withResolvers<SettingsApiFake['requests'][number]>();
   const { fake, palette, requestsSinceOpen } = await openPaletteInBrain(

@@ -722,7 +722,7 @@ export const UPLOAD_PROBLEM_TITLES: Readonly<Record<UploadLifecycleProblemType, 
   'urn:openknowledge:error:name-collision':
     'A file or upload already has the name of a folder this upload would create.',
   'urn:openknowledge:error:asset-precondition-failed':
-    'The file changed since the version this upload replaces.',
+    'The target does not satisfy the request precondition.',
   'urn:openknowledge:error:precondition-required':
     'Replacing a file needs ifMatch naming the version it replaces.',
   'urn:openknowledge:error:file-too-large': 'The file is larger than the maximum upload size.',

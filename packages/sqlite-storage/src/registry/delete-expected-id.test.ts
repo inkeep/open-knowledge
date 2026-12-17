@@ -137,6 +137,45 @@ describe('a delete or move that names the item it expects at the path', () => {
     expect(registry.idForPath(storedDocumentPath('trip/notes.md'))).toBe(notes);
   });
 
+  test('refuses to delete a skill folder whose required document disappeared', async () => {
+    const path = '.agents/skills/writer';
+    const manifest = storedDocumentPath(`${path}/SKILL.md`);
+    const guide = storedDocumentPath(`${path}/guide.md`);
+    expect(await registry.create(manifest, attribution)).toMatchObject({ ok: true });
+    expect(await registry.create(guide, attribution)).toMatchObject({ ok: true });
+    expect(await registry.delete({ scope: 'doc', path: manifest, attribution })).toMatchObject({
+      ok: true,
+    });
+    const remove = () =>
+      registry.delete({ scope: 'subtree', path, requiredDocument: manifest, attribution });
+    expect(await remove()).toEqual({ ok: false, reason: 'not-found' });
+    expect(registry.idForPath(guide)).toBeDefined();
+    expect(await registry.create(manifest, attribution)).toMatchObject({ ok: true });
+    expect(await remove()).toMatchObject({ ok: true });
+    expect(registry.idForPath(guide)).toBeUndefined();
+  });
+
+  test('an asset delete checks the current tag in the same write turn and keeps the file on failure', async () => {
+    expect(await storeAsset('img', 'logo.png', 1)).toMatchObject({ ok: true });
+    const path = 'img/logo.png';
+    const kept = registry.resolveAssetPath(path);
+    const refusal = new Error('Unexpected asset version');
+    await expect(
+      registry.deleteAssetRecord({
+        path,
+        attribution,
+        beforeDelete: (current) => {
+          expect(current).toMatchObject({
+            state: 'complete',
+            etag: `"sha256-${'1'.padStart(64, '0')}"`,
+          });
+          throw refusal;
+        },
+      }),
+    ).rejects.toBe(refusal);
+    expect(registry.resolveAssetPath(path)).toEqual(kept);
+  });
+
   test('refuses an asset that is not the expected one, and keeps it', async () => {
     expect(await storeAsset('img', 'logo.png', 1)).toMatchObject({ ok: true });
     const kept = registry.resolveAssetPath('img/logo.png');
@@ -282,6 +321,18 @@ describe('a move, copy or delete that names a held upload by its ID', () => {
 
   test('discards an unfinished upload and frees its name', async () => {
     const assetId = await holdUpload('held.png', 11);
+    const stale = new Error('No matching tag');
+    await expect(
+      registry.deleteAssetRecord({
+        path: 'img/held.png',
+        attribution,
+        permanent: true,
+        expectedAssetId: assetId,
+        beforeDelete: () => {
+          throw stale;
+        },
+      }),
+    ).rejects.toBe(stale);
 
     const outcome = await registry.deleteAssetRecord({
       path: 'img/held.png',

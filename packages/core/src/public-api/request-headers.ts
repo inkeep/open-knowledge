@@ -54,6 +54,26 @@ export function withSessionHeaders(parameters: readonly unknown[]): unknown[] {
   ];
 }
 
+export const DOCUMENT_IF_MATCH_HEADER: PublicApiHeader = {
+  name: 'If-Match',
+  description:
+    'Send the current quoted `etag` from the document content, a list of acceptable tags or `*` for any existing document. A stale tag returns `412`.',
+};
+
+export const VERSION_IF_MATCH_HEADER: PublicApiHeader = {
+  name: 'If-Match',
+  description:
+    'Send the current quoted `etag`, a list of acceptable tags or `*` for any existing target. The required `ifMatch` field still applies. Both conditions must pass.',
+};
+
+export function ifMatchParameter() {
+  return headerParameter({
+    name: 'If-Match',
+    description:
+      'Use `*` to require an existing target. A quoted tag or list can match only a strong HTTP `ETag` for this resource. Without one, only `*` can match. A failed condition returns `412`.',
+  });
+}
+
 export const REQUEST_HEADERS_GUIDE = [
   'Each operation lists the headers it uses and marks the ones it requires. See [Authentication](#tag/authentication) for when you need `Authorization`. Send `Content-Type` with any request body.',
   [
@@ -70,6 +90,7 @@ export const REQUEST_HEADERS_GUIDE = [
     '| `traceparent` | Links the request to your trace. |',
     '| `tracestate` | Local servers only. Adds trace details to `traceparent`. Cloud requests accept it but don’t use it. |',
     '| `baggage` | Accepted but not used. |',
+    '| `If-Match` | Requires an existing target (`*`) or a matching strong tag. A failed condition returns `412`. |',
     '| `If-None-Match` | Skips a download or read that has not changed. |',
     '| `Range`, `If-Range` | Downloads part of a file. |',
     `| \`${ASSET_DELIVERY_HEADER}\` | Downloads the file directly instead of following a redirect. |`,
@@ -84,5 +105,6 @@ export const REQUEST_HEADERS_GUIDE = [
     '| `Mcp-Name` | MCP endpoints only. The tool, prompt or resource in the request body. Required from version `2026-07-28` when the method names one. |',
     '| `mcp-session-id` | MCP endpoints only, in MCP versions before `2026-07-28`. Return the value the server gave you when you connected. |',
   ].join('\n'),
-  'The API ignores `Idempotency-Key` and `If-Match`. Where an operation supports them, send `idempotencyKey` and `ifMatch` in the body.',
+  'Use the tag listed by the operation. A download tag identifies file contents. A tag from another resource cannot protect an edit. If an operation has no tag, only `*` can match. Keep sending any required `ifMatch` field in the body or query. Both conditions must pass.',
+  'The API ignores the `Idempotency-Key` header. Where supported, send `idempotencyKey` in the body.',
 ].join('\n\n');

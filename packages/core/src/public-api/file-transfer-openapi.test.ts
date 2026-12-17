@@ -207,6 +207,26 @@ describe('the refusals made before a file-transfer handler runs', () => {
   });
 
   test.each(transfers)(
+    '$transfer.operationId documents the wildcard and the absence of a transfer ETag',
+    ({ operation }) => {
+      const conditions = operation.parameters?.filter(
+        (parameter) => 'name' in parameter && parameter.name === 'If-Match',
+      );
+      expect(conditions).toMatchObject([
+        {
+          in: 'header',
+          required: false,
+          description: expect.stringMatching(/`\*`.*ETag.*412/),
+        },
+      ]);
+      expect(operation.responses?.['412']).toMatchObject({
+        content: { 'application/problem+json': expect.anything() },
+        'x-openknowledge-problem-types': { handler: ['precondition-failed'], guard: [] },
+      });
+    },
+  );
+
+  test.each(transfers)(
     '$transfer.operationId lists every guard refusal in front of it as a problem under its status',
     ({ transfer, operation }) => {
       const fronting = guardRefusalsOf('cloud').filter((refusal) =>

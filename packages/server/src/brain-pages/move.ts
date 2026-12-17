@@ -39,11 +39,13 @@ import { overTextSibling, takenFromTextSibling } from '../page-create-over-text-
 import type { RenamedAssetMapping } from '../rename-mappings.ts';
 import { getLogger } from '../runtime-logger.ts';
 import { withLinkRenameWindow } from '../services/link-rename-window.ts';
+import { checkRenamePaths } from '../services/store-file-ops.ts';
 import {
   type LinkRewriteReport,
   linksNotRewrittenSentence,
 } from '../services/store-rename-references.ts';
-import type { CommittedPageRewrite } from '../storage/providers.ts';
+import { foldCatalogName } from '../storage/asset-naming-policy.ts';
+import type { CommittedPageRewrite, DocumentMutationCondition } from '../storage/providers.ts';
 import { refuseSymlinkedPaths } from '../symlinked-path-refusal.ts';
 import {
   assetKindNamesDocument,
@@ -59,6 +61,9 @@ import {
 } from './problems.ts';
 
 interface MovePathInput {
+  readonly documentCondition?: DocumentMutationCondition;
+  readonly assertEtag?: (etag: string) => void;
+  readonly assertFolder?: () => void;
   readonly kind?: 'file' | 'folder' | 'asset';
   readonly fromPath: string;
   readonly toPath: string;
@@ -129,17 +134,12 @@ function textDocumentRenameRefusal(name: string, toPath: string): BrainOperation
   );
 }
 
-export async function moveBrainPath(
-  write: PageWrite,
-  requested: MovePathInput,
-): Promise<RenamePathSuccess> {
-  const { application } = write;
+function resolveMove(application: PageWrite['application'], requested: MovePathInput) {
   const input = {
     ...requested,
     fromPath: linkedSourcePath(application.docRegistry, requested.fromPath),
     toPath: linkedParentPath(application.docRegistry, requested.toPath),
   };
-  const recorded = recordBrainActionAuthority(await write.actionAccess?.require());
   const leaving = textDocumentLeavingDocuments(application, input);
   if (leaving !== undefined) throw textDocumentRenameRefusal(leaving, input.toPath);
   refuseBuiltinSkillMember(application.readOnlySkillNames, input.fromPath);
@@ -149,6 +149,33 @@ export async function moveBrainPath(
   const kind = source === 'folder' ? 'folder' : 'file';
   checkDestination(requested.toPath, kind);
   if (requested.toPath !== input.toPath) checkDestination(input.toPath, kind);
+  return { input, source };
+}
+
+export function checkDocumentMove(
+  application: PageWrite['application'],
+  from: DocumentPath,
+  toPath: string,
+): 'unchanged' | 'storage-full' | 'move' {
+  const { input } = resolveMove(application, { kind: 'file', fromPath: from, toPath });
+  const to = renamedDocumentPath(from, input.toPath);
+  if (to !== input.toPath) checkDestination(to);
+  if (foldCatalogName(from) === foldCatalogName(to)) return 'unchanged';
+  checkRenamePaths(application, { scope: 'doc', from, to });
+  const sibling = application.placePageOverTextSibling && textSiblingOfPage(to);
+  const refusal = application.docRegistry.checkDocumentRename?.(from, to, sibling);
+  if (refusal === 'storage-full') return refusal;
+  if (refusal) throw docRenameRefusal(refusal, { toPath: input.toPath, to, source: 'file' });
+  return 'move';
+}
+
+export async function moveBrainPath(
+  write: PageWrite,
+  requested: MovePathInput,
+): Promise<RenamePathSuccess> {
+  const { application } = write;
+  const recorded = recordBrainActionAuthority(await write.actionAccess?.require());
+  const { input, source } = resolveMove(application, requested);
   if (
     source === 'asset' ||
     (input.kind === 'asset' && !assetKindNamesDocument(application.docRegistry, input.fromPath))
@@ -159,6 +186,7 @@ export async function moveBrainPath(
     attribution: write.attribution,
     authority: recorded.authority,
     ...(input.expectedId === undefined ? {} : { expectedId: input.expectedId }),
+    ...(input.documentCondition && { documentCondition: input.documentCondition }),
   };
   if (source !== 'file') {
     for (const folder of application.docRegistry.folderGraph())
@@ -170,7 +198,13 @@ export async function moveBrainPath(
     const from = admittedFolderName(input.fromPath);
     const to = admittedFolderName(input.toPath);
     if (!renameDocuments) throw unavailable('Rename');
-    const result = await renameDocuments({ scope: 'subtree', from, to, ...mutation });
+    const result = await renameDocuments({
+      scope: 'subtree',
+      from,
+      to,
+      ...mutation,
+      ...(input.assertFolder && { assertFolder: input.assertFolder }),
+    });
     if (!result.ok) throw docRenameRefusal(result, { toPath: input.toPath, to, source });
     return renamePathSuccess(application, result);
   }
@@ -196,6 +230,7 @@ export async function moveBrainPath(
         from,
         path: to,
         ...(input.expectedId === undefined ? {} : { expectedId: id }),
+        ...(input.documentCondition && { documentCondition: input.documentCondition }),
       }),
     );
     return (
@@ -322,6 +357,7 @@ async function moveAsset(
           attribution,
           authority,
           refuseDocumentName: true,
+          ...(input.assertEtag && { assertEtag: input.assertEtag }),
           ...(input.expectedId === undefined ? {} : { expectedAssetId: input.expectedId }),
         });
         if (!outcome.ok) throw assetRenameRefusal(outcome, toPath);

@@ -29,6 +29,7 @@ import type {
   LinkRewriteStop,
   RenameReferenceTally,
 } from './services/store-rename-references.ts';
+import { foldCatalogName } from './storage/asset-naming-policy.ts';
 import type {
   DocDeleteEntry,
   DocLifetime,
@@ -453,6 +454,10 @@ export function createBrainLifecycle(options: BrainLifecycleOptions) {
               admission,
               undefined,
               renameAdmissionKeys(admission, docRegistry, request),
+              request.scope === 'doc' &&
+                foldCatalogName(request.from) === foldCatalogName(request.to)
+                ? 'load'
+                : 'mutation',
             ),
         }),
     recentlyRemovedDocs,

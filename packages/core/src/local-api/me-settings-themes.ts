@@ -4,6 +4,7 @@ import { nullFilledIn } from '../public-api/answer.ts';
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { InputValidationIssuesSchema } from '../public-api/families/shared.ts';
+import { VERSION_IF_MATCH_HEADER } from '../public-api/request-headers.ts';
 import { closedResponseUnion } from '../public-api/response-union.ts';
 import {
   LocalSettingsThemeResourceSchema,
@@ -182,6 +183,7 @@ export const updateLocalMySettingsTheme = procedure(
   {
     permission: localEndpoint('signed_out', 'cloud_unreachable', 'outcome_unknown'),
     stability: 'beta',
+    headers: [VERSION_IF_MATCH_HEADER],
     effect: 'update',
     earlierAnswer: themeFilledIn,
     idempotent: true,
@@ -209,6 +211,7 @@ export const deleteLocalMySettingsTheme = procedure(
   {
     permission: localEndpoint('signed_out', 'cloud_unreachable', 'outcome_unknown'),
     stability: 'beta',
+    headers: [VERSION_IF_MATCH_HEADER],
     effect: 'delete',
     idempotent: true,
   },

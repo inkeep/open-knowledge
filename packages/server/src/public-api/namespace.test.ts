@@ -93,6 +93,30 @@ function request(query = '', brainId = 'local', init?: RequestInit): Request {
 }
 
 describe('brain files public API', () => {
+  test('If-Match uses the whole list of strong validators before If-None-Match', async () => {
+    const api = namespaceApi({
+      projectId: 'local',
+      files: {
+        ...filesOption(repository()),
+        revision: () => ({ value: 'v1', uploadTimes: new Map() }),
+      },
+      authorize: resolved,
+    });
+    const etag = (await api(request())).headers.get('etag');
+    if (!etag) throw new Error('The versioned listing needs an ETag');
+    const get = (value: string, cached = false) => {
+      const req = request();
+      req.headers.set('If-Match', value);
+      if (cached) req.headers.set('If-None-Match', etag);
+      return api(req);
+    };
+    expect((await get(`"old", ${etag}`)).status).toBe(200);
+    expect((await get('*', true)).status).toBe(304);
+    const stale = await get(`W/${etag}`, true);
+    expect(stale.status).toBe(412);
+    expect(await stale.json()).toMatchObject({ code: 'PRECONDITION_FAILED' });
+  });
+
   test('serves a folder page through the real oRPC HTTP handler, kept out of every cache and with no ETag on a local server', async () => {
     const api = namespaceApi({
       projectId: 'local',

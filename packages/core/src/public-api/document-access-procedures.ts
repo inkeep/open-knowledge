@@ -17,6 +17,7 @@ import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { notServedLocally } from './families/shared.ts';
 import { brainRelationAction, documentAction, fileAction } from './permission.ts';
+import { VERSION_IF_MATCH_HEADER } from './request-headers.ts';
 import {
   booleanQuery,
   detailedInputHeaders,
@@ -163,6 +164,8 @@ export const updateDocumentAccess = procedure(
     credentials: 'api-client',
     permission: shareChange,
     stability: 'beta',
+    ifMatch: 'handler',
+    headers: [VERSION_IF_MATCH_HEADER],
     effect: 'update',
     idempotent: false,
     mcp: {
@@ -199,6 +202,8 @@ export const removeDocumentAccess = procedure(
       text: `Removing someone else requires \`can_share\` on the document (brain Owners and members with Editor access). Removing yourself requires only \`can_view\` and returns \`404\` if you have no direct role.${BLOCKED_ACCESS_TEXT}`,
     },
     stability: 'beta',
+    ifMatch: 'handler',
+    headers: [VERSION_IF_MATCH_HEADER],
     effect: 'delete',
     idempotent: false,
     mcp: {

@@ -429,7 +429,7 @@ export const deleteSkill = procedure(
     operationId: 'brains_skills_delete',
     summary: 'Delete a skill',
     description:
-      'Moves the skill folder to the trash and removes links to it. A skill stored only in another tool’s folder is deleted there. Different copies in other tool folders remain in place and appear in `warnings`. Check the skill before retrying because another delete could remove a remaining copy. A missing skill returns `existed: false` and `trashEntry: null`.',
+      'Moves the skill folder to the trash and removes links to it. A skill stored only in another tool’s folder is deleted there. Different copies in other tool folders remain in place and appear in `warnings`. Check the skill before retrying because another delete could remove a remaining copy. A missing skill returns `existed: false` and `trashEntry: null` without `If-Match`, or `412` with it.',
   },
   {
     credentials: 'api-client',
