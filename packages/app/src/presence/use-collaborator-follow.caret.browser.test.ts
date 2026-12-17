@@ -1,18 +1,13 @@
 import { Editor, Extension } from '@tiptap/core';
 import { absolutePositionToRelativePosition, ySyncPlugin, ySyncPluginKey } from '@tiptap/y-tiptap';
-import { afterEach, expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
 import { sharedExtensions } from '@/editor/extensions/shared';
 import { remoteCaretPosition } from './use-collaborator-follow';
 
-const editors: Editor[] = [];
-
-afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-});
-
 function syncedEditor(text: string): { editor: Editor; fragment: Y.XmlFragment } {
   const ydoc = new Y.Doc();
+  onTestFinished(() => ydoc.destroy());
   const fragment = ydoc.getXmlFragment('default');
   const editor = new Editor({
     element: document.createElement('div'),
@@ -24,7 +19,7 @@ function syncedEditor(text: string): { editor: Editor; fragment: Y.XmlFragment }
       }),
     ],
   });
-  editors.push(editor);
+  onTestFinished(() => editor.destroy());
   editor.commands.setContent(`<p>${text}</p>`);
   return { editor, fragment };
 }

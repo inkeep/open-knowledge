@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import enCatalog from '@/locales/en/messages.json';
 import { activatePseudoLocale, isPseudoLocaleRequested } from './dev-pseudo-locale';
 import { i18n } from './i18n';
@@ -15,10 +15,12 @@ function anAsciiProseMessage(): { id: string; english: string } {
 
 const NON_ASCII = /[^\p{ASCII}]/u;
 
+const originalUrl = location.href;
+const originalHistoryState: unknown = history.state;
+
 afterEach(() => {
   i18n.activate('en');
-  history.replaceState(null, '', '/');
-  vi.unstubAllEnvs();
+  history.replaceState(originalHistoryState, '', originalUrl);
 });
 
 describe('activatePseudoLocale', () => {
@@ -43,6 +45,7 @@ describe('isPseudoLocaleRequested', () => {
   });
 
   test('an ordinary session never lands in it', () => {
+    history.replaceState(null, '', '/');
     expect(isPseudoLocaleRequested()).toBe(false);
   });
 
@@ -52,10 +55,14 @@ describe('isPseudoLocaleRequested', () => {
     expect(isPseudoLocaleRequested()).toBe(false);
   });
 
-  test('a shipped build does not answer to it at all', () => {
-    vi.stubEnv('PROD', true);
+  test('a shipped build does not answer to it at all', ({ onTestFinished }) => {
     history.replaceState(null, '', '/?lang=pseudo');
+    expect(isPseudoLocaleRequested()).toBe(true);
 
+    const env = import.meta.env;
+    const originalProd = env.PROD;
+    onTestFinished(() => Reflect.set(env, 'PROD', originalProd));
+    expect(Reflect.set(env, 'PROD', true)).toBe(true);
     expect(isPseudoLocaleRequested()).toBe(false);
   });
 });
