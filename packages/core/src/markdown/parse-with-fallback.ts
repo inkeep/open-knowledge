@@ -292,64 +292,99 @@ interface FallbackRegion {
 }
 
 const MAX_TAG_SCAN_SPAN = 32 * 1024;
+const TAG_START_RE = /<(\/?)([A-Z][A-Za-z0-9.]*)/g;
 
-export function scanTagEvents(src: string, fences: SortedRegions): TagEvent[] {
-  const events: TagEvent[] = [];
-  const TAG_START_RE = /<(\/?)([A-Z][A-Za-z0-9.]*)/g;
+interface PendingTags {
+  first: number;
+  last: number;
+}
 
-  for (const match of src.matchAll(TAG_START_RE)) {
-    const tagStartPos = match.index;
-    if (isInsideFence(tagStartPos, fences)) continue;
+function tagEnds(src: string): Uint32Array {
+  const starts = new RegExp(TAG_START_RE);
+  let count = 0;
+  while (starts.test(src)) count++;
 
-    const isClose = match[1] === '/';
-    const name = match[2];
-    const scanStart = tagStartPos + match[0].length;
-    const scanEnd = Math.min(src.length, scanStart + MAX_TAG_SCAN_SPAN);
-    let inDoubleQuote = false;
-    let braceDepth = 0;
-    let terminatorPos = -1;
-    let isSelfClosing = false;
+  const ends = new Uint32Array(count);
+  if (count === 0) return ends;
+  const nextTag = new Uint32Array(count);
+  const primary = { level: 0, pending: new Map<number, PendingTags>() };
+  const secondary = { level: 0, pending: new Map<number, PendingTags>() };
+  let unquoted = primary;
 
-    for (let i = scanStart; i < scanEnd; i++) {
-      const ch = src[i];
-      if (inDoubleQuote) {
-        if (ch === '"') inDoubleQuote = false;
-        if (ch === '\\' && i + 1 < scanEnd) i++;
-        continue;
-      }
-      if (ch === '"') {
-        inDoubleQuote = true;
-        continue;
-      }
-      if (ch === '{') {
-        braceDepth++;
-        continue;
-      }
-      if (ch === '}' && braceDepth > 0) {
-        braceDepth--;
-        continue;
-      }
-      if (braceDepth > 0) continue;
-      if (ch === '>') {
-        terminatorPos = i;
-        if (i > 0 && src[i - 1] === '/') isSelfClosing = true;
-        break;
-      }
-    }
-
-    if (terminatorPos === -1) continue;
-
-    const tagEnd = terminatorPos + 1;
-
-    if (isClose) {
-      events.push({ kind: 'close', name, start: tagStartPos, end: tagEnd });
-    } else if (isSelfClosing) {
-      events.push({ kind: 'self-close', name, start: tagStartPos, end: tagEnd });
+  function joinPendingTags(
+    pending: Map<number, PendingTags>,
+    level: number,
+    first: number,
+    last: number,
+  ): void {
+    const group = pending.get(level);
+    if (group) {
+      nextTag[group.last] = first;
+      group.last = last;
     } else {
-      events.push({ kind: 'open', name, start: tagStartPos, end: tagEnd });
+      pending.set(level, { first, last });
     }
   }
 
+  let index = 0;
+  let tagStart = starts.exec(src)?.index;
+  for (let pos = 0; pos < src.length; pos++) {
+    const ch = src[pos];
+    const { level, pending } = unquoted;
+    if (pos === tagStart) {
+      joinPendingTags(pending, level, index, index);
+      index++;
+      tagStart = starts.exec(src)?.index;
+    } else if (ch === '"') {
+      let slashes = 0;
+      while (src[pos - slashes - 1] === '\\') slashes++;
+      if (slashes % 2 === 0) {
+        unquoted = unquoted === primary ? secondary : primary;
+        continue;
+      }
+      for (const [startLevel, tags] of secondary.pending) {
+        const depth = secondary.level - startLevel;
+        joinPendingTags(primary.pending, primary.level - depth, tags.first, tags.last);
+      }
+      secondary.pending.clear();
+      unquoted = secondary;
+    } else if (ch === '{') {
+      unquoted.level++;
+    } else if (ch === '}') {
+      unquoted.level--;
+      const atZero = pending.get(level);
+      if (atZero) {
+        pending.delete(level);
+        joinPendingTags(pending, unquoted.level, atZero.first, atZero.last);
+      }
+    } else if (ch === '>') {
+      const group = pending.get(level);
+      if (!group) continue;
+      for (let i = group.first; ; i = nextTag[i]) {
+        ends[i] = pos + 1;
+        if (i === group.last) break;
+      }
+      pending.delete(level);
+    }
+  }
+  return ends;
+}
+
+export function scanTagEvents(src: string, fences: SortedRegions): TagEvent[] {
+  const events: TagEvent[] = [];
+  const ends = tagEnds(src);
+  let index = 0;
+  let fence = 0;
+  for (const match of src.matchAll(TAG_START_RE)) {
+    const start = match.index;
+    const end = ends[index++];
+    if (!end || end > start + match[0].length + MAX_TAG_SCAN_SPAN) continue;
+    while (fence < fences.length && fences[fence][1] <= start) fence++;
+    if (fence < fences.length && fences[fence][0] <= start) continue;
+
+    const kind = match[1] === '/' ? 'close' : src[end - 2] === '/' ? 'self-close' : 'open';
+    events.push({ kind, name: match[2], start, end });
+  }
   return events;
 }
 
@@ -360,30 +395,38 @@ export function enumerateFallbackRegions(src: string): FallbackRegion[] {
 function fallbackRegionsOver(src: string, blankLines: Region[]): FallbackRegion[] {
   const fences = findFencedRegions(src);
   const events = scanTagEvents(src, fences);
-  const stack: TagEvent[] = [];
+  const stack: { open: TagEvent; indices: number[]; blankCap: number }[] = [];
+  let blank = 0;
+  const openIndices = new Map<string, number[]>();
   const regions: FallbackRegion[] = [];
 
   for (const ev of events) {
     if (ev.kind === 'self-close') continue;
 
     if (ev.kind === 'open') {
-      stack.push(ev);
+      let indices = openIndices.get(ev.name);
+      if (!indices) {
+        indices = [];
+        openIndices.set(ev.name, indices);
+      }
+      indices.push(stack.length);
+      while (blank < blankLines.length && blankLines[blank].start < ev.start) blank++;
+      const blankCap = blank < blankLines.length ? blankLines[blank].start : src.length;
+      stack.push({ open: ev, indices, blankCap });
       continue;
     }
 
-    let matchIdx = -1;
-    for (let i = stack.length - 1; i >= 0; i--) {
-      if (stack[i].name === ev.name) {
-        matchIdx = i;
+    const matchIdx = openIndices.get(ev.name)?.at(-1);
+    if (matchIdx === undefined) continue;
+
+    for (let i = stack.length - 1; i >= matchIdx; i--) {
+      const { open, indices, blankCap } = stack[i];
+      indices.pop();
+      if (indices.length === 0) openIndices.delete(open.name);
+      if (i === matchIdx) {
+        regions.push({ start: open.start, end: ev.end, source: 'pair' });
         break;
       }
-    }
-
-    if (matchIdx === -1) continue;
-
-    for (let i = stack.length - 1; i > matchIdx; i--) {
-      const open = stack[i];
-      const blankCap = nearestBlankLineAfter(blankLines, open.start) ?? src.length;
       regions.push({
         start: open.start,
         end: Math.min(ev.start, blankCap),
@@ -391,20 +434,13 @@ function fallbackRegionsOver(src: string, blankLines: Region[]): FallbackRegion[
       });
     }
 
-    regions.push({
-      start: stack[matchIdx].start,
-      end: ev.end,
-      source: 'pair',
-    });
-
     stack.length = matchIdx;
   }
 
-  for (const open of stack) {
-    const blankCap = nearestBlankLineAfter(blankLines, open.start) ?? src.length;
+  for (const { open, blankCap } of stack) {
     regions.push({
       start: open.start,
-      end: Math.min(src.length, blankCap),
+      end: blankCap,
       source: 'unmatched',
     });
   }
