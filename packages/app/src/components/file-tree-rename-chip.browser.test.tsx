@@ -1,10 +1,21 @@
-import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import {
   __resetRenameInputAffordanceForTesting,
   applyRenameInputAffordance,
   OK_RENAMING_ATTR,
 } from './file-tree-rename-chip';
+
+let fixture: HTMLDivElement;
+
+beforeEach(() => {
+  fixture = document.createElement('div');
+  document.body.appendChild(fixture);
+});
+
+afterEach(() => {
+  fixture.remove();
+  __resetRenameInputAffordanceForTesting();
+});
 
 interface PierreRenameRowInit {
   path: string;
@@ -14,7 +25,6 @@ interface PierreRenameRowInit {
 function buildPierreRenameRow(init: PierreRenameRowInit): {
   row: HTMLElement;
   input: HTMLInputElement;
-  content: HTMLElement;
 } {
   const row = document.createElement('div');
   row.setAttribute('data-type', 'item');
@@ -44,23 +54,18 @@ function buildPierreRenameRow(init: PierreRenameRowInit): {
   action.style.display = 'none';
   row.appendChild(action);
 
-  document.body.appendChild(row);
-  return { row, input, content };
+  fixture.appendChild(row);
+  return { row, input };
 }
 
 function buildPierreShadowRoot(): ShadowRoot {
   const host = document.createElement('div');
-  document.body.appendChild(host);
+  fixture.appendChild(host);
   const shadow = host.attachShadow({ mode: 'open' });
   return shadow;
 }
 
 describe('applyRenameInputAffordance — keep extension editable + select filename stem', () => {
-  afterEach(() => {
-    cleanup();
-    document.body.innerHTML = '';
-  });
-
   test('keeps `.md` in the input value and selects only the filename stem', () => {
     const { input } = buildPierreRenameRow({
       path: 'AGENTS.md',
@@ -114,9 +119,12 @@ describe('applyRenameInputAffordance — keep extension editable + select filena
       path: 'docs/',
       initialValue: 'docs',
     });
+    input.setSelectionRange(2, 2);
     applyRenameInputAffordance(document);
 
     expect(input.value).toBe('docs');
+    expect(input.selectionStart).toBe(2);
+    expect(input.selectionEnd).toBe(2);
   });
 
   test('extension-less files keep their value and select the full filename', () => {
@@ -192,22 +200,13 @@ describe('applyRenameInputAffordance — keep extension editable + select filena
     const content = document.createElement('div');
     content.setAttribute('data-item-section', 'content');
     row.appendChild(content);
-    document.body.appendChild(row);
+    fixture.appendChild(row);
 
     expect(() => applyRenameInputAffordance(document)).not.toThrow();
   });
 });
 
 describe('applyRenameInputAffordance — overlay marker for symptom 2 (icon-flash bridge)', () => {
-  beforeEach(() => {
-    __resetRenameInputAffordanceForTesting();
-  });
-  afterEach(() => {
-    cleanup();
-    document.body.innerHTML = '';
-    __resetRenameInputAffordanceForTesting();
-  });
-
   test('rename-input mount does not stamp the row, avoiding a duplicate markdown icon', () => {
     const { row } = buildPierreRenameRow({
       path: 'AGENTS.md',
@@ -255,9 +254,9 @@ describe('applyRenameInputAffordance — overlay marker for symptom 2 (icon-flas
     const makefileRow = document.createElement('div');
     makefileRow.setAttribute('data-type', 'item');
     makefileRow.setAttribute('data-item-path', 'Makefile');
-    document.body.appendChild(makefileRow);
+    fixture.appendChild(makefileRow);
 
-    const { input } = buildPierreRenameRow({
+    const { row: renamedRow, input } = buildPierreRenameRow({
       path: 'docs/photo.md',
       initialValue: 'docs/photo.md',
     });
@@ -268,11 +267,6 @@ describe('applyRenameInputAffordance — overlay marker for symptom 2 (icon-flas
     applyRenameInputAffordance(document);
     expect(makefileRow.getAttribute(OK_RENAMING_ATTR)).toBeNull();
 
-    const renamedRow = document.body.querySelector(
-      '[data-item-path="docs/photo.md"]',
-    ) as HTMLElement | null;
-    expect(renamedRow).not.toBeNull();
-    if (!renamedRow) return;
     renamedRow.setAttribute('data-item-path', 'docs/photo-renamed');
     renamedRow.setAttribute('data-item-selected', 'true');
     renamedRow.removeAttribute(OK_RENAMING_ATTR);
@@ -334,7 +328,7 @@ describe('applyRenameInputAffordance — overlay marker for symptom 2 (icon-flas
     makefileRow.setAttribute('data-type', 'item');
     makefileRow.setAttribute('data-item-path', 'Makefile');
     makefileRow.setAttribute('data-item-selected', 'true');
-    document.body.appendChild(makefileRow);
+    fixture.appendChild(makefileRow);
 
     applyRenameInputAffordance(document);
     expect(makefileRow.getAttribute(OK_RENAMING_ATTR)).toBeNull();
