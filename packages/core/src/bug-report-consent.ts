@@ -117,7 +117,7 @@ export const BUG_REPORT_ITEMS = {
     copy: {
       label: 'Logs & system info',
       description:
-        'OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports.',
+        'OpenKnowledge logs from this computer. They can include the names of your documents, files and folders.',
     },
     payload: { desktop: ['level'], cloud: [] },
   },

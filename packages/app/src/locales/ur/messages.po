@@ -5894,6 +5894,9 @@ msgstr "ہر ریپازٹری اپنی چیک آؤٹ کی گئی برانچ سے
 msgid "Earlier"
 msgstr "پہلے"
 
+msgid "Earlier bug reports"
+msgstr "پچھلی بگ رپورٹس"
+
 msgid "Earlier versions of files"
 msgstr "فائلوں کے پچھلے ورژن"
 
@@ -9906,6 +9909,9 @@ msgstr "پہلے موجود نہیں تھا۔"
 msgid "Not written yet"
 msgstr "ابھی لکھا نہیں گیا"
 
+msgid "Notes from your last {MAX_BUNDLED_LEDGER_REPORTS} bug reports on this computer. You can see them in Bug report history."
+msgstr "اس کمپیوٹر پر آپ کی آخری {MAX_BUNDLED_LEDGER_REPORTS} بگ رپورٹس کے نوٹس۔ آپ انہیں بگ رپورٹ کی تاریخ میں دیکھ سکتے ہیں۔"
+
 msgid "Nothing changed: <0/> is no longer checked out."
 msgstr "کچھ نہیں بدلا: <0/> اب چیک آؤٹ نہیں ہے۔"
 
@@ -10609,8 +10615,8 @@ msgstr "OpenKnowledge نے انسٹال شدہ اسکلز کی فہرست دی"
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "اس کمپیوٹر کے OpenKnowledge لاگز، دوسرے برینز سمیت۔"
 
-msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
-msgstr "اس کمپیوٹر کے OpenKnowledge لاگز۔ ان میں آپ کی دستاویزات، فائلوں اور فولڈرز کے نام، اور پچھلی بگ رپورٹس میں آپ کے لکھے نوٹس شامل ہو سکتے ہیں۔"
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders."
+msgstr "اس کمپیوٹر کے OpenKnowledge لاگز۔ ان میں آپ کی دستاویزات، فائلوں اور فولڈرز کے نام شامل ہو سکتے ہیں۔"
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge نے لنک گراف دیکھا"

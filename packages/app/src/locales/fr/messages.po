@@ -5894,6 +5894,9 @@ msgstr "Chaque dépôt se synchronise depuis la branche qu’il a extraite. Si v
 msgid "Earlier"
 msgstr "Plus tôt"
 
+msgid "Earlier bug reports"
+msgstr "Rapports de bug précédents"
+
 msgid "Earlier versions of files"
 msgstr "Versions précédentes des fichiers"
 
@@ -9906,6 +9909,9 @@ msgstr "Absent auparavant."
 msgid "Not written yet"
 msgstr "Pas encore écrite"
 
+msgid "Notes from your last {MAX_BUNDLED_LEDGER_REPORTS} bug reports on this computer. You can see them in Bug report history."
+msgstr "Notes de vos {MAX_BUNDLED_LEDGER_REPORTS} derniers rapports de bug sur cet ordinateur. Vous pouvez les consulter dans Historique des rapports de bug."
+
 msgid "Nothing changed: <0/> is no longer checked out."
 msgstr "Rien n’a changé : <0/> n’est plus extraite."
 
@@ -10609,8 +10615,8 @@ msgstr "OpenKnowledge a listé les compétences installées"
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "Les journaux OpenKnowledge de cet ordinateur, y compris ceux des autres cerveaux."
 
-msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
-msgstr "Journaux OpenKnowledge de cet ordinateur. Ils peuvent contenir les noms de vos documents, fichiers et dossiers, ainsi que les notes que vous avez écrites dans vos rapports de bug précédents."
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders."
+msgstr "Journaux OpenKnowledge de cet ordinateur. Ils peuvent contenir les noms de vos documents, fichiers et dossiers."
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge a consulté le graphe de liens"

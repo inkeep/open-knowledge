@@ -5894,6 +5894,9 @@ msgstr "প্রতিটি রিপোজিটরি তার চেক �
 msgid "Earlier"
 msgstr "আগে"
 
+msgid "Earlier bug reports"
+msgstr "আগের বাগ রিপোর্ট"
+
 msgid "Earlier versions of files"
 msgstr "ফাইলের আগের সংস্করণ"
 
@@ -9906,6 +9909,9 @@ msgstr "আগে এটি ছিল না।"
 msgid "Not written yet"
 msgstr "এখনও লেখা হয়নি"
 
+msgid "Notes from your last {MAX_BUNDLED_LEDGER_REPORTS} bug reports on this computer. You can see them in Bug report history."
+msgstr "এই কম্পিউটারে আপনার শেষ {MAX_BUNDLED_LEDGER_REPORTS}টি বাগ রিপোর্টের নোট। আপনি বাগ রিপোর্টের ইতিহাসে এগুলো দেখতে পারেন।"
+
 msgid "Nothing changed: <0/> is no longer checked out."
 msgstr "কিছুই বদলায়নি: <0/> আর চেক আউট করা নেই।"
 
@@ -10609,8 +10615,8 @@ msgstr "OpenKnowledge ইনস্টল করা স্কিলগুলি�
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "এই কম্পিউটারের OpenKnowledge লগ, অন্য ব্রেনগুলোরও।"
 
-msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
-msgstr "এই কম্পিউটারের OpenKnowledge লগ। এতে আপনার নথি, ফাইল ও ফোল্ডারের নাম এবং আগের বাগ রিপোর্টে আপনার লেখা নোট থাকতে পারে।"
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders."
+msgstr "এই কম্পিউটারের OpenKnowledge লগ। এতে আপনার নথি, ফাইল ও ফোল্ডারের নাম থাকতে পারে।"
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge লিংক গ্রাফ দেখেছে"

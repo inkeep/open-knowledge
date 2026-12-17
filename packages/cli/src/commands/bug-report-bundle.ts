@@ -25,6 +25,7 @@ import {
 } from '@inkeep/openknowledge-core';
 import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { cloudStateDirectoryMode } from '@inkeep/openknowledge-core/constants/openknowledge-user-home';
+import { MAX_BUNDLED_LEDGER_REPORTS } from '@inkeep/openknowledge-core/logger-types';
 import {
   BRAIN_LOGS_FOLDER,
   EARLIER_PROJECT_LOGS_FOLDER,
@@ -237,8 +238,6 @@ function readMtimeMs(path: string): number {
     return 0;
   }
 }
-
-export const MAX_BUNDLED_LEDGER_REPORTS = 25;
 
 export function collectBugReportLedgerFiles(
   bugReportsDir: string,

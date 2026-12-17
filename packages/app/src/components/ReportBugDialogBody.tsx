@@ -26,6 +26,7 @@ import {
   isBugReportLocalDiagnosticsEntry,
   isBugReportRecordingEntry,
   MAX_BUG_REPORT_LOCAL_DIAGNOSTICS_BYTES,
+  MAX_BUNDLED_LEDGER_REPORTS,
 } from '@inkeep/openknowledge-core/logger-types';
 import { formatRelativeAge } from '@inkeep/openknowledge-core/utils/relative-time';
 import { plural } from '@lingui/core/macro';
@@ -39,6 +40,7 @@ import {
   TriangleAlertIcon,
 } from 'lucide-react';
 import {
+  Fragment,
   type ReactNode,
   useEffect,
   useEffectEvent,
@@ -1024,35 +1026,44 @@ function WhatsSent({
     >
       <dl className="flex flex-col gap-2.5 leading-normal">
         {included.map((id) => (
-          <ExplainerEntry
-            key={id}
-            term={t(bugReportItemMessages(id, host).label)}
-            data-consent-item={id}
-            data-tier="base"
-          >
-            {id === 'appLogs' && desktopLogsOnly ? (
-              <span key="desktop-logs-only">
-                {t(bugReportItemMessages(id, host).description)}{' '}
+          <Fragment key={id}>
+            <ExplainerEntry
+              term={t(bugReportItemMessages(id, host).label)}
+              data-consent-item={id}
+              data-tier="base"
+            >
+              {id === 'appLogs' && desktopLogsOnly ? (
+                <span key="desktop-logs-only">
+                  {t(bugReportItemMessages(id, host).description)}{' '}
+                  <Trans>
+                    Desktop app logs only. This brain runs in the cloud, so its server logs are not
+                    included.
+                  </Trans>
+                </span>
+              ) : id === 'appLogs' && systemWide ? (
+                <span key="system-wide">
+                  {t(bugReportItemMessages(id, host).description)}{' '}
+                  <Trans>No brain is open, so brain server logs are not included.</Trans>
+                </span>
+              ) : id === 'accountEmail' && accountEmail !== null ? (
+                <span key="account-email" className="break-all">
+                  <Trans>
+                    <span className="text-foreground">{accountEmail}</span>, so we can follow up.
+                  </Trans>
+                </span>
+              ) : (
+                <span key="description">{t(bugReportItemMessages(id, host).description)}</span>
+              )}
+            </ExplainerEntry>
+            {id === 'appLogs' && (
+              <ExplainerEntry term={t`Earlier bug reports`}>
                 <Trans>
-                  Desktop app logs only. This brain runs in the cloud, so its server logs are not
-                  included.
+                  Notes from your last {MAX_BUNDLED_LEDGER_REPORTS} bug reports on this computer.
+                  You can see them in Bug report history.
                 </Trans>
-              </span>
-            ) : id === 'appLogs' && systemWide ? (
-              <span key="system-wide">
-                {t(bugReportItemMessages(id, host).description)}{' '}
-                <Trans>No brain is open, so brain server logs are not included.</Trans>
-              </span>
-            ) : id === 'accountEmail' && accountEmail !== null ? (
-              <span key="account-email" className="break-all">
-                <Trans>
-                  <span className="text-foreground">{accountEmail}</span>, so we can follow up.
-                </Trans>
-              </span>
-            ) : (
-              <span key="description">{t(bugReportItemMessages(id, host).description)}</span>
+              </ExplainerEntry>
             )}
-          </ExplainerEntry>
+          </Fragment>
         ))}
       </dl>
     </ExplainerPopover>

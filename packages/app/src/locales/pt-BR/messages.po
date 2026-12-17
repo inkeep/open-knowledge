@@ -5894,6 +5894,9 @@ msgstr "Cada repositório sincroniza a partir do ramo que tem extraído. Se voc�
 msgid "Earlier"
 msgstr "Anteriores"
 
+msgid "Earlier bug reports"
+msgstr "Relatórios de erro anteriores"
+
 msgid "Earlier versions of files"
 msgstr "Versões anteriores dos arquivos"
 
@@ -9906,6 +9909,9 @@ msgstr "Não existia antes."
 msgid "Not written yet"
 msgstr "Ainda não escrita"
 
+msgid "Notes from your last {MAX_BUNDLED_LEDGER_REPORTS} bug reports on this computer. You can see them in Bug report history."
+msgstr "Notas dos seus últimos {MAX_BUNDLED_LEDGER_REPORTS} relatórios de erro neste computador. Você pode vê-los em Histórico de relatórios de erro."
+
 msgid "Nothing changed: <0/> is no longer checked out."
 msgstr "Nada mudou: <0/> não está mais extraído."
 
@@ -10609,8 +10615,8 @@ msgstr "OpenKnowledge listou as habilidades instaladas"
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "Logs do OpenKnowledge deste computador, incluindo outros cérebros."
 
-msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
-msgstr "Logs do OpenKnowledge deste computador. Eles podem incluir os nomes dos seus documentos, arquivos e pastas, e as notas que você escreveu em relatos de erro anteriores."
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders."
+msgstr "Logs do OpenKnowledge deste computador. Eles podem incluir os nomes dos seus documentos, arquivos e pastas."
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge consultou o grafo de links"

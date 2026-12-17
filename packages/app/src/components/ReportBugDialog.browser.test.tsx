@@ -6,7 +6,11 @@ import type {
   ReportBundleSummary,
 } from '@inkeep/openknowledge-core';
 import type { OkBugReportSendInput } from '@inkeep/openknowledge-core/desktop-bridge';
-import { type CloudServer, parseCloudServer } from '@inkeep/openknowledge-core/names';
+import {
+  type CloudServer,
+  parseCloudBrainId,
+  parseCloudServer,
+} from '@inkeep/openknowledge-core/names';
 import { act, cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
@@ -16,6 +20,7 @@ import { installShellClients, showSignedInAccount } from '@/cloud-web/shell-data
 import { BaseToaster } from '@/components/ui/base-toast';
 import { shownNotices } from '@/components/ui/base-toast.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { enterBrain, getBrainScope, switchBrainScope } from '@/lib/brain-scope';
 import { BUG_REPORT_NO_CAPTURE, type BugReportCapture } from '@/lib/bug-report-capture';
 import { bugReportSendManager } from '@/lib/bug-report-send-manager';
 import { contactEmailStore } from '@/lib/contact-email-store';
@@ -258,10 +263,16 @@ describe('ReportBugDialog', () => {
     );
 
     const included = await openWhatsSent();
+    expect(within(included).getByText('Earlier bug reports')).not.toBeNull();
+    expect(
+      within(included).getByText(
+        'Notes from your last 25 bug reports on this computer. You can see them in Bug report history.',
+      ),
+    ).not.toBeNull();
     expect(within(included).getByText('Logs & system info')).not.toBeNull();
     expect(
       within(included).getByText(
-        'OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports.',
+        'OpenKnowledge logs from this computer. They can include the names of your documents, files and folders.',
       ),
     ).not.toBeNull();
     await userEvent.keyboard('{Escape}');
@@ -340,9 +351,52 @@ describe('ReportBugDialog', () => {
     const included = await openWhatsSent();
     expect(
       within(included).getByText(
-        'OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports. No brain is open, so brain server logs are not included.',
+        'Notes from your last 25 bug reports on this computer. You can see them in Bug report history.',
       ),
     ).not.toBeNull();
+    expect(
+      within(included).getByText(
+        'OpenKnowledge logs from this computer. They can include the names of your documents, files and folders. No brain is open, so brain server logs are not included.',
+      ),
+    ).not.toBeNull();
+  });
+
+  test('a cloud brain in the desktop app says its server logs are not included', async () => {
+    const server = parseCloudServer('https://cloud.example');
+    const brainId = parseCloudBrainId('b1058f9d-ef68-4ce4-88f1-02eab6d09ae4');
+    if (server === undefined || brainId === undefined)
+      throw new Error('a fixture value was refused');
+    installBridge({ cloudServer: server });
+    onTestFinished(() => switchBrainScope(getBrainScope()));
+    act(() =>
+      enterBrain({
+        brain: {
+          host: 'cloud',
+          account: { server, accountId: 'account-a' },
+          workspaceId: 'workspace',
+          brainId,
+        },
+        name: 'Cloud brain',
+      }),
+    );
+    await renderDialog();
+
+    const included = await openWhatsSent();
+    const logs = included.querySelector('[data-consent-item="appLogs"]');
+    expect(logs?.querySelector('dt')?.textContent).toBe('Logs & system info');
+    expect(logs?.querySelector('dd')?.textContent).toBe(
+      'OpenKnowledge logs from this computer. They can include the names of your documents, files and folders. Desktop app logs only. This brain runs in the cloud, so its server logs are not included.',
+    );
+  });
+
+  test('a report from OpenKnowledge Cloud in the browser lists no earlier bug reports', async () => {
+    await renderDialog();
+
+    const included = await openWhatsSent();
+    expect(within(included).getByText('Recent errors and warnings')).not.toBeNull();
+    expect(within(included).queryByText('Earlier bug reports')).toBeNull();
+    expect(screen.queryByText(/earlier bug reports/)).toBeNull();
+    expect(within(included).queryByText('Logs & system info')).toBeNull();
   });
 
   test('creating a report builds a standard bundle with the note and shows the review card for the exact zip', async () => {

@@ -5896,6 +5896,9 @@ msgstr "Каждый репозиторий синхронизируется и�
 msgid "Earlier"
 msgstr "Ранее"
 
+msgid "Earlier bug reports"
+msgstr "Прошлые отчёты об ошибках"
+
 msgid "Earlier versions of files"
 msgstr "Предыдущие версии файлов"
 
@@ -9908,6 +9911,9 @@ msgstr "До изменения отсутствует."
 msgid "Not written yet"
 msgstr "Ещё не написана"
 
+msgid "Notes from your last {MAX_BUNDLED_LEDGER_REPORTS} bug reports on this computer. You can see them in Bug report history."
+msgstr "Заметки из ваших последних отчётов об ошибках на этом компьютере (не более {MAX_BUNDLED_LEDGER_REPORTS}). Их можно посмотреть в разделе «История отчётов об ошибках»."
+
 msgid "Nothing changed: <0/> is no longer checked out."
 msgstr "Ничего не изменилось: ветка <0/> больше не активна."
 
@@ -10611,8 +10617,8 @@ msgstr "OpenKnowledge вывел список установленных нав�
 msgid "OpenKnowledge logs from this computer, including other brains."
 msgstr "Журналы OpenKnowledge с этого компьютера, включая другие мозги."
 
-msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders, and the notes you wrote in earlier bug reports."
-msgstr "Журналы OpenKnowledge с этого компьютера. Они могут содержать названия ваших документов, файлов и папок, а также заметки, которые вы писали в прошлых сообщениях об ошибках."
+msgid "OpenKnowledge logs from this computer. They can include the names of your documents, files and folders."
+msgstr "Журналы OpenKnowledge с этого компьютера. Они могут содержать названия ваших документов, файлов и папок."
 
 msgid "OpenKnowledge looked at the link graph"
 msgstr "OpenKnowledge просмотрел граф ссылок"
