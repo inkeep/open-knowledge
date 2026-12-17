@@ -154,7 +154,7 @@ describe('local API OpenAPI snapshot', () => {
     for (const { route } of listPublicApiProcedures(localServerContract)) {
       const operation = operations.find((entry) => entry.operationId === route.operationId);
       expect(operation?.security, route.operationId).toEqual(
-        ['local_server_diagnostics_update', 'local_server_retire'].includes(route.operationId)
+        ['local_server_diagnostics_replace', 'local_server_retire'].includes(route.operationId)
           ? [{ [INSTANCE_SECRET_SCHEME]: [] }]
           : [],
       );

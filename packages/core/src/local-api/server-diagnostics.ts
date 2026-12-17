@@ -14,7 +14,7 @@ export const updateServerDiagnostics = procedure(
   {
     method: 'PUT',
     path: SERVER_DIAGNOSTICS_PATH,
-    operationId: 'local_server_diagnostics_update',
+    operationId: 'local_server_diagnostics_replace',
     summary: 'Update diagnostic recording',
     description:
       'Updates diagnostic recording for the current server instance and returns the new value. Available only on managed servers.',

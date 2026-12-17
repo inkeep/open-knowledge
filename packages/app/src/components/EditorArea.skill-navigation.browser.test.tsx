@@ -156,7 +156,7 @@ describe.each(['sqlite', 'cloud-in-electron'] as const)(
       window.location.hash = '';
       setBrainRuntime(true);
       const endpoint = serveDeviceSkills();
-      endpoint.answerLocal('device.skills.update', async (request) => {
+      endpoint.answerLocal('device.skills.replace', async (request) => {
         expect(new URL(request.url).pathname).toBe('/v1/local/device/skills/blank-skill');
         expect(await request.json()).toMatchObject({
           frontmatter: { name: 'blank-skill', description: 'Start writing.' },

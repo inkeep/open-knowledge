@@ -128,9 +128,9 @@ const putLocalDeviceSkill = procedure(
   {
     method: 'PUT',
     path: skillPath,
-    operationId: 'local_device_skills_update',
+    operationId: 'local_device_skills_replace',
     summary: 'Create or replace a Global skill',
-    description: `Writes the skill's SKILL.md frontmatter, and its body when sent, creating the skill in \`~/.agents/skills\` if needed. An omitted \`body\` keeps the current one. A new skill answers \`201\`. To add or remove values of a list property such as \`tags\`, use \`local_device_skills_patch\`. ${WRITE_RULE}`,
+    description: `Writes the skill's SKILL.md frontmatter, and its body when sent, creating the skill in \`~/.agents/skills\` if needed. An omitted \`body\` keeps the current one. A new skill answers \`201\`. To add or remove values of a list property such as \`tags\`, use \`local_device_skills_update\`. ${WRITE_RULE}`,
     tags,
     successResponses: {
       200: { description: 'The replacement skill.' },
@@ -153,9 +153,9 @@ const patchLocalDeviceSkill = procedure(
   {
     method: 'PATCH',
     path: skillPath,
-    operationId: 'local_device_skills_patch',
+    operationId: 'local_device_skills_update',
     summary: 'Change list values of a Global skill',
-    description: `Adds values to and removes values from list properties of the skill's SKILL.md, such as \`tags\`. A skill that does not exist answers \`404\`; \`local_device_skills_update\` creates one. ${WRITE_RULE}`,
+    description: `Adds values to and removes values from list properties of the skill's SKILL.md, such as \`tags\`. A skill that does not exist answers \`404\`; \`local_device_skills_replace\` creates one. ${WRITE_RULE}`,
     tags,
   },
   { permission: localEndpoint(), stability: 'beta', effect: 'update', idempotent: true },
@@ -164,7 +164,7 @@ const patchLocalDeviceSkill = procedure(
   .input(
     z
       .strictObject({ name: writableName, listChanges: skillListChangesField })
-      .superRefine(refuseTextListChanges('local_device_skills_update')),
+      .superRefine(refuseTextListChanges('local_device_skills_replace')),
   )
   .output(SkillWriteSuccessSchema);
 
@@ -407,7 +407,7 @@ const putLocalDeviceSkillFile = procedure(
   {
     method: 'PUT',
     path: filesPath,
-    operationId: 'local_device_skills_files_update',
+    operationId: 'local_device_skills_files_replace',
     inputStructure: 'detailed',
     summary: 'Save a file of a Global skill',
     description:
@@ -582,8 +582,8 @@ const moveLocalDeviceSkillScope = procedure(
 export const localDeviceSkillsContract = {
   list: listLocalDeviceSkills,
   get: getLocalDeviceSkill,
-  update: putLocalDeviceSkill,
-  patch: patchLocalDeviceSkill,
+  replace: putLocalDeviceSkill,
+  update: patchLocalDeviceSkill,
   delete: deleteLocalDeviceSkill,
   rename: renameLocalDeviceSkill,
   duplicate: duplicateLocalDeviceSkill,
@@ -598,7 +598,7 @@ export const localDeviceSkillsContract = {
   },
   files: {
     get: getLocalDeviceSkillFile,
-    update: putLocalDeviceSkillFile,
+    replace: putLocalDeviceSkillFile,
     delete: deleteLocalDeviceSkillFile,
     move: moveLocalDeviceSkillFile,
   },

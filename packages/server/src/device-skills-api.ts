@@ -740,7 +740,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
         get: api.get.handler(({ input, errors }) =>
           runOperation(errors, () => skillNamed(input.name, input.includeContent === true)),
         ),
-        update: api.update.handler(
+        replace: api.replace.handler(
           answeringCreatedOrExisting(({ input, errors, signal }) =>
             runOperation(errors, async () => {
               const { name } = input;
@@ -810,7 +810,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
             }),
           ),
         ),
-        patch: api.patch.handler(({ input, errors, signal }) =>
+        update: api.update.handler(({ input, errors, signal }) =>
           runOperation(errors, async () => {
             const { abs } = editableFile(input.name, 'SKILL.md');
             const patched = patchSkillMd(
@@ -1221,7 +1221,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
           get: api.files.get.handler(({ input, errors }) =>
             runOperation(errors, () => skillFile(input.name, input.path)),
           ),
-          update: api.files.update.handler(
+          replace: api.files.replace.handler(
             answeringCreatedOrExisting(({ input, errors, signal }) =>
               runOperation(errors, async () => {
                 const { name } = input.params;

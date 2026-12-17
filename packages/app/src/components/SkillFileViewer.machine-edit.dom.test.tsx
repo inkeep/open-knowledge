@@ -327,7 +327,7 @@ describe('a global skill file in a window that reaches this computer', () => {
       (await handle(request)) ?? new Response(null, { status: 404 });
     const { promise: saveGate, resolve: finishSave } = Promise.withResolvers<void>();
     endpoint.answerLocal('device.skills.files.get', fromHome);
-    endpoint.answerLocal('device.skills.files.update', async (request) => {
+    endpoint.answerLocal('device.skills.files.replace', async (request) => {
       await saveGate;
       return fromHome(request);
     });

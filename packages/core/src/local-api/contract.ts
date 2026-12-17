@@ -103,7 +103,7 @@ const submitClientLogs = procedure(
   .output(ClientLogsSuccessSchema);
 
 export const localServerContract = withErrorTypes({
-  server: { retire: retireLocalServer, diagnostics: { update: updateServerDiagnostics } },
+  server: { retire: retireLocalServer, diagnostics: { replace: updateServerDiagnostics } },
   metrics: {
     reconciliation: { get: getReconciliationMetrics },
     agentPresence: { get: getAgentPresenceMetrics },
@@ -127,7 +127,7 @@ export type LocalEndpointContract = {
   cloudSlideSource: { get: typeof getLocalCloudSlideSource };
   device: {
     settings: { get: typeof getLocalDeviceSettings; update: typeof updateLocalDeviceSettings };
-    startAtLogin: { get: typeof getLocalStartAtLogin; update: typeof updateLocalStartAtLogin };
+    startAtLogin: { get: typeof getLocalStartAtLogin; replace: typeof updateLocalStartAtLogin };
     brains: {
       settings: {
         get: typeof getLocalDeviceBrainSettings;
@@ -158,7 +158,7 @@ export const localEndpointContract: LocalEndpointContract = withErrorTypes({
   cloudSlideSource: { get: getLocalCloudSlideSource },
   device: {
     settings: { get: getLocalDeviceSettings, update: updateLocalDeviceSettings },
-    startAtLogin: { get: getLocalStartAtLogin, update: updateLocalStartAtLogin },
+    startAtLogin: { get: getLocalStartAtLogin, replace: updateLocalStartAtLogin },
     brains: {
       settings: { get: getLocalDeviceBrainSettings, update: updateLocalDeviceBrainSettings },
     },

@@ -483,8 +483,8 @@ describe('operationError for a size refusal on skill writes and asset moves', ()
     createORPCErrorConstructorMap(procedure['~orpc'].errorMap);
 
   it.each([
+    ['brains_skills_replace', publicApiContract.brains.skills.replace],
     ['brains_skills_update', publicApiContract.brains.skills.update],
-    ['brains_skills_patch', publicApiContract.brains.skills.patch],
   ])(
     '%s answers 413 with the measured bytes and frees its key for a smaller retry',
     (_, procedure) => {
@@ -699,16 +699,16 @@ describe('operationError fallback problem types', () => {
       const brainId = 'brn_01jcx3r7m8e9fq2v5w6yz0brn1';
       const auth = bareOs.$context<{ request: Request }>().middleware(({ next }) => next());
       const router = implement({
-        brains: { skills: { update: publicApiContract.brains.skills.update } },
+        brains: { skills: { replace: publicApiContract.brains.skills.replace } },
       }).$context<{ request: Request }>();
       const handler = createPublicApiPolicyHandler(
         router.router({
           brains: {
             skills: {
-              update: router
+              replace: router
                 .use(auth)
                 .use(brainOwnership({ projectId: brainId }, { resource: 'brain' }))
-                .brains.skills.update.handler(
+                .brains.skills.replace.handler(
                   answeringCreatedOrExisting(async ({ errors }) => {
                     throw operationError(errors, cause);
                   }),
@@ -736,7 +736,7 @@ describe('operationError fallback problem types', () => {
       expect(body.data?.type).toBe(expectedType);
       expect(body.data?.type).not.toBe(publicApiErrorType(code, undefined));
       expect(acceptUndeclaredAnswers()).toEqual(
-        swaps.map((swap) => ({ ...swap, operationId: 'brains_skills_update' })),
+        swaps.map((swap) => ({ ...swap, operationId: 'brains_skills_replace' })),
       );
     },
   );

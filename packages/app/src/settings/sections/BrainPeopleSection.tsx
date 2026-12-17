@@ -364,7 +364,7 @@ function GeneralAccess({
   } as const;
   const items = Object.values(choices);
   const shown = choices[audience];
-  const canChange = people.access.allowsAction('brains.audience.update');
+  const canChange = people.access.allowsAction('brains.audience.switch');
   const descriptionId = useId();
   return (
     <SettingsSectionLayout entry="brainPeople.generalAccessSection" hideTitle>
@@ -661,7 +661,7 @@ function MakePrivateDialog({
     });
   };
   const makePrivateFailure = (error: Error): ProseMessage | null => {
-    const departed = pickedNames(departedFromWorkspace(error, 'brains.audience.update'));
+    const departed = pickedNames(departedFromWorkspace(error, 'brains.audience.switch'));
     if (departed.length > 0) {
       const departedNames = departed;
       return departed.length === 1

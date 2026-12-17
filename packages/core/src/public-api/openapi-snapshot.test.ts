@@ -218,11 +218,11 @@ const TYPED_NOT_FOUND_OPERATIONS: readonly string[] = [
   'brains_assets_versions_download',
   'brains_imports_register',
   'brains_imports_delete',
-  'brains_imports_batches_update',
-  'brains_imports_asset_update',
+  'brains_imports_batches_submit',
+  'brains_imports_asset_upload',
   'brains_imports_seal',
   'brains_uploads_usage_get',
-  'brains_uploads_parts_update',
+  'brains_uploads_parts_upload',
 ];
 
 describe('public API OpenAPI snapshot', () => {
@@ -861,7 +861,7 @@ describe('public API OpenAPI snapshot', () => {
     );
     expect([...named].sort()).toEqual([...defined].sort());
     const partUpload = FILE_TRANSFER_ROUTES.find(
-      ({ operationId }) => operationId === 'brains_uploads_parts_update',
+      ({ operationId }) => operationId === 'brains_uploads_parts_upload',
     );
     for (const path of Object.keys(fileTransferOpenApi.paths)) {
       for (const operation of Object.values(document.paths?.[path] ?? {})) {
@@ -894,7 +894,7 @@ describe('public API OpenAPI snapshot', () => {
     expect(serialized).not.toContain('Not yet available');
     for (const [operationId, relation] of [
       ['brains_audience_get', 'can_view'],
-      ['brains_audience_update', 'can_manage_owners'],
+      ['brains_audience_switch', 'can_manage_owners'],
       ['brains_members_list', 'can_view'],
       ['brains_delete', 'can_delete'],
     ]) {
@@ -987,8 +987,8 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it.each([
+    'brains_skills_replace',
     'brains_skills_update',
-    'brains_skills_patch',
     'brains_skills_rename',
     'brains_skills_duplicate',
   ])('answers %s with the skill summary, which carries no files', async (operationId) => {
@@ -1439,8 +1439,8 @@ describe('public API OpenAPI snapshot', () => {
       'brains_assets_versions_download',
       'brains_imports_register',
       'brains_imports_delete',
-      'brains_imports_batches_update',
-      'brains_imports_asset_update',
+      'brains_imports_batches_submit',
+      'brains_imports_asset_upload',
       'brains_imports_seal',
     ])
       expect(checked).toContain(operationId);

@@ -156,7 +156,7 @@ export const UNEXPOSED_OPERATIONS: Readonly<Record<string, UnexposedOperation>> 
     "the app stops a person's upload and keeps it listed for them to retry; an upload an agent started is discarded instead, never left unfinished, so agents end one with delete",
   ),
   brains_audience_get: ADMIN,
-  brains_audience_update: ADMIN,
+  brains_audience_switch: ADMIN,
   brains_links_backlinkCounts_get: LINK_INDEX,
   brains_links_graph_get: LINK_INDEX,
   brains_tags_list: LINK_INDEX,

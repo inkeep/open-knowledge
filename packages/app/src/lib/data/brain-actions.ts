@@ -341,9 +341,9 @@ export type BrainAudienceChange =
     };
 
 export const brainAudienceChange: BrainActionDefinition<BrainAudienceChange> = {
-  action: 'brains.audience.update',
+  action: 'brains.audience.switch',
   send: (host, scope, change) =>
-    host.accountApi.brains.audience.update({
+    host.accountApi.brains.audience.switch({
       brainId: scope.brainId,
       audience: change.audience,
       ifMatch: change.audienceEtag,

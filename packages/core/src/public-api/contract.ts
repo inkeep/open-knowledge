@@ -3018,8 +3018,8 @@ const brainCommentsContract: BrainCommentsContract = {
 type BrainSkillsContract = {
   list: typeof listSkills;
   get: typeof getSkill;
-  update: typeof putSkill;
-  patch: typeof patchSkill;
+  replace: typeof putSkill;
+  update: typeof patchSkill;
   delete: typeof deleteSkill;
   rename: typeof renameSkill;
   duplicate: typeof duplicateSkill;
@@ -3034,8 +3034,8 @@ type BrainSkillsContract = {
 const brainSkillsContract: BrainSkillsContract = {
   list: listSkills,
   get: getSkill,
-  update: putSkill,
-  patch: patchSkill,
+  replace: putSkill,
+  update: patchSkill,
   delete: deleteSkill,
   rename: renameSkill,
   duplicate: duplicateSkill,
@@ -3152,7 +3152,7 @@ type BrainsContract = {
   list: typeof listBrains;
   get: typeof getBrain;
   create: typeof createBrain;
-  audience: { get: typeof getBrainAudience; update: typeof updateBrainAudience };
+  audience: { get: typeof getBrainAudience; switch: typeof updateBrainAudience };
   update: typeof updateBrain;
   delete: typeof deleteBrainProcedure;
   transfer: typeof transferBrain;
@@ -3243,7 +3243,7 @@ const brainsContract: BrainsContract = {
   list: listBrains,
   get: getBrain,
   create: createBrain,
-  audience: { get: getBrainAudience, update: updateBrainAudience },
+  audience: { get: getBrainAudience, switch: updateBrainAudience },
   update: updateBrain,
   delete: deleteBrainProcedure,
   transfer: transferBrain,

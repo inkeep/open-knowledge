@@ -99,7 +99,7 @@ describe('the published names of the upload usage and part operations and the im
     {
       route: FILE_TRANSFER_UPLOAD_PART,
       effect: 'update',
-      published: 'brains_uploads_parts_update',
+      published: 'brains_uploads_parts_upload',
     },
     {
       route: FILE_TRANSFER_IMPORT_ROUTES.register,
@@ -109,12 +109,12 @@ describe('the published names of the upload usage and part operations and the im
     {
       route: FILE_TRANSFER_IMPORT_ROUTES.batch,
       effect: 'update',
-      published: 'brains_imports_batches_update',
+      published: 'brains_imports_batches_submit',
     },
     {
       route: FILE_TRANSFER_IMPORT_ROUTES.asset,
       effect: 'update',
-      published: 'brains_imports_asset_update',
+      published: 'brains_imports_asset_upload',
     },
     { route: FILE_TRANSFER_IMPORT_ROUTES.seal, effect: 'action', published: 'brains_imports_seal' },
     {

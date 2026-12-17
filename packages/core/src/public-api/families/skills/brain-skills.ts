@@ -370,9 +370,9 @@ export const putSkill = procedure(
   {
     method: 'PUT',
     path: skillBase,
-    operationId: 'brains_skills_update',
+    operationId: 'brains_skills_replace',
     summary: 'Create or replace a skill',
-    description: `Updates \`SKILL.md\` frontmatter and optional \`body\` (omitting \`body\` keeps existing text). New skills are created in \`.agents/skills\` (\`201\`). Use \`brains_skills_patch\` for frontmatter lists. ${WRITE_RULE}`,
+    description: `Updates \`SKILL.md\` frontmatter and optional \`body\` (omitting \`body\` keeps existing text). New skills are created in \`.agents/skills\` (\`201\`). Use \`brains_skills_update\` for frontmatter lists. ${WRITE_RULE}`,
     successResponses: {
       200: { description: 'The replacement skill.' },
       201: { description: 'The new skill.' },
@@ -385,7 +385,7 @@ export const putSkill = procedure(
     effect: 'update',
     headers: AGENT_IDENTITY_HEADERS,
     idempotent: true,
-    mcp: { omit: ['body'] },
+    mcp: { op: 'update', omit: ['body'] },
   },
 )
   .errors({
@@ -413,7 +413,7 @@ export const putSkill = procedure(
 
 export const skillListChangesField = z.record(z.string(), FrontmatterListChangeSchema).meta({
   description:
-    'Lists of exact text values to add or remove. New values go at the end. Existing values keep their order. Missing or empty properties become lists. Use `brains_skills_update` for text fields such as `name` or `description`.',
+    'Lists of exact text values to add or remove. New values go at the end. Existing values keep their order. Missing or empty properties become lists. Use `replace` for text fields such as `name` or `description`.',
 });
 
 export function refuseTextListChanges(update: string) {
@@ -435,7 +435,7 @@ export const patchSkill = procedure(
   {
     method: 'PATCH',
     path: skillBase,
-    operationId: 'brains_skills_patch',
+    operationId: 'brains_skills_update',
     summary: 'Update skill list properties',
     description: `Adds or removes entries in \`SKILL.md\` frontmatter lists such as \`tags\`. ${WRITE_RULE}`,
   },
@@ -446,7 +446,6 @@ export const patchSkill = procedure(
     effect: 'update',
     headers: AGENT_IDENTITY_HEADERS,
     idempotent: true,
-    mcp: { op: 'update' },
   },
 )
   .errors({
@@ -472,7 +471,7 @@ export const patchSkill = procedure(
         summary: changeSummary,
         folderId: skillCopyField,
       })
-      .superRefine(refuseTextListChanges('brains_skills_update')),
+      .superRefine(refuseTextListChanges('brains_skills_replace')),
   )
   .output(SkillWrittenSuccessSchema);
 

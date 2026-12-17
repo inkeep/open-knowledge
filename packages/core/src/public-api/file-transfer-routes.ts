@@ -29,7 +29,7 @@ export const FILE_TRANSFER_OPERATIONS = [
     ...FILE_TRANSFER_UPLOAD_USAGE,
   },
   {
-    operationId: 'brains_uploads_parts_update',
+    operationId: 'brains_uploads_parts_upload',
     successStatuses: [200],
     credentials: 'api-client-or-upload-part-token',
     ...FILE_TRANSFER_UPLOAD_PART,
@@ -41,13 +41,13 @@ export const FILE_TRANSFER_OPERATIONS = [
     ...FILE_TRANSFER_IMPORT_ROUTES.register,
   },
   {
-    operationId: 'brains_imports_batches_update',
+    operationId: 'brains_imports_batches_submit',
     successStatuses: [200],
     credentials: 'api-client',
     ...FILE_TRANSFER_IMPORT_ROUTES.batch,
   },
   {
-    operationId: 'brains_imports_asset_update',
+    operationId: 'brains_imports_asset_upload',
     successStatuses: [200],
     credentials: 'api-client',
     ...FILE_TRANSFER_IMPORT_ROUTES.asset,

@@ -106,7 +106,7 @@ describe('skill store refusals', () => {
   );
 
   it('carries the clashing name and the quota figures a refusal reports', () => {
-    const errors = skillErrors('update');
+    const errors = skillErrors('replace');
     const clash = skillStoreRefusal({
       ...refusalOf('case-clash', 'write', '.agents/skills/a/notes.md'),
       detail: '.agents/skills/a/Notes.md',
@@ -175,16 +175,16 @@ describe('skill store refusals', () => {
       const brainId = 'brn_01jcx3r7m8e9fq2v5w6yz0brn1';
       const auth = bareOs.$context<{ request: Request }>().middleware(({ next }) => next());
       const router = implement({
-        brains: { skills: { update: publicApiContract.brains.skills.update } },
+        brains: { skills: { replace: publicApiContract.brains.skills.replace } },
       }).$context<{ request: Request }>();
       const handler = createPublicApiPolicyHandler(
         router.router({
           brains: {
             skills: {
-              update: router
+              replace: router
                 .use(auth)
                 .use(brainOwnership({ projectId: brainId }, { resource: 'brain' }))
-                .brains.skills.update.handler(
+                .brains.skills.replace.handler(
                   answeringCreatedOrExisting(async ({ errors }) => {
                     throw operationError(
                       errors,

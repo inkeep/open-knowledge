@@ -2,7 +2,7 @@ import { decodeRefusal } from '@inkeep/openknowledge-core/public-api';
 import { BrainActionError } from '@/lib/data/brain-actions';
 import type { BrainAction } from '@/lib/data/settings-access';
 
-export type DepartureAction = Extract<BrainAction, 'brains.members.add' | 'brains.audience.update'>;
+export type DepartureAction = Extract<BrainAction, 'brains.members.add' | 'brains.audience.switch'>;
 
 export function departedFromWorkspace(
   error: unknown,

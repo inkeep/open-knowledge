@@ -306,7 +306,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
         get: skillsApi.get.handler(({ input, errors, signal }) =>
           runOperation(errors, () => readSkill(input.name, input.includeContent, signal)),
         ),
-        update: skillsApi.update.handler(
+        replace: skillsApi.replace.handler(
           answeringCreatedOrExisting(({ input, errors, context, signal }) =>
             runOperation(errors, async () => {
               const { known, other } = skillFrontmatter(input.name, input.frontmatter);
@@ -337,7 +337,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
             }),
           ),
         ),
-        patch: skillsApi.patch.handler(({ input, errors, context }) =>
+        update: skillsApi.update.handler(({ input, errors, context }) =>
           runOperation(errors, async () => {
             const skillStore = await store(context);
             await patchStudioSkillLists(skillStore, {

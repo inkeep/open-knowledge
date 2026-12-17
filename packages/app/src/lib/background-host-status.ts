@@ -202,7 +202,7 @@ export function useChangeStartAtLogin(
   return async (chosen) => {
     let answer: StartAtLogin;
     try {
-      answer = await computer.api.device.startAtLogin.update({ chosen });
+      answer = await computer.api.device.startAtLogin.replace({ chosen });
     } catch (error) {
       const reason = refusalOf(error);
       if (reason !== null) return { kind: 'refused', reason };

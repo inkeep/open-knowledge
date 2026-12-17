@@ -385,7 +385,7 @@ describe('Brain People and access', () => {
         .toHaveAccessibleDescription(
           `${confirmation} Guests still see only the files shared with them.`,
         );
-      expect(sent(h.fake, 'brains.audience.update')).toHaveLength(0);
+      expect(sent(h.fake, 'brains.audience.switch')).toHaveLength(0);
       const confirm = within(dialog).getByRole('button', { name: 'Open to everyone' });
       let toastText: string | null = null;
       const observer = new MutationObserver(() => {
@@ -403,7 +403,7 @@ describe('Brain People and access', () => {
       await vi.waitFor(() => expect(toastText, 'Workspace access success toast').not.toBeNull());
       expect.soft(toastText).toBe(success);
       await vi.waitFor(() =>
-        expect(sent(h.fake, 'brains.audience.update').map((request) => request.body)).toEqual([
+        expect(sent(h.fake, 'brains.audience.switch').map((request) => request.body)).toEqual([
           expect.objectContaining({ audience: 'team', keep: [] }),
         ]),
       );
@@ -610,7 +610,7 @@ describe('Brain People and access', () => {
     await h.user.click(await screen.findByRole('option', { name: /Everyone in Acme/ }));
     const dialog = await screen.findByRole('alertdialog');
     await h.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(sent(h.fake, 'brains.audience.update')).toHaveLength(0);
+    expect(sent(h.fake, 'brains.audience.switch')).toHaveLength(0);
     expect((await generalAccess()).textContent).toContain('Only people added');
   });
 
@@ -1079,7 +1079,7 @@ describe('Brain People and access', () => {
       workspaceId: SCOPE.workspaceId,
       audience: 'restricted',
     });
-    expect(sent(h.fake, 'brains.audience.update')).toHaveLength(0);
+    expect(sent(h.fake, 'brains.audience.switch')).toHaveLength(0);
   });
 
   test('when only the brain read reports Restricted, Leave waits for agreement and a new confirmation', async () => {
@@ -1229,7 +1229,7 @@ describe('Brain People and access', () => {
     expect((await keepRoleButton(dialog, 'Cy')).textContent).toContain('No access');
     await h.user.click(within(dialog).getByRole('button', { name: 'Make private' }));
     await vi.waitFor(() =>
-      expect(sent(h.fake, 'brains.audience.update').map((request) => request.body)).toEqual([
+      expect(sent(h.fake, 'brains.audience.switch').map((request) => request.body)).toEqual([
         expect.objectContaining({ audience: 'restricted', keep: [] }),
       ]),
     );
@@ -1262,7 +1262,7 @@ describe('Brain People and access', () => {
     expect((await keepRoleButton(dialog, 'Cy')).textContent).toContain('Owner');
     await h.user.click(within(dialog).getByRole('button', { name: 'Make private' }));
     await vi.waitFor(() =>
-      expect(sent(h.fake, 'brains.audience.update').map((request) => request.body)).toEqual([
+      expect(sent(h.fake, 'brains.audience.switch').map((request) => request.body)).toEqual([
         expect.objectContaining({
           audience: 'restricted',
           keep: expect.arrayContaining([
@@ -1273,7 +1273,7 @@ describe('Brain People and access', () => {
         }),
       ]),
     );
-    expect(sent(h.fake, 'brains.audience.update')[0]?.body).toHaveProperty('keep.length', 3);
+    expect(sent(h.fake, 'brains.audience.switch')[0]?.body).toHaveProperty('keep.length', 3);
     expect(sent(h.fake, 'brains.members.add')).toEqual([]);
     expect(
       await screen.findByRole('dialog', { name: 'Only people added can open Docs' }),
@@ -1304,7 +1304,7 @@ describe('Brain People and access', () => {
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
       'Who has access changed. Check the list and try again.',
     );
-    expect(sent(h.fake, 'brains.audience.update')).toHaveLength(1);
+    expect(sent(h.fake, 'brains.audience.switch')).toHaveLength(1);
     expect(sent(h.fake, 'brains.members.add')).toEqual([]);
     expect(state.people.find((person) => person.userId === CY.userId)?.role).toBeNull();
     expect(state.brain.audience).toBe('team');
@@ -1321,7 +1321,7 @@ describe('Brain People and access', () => {
     const h = mountPeople(docs({ people: [{ ...CY, role: null }] }));
     const dialog = await openMakePrivate(h);
     await keep(h, dialog, 'Cy', 'Editor');
-    h.fake.failNext('brains.audience.update', { status: 500 });
+    h.fake.failNext('brains.audience.switch', { status: 500 });
     await h.user.click(within(dialog).getByRole('button', { name: 'Make private' }));
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
       "Couldn't change who has access. Try again.",
@@ -1342,12 +1342,12 @@ describe('Brain People and access', () => {
     );
     const dialog = await openMakePrivate(h);
     await keep(h, dialog, 'Cy', 'Editor');
-    h.fake.failNext('brains.audience.update', { answer: 'none', applied: true });
+    h.fake.failNext('brains.audience.switch', { answer: 'none', applied: true });
     await h.user.click(within(dialog).getByRole('button', { name: 'Make private' }));
     expect(
       await screen.findByRole('dialog', { name: 'Only people added can open Docs' }),
     ).toBeTruthy();
-    expect(sent(h.fake, 'brains.audience.update')).toHaveLength(1);
+    expect(sent(h.fake, 'brains.audience.switch')).toHaveLength(1);
     await vi.waitFor(async () => expect((await roleButton('Cy')).textContent).toContain('Editor'));
   });
 
@@ -1368,7 +1368,7 @@ describe('Brain People and access', () => {
     state.people = state.people.map((person) =>
       person.userId === CY.userId ? { ...person, workspaceIds: [] } : person,
     );
-    h.fake.failNext('brains.audience.update', {
+    h.fake.failNext('brains.audience.switch', {
       status: 409,
       data: { reason: 'members_ineligible', retryable: false, userIds: [CY.userId] },
     });
@@ -1376,7 +1376,7 @@ describe('Brain People and access', () => {
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
       'Cy is no longer in Acme. Check the list and try again.',
     );
-    expect(sent(h.fake, 'brains.audience.update')).toHaveLength(1);
+    expect(sent(h.fake, 'brains.audience.switch')).toHaveLength(1);
     expect(sent(h.fake, 'brains.members.add')).toEqual([]);
     expect(state.people.find((person) => person.userId === DEE.userId)?.role).toBeNull();
     expect(state.brain.audience).toBe('team');
@@ -1390,7 +1390,7 @@ describe('Brain People and access', () => {
     const h = mountPeople(docs({ people: [{ ...CY, role: null }] }));
     const dialog = await openMakePrivate(h);
     await keep(h, dialog, 'Cy', 'Editor');
-    h.fake.failNext('brains.audience.update', { status: 403 });
+    h.fake.failNext('brains.audience.switch', { status: 403 });
     await h.user.click(within(dialog).getByRole('button', { name: 'Make private' }));
     expect((await within(dialog).findByRole('alert')).textContent).toBe(
       "You can't change who has access to this brain.",
@@ -1401,7 +1401,7 @@ describe('Brain People and access', () => {
     const h = mountPeople(docs({ people: [{ ...CY, role: null }] }));
     const dialog = await openMakePrivate(h);
     await keep(h, dialog, 'Cy', 'Editor');
-    h.fake.failNext('brains.audience.update', {
+    h.fake.failNext('brains.audience.switch', {
       status: 409,
       data: { reason: 'brain_access_blocked', retryable: false },
     });
@@ -1415,7 +1415,7 @@ describe('Brain People and access', () => {
     const h = mountPeople(docs({ people: [{ ...CY, role: null }] }));
     const dialog = await openMakePrivate(h);
     await keep(h, dialog, 'Cy', 'Editor');
-    h.fake.failNext('brains.audience.update', {
+    h.fake.failNext('brains.audience.switch', {
       status: 412,
       data: { etag: '"audience-2"' },
     });
@@ -1444,7 +1444,7 @@ describe('Brain People and access', () => {
     await h.user.click(retry);
     await within(dialog).findByText('1 person will lose access');
     expect(await keepRoleButton(dialog, 'Cy')).toHaveAccessibleName('Editor, role for Cy');
-    expect(sent(h.fake, 'brains.audience.update')).toHaveLength(1);
+    expect(sent(h.fake, 'brains.audience.switch')).toHaveLength(1);
     await h.user.click(save);
     await vi.waitFor(() => expect(state.brain.audience).toBe('restricted'));
     expect(state.people.find((person) => person.userId === CY.userId)?.role).toBe('editor');
@@ -1601,7 +1601,7 @@ describe('Brain People and access', () => {
     await h.user.click(await screen.findByRole('option', { name: /Only people added/ }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Make Docs private?' });
     await h.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(sent(h.fake, 'brains.audience.update')).toHaveLength(0);
+    expect(sent(h.fake, 'brains.audience.switch')).toHaveLength(0);
     expect((await generalAccess()).textContent).toContain('Everyone in Acme');
   });
 
@@ -2320,7 +2320,7 @@ describe('Brain People and access', () => {
     await h.user.click(await generalAccess());
     await h.user.click(await screen.findByRole('option', { name: /Everyone in Acme/ }));
     const dialog = await screen.findByRole('alertdialog');
-    h.fake.failNext('brains.audience.update', {
+    h.fake.failNext('brains.audience.switch', {
       status: 412,
       data: { etag: '"audience-2"' },
     });
@@ -2329,7 +2329,7 @@ describe('Brain People and access', () => {
       'Who has access changed. Check the list and try again.',
     );
     expect(within(dialog).getByRole('button', { name: 'Open to everyone' })).toBeDisabled();
-    expect(sent(h.fake, 'brains.audience.update')).toHaveLength(1);
+    expect(sent(h.fake, 'brains.audience.switch')).toHaveLength(1);
   });
 
   test.each([
@@ -2382,7 +2382,7 @@ describe('Brain People and access', () => {
         expect(await keepRoleButton(dialog, 'Cy')).toHaveAccessibleName('Editor, role for Cy');
         expect(await keepRoleButton(dialog, 'Dee')).toBeEnabled();
       }
-      expect(sent(h.fake, 'brains.audience.update')).toHaveLength(0);
+      expect(sent(h.fake, 'brains.audience.switch')).toHaveLength(0);
     },
   );
 
@@ -2401,7 +2401,7 @@ describe('Brain People and access', () => {
     expect(open).toBeDisabled();
     await h.user.click(retry);
     await vi.waitFor(() => expect(open).toBeEnabled());
-    expect(sent(h.fake, 'brains.audience.update')).toHaveLength(1);
+    expect(sent(h.fake, 'brains.audience.switch')).toHaveLength(1);
     await h.user.click(open);
     await vi.waitFor(() => expect(state.brain.audience).toBe('team'));
   });

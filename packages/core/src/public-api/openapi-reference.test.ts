@@ -539,7 +539,7 @@ describe('the API reference view of the published /v1 document', () => {
       for (const id of [
         'brains_files_import',
         'brains_uploads_usage_get',
-        'brains_uploads_parts_update',
+        'brains_uploads_parts_upload',
       ])
         expect(operations.has(id), id).toBe(true);
       expect(
