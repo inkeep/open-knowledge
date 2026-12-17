@@ -24,7 +24,12 @@ import {
   type SettingsApiUsageLimits,
 } from '@/lib/data/settings-api.test-helper';
 import { type SettingsLayerScope, settingsKeys } from '@/lib/data/settings-keys';
-import { LARGEST_FILES_LIMIT, largestFilesKey } from '@/lib/data/settings-reads';
+import {
+  LARGEST_FILES_LIMIT,
+  type LargestFiles,
+  largestFilesKey,
+  largestFilesOfKindKey,
+} from '@/lib/data/settings-reads';
 import { mountSettingsSection } from '@/lib/data/settings-section-harness.test-helper';
 import { hashFromAssetPath } from '@/lib/doc-hash';
 import { BrainStorageSection } from './BrainStorageSection';
@@ -731,6 +736,75 @@ describe('largest items', () => {
     await itemNames();
     await h.user.click(screen.getByRole('button', { name: 'Assets' }));
     expect(await itemNames('Largest assets')).toEqual(['assets/demo.mp4', 'assets/diagram.png']);
+  });
+
+  test('a listing that changes between pages starts again from the first page and still lists the stored assets', async () => {
+    const uploads = Array.from({ length: LARGEST_FILES_LIMIT }, (_, index) => ({
+      ...item(`assets/raw-${index}.mov`, 5000 * MB),
+      status: 'uploading' as const,
+    }));
+    const h = mountStorage({ files: { ...LISTED, assets: [...uploads, ...ASSETS] } });
+    await itemNames();
+    let listing: 'unchanged' | 'changed' | 'read again' = 'unchanged';
+    h.fake.failEvery(
+      'brains.files.list',
+      {
+        status: 412,
+        code: 'LISTING_CHANGED',
+        message: 'The listing changed since its first page; list it again from the first page.',
+      },
+      (request) => {
+        if (request.params.cursor === undefined) {
+          if (listing === 'changed') listing = 'read again';
+          return false;
+        }
+        if (listing === 'read again') return false;
+        listing = 'changed';
+        return true;
+      },
+    );
+    await h.user.click(screen.getByRole('button', { name: 'Assets' }));
+    expect(await itemNames('Largest assets')).toEqual(['assets/demo.mp4', 'assets/diagram.png']);
+    expect(listing).toBe('read again');
+  });
+
+  test('the largest assets stop at their bound across pages and say the list goes on', async () => {
+    const uploads = Array.from({ length: LARGEST_FILES_LIMIT - 1 }, (_, index) => ({
+      ...item(`assets/raw-${index}.mov`, 5000 * MB),
+      status: 'uploading' as const,
+    }));
+    const stored = Array.from({ length: LARGEST_FILES_LIMIT + 10 }, (_, index) =>
+      item(`assets/stored-${index}.png`, (4000 - index) * MB),
+    );
+    const h = mountStorage({ files: { ...LISTED, assets: [...uploads, ...stored] } });
+    await itemNames();
+    await h.user.click(screen.getByRole('button', { name: 'Assets' }));
+    await itemNames('Largest assets');
+    const read = h.queries.getQueryData<LargestFiles>(largestFilesOfKindKey(SCOPE, 'assets'));
+    expect(read?.items).toHaveLength(LARGEST_FILES_LIMIT);
+    expect(read?.items[0]?.path).toBe('assets/stored-0.png');
+    expect(read?.complete).toBe(false);
+  });
+
+  test('the largest assets trimmed to their bound on the last page say the list goes on', async () => {
+    const uploads = Array.from({ length: LARGEST_FILES_LIMIT - 1 }, (_, index) => ({
+      ...item(`assets/raw-${index}.mov`, 5000 * MB),
+      status: 'uploading' as const,
+    }));
+    const stored = Array.from({ length: LARGEST_FILES_LIMIT + 1 }, (_, index) =>
+      item(`assets/stored-${index}.png`, (4000 - index) * MB),
+    );
+    const h = mountStorage({ files: { ...LISTED, assets: [...uploads, ...stored] } });
+    await itemNames();
+    await h.user.click(screen.getByRole('button', { name: 'Assets' }));
+    await itemNames('Largest assets');
+    const pages = sent(h.fake, 'brains.files.list').filter(
+      (request) => request.params['kind[0]'] === 'asset',
+    );
+    expect(pages.at(-1)?.params.cursor).toBeDefined();
+    const read = h.queries.getQueryData<LargestFiles>(largestFilesOfKindKey(SCOPE, 'assets'));
+    expect(read?.items).toHaveLength(LARGEST_FILES_LIMIT);
+    expect(read?.complete).toBe(false);
   });
 
   test('the toggle switches to assets', async () => {
