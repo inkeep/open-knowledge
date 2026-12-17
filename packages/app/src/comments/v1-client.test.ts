@@ -97,7 +97,7 @@ function withoutId<T extends { readonly id: string }>(record: T): Omit<T, 'id'> 
   return rest;
 }
 
-function stubFetch(...replies: (() => Response)[]): StubCall[] {
+function stubFetch(...replies: (() => Response | Promise<Response>)[]): StubCall[] {
   const calls: StubCall[] = [];
   vi.stubGlobal(
     'fetch',
@@ -186,6 +186,30 @@ describe('reading threads', () => {
     );
     expect(new URL(calls[1].url).searchParams.get('cursor')).toBe('page-2');
     expect(result).toEqual({ ok: true, value: [thread, second] });
+  });
+
+  test('a listing reports the threads read so far before it asks for each next page', async () => {
+    const second = { ...thread, id: 'thread-0', messages: [] };
+    const third = { ...thread, id: 'thread-00', messages: [] };
+    const held = Promise.withResolvers<Response>();
+    const calls = stubFetch(
+      answer({ items: [thread], nextCursor: 'page-2' }),
+      () => held.promise,
+      answer({ items: [third], nextCursor: null }),
+    );
+    const pages: string[][] = [];
+
+    const listing = listCommentThreads(
+      {},
+      { onPage: (threads) => pages.push(threads.map((read) => read.id)) },
+    );
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+
+    expect(pages).toEqual([[thread.id]]);
+
+    held.resolve(Response.json({ items: [second], nextCursor: 'page-3' }));
+    expect(await listing).toEqual({ ok: true, value: [thread, second, third] });
+    expect(pages).toEqual([[thread.id], [thread.id, second.id]]);
   });
 
   test('a listing aborted while a page is in flight asks for no further page', async () => {

@@ -7,11 +7,26 @@ const listCommentThreads =
   vi.fn<
     (
       request: { documentId?: string },
-      options?: { readonly signal?: AbortSignal },
+      options?: {
+        readonly signal?: AbortSignal;
+        readonly onPage?: (threads: readonly CommentThread[]) => void;
+      },
     ) => Promise<CommentsResult<readonly CommentThread[]>>
   >();
 
 vi.mock('./v1-client', () => ({ listCommentThreads }));
+
+const deviceList = vi.hoisted(() => ({
+  scope: null as import('./comment-thread-list-cache').CommentThreadListCacheScope | null,
+  read: null as Promise<readonly CommentThread[] | null> | null,
+}));
+
+vi.mock('./comment-thread-list-cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./comment-thread-list-cache')>()),
+  commentThreadListCacheScope: () => deviceList.scope,
+  readCachedCommentThreadList: () => deviceList.read ?? Promise.resolve(null),
+  writeCachedCommentThreadList: async () => {},
+}));
 
 const workspaceId = vi.fn<() => string | null>(() => null);
 
@@ -72,6 +87,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   listCommentThreads.mockReset();
   workspaceId.mockReturnValue(null);
+  deviceList.scope = null;
+  deviceList.read = null;
 });
 
 describe('load lifecycle', () => {
@@ -107,6 +124,79 @@ describe('load lifecycle', () => {
 
     pending.resolve({ ok: true, value: [] });
     await settled;
+  });
+
+  test('a brain list shows the threads of its first page while later pages are read, then the whole list', async () => {
+    const store = await loadStore();
+    const newest = thread({ id: 'thread-newest' });
+    const oldest = thread({ id: 'thread-oldest' });
+    const pending = Promise.withResolvers<CommentsResult<readonly CommentThread[]>>();
+    let reportPage: ((threads: readonly CommentThread[]) => void) | undefined;
+    listCommentThreads.mockImplementation((_request, options) => {
+      reportPage = options?.onPage;
+      return pending.promise;
+    });
+    const scope = { workspaceId: null, docId: null };
+
+    const settled = store.refreshCommentThreads(scope);
+    reportPage?.([newest]);
+
+    expect(store.getCommentsSnapshot(scope)).toEqual({
+      status: 'cached',
+      threads: [newest],
+      refreshing: true,
+      failure: null,
+    });
+
+    pending.resolve({ ok: true, value: [newest, oldest] });
+    await settled;
+
+    expect(store.getCommentsSnapshot(scope)).toEqual({
+      status: 'ready',
+      threads: [newest, oldest],
+      refreshing: false,
+      failure: null,
+    });
+  });
+
+  test('a list saved on this device that arrives after the first page shows beside it, and the read forgets a shown thread it omits', async () => {
+    const store = await loadStore();
+    const bus = await import('./thread-bus');
+    const paged = thread({ id: 'thread-paged', createdAt: new Date(3000).toISOString() });
+    const saved = thread({ id: 'thread-saved' });
+    const read = Promise.withResolvers<CommentsResult<readonly CommentThread[]>>();
+    let reportPage: ((threads: readonly CommentThread[]) => void) | undefined;
+    listCommentThreads.mockImplementation((_request, options) => {
+      reportPage = options?.onPage;
+      return read.promise;
+    });
+    const restored = Promise.withResolvers<readonly CommentThread[] | null>();
+    deviceList.scope = {
+      backendId: 'server',
+      principalId: 'principal-1',
+      brainKey: 'brain',
+      generation: 0,
+    };
+    deviceList.read = restored.promise;
+    const scope = { workspaceId: null, docId: null };
+    const shown = () => store.getCommentsSnapshot(scope).threads.map((each) => each.id);
+
+    const release = store.retainCommentThreads(scope);
+    reportPage?.([paged]);
+    bus.emitOpenThread(paged.id);
+    expect(shown()).toEqual([paged.id]);
+    restored.resolve([saved]);
+    await vi.waitFor(() => expect(shown()).toContain(saved.id));
+
+    expect(shown()).toEqual([paged.id, saved.id]);
+    expect(store.getCommentsSnapshot(scope).status).toBe('cached');
+
+    read.resolve({ ok: true, value: [saved] });
+    await vi.waitFor(() => expect(store.getCommentsSnapshot(scope).status).toBe('ready'));
+
+    expect(shown()).toEqual([saved.id]);
+    expect(bus.getOpenThread()).toBeNull();
+    release();
   });
 
   test('an authorized document with no threads reads as ready and empty', async () => {

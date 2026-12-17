@@ -29,6 +29,7 @@ function thread(threadId: string): CommentThread {
 export const kept = [thread('kept')];
 export const fresh = [thread('fresh')];
 export const stored = [thread('stored')];
+export const paged = [thread('paged')];
 export const unavailable: CommentsFailure = {
   ok: false,
   reason: 'unavailable',
@@ -65,4 +66,5 @@ export const EVENTS: Record<ThreadListEventKind, ThreadListEvent> = {
   'read-superseded': { kind: 'read-superseded' },
   reset: { kind: 'reset' },
   restore: { kind: 'restore', threads: stored },
+  'read-paged': { kind: 'read-paged', threads: paged },
 };

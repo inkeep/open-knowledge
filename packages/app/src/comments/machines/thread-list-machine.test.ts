@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   stepThreadList,
   THREAD_LIST_TRANSITIONS,
+  type ThreadListEvent,
   type ThreadListEventKind,
   type ThreadListRead,
   type ThreadListRefusal,
@@ -12,6 +13,7 @@ import {
   EVENTS,
   fresh,
   kept,
+  paged,
   refused,
   STATES,
   stored,
@@ -150,9 +152,35 @@ const EXPECTED: Record<ThreadListEventKind, Record<ThreadListStateKind, Expected
     'refreshing-restarted': 'stay',
     'refreshing-trailed': 'stay',
     failed: 'stay',
-    cached: 'stay',
-    'cached-restarted': 'stay',
-    'cached-trailed': 'stay',
+    cached: { next: { kind: 'cached', threads: [...kept, ...stored] }, read: 'keep' },
+    'cached-restarted': {
+      next: { kind: 'cached-restarted', threads: [...kept, ...stored] },
+      read: 'keep',
+    },
+    'cached-trailed': {
+      next: { kind: 'cached-trailed', threads: [...kept, ...stored] },
+      read: 'keep',
+    },
+  },
+  'read-paged': {
+    idle: 'stay',
+    loading: { next: { kind: 'cached', threads: paged }, read: 'keep' },
+    'loading-restarted': { next: { kind: 'cached-restarted', threads: paged }, read: 'keep' },
+    'loading-trailed': { next: { kind: 'cached-trailed', threads: paged }, read: 'keep' },
+    ready: 'stay',
+    refreshing: 'stay',
+    'refreshing-restarted': 'stay',
+    'refreshing-trailed': 'stay',
+    failed: 'stay',
+    cached: { next: { kind: 'cached', threads: [...paged, ...kept] }, read: 'keep' },
+    'cached-restarted': {
+      next: { kind: 'cached-restarted', threads: [...paged, ...kept] },
+      read: 'keep',
+    },
+    'cached-trailed': {
+      next: { kind: 'cached-trailed', threads: [...paged, ...kept] },
+      read: 'keep',
+    },
   },
 };
 
@@ -207,5 +235,43 @@ describe('the thread-list load machine', () => {
     state = stepThreadList(state, { kind: 'read-succeeded', threads: fresh }).next;
     expect(state).toEqual({ kind: 'ready', threads: fresh });
     expect(stepThreadList(state, { kind: 'restore', threads: stored }).next).toBe(state);
+  });
+
+  test('the first page of a first read shows while the rest is read, and the answer replaces it', () => {
+    let state: ThreadListState = stepThreadList({ kind: 'idle' }, { kind: 'load' }).next;
+    state = stepThreadList(state, { kind: 'read-paged', threads: paged }).next;
+    expect(state).toEqual({ kind: 'cached', threads: paged });
+    state = stepThreadList(state, { kind: 'read-succeeded', threads: fresh }).next;
+    expect(state).toEqual({ kind: 'ready', threads: fresh });
+  });
+
+  test('pages and a list restored from the device add up in either order, and a page wins a thread both have', () => {
+    const [page] = paged;
+    if (page === undefined) throw new Error('the paged fixture has a thread');
+    const savedCopy = { ...page, status: 'resolved' as const };
+    const loading = stepThreadList({ kind: 'idle' }, { kind: 'load' }).next;
+    const steps = (state: ThreadListState, ...events: ThreadListEvent[]) =>
+      events.reduce((at, event) => stepThreadList(at, event).next, state);
+
+    expect(
+      steps(loading, { kind: 'read-paged', threads: paged }, { kind: 'restore', threads: stored }),
+    ).toEqual({ kind: 'cached', threads: [...paged, ...stored] });
+    expect(
+      steps(loading, { kind: 'restore', threads: stored }, { kind: 'read-paged', threads: paged }),
+    ).toEqual({ kind: 'cached', threads: [...paged, ...stored] });
+    expect(
+      steps(
+        loading,
+        { kind: 'read-paged', threads: paged },
+        { kind: 'restore', threads: [savedCopy] },
+      ),
+    ).toEqual({ kind: 'cached', threads: paged });
+    expect(
+      steps(
+        loading,
+        { kind: 'restore', threads: [savedCopy] },
+        { kind: 'read-paged', threads: paged },
+      ),
+    ).toEqual({ kind: 'cached', threads: paged });
   });
 });

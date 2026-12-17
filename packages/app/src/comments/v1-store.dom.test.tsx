@@ -76,7 +76,7 @@ function Watches({ store, docId }: { store: Store; docId: string }) {
   return null;
 }
 
-const listing = { signal: expect.any(AbortSignal) };
+const listing = { signal: expect.any(AbortSignal), onPage: expect.any(Function) };
 
 describe('the comments hook', () => {
   test('loads the document on mount and renders what the server returned', async () => {

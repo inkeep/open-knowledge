@@ -9,6 +9,7 @@ import { CommandPaletteCommentResults } from './CommandPaletteCommentResults';
 const viewer = vi.hoisted(() => ({
   principal: null as { id: string } | null,
   threads: [] as CommentThread[],
+  status: 'ready' as 'ready' | 'cached',
 }));
 vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/editor/DocumentContext')>()),
@@ -18,9 +19,9 @@ vi.mock('@/editor/DocumentContext', async (importOriginal) => ({
 vi.mock('@/comments/v1-store', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/comments/v1-store')>()),
   useCommentThreads: () => ({
-    status: 'ready',
+    status: viewer.status,
     threads: viewer.threads,
-    refreshing: false,
+    refreshing: viewer.status === 'cached',
     failure: null,
   }),
 }));
@@ -88,6 +89,23 @@ function renderResults(query = '') {
 afterEach(() => {
   viewer.principal = null;
   viewer.threads = [];
+  viewer.status = 'ready';
+});
+
+test('a search with no match among loaded comments says none match', async () => {
+  viewer.threads = [threadBy(null)];
+  renderResults('zebra');
+
+  await expect.element(page.getByText('No comments match "zebra".')).toBeVisible();
+});
+
+test('a search with no match among comments still being read says they are loading, not that none match', async () => {
+  viewer.threads = [threadBy(null)];
+  viewer.status = 'cached';
+  renderResults('zebra');
+
+  await expect.element(page.getByText('Loading comments')).toBeVisible();
+  expect(page.getByText('No comments match "zebra".').query()).toBeNull();
 });
 
 test('a comment you wrote lists you as You, as its thread does', async () => {
