@@ -105,6 +105,25 @@ test.each([
   expect(fetched).toEqual([]);
 });
 
+test.each([
+  [0x00, 'not-text'],
+  [0x01, 'invalid-markdown-content'],
+  [0x08, 'invalid-markdown-content'],
+  [0x0b, 'invalid-markdown-content'],
+  [0x0c, 'invalid-markdown-content'],
+  [0x1b, 'invalid-markdown-content'],
+])('a preview refuses control character %i in SKILL.md as %s', async (code, type) => {
+  const contents = `# Writer\nDraft${String.fromCharCode(code)}\n`;
+  const transports = publicSkillFetchTransports(async () =>
+    Response.json({ files: [{ path: 'SKILL.md', contents }] }),
+  );
+  await expect(
+    previewMarketplaceSkill(transports, { source: 'acme/tools', name: 'writer' }),
+  ).rejects.toMatchObject({
+    problem: { status: 400, type: `urn:openknowledge:error:${type}` },
+  });
+});
+
 const websiteCatalog = 'docs.example.com';
 
 test.each([
