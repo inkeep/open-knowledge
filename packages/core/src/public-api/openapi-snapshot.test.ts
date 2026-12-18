@@ -1045,6 +1045,35 @@ describe('public API OpenAPI snapshot', () => {
     });
   });
 
+  it('lists known statuses on every invitation response without closing the enum', async () => {
+    const document = await buildPublicApiDocument();
+    const workspace = ['pending', 'accepted', 'declined', 'canceled', 'expired'];
+    const file = ['pending', 'accepted', 'canceled', 'expired'];
+    for (const [name, statuses] of Object.entries({
+      SentWorkspaceInvitation: workspace,
+      SentDocumentInvitation: file,
+      WorkspaceInvitationForYou: workspace,
+      DocumentInvitationForYou: file,
+      WorkspaceInvitationCreation: workspace,
+      DocumentInvitationCreation: file,
+      WorkspaceInvitationPreview: workspace,
+      DocumentInvitationPreview: file,
+      AcceptedDocumentInvitationForYou: file,
+      UnknownSentInvitation: workspace,
+      UnknownInvitationForYou: workspace,
+      UnknownInvitationResend: workspace,
+    })) {
+      const schema = document.components?.schemas?.[name];
+      expect(schema, name).toMatchObject({
+        required: expect.arrayContaining(['status']),
+        properties: {
+          status: { type: 'string', 'x-extensible-enum': statuses, examples: statuses },
+        },
+      });
+      expect(schema, name).not.toHaveProperty('properties.status.enum');
+    }
+  });
+
   it('publishes unified invitation routes', async () => {
     const document = await buildPublicApiDocument();
     const management = document.paths?.['/v1/workspaces/{workspaceId}/invitations/{invitationId}'];

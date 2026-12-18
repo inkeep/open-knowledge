@@ -11,6 +11,7 @@ import {
   UNLISTED_STATUS_DESCRIPTION,
   UNLISTED_STATUS_RANGES,
 } from './openapi-unlisted.ts';
+import { OPEN_ENUM_KEY } from './response-enum.ts';
 import { OPEN_UNION_KEY } from './response-union.ts';
 
 type JsonRecord = Record<string, unknown>;
@@ -334,6 +335,22 @@ function leafObjects(node: unknown, schemas: Readonly<Record<string, unknown>>):
   return isRecord(schema) ? [schema] : [];
 }
 
+function commonField(fields: unknown[]): unknown {
+  const [first] = fields;
+  if (fields.every((field) => isDeepStrictEqual(field, first))) return first;
+  if (!fields.every(isRecord)) return undefined;
+  const values = new Set<string>();
+  const shapes: JsonRecord[] = [];
+  for (const field of fields) {
+    const { [OPEN_ENUM_KEY]: known, examples, ...shape } = field;
+    if (!Array.isArray(known) || !isDeepStrictEqual(known, examples)) return undefined;
+    shapes.push(shape);
+    for (const value of known) values.add(value);
+  }
+  if (!shapes.every((shape) => isDeepStrictEqual(shape, shapes[0]))) return undefined;
+  return { ...shapes[0], [OPEN_ENUM_KEY]: [...values], examples: [...values] };
+}
+
 function unknownKindSchema(
   name: string,
   union: JsonRecord,
@@ -345,10 +362,12 @@ function unknownKindSchema(
   const propertiesOf = (leaf: JsonRecord) => (isRecord(leaf.properties) ? leaf.properties : {});
   const requiredOf = (leaf: JsonRecord) => (Array.isArray(leaf.required) ? leaf.required : []);
   const [first, ...rest] = leaves;
-  const common = Object.entries(first === undefined ? {} : propertiesOf(first)).filter(
-    ([key, value]) =>
-      key !== 'kind' && rest.every((leaf) => isDeepStrictEqual(propertiesOf(leaf)[key], value)),
-  );
+  const common: [string, unknown][] = [];
+  for (const key of Object.keys(first === undefined ? {} : propertiesOf(first))) {
+    if (key === 'kind') continue;
+    const field = commonField(leaves.map((leaf) => propertiesOf(leaf)[key]));
+    if (field !== undefined) common.push([key, field]);
+  }
   if (name === 'Brain' && !common.some(([key]) => key === 'id')) {
     common.push(['id', { type: 'string', description: 'Unique ID of the resource.' }]);
   }

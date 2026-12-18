@@ -1,4 +1,8 @@
-import { OPEN_ENUM_KEY, schemaRewriter } from '@inkeep/openknowledge-core/public-api';
+import {
+  isPassthroughResponseEnum,
+  OPEN_ENUM_KEY,
+  schemaRewriter,
+} from '@inkeep/openknowledge-core/public-api';
 import type { AnySchema } from '@orpc/contract';
 import { type AnyProcedure, Procedure } from '@orpc/server';
 import * as z from 'zod';
@@ -14,7 +18,10 @@ function knownValues(schema: z.ZodType): readonly [string, ...string[]] | undefi
   return schema._zod.def.type === 'string' && isKnownList(known) ? known : undefined;
 }
 
-const closed = schemaRewriter({ select: knownValues, replace: (_schema, known) => z.enum(known) });
+const closed = schemaRewriter({
+  select: knownValues,
+  replace: (schema, known) => (isPassthroughResponseEnum(schema) ? z.string() : z.enum(known)),
+});
 
 export function closedResponseSchema(schema: z.ZodType): z.ZodType;
 export function closedResponseSchema(schema: AnySchema): AnySchema;
