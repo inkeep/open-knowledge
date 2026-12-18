@@ -53,3 +53,47 @@ describe('editor converter input limit', () => {
     );
   });
 });
+
+test('a conversion over the node limit discards earlier writes even if the shell succeeds', async () => {
+  const result = await runBrainCommand({
+    store: memoryStore({}),
+    command: 'echo staged > first.md; html-to-markdown > captured.md 2>/dev/null; true',
+    stdin: '<p>'.repeat(16_382),
+  });
+  expect(result.refusal).toMatchObject({
+    code: 'exec-budget-exceeded',
+    op: 'html-to-markdown',
+    path: '',
+  });
+  expect(result.changes).toBeUndefined();
+  expect(result.exitCode).toBe(1);
+});
+
+test('help and usage do not convert input or refuse the call', async () => {
+  for (const [args, exitCode] of [
+    ['--help', 0],
+    ['file.html', 2],
+  ] as const) {
+    const result = await runBrainCommand({
+      store: memoryStore({}),
+      command: `html-to-markdown ${args}`,
+      stdin: '<p>'.repeat(16_382),
+    });
+    expect(result.exitCode).toBe(exitCode);
+    expect(result.refusal).toBeUndefined();
+    expect(result.stdout + result.stderr).toContain('stdin');
+  }
+});
+
+test('a large aligned table refuses a pipeline before it can save a prefix', async () => {
+  const result = await runBrainCommand({
+    store: memoryStore({}),
+    command: 'html-to-markdown | head -c 10 > captured.md',
+    stdin: `<table><tr><th>${'x'.repeat(20_000)}</th></tr>${'<tr><td>y</td></tr>'.repeat(1000)}</table>`,
+  });
+  expect(result.refusal).toMatchObject({
+    code: 'exec-budget-exceeded',
+    detail: expect.stringContaining('Markdown'),
+  });
+  expect(result.changes).toBeUndefined();
+});
