@@ -1,8 +1,8 @@
 diff --git a/packages/just-bash/src/commands/search-engine/matcher.ts b/packages/just-bash/src/commands/search-engine/matcher.ts
-index 37596ee0..c37617d3 100644
+index 1001e5a6..3cc0dc91 100644
 --- a/packages/just-bash/src/commands/search-engine/matcher.ts
 +++ b/packages/just-bash/src/commands/search-engine/matcher.ts
-@@ -19,11 +19,11 @@ import type { PreFilter } from "./regex.js";
+@@ -21,11 +21,11 @@ import type { PreFilter } from "./regex.js";
   * Substring fast-path check: returns true if at least one needle is present
   * in the line, meaning the regex *might* match. False means provably no match.
   *
@@ -17,7 +17,7 @@ index 37596ee0..c37617d3 100644
    const needles = preFilter.needles;
    for (let i = 0; i < needles.length; i++) {
      if (haystack.indexOf(needles[i]) !== -1) return true;
-@@ -31,6 +31,18 @@ export function preFilterMatches(preFilter: PreFilter, line: string): boolean {
+@@ -33,6 +33,18 @@ export function preFilterMatches(preFilter: PreFilter, line: string): boolean {
    return false;
  }
  
@@ -38,10 +38,10 @@ index 37596ee0..c37617d3 100644
    index: number,
 diff --git a/packages/just-bash/src/commands/search-engine/prefilter.differential.test.ts b/packages/just-bash/src/commands/search-engine/prefilter.differential.test.ts
 new file mode 100644
-index 00000000..26b72e8d
+index 00000000..81219b47
 --- /dev/null
 +++ b/packages/just-bash/src/commands/search-engine/prefilter.differential.test.ts
-@@ -0,0 +1,853 @@
+@@ -0,0 +1,856 @@
 +import fc from "fast-check";
 +import { describe, expect, it } from "vitest";
 +import { Bash } from "../../Bash.js";
@@ -538,7 +538,10 @@ index 00000000..26b72e8d
 +  files: Record<string, string>,
 +  command: string,
 +): Promise<CommandResult> {
-+  const { stdout, stderr, exitCode } = await new Bash({ files }).exec(command);
++  const { stdout, stderr, exitCode } = await new Bash({
++    files,
++    commands: ["grep", "rg"],
++  }).exec(command);
 +  return { stdout, stderr, exitCode };
 +}
 +
@@ -1080,10 +1083,10 @@ index 0fdc565e..f3758567 100644
    });
  
 diff --git a/packages/just-bash/src/commands/search-engine/regex.ts b/packages/just-bash/src/commands/search-engine/regex.ts
-index 60aa20a9..3b2a1262 100644
+index 0a74ffe5..859ae1a9 100644
 --- a/packages/just-bash/src/commands/search-engine/regex.ts
 +++ b/packages/just-bash/src/commands/search-engine/regex.ts
-@@ -284,14 +284,25 @@ function compileSource(
+@@ -309,14 +309,25 @@ function compileSource(
   * extraction is possible (e.g., the pattern uses quantifiers or character
   * classes that can match zero or arbitrary text).
   *
@@ -1116,7 +1119,7 @@ index 60aa20a9..3b2a1262 100644
   * False positives are fine (we just run the regex anyway); false negatives
   * would be bugs (skipping a line that the regex would match).
   */
-@@ -299,37 +310,101 @@ function extractPreFilter(
+@@ -324,37 +335,101 @@ function extractPreFilter(
    jsPattern: string,
    ignoreCase: boolean,
  ): PreFilter | null {
@@ -1238,7 +1241,7 @@ index 60aa20a9..3b2a1262 100644
  }
  
  /**
-@@ -369,49 +444,30 @@ function splitTopLevelAlternation(pattern: string): string[] | null {
+@@ -394,49 +469,30 @@ function splitTopLevelAlternation(pattern: string): string[] | null {
  /**
   * Return the literal string represented by a regex alternative, or null if
   * the alternative contains any regex metacharacter that could match

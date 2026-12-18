@@ -392,10 +392,10 @@ index a17305f8..561be8b2 100644
 +  });
  });
 diff --git a/packages/just-bash/src/commands/printf/printf.ts b/packages/just-bash/src/commands/printf/printf.ts
-index 81371249..a0dc92aa 100644
+index 29886310..251eeb20 100644
 --- a/packages/just-bash/src/commands/printf/printf.ts
 +++ b/packages/just-bash/src/commands/printf/printf.ts
-@@ -10,7 +10,12 @@ import { hasHelpFlag, showHelp } from "../help.js";
+@@ -11,7 +11,12 @@ import { hasHelpFlag, showHelp } from "../help.js";
  import {
    applyWidth,
    assertFormattingInteger,
@@ -408,7 +408,7 @@ index 81371249..a0dc92aa 100644
    utf8ByteLength,
  } from "./escapes.js";
  import { formatStrftime } from "./strftime.js";
-@@ -18,9 +23,9 @@ import { formatStrftime } from "./strftime.js";
+@@ -19,9 +24,9 @@ import { formatStrftime } from "./strftime.js";
  /**
   * Decode a byte array as UTF-8 with error recovery.
   * Valid UTF-8 sequences are decoded to their Unicode characters.
@@ -420,7 +420,7 @@ index 81371249..a0dc92aa 100644
    let result = "";
    let i = 0;
  
-@@ -29,7 +34,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+@@ -30,7 +35,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
  
      // ASCII (0xxxxxxx)
      if (b0 < 0x80) {
@@ -429,7 +429,7 @@ index 81371249..a0dc92aa 100644
        i++;
        continue;
      }
-@@ -47,7 +52,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+@@ -48,7 +53,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
          continue;
        }
        // Invalid or incomplete - output as Latin-1
@@ -438,7 +438,7 @@ index 81371249..a0dc92aa 100644
        i++;
        continue;
      }
-@@ -62,7 +67,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+@@ -63,7 +68,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
          // Check for overlong encoding
          if (b0 === 0xe0 && bytes[i + 1] < 0xa0) {
            // Overlong - output first byte as Latin-1
@@ -447,7 +447,7 @@ index 81371249..a0dc92aa 100644
            i++;
            continue;
          }
-@@ -73,7 +78,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+@@ -74,7 +79,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
            (bytes[i + 2] & 0x3f);
          if (codePoint >= 0xd800 && codePoint <= 0xdfff) {
            // Invalid surrogate - output first byte as Latin-1
@@ -456,7 +456,7 @@ index 81371249..a0dc92aa 100644
            i++;
            continue;
          }
-@@ -82,7 +87,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+@@ -83,7 +88,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
          continue;
        }
        // Invalid or incomplete - output as Latin-1
@@ -465,7 +465,7 @@ index 81371249..a0dc92aa 100644
        i++;
        continue;
      }
-@@ -98,7 +103,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+@@ -99,7 +104,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
          // Check for overlong encoding
          if (b0 === 0xf0 && bytes[i + 1] < 0x90) {
            // Overlong - output first byte as Latin-1
@@ -474,7 +474,7 @@ index 81371249..a0dc92aa 100644
            i++;
            continue;
          }
-@@ -110,7 +115,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+@@ -111,7 +116,7 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
          // Check for valid range (U+10000 to U+10FFFF)
          if (codePoint > 0x10ffff) {
            // Invalid - output first byte as Latin-1
@@ -483,7 +483,7 @@ index 81371249..a0dc92aa 100644
            i++;
            continue;
          }
-@@ -119,13 +124,13 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
+@@ -120,13 +125,13 @@ function decodeUtf8WithRecovery(bytes: number[]): string {
          continue;
        }
        // Invalid or incomplete - output as Latin-1
@@ -499,7 +499,7 @@ index 81371249..a0dc92aa 100644
      i++;
    }
  
-@@ -231,8 +236,10 @@ export const printfCommand: RuntimeCommand = {
+@@ -232,8 +237,10 @@ export const printfCommand: RuntimeCommand = {
          ctx.limits.maxOutputSize,
        );
  
@@ -511,7 +511,7 @@ index 81371249..a0dc92aa 100644
  
        // Format and handle argument reuse (bash loops through format until all args consumed)
        let output = "";
-@@ -251,6 +258,7 @@ export const printfCommand: RuntimeCommand = {
+@@ -252,6 +259,7 @@ export const printfCommand: RuntimeCommand = {
            argPos,
            tz,
            maxOutputBytes - outputBytes,
@@ -519,7 +519,7 @@ index 81371249..a0dc92aa 100644
          );
          const resultBytes = utf8ByteLength(result);
          if (resultBytes > maxOutputBytes - outputBytes) {
-@@ -277,8 +285,11 @@ export const printfCommand: RuntimeCommand = {
+@@ -278,8 +286,11 @@ export const printfCommand: RuntimeCommand = {
          // Format had no specifiers - output once
        }
  
@@ -532,7 +532,7 @@ index 81371249..a0dc92aa 100644
          // Check for array subscript syntax: name[key] or name["key"] or name['key']
          const arrayMatch = targetVar.match(
            /^([a-zA-Z_][a-zA-Z0-9_]*)\[(['"]?)(.+?)\2\]$/,
-@@ -316,7 +327,7 @@ export const printfCommand: RuntimeCommand = {
+@@ -317,7 +328,7 @@ export const printfCommand: RuntimeCommand = {
        }
  
        return {
@@ -541,7 +541,7 @@ index 81371249..a0dc92aa 100644
          stderr: errorMessage,
          exitCode: hadError ? 1 : 0,
          internalStdinConsumed: 0,
-@@ -351,6 +362,7 @@ function formatOnce(
+@@ -352,6 +363,7 @@ function formatOnce(
    argPos: number,
    tz?: string,
    maxOutputBytes = 10 * 1024 * 1024,
@@ -549,7 +549,7 @@ index 81371249..a0dc92aa 100644
  ): {
    result: string;
    argsConsumed: number;
-@@ -512,6 +524,7 @@ function formatOnce(
+@@ -524,6 +536,7 @@ function formatOnce(
          specifier,
          arg,
          maxOutputBytes - resultBytes,
@@ -557,7 +557,7 @@ index 81371249..a0dc92aa 100644
        );
        append(value);
        if (parseError) {
-@@ -539,6 +552,7 @@ function formatValue(
+@@ -551,6 +564,7 @@ function formatValue(
    specifier: string,
    arg: string,
    maxOutputBytes: number,
@@ -565,7 +565,7 @@ index 81371249..a0dc92aa 100644
  ): {
    value: string;
    parseError: boolean;
-@@ -627,7 +641,7 @@ function formatValue(
+@@ -639,7 +653,7 @@ function formatValue(
      case "b": {
        // Interpret escape sequences in arg
        // Returns {value, stopped} - if stopped is true, \c was encountered
@@ -574,7 +574,7 @@ index 81371249..a0dc92aa 100644
        return {
          value: bResult.value,
          parseError: false,
-@@ -1118,6 +1132,7 @@ function formatFloat(spec: string, specifier: string, num: number): string {
+@@ -1125,6 +1139,7 @@ function formatFloat(spec: string, specifier: string, num: number): string {
  function processBEscapes(
    str: string,
    maxOutputBytes: number,
@@ -582,7 +582,7 @@ index 81371249..a0dc92aa 100644
  ): { value: string; stopped: boolean } {
    if (utf8ByteLength(str) > maxOutputBytes) {
      throw new ExecutionLimitError(
-@@ -1189,7 +1204,7 @@ function processBEscapes(
+@@ -1196,7 +1211,7 @@ function processBEscapes(
  
            if (bytes.length > 0) {
              // Decode bytes as UTF-8 with error recovery
@@ -591,7 +591,7 @@ index 81371249..a0dc92aa 100644
              i = j;
            } else {
              result += "\\x";
-@@ -1206,7 +1221,7 @@ function processBEscapes(
+@@ -1213,7 +1228,7 @@ function processBEscapes(
              j++;
            }
            if (hex) {
@@ -600,7 +600,7 @@ index 81371249..a0dc92aa 100644
              i = j;
            } else {
              result += "\\u";
-@@ -1223,7 +1238,7 @@ function processBEscapes(
+@@ -1230,7 +1245,7 @@ function processBEscapes(
              j++;
            }
            if (octal) {
@@ -609,7 +609,7 @@ index 81371249..a0dc92aa 100644
            } else {
              result += "\0"; // Just \0 is NUL
            }
-@@ -1244,7 +1259,7 @@ function processBEscapes(
+@@ -1251,7 +1266,7 @@ function processBEscapes(
              octal += str[j];
              j++;
            }

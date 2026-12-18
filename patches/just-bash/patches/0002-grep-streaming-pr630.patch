@@ -205,7 +205,7 @@ index 00000000..d70b7396
 +  });
 +});
 diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
-index 5f3dc6c9..ff85e3fe 100644
+index 1dc96bce..be6941fc 100644
 --- a/packages/just-bash/src/commands/grep/grep.ts
 +++ b/packages/just-bash/src/commands/grep/grep.ts
 @@ -1,7 +1,13 @@
@@ -254,7 +254,7 @@ index 5f3dc6c9..ff85e3fe 100644
          stdinUsedForPatterns = true;
        } else {
          try {
-@@ -495,8 +509,10 @@ export const grepCommand: RuntimeCommand = {
+@@ -497,8 +511,10 @@ export const grepCommand: RuntimeCommand = {
      // If no files and stdin is provided (including empty string), read from
      // stdin. grep runs regex over text — decode bytes to UTF-8 so multibyte
      // codepoints match `.` / character classes correctly.
@@ -267,7 +267,7 @@ index 5f3dc6c9..ff85e3fe 100644
        const result = searchContent(input, regex, {
          invertMatch,
          showLineNumbers,
-@@ -537,110 +553,85 @@ export const grepCommand: RuntimeCommand = {
+@@ -540,110 +556,85 @@ export const grepCommand: RuntimeCommand = {
      let anyMatch = false;
      let anyError = false;
  
@@ -445,7 +445,7 @@ index 5f3dc6c9..ff85e3fe 100644
        // Process batch in parallel
        const results = await Promise.all(
          batch.map(async (fileEntry) => {
-@@ -675,10 +666,9 @@ export const grepCommand: RuntimeCommand = {
+@@ -678,10 +669,9 @@ export const grepCommand: RuntimeCommand = {
                // grep runs regex over text — decode bytes to UTF-8 so multibyte
                // codepoints match `.` / character classes correctly. A `-` that
                // arrives after stdin was already drained reads EOF.
@@ -459,7 +459,7 @@ index 5f3dc6c9..ff85e3fe 100644
              } else {
                const filePath = ctx.fs.resolvePath(ctx.cwd, file);
  
-@@ -785,6 +775,15 @@ export const grepCommand: RuntimeCommand = {
+@@ -789,6 +779,16 @@ export const grepCommand: RuntimeCommand = {
              stdout += result.output;
            }
          }
@@ -467,15 +467,16 @@ index 5f3dc6c9..ff85e3fe 100644
 +          try {
 +            await ctx.stdio.write(encodeUtf8ToBytes(stdout));
 +          } catch (error) {
-+            if (!(error instanceof BrokenPipeError)) throw error;
-+            return { stdout: "", stderr, exitCode: 141 };
++            if (error instanceof BrokenPipeError)
++              return { stdout: "", stderr, exitCode: 141 };
++            throw error;
 +          }
 +          stdout = "";
 +        }
        }
      }
  
-@@ -816,6 +815,42 @@ export const grepCommand: RuntimeCommand = {
+@@ -820,6 +820,42 @@ export const grepCommand: RuntimeCommand = {
    },
  };
  
@@ -518,7 +519,7 @@ index 5f3dc6c9..ff85e3fe 100644
  /** Safety limit to prevent stack overflow on deeply nested directories */
  const MAX_GREP_DEPTH = 256;
  
-@@ -960,7 +995,7 @@ async function expandGlobPatternWithTypes(
+@@ -964,7 +1000,7 @@ async function expandGlobPatternWithTypes(
   * Optimized recursive expansion that returns FileEntry with type info
   * Uses readdirWithFileTypes when available to avoid stat calls
   */
@@ -527,7 +528,7 @@ index 5f3dc6c9..ff85e3fe 100644
    path: string,
    ctx: RuntimeCommandContext,
    includePatterns: string[] = [],
-@@ -973,10 +1008,9 @@ async function expandRecursiveWithTypes(
+@@ -977,10 +1013,9 @@ async function expandRecursiveWithTypes(
      maxOperations: ctx.limits.maxGlobOperations,
      maxResults: ctx.limits.maxArrayElements,
    },
@@ -540,7 +541,7 @@ index 5f3dc6c9..ff85e3fe 100644
    const fullPath = ctx.fs.resolvePath(ctx.cwd, path);
  
    try {
-@@ -1004,7 +1038,7 @@ async function expandRecursiveWithTypes(
+@@ -1008,7 +1043,7 @@ async function expandRecursiveWithTypes(
              matchGlob(basename, p, { stripQuotes: true }),
            )
          ) {
@@ -549,7 +550,7 @@ index 5f3dc6c9..ff85e3fe 100644
          }
        }
  
-@@ -1015,16 +1049,16 @@ async function expandRecursiveWithTypes(
+@@ -1019,16 +1054,16 @@ async function expandRecursiveWithTypes(
              matchGlob(basename, p, { stripQuotes: true }),
            )
          ) {
@@ -570,7 +571,7 @@ index 5f3dc6c9..ff85e3fe 100644
      }
  
      // Check if directory should be excluded
-@@ -1035,7 +1069,7 @@ async function expandRecursiveWithTypes(
+@@ -1039,7 +1074,7 @@ async function expandRecursiveWithTypes(
            matchGlob(dirName, p, { stripQuotes: true }),
          )
        ) {
@@ -579,7 +580,7 @@ index 5f3dc6c9..ff85e3fe 100644
        }
      }
  
-@@ -1048,7 +1082,7 @@ async function expandRecursiveWithTypes(
+@@ -1052,7 +1087,7 @@ async function expandRecursiveWithTypes(
          if (entry.name.startsWith(".")) continue; // Skip hidden files
  
          const entryPath = path === "." ? entry.name : `${path}/${entry.name}`;
@@ -588,7 +589,7 @@ index 5f3dc6c9..ff85e3fe 100644
            entryPath,
            ctx,
            includePatterns,
-@@ -1056,7 +1090,6 @@ async function expandRecursiveWithTypes(
+@@ -1060,7 +1095,6 @@ async function expandRecursiveWithTypes(
            excludeDirPatterns,
            entry.isFile,
            budget,
@@ -596,7 +597,7 @@ index 5f3dc6c9..ff85e3fe 100644
            depth + 1,
          );
        }
-@@ -1068,7 +1101,7 @@ async function expandRecursiveWithTypes(
+@@ -1072,7 +1106,7 @@ async function expandRecursiveWithTypes(
          if (entry.startsWith(".")) continue; // Skip hidden files
  
          const entryPath = path === "." ? entry : `${path}/${entry}`;
@@ -605,7 +606,7 @@ index 5f3dc6c9..ff85e3fe 100644
            entryPath,
            ctx,
            includePatterns,
-@@ -1076,7 +1109,6 @@ async function expandRecursiveWithTypes(
+@@ -1080,7 +1114,6 @@ async function expandRecursiveWithTypes(
            excludeDirPatterns,
            undefined,
            budget,
@@ -613,7 +614,7 @@ index 5f3dc6c9..ff85e3fe 100644
            depth + 1,
          );
        }
-@@ -1086,12 +1118,13 @@ async function expandRecursiveWithTypes(
+@@ -1090,12 +1123,13 @@ async function expandRecursiveWithTypes(
      // Ignore errors
    }
  
@@ -628,7 +629,7 @@ index 5f3dc6c9..ff85e3fe 100644
  
    async execute(
      args: string[],
-@@ -1105,6 +1138,7 @@ export const fgrepCommand: RuntimeCommand = {
+@@ -1109,6 +1143,7 @@ export const fgrepCommand: RuntimeCommand = {
  // egrep is equivalent to grep -E
  export const egrepCommand: RuntimeCommand = {
    name: "egrep",
@@ -637,10 +638,10 @@ index 5f3dc6c9..ff85e3fe 100644
    async execute(
      args: string[],
 diff --git a/packages/just-bash/src/commands/registry.ts b/packages/just-bash/src/commands/registry.ts
-index b1dcd701..c1e6a6f1 100644
+index 8529f796..055ea2ef 100644
 --- a/packages/just-bash/src/commands/registry.ts
 +++ b/packages/just-bash/src/commands/registry.ts
-@@ -212,14 +212,17 @@ const commandLoaders: LazyCommandDef<CommandName>[] = [
+@@ -217,14 +217,17 @@ const commandLoaders: LazyCommandDef<CommandName>[] = [
    // Text processing
    {
      name: "grep",

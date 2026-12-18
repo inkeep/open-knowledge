@@ -39,7 +39,7 @@ import {
   type OperandEndings,
   redirectsOutputTo,
 } from './named-operands.ts';
-import { execSettled, type Refusal, type RefusalCode, RefusalLog } from './refusals.ts';
+import { execSettled, type Refusal, RefusalLog } from './refusals.ts';
 import { rgNeedles } from './rg-needles.ts';
 import { SearchClock } from './search-clock.ts';
 import type { SearchLiterals } from './search-literals.ts';
@@ -252,7 +252,7 @@ function decodeByteRuns(text: string): string {
 }
 
 const EXEC_OUTPUT_LIMIT_BYTES = 512 * 1024;
-// UPSTREAM(just-bash@3.6.0+9242e5af2196): maxOutputSize counts retained output and redirects, refunds bytes passed to the next pipeline stage and caps buffered pipeline input. Keep it above the largest page and measure final output separately.
+// UPSTREAM(just-bash@3.6.5+2f2f67975331): maxOutputSize counts retained output and redirects, refunds bytes passed to the next pipeline stage and caps buffered pipeline input. Keep it above the largest page and measure final output separately.
 const EXEC_PIPE_LIMIT_BYTES = 8 * 1024 * 1024;
 export const EXEC_DEADLINE_MS = 60_000;
 const EXEC_WORK_BUDGET = 100_000;
@@ -270,25 +270,9 @@ const EXEC_LIMITS = {
   maxLiveBytes: 48 * 1024 * 1024,
 } as const satisfies NonNullable<BashOptions['executionLimits']>;
 
-const OUTPUT_LIMIT_STDERR =
-  /total output size exceeded \(>\d+ bytes\), increase executionLimits\.maxOutputSize|: output size limit exceeded \(\d+ bytes\)|pipeline: (?:buffered input|input|chunk) size limit exceeded/;
-const EXECUTION_LIMIT_STDERR =
-  /increase executionLimits\.\w+|exceeded maximum iterations \(\d+\)|: iteration limit exceeded \(\d+\)/;
-const PATTERN_SIZE_LIMIT_STDERR = /: regular expression size limit exceeded \((\d+)\)/;
-const COMMAND_STDERR_LINE = /^[\w.-]+: .*$/gm;
-
 const OVERFLOWING_WRITER = /([\w.-]+): (?:output size limit exceeded|total output size exceeded)/;
 
 const REDIRECT_WRITER = 'redirection';
-
-interface LimitRefusal {
-  readonly code: RefusalCode;
-  readonly limit?: string;
-}
-
-function patternSizeLimit(size: number): string {
-  return `${size.toLocaleString('en-US')} characters in one regular expression or pattern list, counting escapes such as \\s at their expanded length`;
-}
 
 const BUDGET_LIMITS = {
   recursion:
@@ -298,26 +282,13 @@ const BUDGET_LIMITS = {
     'loop iterations in one call, 10,000 records read by one awk command, or 10,000 steps of one awk loop, one sed cycle or one jq command, where jq counts each expression it evaluates',
   string_length:
     'text or working memory held at once in one call, intermediate values included, or the input one awk command reads from all its files together',
-  regex_size: patternSizeLimit(32_768),
+  regex_size:
+    '16,384 UTF-16 code units in one regular expression or combined pattern list, before and after translation',
   glob_operations: 'file name matches in one call',
   substitution_depth: 'nested shell substitutions',
   array_elements: 'items in one array',
   file_descriptors: 'open files in one call',
 } satisfies Record<Exclude<BashExecResult['limitType'], 'output_size' | undefined>, string>;
-
-function limitRefusal(run: BashExecResult): LimitRefusal | undefined {
-  if (run.limitType === 'output_size') return { code: 'output-too-large' };
-  if (run.limitType !== undefined)
-    return { code: 'exec-budget-exceeded', limit: BUDGET_LIMITS[run.limitType] };
-
-  const stderr =
-    run.exitCode === 126 ? run.stderr : (run.stderr.match(COMMAND_STDERR_LINE) ?? []).join('\n');
-  if (OUTPUT_LIMIT_STDERR.test(stderr)) return { code: 'output-too-large' };
-  const patternLimit = PATTERN_SIZE_LIMIT_STDERR.exec(stderr)?.[1];
-  if (patternLimit !== undefined)
-    return { code: 'exec-budget-exceeded', limit: patternSizeLimit(Number(patternLimit)) };
-  return EXECUTION_LIMIT_STDERR.test(stderr) ? { code: 'exec-budget-exceeded' } : undefined;
-}
 
 function sleepUntilAborted(signal: AbortSignal, ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -346,7 +317,7 @@ function insideBrain(path: string): boolean {
 }
 
 function brainMounts(shell: ShellRuntime, base: IFileSystem, project: CrdtFileSystem): IFileSystem {
-  // UPSTREAM(just-bash@3.6.0+9242e5af2196): a copy across mounts reads its source before it writes its destination, so a source the project will not hand over pre-empts a destination the base refuses.
+  // UPSTREAM(just-bash@3.6.5+2f2f67975331): a copy across mounts reads its source before it writes its destination, so a source the project will not hand over pre-empts a destination the base refuses.
   class DestinationFirstMounts extends shell.MountableFs {
     override async cp(src: string, dest: string, options?: CpOptions): Promise<void> {
       const leaving =
@@ -360,23 +331,6 @@ function brainMounts(shell: ShellRuntime, base: IFileSystem, project: CrdtFileSy
       if (!target.startsWith('/') || !insideBrain(link)) return super.symlink(target, linkPath);
       const relative = posix.relative(posix.dirname(link), this.resolvePath('/', target));
       return super.symlink(relative === '' ? '.' : relative, linkPath);
-    }
-
-    async readdirWithFileTypes(path: string): ReturnType<CrdtFileSystem['readdirWithFileTypes']> {
-      const resolved = this.resolvePath('/', path);
-      if (insideBrain(resolved))
-        return project.readdirWithFileTypes(resolved.slice(BRAIN_ROOT.length) || '/');
-      return Promise.all(
-        (await this.readdir(resolved)).map(async (name) => {
-          const stat = await this.lstat(this.resolvePath(resolved, name));
-          return {
-            name,
-            isFile: stat.isFile,
-            isDirectory: stat.isDirectory,
-            isSymbolicLink: stat.isSymbolicLink,
-          };
-        }),
-      );
     }
   }
   return new DestinationFirstMounts({
@@ -399,23 +353,6 @@ function readerSized(project: CrdtFileSystem, name: 'head' | 'tail'): Command {
         });
       }
       return project.sizedForReading(() => bundled(args));
-    },
-  };
-}
-
-function linkRemovingRm(project: CrdtFileSystem): Command {
-  return {
-    name: 'rm',
-    execute: (args, context) => {
-      const bundled = context.origCommand;
-      if (!bundled) {
-        return Promise.resolve({
-          stdout: '',
-          stderr: 'bash: rm: command not found\n',
-          exitCode: 127,
-        });
-      }
-      return project.removingLinks(() => bundled(args));
     },
   };
 }
@@ -489,7 +426,6 @@ export async function createBrainBash(
       prefilteredSearch(project, clock, 'grep'),
       prefilteredSearch(project, clock, 'egrep'),
       prefilteredSearch(project, clock, 'fgrep'),
-      linkRemovingRm(project),
     ],
     python: false,
     javascript: false,
@@ -545,15 +481,14 @@ function meterWork(
   };
   bash.exec = async (script, options) => {
     const result = await run(script, { ...options, signal: metered(options?.signal) });
-    const limit = limitRefusal(result);
-    if (limit) {
-      const writing =
-        limit.code === 'output-too-large'
-          ? overflowingWrite(project, script, options?.cwd, result.stderr)
-          : undefined;
-      refusals.refuse(limit.code, 'exec', writing ?? '', limit.limit);
-      stop.abort();
+    if (result.limitType === undefined) return result;
+    if (result.limitType === 'output_size') {
+      const writing = overflowingWrite(project, script, options?.cwd, result.stderr);
+      refusals.refuse('output-too-large', 'exec', writing ?? '');
+    } else {
+      refusals.refuse('exec-budget-exceeded', 'exec', '', BUDGET_LIMITS[result.limitType]);
     }
+    stop.abort();
     return result;
   };
 }

@@ -455,7 +455,7 @@ export function textDigest(text: string): string {
 
 function isUnicodeString(content: string, encoding: string | undefined): boolean {
   if (!encoding || encoding === 'utf8' || encoding === 'utf-8') return true;
-  // UPSTREAM(just-bash@3.6.0+9242e5af2196): stdout redirection uses explicit byte tags (cat, base64 -d, and printf and echo -e escape bytes that are not UTF-8); stderr redirection still samples its first 8192 characters and can mislabel later Unicode text as binary. Preserve those text tails while decoding real byte strings as UTF-8.
+  // UPSTREAM(just-bash@3.6.5+2f2f67975331): stdout redirection uses explicit byte tags (cat, base64 -d, and printf and echo -e escape bytes that are not UTF-8); stderr redirection still samples its first 8192 characters and can mislabel later Unicode text as binary. Preserve those text tails while decoding real byte strings as UTF-8.
   if (encoding !== 'binary') return false;
   for (let index = 0; index < content.length; index++) {
     if (content.charCodeAt(index) > 0xff) return true;
@@ -529,7 +529,6 @@ interface SearchScope {
 }
 
 const searching = new AsyncLocalStorage<SearchScope>();
-const removing = new AsyncLocalStorage<true>();
 export type ReaderSizing = 'streaming' | 'bounded';
 
 const readerSizing = new AsyncLocalStorage<ReaderSizing>();
@@ -1664,7 +1663,6 @@ export class CrdtFileSystem implements IFileSystem {
   }
 
   stat(path: string): Promise<FsStat> {
-    if (removing.getStore()) return this.lstat(path);
     return this.statAt(this.linkPath('stat', path));
   }
 
@@ -2015,10 +2013,6 @@ export class CrdtFileSystem implements IFileSystem {
     const path = this.linkPath('chmod', linked);
     if (!this.lookup(path)) throw noEntry('chmod', path);
     this.noOps.push({ path: segmentsOf(path).join('/'), op: 'chmod' });
-  }
-
-  removingLinks<T>(run: () => Promise<T>): Promise<T> {
-    return removing.run(true, run);
   }
 
   async symlink(target: string, linked: string): Promise<void> {

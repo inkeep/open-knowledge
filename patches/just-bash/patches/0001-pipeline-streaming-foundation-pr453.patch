@@ -45,7 +45,7 @@ index b12c83e8..ce838eba 100644
  <summary><h2>Supported Commands</h2></summary>
  
 diff --git a/packages/just-bash/package.json b/packages/just-bash/package.json
-index 4410102f..9e1d3f34 100644
+index 1eda39b5..c8959568 100644
 --- a/packages/just-bash/package.json
 +++ b/packages/just-bash/package.json
 @@ -47,6 +47,7 @@
@@ -57,10 +57,10 @@ index 4410102f..9e1d3f34 100644
      "dist/utils/*.d.ts",
      "vendor/cpython-emscripten/",
 diff --git a/packages/just-bash/src/Bash.ts b/packages/just-bash/src/Bash.ts
-index 6c50384d..6179ec10 100644
+index 12659678..26f62cdc 100644
 --- a/packages/just-bash/src/Bash.ts
 +++ b/packages/just-bash/src/Bash.ts
-@@ -580,6 +580,7 @@ export class Bash {
+@@ -587,6 +587,7 @@ export class Bash {
        : undefined;
      const runtimeCommand: RuntimeCommand = {
        name: command.name,
@@ -197,10 +197,10 @@ index ffa467d6..68a7336e 100644
      return processHeadTailFiles(ctx, parsed.options, "head", (content) =>
        getHead(content, lines, bytes),
 diff --git a/packages/just-bash/src/commands/registry.ts b/packages/just-bash/src/commands/registry.ts
-index b0b8677c..b1dcd701 100644
+index 220bc211..8529f796 100644
 --- a/packages/just-bash/src/commands/registry.ts
 +++ b/packages/just-bash/src/commands/registry.ts
-@@ -13,6 +13,7 @@ type CommandLoader = () => Promise<RuntimeCommand>;
+@@ -18,6 +18,7 @@ type CommandLoader = () => Promise<RuntimeCommand>;
  
  interface LazyCommandDef<T extends string = string> {
    name: T;
@@ -208,7 +208,7 @@ index b0b8677c..b1dcd701 100644
    load: CommandLoader;
  }
  
-@@ -129,6 +130,7 @@ const commandLoaders: LazyCommandDef<CommandName>[] = [
+@@ -134,6 +135,7 @@ const commandLoaders: LazyCommandDef<CommandName>[] = [
    },
    {
      name: "cat",
@@ -216,7 +216,7 @@ index b0b8677c..b1dcd701 100644
      load: async () => (await import("./cat/cat.js")).catCommand,
    },
    {
-@@ -191,6 +193,7 @@ const commandLoaders: LazyCommandDef<CommandName>[] = [
+@@ -196,6 +198,7 @@ const commandLoaders: LazyCommandDef<CommandName>[] = [
    // File viewing
    {
      name: "head",
@@ -224,7 +224,7 @@ index b0b8677c..b1dcd701 100644
      load: async () => (await import("./head/head.js")).headCommand,
    },
    {
-@@ -407,6 +410,7 @@ const commandLoaders: LazyCommandDef<CommandName>[] = [
+@@ -412,6 +415,7 @@ const commandLoaders: LazyCommandDef<CommandName>[] = [
    },
    {
      name: "seq",
@@ -232,7 +232,7 @@ index b0b8677c..b1dcd701 100644
      load: async () => (await import("./seq/seq.js")).seqCommand,
    },
    {
-@@ -554,6 +558,7 @@ const cache = new Map<string, RuntimeCommand>();
+@@ -559,6 +563,7 @@ const cache = new Map<string, RuntimeCommand>();
  function createLazyCommand(def: LazyCommandDef): RuntimeCommand {
    return {
      name: def.name,
@@ -529,7 +529,7 @@ index ac8eeb9a..ae5d793a 100644
  
    appendResult(result: ExecResult, stdout: string = result.stdout): void {
 diff --git a/packages/just-bash/src/execution-scope.ts b/packages/just-bash/src/execution-scope.ts
-index 3d3387f9..38dfa5ae 100644
+index 1b9cc93f..8dad33c1 100644
 --- a/packages/just-bash/src/execution-scope.ts
 +++ b/packages/just-bash/src/execution-scope.ts
 @@ -289,7 +289,6 @@ export class ExecutionScope {
@@ -565,10 +565,10 @@ index cc01c6d0..d0208f7d 100644
  export { BashTransformPipeline } from "./transform/pipeline.js";
  export type { CommandCollectorMetadata } from "./transform/plugins/command-collector.js";
 diff --git a/packages/just-bash/src/interpreter/builtin-dispatch.ts b/packages/just-bash/src/interpreter/builtin-dispatch.ts
-index c8f1bf62..eb410a86 100644
+index 95ea01f3..d9b2f8c4 100644
 --- a/packages/just-bash/src/interpreter/builtin-dispatch.ts
 +++ b/packages/just-bash/src/interpreter/builtin-dispatch.ts
-@@ -19,6 +19,7 @@ import {
+@@ -24,6 +24,7 @@ import {
    SecurityViolationError,
  } from "../security/defense-in-depth-box.js";
  import { _Proxy } from "../security/trusted-globals.js";
@@ -576,17 +576,17 @@ index c8f1bf62..eb410a86 100644
  import { _clearFiniteTimeout, _setTimeoutIfFinite } from "../timers.js";
  import type {
    ExecResult,
-@@ -287,6 +288,9 @@ function createRevocableCommandContext(
+@@ -295,6 +296,9 @@ function createRevocableCommandContext(
    const descriptors = Object.getOwnPropertyDescriptors(context);
    Object.assign(descriptors, {
-     fs: dataDescriptor(wrapCapability(context.fs)),
+     fs: dataDescriptor(wrappedFs),
 +    stdio: dataDescriptor(
 +      context.stdio ? wrapCapability(context.stdio) : undefined,
 +    ),
      env: dataDescriptor(wrapCapability(context.env)),
      limits: dataDescriptor(Object.freeze({ ...context.limits })),
      exportedEnv: dataDescriptor(
-@@ -809,11 +813,16 @@ export async function executeExternalCommand(
+@@ -817,11 +821,16 @@ export async function executeExternalCommand(
    // External commands - resolve via PATH
    // For command -p, use default PATH /usr/bin:/bin instead of $PATH
    const defaultPath = "/usr/bin:/bin";
@@ -608,7 +608,7 @@ index c8f1bf62..eb410a86 100644
    if (!resolved) {
      // Check if this is a browser-excluded command for a more helpful error
      if (isBrowserExcludedCommand(commandName)) {
-@@ -862,6 +871,32 @@ export async function executeExternalCommand(
+@@ -870,6 +879,32 @@ export async function executeExternalCommand(
      commandStdinProvided ? stdin : ctx.state.groupStdin || "",
    );
    let stdinAccessed = false;
@@ -641,7 +641,7 @@ index c8f1bf62..eb410a86 100644
  
    // Build exported environment for commands that need it (printenv, env, etc.)
    // Most builtins need access to the full env to modify state
-@@ -924,7 +959,9 @@ export async function executeExternalCommand(
+@@ -932,7 +967,9 @@ export async function executeExternalCommand(
        }
      },
      exportedEnv,
@@ -651,7 +651,7 @@ index c8f1bf62..eb410a86 100644
        stdinAccessed = true;
        return effectiveStdin;
      },
-@@ -934,17 +971,9 @@ export async function executeExternalCommand(
+@@ -942,17 +979,9 @@ export async function executeExternalCommand(
      executionScope: cmd.internalIsExtension
        ? createCommandExecutionBudget(ctx.executionScope)
        : ctx.executionScope,
@@ -671,7 +671,7 @@ index c8f1bf62..eb410a86 100644
      fetch: ctx.fetch,
      getRegisteredCommands: () => Array.from(ctx.commands.keys()),
      sleep: ctx.sleep,
-@@ -961,6 +990,14 @@ export async function executeExternalCommand(
+@@ -969,6 +998,14 @@ export async function executeExternalCommand(
    let revokeOriginalCommandContext = () => {};
    if (originalCommand) {
      const originalContextDescriptors = Object.getOwnPropertyDescriptors(cmdCtx);
@@ -686,7 +686,7 @@ index c8f1bf62..eb410a86 100644
      originalContextDescriptors.executionScope = {
        value: ctx.executionScope,
        enumerable: true,
-@@ -983,9 +1020,11 @@ export async function executeExternalCommand(
+@@ -991,9 +1028,11 @@ export async function executeExternalCommand(
      cmdCtx.origCommand = (originalArgs) => {
        const executeOriginal = () =>
          originalCommand.execute(originalArgs, guardedOriginalCmdCtx);
@@ -701,7 +701,7 @@ index c8f1bf62..eb410a86 100644
      };
    }
    const revocable = createRevocableCommandContext(cmdCtx, commandName);
-@@ -1007,8 +1046,8 @@ export async function executeExternalCommand(
+@@ -1015,8 +1054,8 @@ export async function executeExternalCommand(
          () => cmd.execute(args, guardedCmdCtx),
        );
  
@@ -712,36 +712,71 @@ index c8f1bf62..eb410a86 100644
          runCommand,
          guardedCmdCtx,
          revokeCommandContexts,
-@@ -1016,18 +1055,28 @@ export async function executeExternalCommand(
+@@ -1024,36 +1063,45 @@ export async function executeExternalCommand(
          ctx.executionScope,
          ctx.state.signal,
        );
+-
+-    const commandResult = cmd.trusted
+-      ? // Trusted host-extension commands may opt in to unrestricted globals.
+-        await DefenseInDepthBox.runTrustedAsync(runBoundedCommand)
+-      : await runBoundedCommand();
+-    if (!cmd.trusted) {
+-      // Fail-closed security violation latch: ensure swallowed strict-mode
+-      // SecurityViolationErrors still abort the command.
+-      DefenseInDepthBox.throwIfStrictViolation();
+-      // Enforce post-command abort and stderr host-leak scrubbing across both
+-      // built-in commands and untrusted customCommands.
+-      ctx.executionScope?.throwIfAborted(commandName);
+-      if (ctx.state.signal?.aborted) {
+-        throw new ExecutionAbortedError(
+-          `bash: ${commandName}: execution aborted\n`,
++      if (!cmd.trusted) {
++        // Fail-closed security violation latch: ensure swallowed strict-mode
++        // SecurityViolationErrors still abort the command.
++        DefenseInDepthBox.throwIfStrictViolation();
++        // Enforce post-command abort and stderr host-leak scrubbing across both
++        // built-in commands and untrusted customCommands.
++        ctx.executionScope?.throwIfAborted(commandName);
++        if (ctx.state.signal?.aborted) {
++          throw new ExecutionAbortedError(
++            `bash: ${commandName}: execution aborted\n`,
++          );
++        }
++      }
 +      if (ctx.stdio && cmd.internalIsExtension) {
 +        commandResult = ctx.executionScope.accountResult(
 +          commandResult,
 +          commandName,
 +          inheritedOutputBytes,
-+        );
-+      }
+         );
+       }
+-    }
+-    const finalStderr =
+-      !cmd.trusted && commandResult.stderr
+-        ? sanitizeLeakedHostDetails(commandResult.stderr, getHostRoots(ctx.fs))
+-        : commandResult.stderr;
+-    return {
+-      ...commandResult,
+-      stderr: finalStderr,
+-      internalStdinConsumed:
+-        commandResult.internalStdinConsumed ??
+-        (stdinAccessed ? stdin.length : 0),
++      const finalStderr =
++        !cmd.trusted && commandResult.stderr
++          ? sanitizeLeakedHostDetails(commandResult.stderr, getHostRoots(ctx.fs))
++          : commandResult.stderr;
 +      return {
 +        ...commandResult,
++        stderr: finalStderr,
 +        internalStdinConsumed:
 +          commandResult.internalStdinConsumed ??
 +          (stdinAccessed ? stdin.length : 0),
 +      };
-+    };
- 
--    const commandResult = cmd.trusted
+     };
++
 +    return cmd.trusted
-       ? // Trusted host-extension commands may opt in to unrestricted globals.
-         await DefenseInDepthBox.runTrustedAsync(runBoundedCommand)
--      : await runBoundedCommand();
--    return {
--      ...commandResult,
--      internalStdinConsumed:
--        commandResult.internalStdinConsumed ??
--        (stdinAccessed ? stdin.length : 0),
--    };
++      ? await DefenseInDepthBox.runTrustedAsync(runBoundedCommand)
 +      : await DefenseInDepthBox.runUntrustedAsync(runBoundedCommand);
    } catch (error) {
 +    if (error instanceof BrokenPipeError)
@@ -750,10 +785,10 @@ index c8f1bf62..eb410a86 100644
      if (error instanceof ExecutionLimitError) {
        throw error;
 diff --git a/packages/just-bash/src/interpreter/defense-aware-command-context.ts b/packages/just-bash/src/interpreter/defense-aware-command-context.ts
-index ecbe0cfa..9cfdc24c 100644
+index 805dda10..38c3213c 100644
 --- a/packages/just-bash/src/interpreter/defense-aware-command-context.ts
 +++ b/packages/just-bash/src/interpreter/defense-aware-command-context.ts
-@@ -226,6 +226,29 @@ export function createDefenseAwareCommandContext(
+@@ -236,6 +236,29 @@ export function createDefenseAwareCommandContext(
      descriptors,
    ) as RuntimeCommandContext;
  
@@ -784,7 +819,7 @@ index ecbe0cfa..9cfdc24c 100644
      wrappedCtx.exec = wrapFunction(
        ctx.exec,
 diff --git a/packages/just-bash/src/interpreter/interpreter.ts b/packages/just-bash/src/interpreter/interpreter.ts
-index c585bc28..4d1f940e 100644
+index 6d79b174..d9765b71 100644
 --- a/packages/just-bash/src/interpreter/interpreter.ts
 +++ b/packages/just-bash/src/interpreter/interpreter.ts
 @@ -10,6 +10,7 @@
@@ -795,7 +830,7 @@ index c585bc28..4d1f940e 100644
  import type {
    ArithmeticCommandNode,
    CommandNode,
-@@ -103,6 +104,7 @@ import {
+@@ -108,6 +109,7 @@ import {
    withPreparedRedirections,
  } from "./redirections.js";
  import { processAssignments } from "./simple-command-assignments.js";
@@ -803,7 +838,7 @@ index c585bc28..4d1f940e 100644
  import {
    executeGroup as executeGroupHelper,
    executeSubshell as executeSubshellHelper,
-@@ -155,7 +157,10 @@ export interface InterpreterOptions {
+@@ -160,7 +162,10 @@ export interface InterpreterOptions {
  export class Interpreter {
    private ctx: InterpreterContext;
  
@@ -815,7 +850,7 @@ index c585bc28..4d1f940e 100644
      this.ctx = {
        state,
        fs: options.fs,
-@@ -530,8 +535,45 @@ export class Interpreter {
+@@ -537,8 +542,45 @@ export class Interpreter {
    }
  
    private async executePipeline(node: PipelineNode): Promise<ExecResult> {
@@ -864,18 +899,18 @@ index c585bc28..4d1f940e 100644
    }
  
 diff --git a/packages/just-bash/src/interpreter/pipeline-execution.ts b/packages/just-bash/src/interpreter/pipeline-execution.ts
-index ec106064..df015278 100644
+index eff7ab80..4a578b5b 100644
 --- a/packages/just-bash/src/interpreter/pipeline-execution.ts
 +++ b/packages/just-bash/src/interpreter/pipeline-execution.ts
-@@ -16,6 +16,7 @@ import type { ExecResult } from "../types.js";
- import { BadSubstitutionError, ErrexitError, ExitError } from "./errors.js";
- import { clearArray, cloneArrays, setArrayElement } from "./helpers/array.js";
+@@ -18,6 +18,7 @@ import { BadSubstitutionError, ErrexitError, ExitError } from "./errors.js";
+ import { clearArray, setArrayElement } from "./helpers/array.js";
  import { OK } from "./helpers/result.js";
+ import { beginIsolatedShellState } from "./state-transaction.js";
 +import type { StreamingPipelineResult } from "./streaming-pipeline.js";
  import type { InterpreterContext } from "./types.js";
  
  /**
-@@ -34,6 +35,7 @@ export async function executePipeline(
+@@ -36,6 +37,7 @@ export async function executePipeline(
    ctx: InterpreterContext,
    node: PipelineNode,
    executeCommand: ExecuteCommandFn,
@@ -883,7 +918,7 @@ index ec106064..df015278 100644
  ): Promise<ExecResult> {
    // Record start time for timed pipelines
    const startTime = node.timed ? _performanceNow() : 0;
-@@ -61,7 +63,15 @@ export async function executePipeline(
+@@ -63,7 +65,15 @@ export async function executePipeline(
    let sharedStdin = ctx.state.groupStdin;
    let sharedStdinSourceFd = ctx.state.groupStdinSourceFd;
  
@@ -1649,10 +1684,10 @@ index 00000000..f6022709
 +});
 diff --git a/packages/just-bash/src/interpreter/streaming-pipeline.ts b/packages/just-bash/src/interpreter/streaming-pipeline.ts
 new file mode 100644
-index 00000000..dc908c5d
+index 00000000..859c86b6
 --- /dev/null
 +++ b/packages/just-bash/src/interpreter/streaming-pipeline.ts
-@@ -0,0 +1,306 @@
+@@ -0,0 +1,302 @@
 +import { combineAbortSignals } from "../abort-signals.js";
 +import type {
 +  PipelineNode,
@@ -1794,8 +1829,7 @@ index 00000000..dc908c5d
 +    cancel(new ExecutionAbortedError("", "bash: execution aborted\n"));
 +  combined.signal?.addEventListener("abort", onAbort, { once: true });
 +  if (combined.signal?.aborted) onAbort();
-+  let failure: unknown;
-+  let failed = false;
++  let firstFailure: { error: unknown } | undefined;
 +  const stageLeases: ResourceLease[] = [];
 +
 +  try {
@@ -1810,8 +1844,8 @@ index 00000000..dc908c5d
 +      );
 +      return count;
 +    });
-+    const results = await Promise.all(
-+      stages.map(async (stage, index): Promise<ExecResult> => {
++    const results = await Promise.allSettled(
++      stages.map(async (stage, index): Promise<number> => {
 +        const state = { ...ctx.state };
 +        beginIsolatedShellState(state);
 +        state.lastArg = "";
@@ -1923,17 +1957,13 @@ index 00000000..dc908c5d
 +            );
 +            await stdio.write(stdoutAsBytes(result));
 +          }
-+          return { stdout: "", stderr: "", exitCode: result.exitCode };
++          return result.exitCode;
 +        } catch (error) {
-+          if (error instanceof BrokenPipeError)
-+            return { stdout: "", stderr: "", exitCode: 141 };
-+          if (!failed) {
-+            failure = error;
-+            failed = true;
-+          }
++          if (error instanceof BrokenPipeError) return 141;
++          firstFailure ??= { error };
 +          cancel(error);
 +          abort.abort();
-+          return { stdout: "", stderr: "", exitCode: 1 };
++          throw error;
 +        } finally {
 +          input?.cancel();
 +          next?.end();
@@ -1941,11 +1971,12 @@ index 00000000..dc908c5d
 +        }
 +      }),
 +    );
-+    if (failed) {
-+      output.prependTo(failure);
-+      throw failure;
-+    }
-+    const statuses = results.map((result) => result.exitCode);
++    const statuses = results.map((result) => {
++      if (result.status === "fulfilled") return result.value;
++      const error: unknown = firstFailure ? firstFailure.error : result.reason;
++      output.prependTo(error);
++      throw error;
++    });
 +    return {
 +      result: output.build(statuses[statuses.length - 1], {
 +        stdoutKind: "bytes",
@@ -1960,7 +1991,7 @@ index 00000000..dc908c5d
 +  }
 +}
 diff --git a/packages/just-bash/src/interpreter/types.ts b/packages/just-bash/src/interpreter/types.ts
-index 41f2eed6..0f19557b 100644
+index e1956936..41bb201d 100644
 --- a/packages/just-bash/src/interpreter/types.ts
 +++ b/packages/just-bash/src/interpreter/types.ts
 @@ -12,6 +12,7 @@ import type { ExecutionScope } from "../execution-scope.js";
@@ -1976,10 +2007,10 @@ index 41f2eed6..0f19557b 100644
    TraceCallback,
  } from "../types.js";
 +import type { ResolveCommandResult } from "./command-resolution.js";
+ import type { FdGroup } from "./fd-table.js";
  import type { ProcessSubstitutionEntry } from "./process-substitution.js";
  
- export type InterpreterExecOptions = Omit<CommandExecOptions, "cwd"> & {
-@@ -469,6 +471,11 @@ export interface ShellArray {
+@@ -465,6 +467,11 @@ export interface ShellArray {
  }
  
  export interface InterpreterContext {

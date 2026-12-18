@@ -192,14 +192,14 @@ describe('just-bash + OverlayFs (per-call cwd)', () => {
     );
 
     it.each([
-      ["-o -e '' -e foo", 'foo\n\n'],
-      ["-o -e foo -e 'q*'", 'foo\n\n'],
-      ["-o -e 'x*' -e foo", 'foo\n\n'],
-      ["-Eo -e 'a?' -e foo", 'foo\n\n'],
+      ["-o -e '' -e foo", 'foo\n'],
+      ["-o -e foo -e 'q*'", 'foo\n'],
+      ["-o -e 'x*' -e foo", 'foo\n'],
+      ["-Eo -e 'a?' -e foo", 'foo\n'],
       ["-co -e foo -e 'q*'", '2\n'],
-      ["-o -e '' -e ''", '\n\n\n\n'],
-      ["-o -e '$' -e '$'", '\n'],
-      ["-o -e '^' -e '^'", '\n'],
+      ["-o -e '' -e ''", ''],
+      ["-o -e '$' -e '$'", ''],
+      ["-o -e '^' -e '^'", ''],
     ])('finishes a zero-width global scan for grep %s', async (flags, stdout) => {
       const result = await execBash(createBashInstance(root), `grep ${flags} zero-width.txt`);
       expect(result).toEqual({ stdout, stderr: '', exitCode: 0 });
@@ -218,12 +218,12 @@ describe('just-bash + OverlayFs (per-call cwd)', () => {
     );
 
     it.each([
-      ["-o -e 'x*' -e foo -e r", '\nfoo\n\n\nr\n\n'],
-      ["-o -e foo -e r -e 'x*'", '\nfoo\n\n\nr\n\n'],
+      ["-o -e 'x*' -e foo -e r", 'foo\nr\n'],
+      ["-o -e foo -e r -e 'x*'", 'foo\nr\n'],
       ["-co -e 'x*' -e foo -e r", '6\n'],
-      ["-o -e '^' -e foo -e r", '\nfoo\n\nr\n'],
-      ["-i -o -e 'x*' -e FOO -e R", '\nfoo\n\n\nr\n\n'],
-      ["-P -o -e 'x*' -e 'f\\Koo' -e r", '\noo\n\n\nr\n\n'],
+      ["-o -e '^' -e foo -e r", 'foo\nr\n'],
+      ["-i -o -e 'x*' -e FOO -e R", 'foo\nr\n'],
+      ["-P -o -e 'x*' -e 'f\\Koo' -e r", 'oo\nr\n'],
     ])('keeps a match that follows an empty match for grep %s', async (flags, stdout) => {
       const result = await execBash(
         createBashInstance(root),

@@ -10,7 +10,7 @@ index f7c7ac2c..6263820a 100644
 +  TraceEvent,
  } from "./types.js";
 diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
-index 219f5e23..edafdde8 100644
+index 2a04fc68..acf4f624 100644
 --- a/packages/just-bash/src/commands/grep/grep.ts
 +++ b/packages/just-bash/src/commands/grep/grep.ts
 @@ -32,6 +32,7 @@ import {
@@ -21,7 +21,7 @@ index 219f5e23..edafdde8 100644
  
  /**
   * The name GNU grep prints for the `-` operand. It appears wherever a real
-@@ -500,6 +501,7 @@ export const grepCommand: RuntimeCommand = {
+@@ -502,6 +503,7 @@ export const grepCommand: RuntimeCommand = {
          : perlRegex
            ? "perl"
            : "basic";
@@ -29,7 +29,7 @@ index 219f5e23..edafdde8 100644
      const compiled = compilePatterns(patterns, {
        mode: regexMode,
        ignoreCase,
-@@ -514,6 +516,13 @@ export const grepCommand: RuntimeCommand = {
+@@ -516,6 +518,13 @@ export const grepCommand: RuntimeCommand = {
        };
      }
      const { regex, kResetGroup, preFilter, selector } = compiled;
@@ -44,10 +44,10 @@ index 219f5e23..edafdde8 100644
        selector === null
          ? undefined
 diff --git a/packages/just-bash/src/commands/rg/rg-search.ts b/packages/just-bash/src/commands/rg/rg-search.ts
-index 401044ef..15681f48 100644
+index 2e2aa317..04ba6a6c 100644
 --- a/packages/just-bash/src/commands/rg/rg-search.ts
 +++ b/packages/just-bash/src/commands/rg/rg-search.ts
-@@ -29,6 +29,7 @@ import {
+@@ -33,6 +33,7 @@ import {
    type LineMatcher,
  } from "../search-engine/line-matcher.js";
  import type { PreFilter } from "../search-engine/regex.js";
@@ -55,7 +55,7 @@ index 401044ef..15681f48 100644
  import { FileTypeRegistry } from "./file-types.js";
  import { GitignoreManager, loadGitignores } from "./gitignore.js";
  import type { RgOptions } from "./rg-options.js";
-@@ -269,6 +270,7 @@ export async function executeSearch(
+@@ -273,6 +274,7 @@ export async function executeSearch(
  
      // Determine case sensitivity and compile while pattern storage is leased.
      const effectiveIgnoreCase = determineIgnoreCase(options, patterns);
@@ -63,7 +63,7 @@ index 401044ef..15681f48 100644
      try {
        const regexResult = buildSearchRegex(
          patterns,
-@@ -287,6 +289,13 @@ export async function executeSearch(
+@@ -290,6 +292,13 @@ export async function executeSearch(
          exitCode: 2,
        };
      }

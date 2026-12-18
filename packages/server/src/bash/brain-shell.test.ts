@@ -43,7 +43,7 @@ describe('reader-only sizing', () => {
 });
 
 describe('search pattern size', () => {
-  const LIMIT = 32_768;
+  const LIMIT = 16_384;
   const run = (pattern: string, command: string) =>
     runBrainCommand({
       store: memoryStore({ 'a.md': 'start\nend\n', 'pattern.txt': pattern }),
@@ -61,9 +61,11 @@ describe('search pattern size', () => {
     expect(result.refusal).toMatchObject({
       code: 'exec-budget-exceeded',
       detail:
-        '32,768 characters in one regular expression or pattern list, counting escapes such as \\s at their expanded length',
+        '16,384 UTF-16 code units in one regular expression or combined pattern list, before and after translation',
     });
-    expect(result.stderr).toBe(`${prefix}: regular expression size limit exceeded (${LIMIT})\n`);
+    expect(result.stderr).toBe(
+      `${prefix}: regular expression pattern length limit exceeded (${LIMIT})\n`,
+    );
     expect(result.stdout).toBe('');
     expect(result.changes).toBeUndefined();
   });
@@ -825,11 +827,11 @@ describe('paths outside the mount read as absent', () => {
       command: 'cat /etc/passwd; cat ~/.claude/skills/x/SKILL.md; cd ~',
     });
 
-    expect(result.stderr).toContain('/etc/passwd: No such file or directory');
-    expect(result.stderr).toContain(
-      '/home/agent/.claude/skills/x/SKILL.md: No such file or directory',
+    expect(result.stderr).toBe(
+      'cat: /etc/passwd: No such file or directory\n' +
+        'cat: <path>: No such file or directory\n' +
+        'bash: cd: /home/agent: No such file or directory\n',
     );
-    expect(result.stderr).toContain('cd: /home/agent: No such file or directory');
     expect(result.refusal).toBeUndefined();
   });
 
@@ -1545,6 +1547,16 @@ describe('per-call limits', () => {
 
     expect(result.refusal).toBeUndefined();
     expect(result.exitCode).toBe(126);
+  });
+
+  test('printing a limit diagnostic to stderr does not discard a write', async () => {
+    const result = await runBrainCommand({
+      store: memoryStore({}),
+      command: 'echo hi > a.md; echo "grep: output size limit exceeded (8388608 bytes)" >&2',
+    });
+
+    expect(result.refusal).toBeUndefined();
+    expect(result.changes?.wrote).toEqual([{ path: 'a.md', op: 'create', bytes: 3 }]);
   });
 
   test('a shell loop past the operation limit fails as exec-budget-exceeded', async () => {

@@ -1,5 +1,5 @@
 diff --git a/packages/just-bash/package.json b/packages/just-bash/package.json
-index 9e1d3f34..d0bcf08b 100644
+index c8959568..78fdefb7 100644
 --- a/packages/just-bash/package.json
 +++ b/packages/just-bash/package.json
 @@ -50,7 +50,6 @@
