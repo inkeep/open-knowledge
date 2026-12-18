@@ -123,12 +123,10 @@ const REFUSAL_MESSAGES: Readonly<
     `Refused: ${path} names a credentials file or folder, such as .env, .envrc, id_rsa or .ssh/; credentials stay on the user's computer and are not stored in the brain. If this file holds no credentials, write it under another name.`,
   'ignored-path': (path) =>
     `Refused: ${path} is a name sync treats as a temporary file, such as a ._ AppleDouble file or an atomic-write temp file, so it is not stored in the brain. Choose another name.`,
-  'invalid-name': (path, detail) => {
-    const preview = refusedNamePreview(path);
-    return detail === undefined
-      ? `Refused: ${preview} is not a valid name here. Choose another file or folder name.`
-      : `Refused: ${preview}. ${escapeNameForDisplay(detail)}`;
-  },
+  'invalid-name': (path, detail) =>
+    detail === undefined
+      ? `Refused: ${path} is not a valid name here. Choose another file or folder name.`
+      : `Refused: ${path}. ${escapeNameForDisplay(detail)}`,
   'binary-unsupported': (path, detail) =>
     detail === undefined
       ? `Refused: ${path} would hold binary content; only text files are supported.`
@@ -189,13 +187,15 @@ const REFUSAL_MESSAGES: Readonly<
 };
 
 function refusalError(refusal: Refusal): ToolError {
+  const path = brainPath(refusal.path);
+  const displayPath = refusal.code === 'invalid-name' ? refusedNamePreview(path, 'path') : path;
   const reason =
     refusal.code === 'storage-quota-exceeded'
       ? storageQuotaExceededMessage(refusal.storage, 'command')
       : REFUSAL_MESSAGES[refusal.code](
-          refusal.path === '' ? '' : escapeNameForDisplay(brainPath(refusal.path)),
+          refusal.path === '' ? '' : escapeNameForDisplay(displayPath),
           refusal.detail,
-          brainRelative(undefined, brainPath(refusal.path)) ?? refusal.path,
+          brainRelative(undefined, path) ?? refusal.path,
           refusal.op,
         );
   return {
