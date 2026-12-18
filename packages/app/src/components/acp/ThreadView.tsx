@@ -6,6 +6,7 @@ import {
   exitStderrWindow,
   type QueuedMessage,
   type SessionConfigOption,
+  type SteerMode,
   type ThreadAuthMethod,
   type ThreadConsentDecision,
   type ThreadEvent,
@@ -268,6 +269,7 @@ import { type ImagePreview, ImagePreviewContext, PendingImageStrip } from './Pen
 import { PlanChecklist } from './PlanChecklist';
 import { appendPresenceWrite, latestThreadWrite, type PresenceWrite } from './presence-follow';
 import { RegisteredAgentIcon } from './RegisteredAgentIcon';
+import { useSteerCopy } from './steer-copy';
 import { ThreadSavedLogNotice } from './ThreadSavedLogNotice';
 import {
   clickableAuthMethods,
@@ -4737,6 +4739,7 @@ function ThreadComposer({
   const canReportProblem = typeof window !== 'undefined' && window.okDesktop != null;
   const { t, i18n } = useLingui();
   const agentName = agentDisplayName(info.agent.name);
+  const steerCopy = useSteerCopy(info.steerMode);
 
   const [isEmpty, setIsEmpty] = useState(true);
 
@@ -4834,7 +4837,12 @@ function ThreadComposer({
         </span>
 
         {queue.length > 0 && !archived ? (
-          <QueuedMessageList threadId={info.threadId} queue={queue} turnActive={turnActive} />
+          <QueuedMessageList
+            threadId={info.threadId}
+            queue={queue}
+            turnActive={turnActive}
+            steerMode={info.steerMode}
+          />
         ) : null}
         <Composer.Frame
           onPasteFiles={pasteFiles}
@@ -4967,14 +4975,14 @@ function ThreadComposer({
                             className="rounded-lg"
                             disabled={pendingUploads.length > 0}
                             onClick={onSteer}
-                            aria-label={t`Steer now`}
+                            aria-label={steerCopy.composerLabel}
                             data-testid="agent-thread-steer"
                           />
                         }
                       >
                         <Zap className="size-4" aria-hidden="true" />
                       </TooltipTrigger>
-                      <TooltipContent side="top">{t`Stops the current run and sends this instead`}</TooltipContent>
+                      <TooltipContent side="top">{steerCopy.tooltip}</TooltipContent>
                     </Tooltip>
                   ) : null}
                   <Tooltip>
@@ -4997,10 +5005,12 @@ function QueuedMessageList({
   threadId,
   queue,
   turnActive,
+  steerMode,
 }: {
   threadId: string;
   queue: readonly QueuedMessage[];
   turnActive: boolean;
+  steerMode: SteerMode | undefined;
 }): ReactNode {
   const { t } = useLingui();
   return (
@@ -5014,6 +5024,7 @@ function QueuedMessageList({
           threadId={threadId}
           message={message}
           turnActive={turnActive}
+          steerMode={steerMode}
         />
       ))}
     </div>
@@ -5024,12 +5035,15 @@ function QueuedMessageRow({
   threadId,
   message,
   turnActive,
+  steerMode,
 }: {
   threadId: string;
   message: QueuedMessage;
   turnActive: boolean;
+  steerMode: SteerMode | undefined;
 }): ReactNode {
   const { t } = useLingui();
+  const steerCopy = useSteerCopy(steerMode);
   const client = getAgentThreadClient();
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
@@ -5165,14 +5179,14 @@ function QueuedMessageRow({
                 variant="ghost"
                 className="size-6 shrink-0 text-muted-foreground"
                 onClick={() => client.sendQueuedNow(threadId, message.id)}
-                aria-label={t`Send now`}
+                aria-label={steerCopy.queuedLabel}
                 data-testid="agent-thread-queued-send-now"
               />
             }
           >
             <Zap className="size-3.5" aria-hidden="true" />
           </TooltipTrigger>
-          <TooltipContent side="top">{t`Stops the current run and sends this instead`}</TooltipContent>
+          <TooltipContent side="top">{steerCopy.tooltip}</TooltipContent>
         </Tooltip>
       ) : null}
       <Button

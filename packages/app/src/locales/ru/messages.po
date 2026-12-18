@@ -12925,6 +12925,9 @@ msgstr "Отправка отчёта"
 msgid "Sending…"
 msgstr "Отправка…"
 
+msgid "Sends this to the agent without stopping the current run"
+msgstr "Отправляет это агенту, не останавливая текущий запуск"
+
 msgid "Sends when {agentName} is ready"
 msgstr "Отправится, когда агент {agentName} будет готов"
 
@@ -13926,6 +13929,9 @@ msgstr "Остановить"
 msgid "Stop (Esc)"
 msgstr "Остановить (Esc)"
 
+msgid "Stop and send"
+msgstr "Остановить и отправить"
+
 msgid "Stop following {userName}"
 msgstr "Перестать следовать за участником {userName}"
 
@@ -13998,8 +14004,8 @@ msgstr "Остановка"
 msgid "Stopping…"
 msgstr "Остановка…"
 
-msgid "Stops the current run and sends this instead"
-msgstr "Останавливает текущий запуск и отправляет это сообщение"
+msgid "Stops the current run, including any running commands, and sends this instead"
+msgstr "Останавливает текущий запуск, включая все выполняющиеся команды, и отправляет это вместо него"
 
 msgid "Storage"
 msgstr "Хранилище"

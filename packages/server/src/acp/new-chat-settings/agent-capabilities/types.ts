@@ -30,4 +30,5 @@ export interface AgentCapabilities {
     env: Record<string, string>,
     tokens: number,
   ) => Record<string, string>;
+  readonly steering?: 'concurrent-prompt';
 }

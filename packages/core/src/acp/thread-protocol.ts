@@ -328,6 +328,8 @@ export interface SteerMessage {
   ts: number;
 }
 
+export type SteerMode = 'into-turn' | 'stop-and-send';
+
 export interface ThreadInfo {
   threadId: string;
   attachmentDraftId?: string;
@@ -337,6 +339,7 @@ export interface ThreadInfo {
   createdAt: number;
   lastActivityAt: number;
   promptCapabilities?: PromptCapabilities | null;
+  steerMode?: SteerMode;
   modes?: SessionModeState | null;
   configOptions?: SessionConfigOption[] | null;
   availableCommands?: AvailableCommand[] | null;

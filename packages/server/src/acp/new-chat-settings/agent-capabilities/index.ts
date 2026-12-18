@@ -4,8 +4,11 @@ import type { AgentCapabilities, AgentModelCatalog } from './types.ts';
 
 export type { AgentCapabilities, AgentModelCandidate } from './types.ts';
 
+const ANTIGRAVITY_AGENT_ID = 'antigravity-acp';
+
 const AGENT_CAPABILITIES: Readonly<Record<string, AgentCapabilities>> = {
   [CODEX_AGENT_ID]: codexCapabilities,
+  [ANTIGRAVITY_AGENT_ID]: { steering: 'concurrent-prompt' },
 };
 
 export function agentCapabilities(agentId: string): AgentCapabilities {

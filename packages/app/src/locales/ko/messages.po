@@ -12923,6 +12923,9 @@ msgstr "보고서 보내는 중"
 msgid "Sending…"
 msgstr "보내는 중…"
 
+msgid "Sends this to the agent without stopping the current run"
+msgstr "현재 실행을 중지하지 않고 에이전트에게 이 내용을 전송합니다"
+
 msgid "Sends when {agentName} is ready"
 msgstr "{agentName} 준비되면 전송됩니다"
 
@@ -13924,6 +13927,9 @@ msgstr "중지"
 msgid "Stop (Esc)"
 msgstr "중지(Esc)"
 
+msgid "Stop and send"
+msgstr "중지 후 전송"
+
 msgid "Stop following {userName}"
 msgstr "{userName}님 따라가기 중지"
 
@@ -13996,8 +14002,8 @@ msgstr "중지 중"
 msgid "Stopping…"
 msgstr "중지 중…"
 
-msgid "Stops the current run and sends this instead"
-msgstr "현재 실행 중지 후 대신 전송"
+msgid "Stops the current run, including any running commands, and sends this instead"
+msgstr "실행 중인 명령을 포함해 현재 실행을 중지하고 대신 이 내용을 전송합니다"
 
 msgid "Storage"
 msgstr "저장 공간"

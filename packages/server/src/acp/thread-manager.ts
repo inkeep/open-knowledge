@@ -18,6 +18,7 @@ import {
   type PermissionOption,
   PROTOCOL_VERSION,
   type PromptCapabilities,
+  type PromptResponse,
   RequestError,
   type RequestPermissionResponse,
   type SessionConfigOption,
@@ -205,6 +206,12 @@ import {
   type ToolCallEvidence,
 } from './permissions.ts';
 import { ACP_AGENT_EDITOR_IDS, type AcpRegistry, type RegistryAgent } from './registry.ts';
+import {
+  requestSteering,
+  type SteeringOutcome,
+  type SteerRoute,
+  steerRouteFor,
+} from './steer-route.ts';
 import { type TerminalAuthBase, terminalAuthLaunch, threadAuthMethods } from './terminal-auth.ts';
 import { AcpTerminalSet } from './terminals.ts';
 import {
@@ -237,9 +244,13 @@ import {
   THREAD_TURN_IDLE,
   THREAD_TURN_TRANSITIONS,
   type ThreadTurnEvent,
+  type ThreadTurnResult,
   type ThreadTurnState,
-  type ThreadTurnStep,
+  type TurnRequestId,
+  type TurnStop,
   turnCancelRequested,
+  type UndeliveredSteerHome,
+  undeliveredSteerHome,
 } from './thread-turn-machine.ts';
 import { reportAcpTransition } from './transition-telemetry.ts';
 import {
@@ -402,6 +413,8 @@ function threadClosedDuring(operation: 'resume' | 'retry' | 'sign-in'): ThreadRe
 
 type Subscriber = (frame: ThreadServerFrame) => void;
 
+type DroppedParts = Awaited<ReturnType<typeof buildPromptBlocks>>['dropped'];
+
 interface PendingConsent {
   resolve: (decision: ThreadConsentDecision) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -483,6 +496,9 @@ interface ThreadRecord {
   turn: ThreadTurnState;
   turnSince: number;
   steerStallTimer: ReturnType<typeof setTimeout> | null;
+  steerWire: Promise<void>;
+  unansweredSteers: Map<TurnRequestId, () => void>;
+  returnedSteers: Map<string, ReturnedSteer>;
   stallTimer: ReturnType<typeof setTimeout> | null;
   agentActivityAt: number;
   unwatchedSince: number | null;
@@ -891,6 +907,7 @@ export class AcpThreadManager {
   private readonly maxThreads: number;
   private readonly idleReapMs: number;
   private readonly steerStallMs: number;
+  private turnRequests = 0;
   private readonly authenticateTimeoutMs: number;
   private readonly handshakeTimeoutMs: number;
   private readonly retryReplyWithinMs: number;
@@ -987,11 +1004,7 @@ export class AcpThreadManager {
           userMessageDigest(userMessageEvent(content, attachments, shownAs)),
         );
       },
-      dispatch: (t, message) =>
-        this.dispatchPrompt(t, message.content, message.attachments, {
-          echo: false,
-          shownAs: message.shownAs,
-        }),
+      dispatch: (t, message) => this.dispatchPrompt(t, message, { echo: false }),
       forgetTitleHint: (t) => {
         t.titleHint = undefined;
       },
@@ -1492,6 +1505,9 @@ export class AcpThreadManager {
         turn: THREAD_TURN_IDLE,
         turnSince: now,
         steerStallTimer: null,
+        steerWire: Promise.resolve(),
+        unansweredSteers: new Map(),
+        returnedSteers: new Map(),
         stallTimer: null,
         agentActivityAt: now,
         unwatchedSince: now,
@@ -3464,13 +3480,13 @@ export class AcpThreadManager {
       this.emitInfo(t);
       return;
     }
-    this.dispatchPrompt(t, content, attachments, { echo: true, shownAs, resendOfSeq });
+    this.dispatchPrompt(t, { content, attachments, shownAs, resendOfSeq });
   }
 
   steerPrompt(threadId: string, content: string, attachments?: readonly AttachmentPart[]): void {
     const t = this.mustGet(threadId);
     this.admit(t, 'prompt');
-    this.steerWith(t, content, attachments);
+    this.steerWith(t, steerMessage({ content, attachments }));
   }
 
   sendQueuedNow(threadId: string, id: string): boolean {
@@ -3483,35 +3499,266 @@ export class AcpThreadManager {
     const rest = queue.filter((m) => m.id !== id);
     const next = parked === null ? rest : [queuedFromSteer(parked), ...rest];
     t.info.queue = next.length > 0 ? next : undefined;
-    this.steerWith(t, message.content, message.attachments, message.shownAs, message.resendOfSeq);
+    this.steerWith(t, steerMessage(message));
     return true;
   }
 
-  private steerWith(
-    t: ThreadRecord,
-    content: string,
-    attachments?: readonly AttachmentPart[],
-    shownAs?: string,
-    resendOfSeq?: number,
-  ): void {
+  private steerWith(t: ThreadRecord, steer: SteerMessage): void {
     if (t.turn.kind === 'idle') {
-      this.dispatchPrompt(t, content, attachments, { echo: true, shownAs, resendOfSeq });
+      this.dispatchPrompt(t, steer);
       return;
     }
-    const steer: SteerMessage = { content, ts: Date.now() };
-    if (shownAs !== undefined) steer.shownAs = shownAs;
-    if (attachments !== undefined && attachments.length > 0) steer.attachments = attachments;
-    if (resendOfSeq !== undefined) steer.resendOfSeq = resendOfSeq;
+    const { agent, sessionId } = t;
+    const route = this.steerRoute(t);
+    if (route !== 'cancel-and-resend' && agent !== null && sessionId !== null) {
+      const request = this.nextTurnRequest();
+      if (
+        steer.content.startsWith('/') &&
+        THREAD_TURN_TRANSITIONS.joined[t.turn.kind].kind === 'move'
+      ) {
+        if ((t.info.queue ?? []).length >= MAX_QUEUED_PROMPTS) {
+          throw new ThreadRefusalError(queueFull(MAX_QUEUED_PROMPTS));
+        }
+        this.requeueAtHead(t, request, steer, false, 'not-shown');
+        return;
+      }
+      if (this.stepTurn(t, { kind: 'joined', request }).kind === 'move') {
+        t.info.lastActivityAt = Date.now();
+        this.opts.log.info(
+          { threadId: t.info.threadId, agentId: t.info.agent.id, route },
+          '[acp-threads] steer joined the running turn',
+        );
+        if (route === 'concurrent-prompt') {
+          this.promptIntoTurn(t, agent, sessionId, request, steer);
+        } else {
+          this.steerIntoTurn(t, agent, sessionId, request, steer);
+        }
+        return;
+      }
+    }
+    this.parkAndCancel(t, steer);
+  }
+
+  private steerRoute(t: ThreadRecord): SteerRoute {
+    const capabilities = (this.opts.agentCapabilities ?? agentCapabilities)(t.agentRef.id);
+    return steerRouteFor(t.agent?.init ?? null, capabilities.steering);
+  }
+
+  private writeInOrder<Answer>(
+    t: ThreadRecord,
+    agent: AgentSession,
+    wireText: string,
+    attachments: readonly AttachmentPart[] | undefined,
+    write: (
+      blocks: ContentBlock[],
+      conn: ClientConnection,
+      dropped: DroppedParts,
+    ) => Promise<Answer>,
+    opensTurn = false,
+  ): Promise<Answer> {
+    const prepare = () =>
+      this.preparePromptBlocks(t, agent, wireText, attachments, (blocks, conn, dropped) => ({
+        answer: write(blocks, conn, dropped),
+      }));
+    const written = opensTurn ? prepare() : t.steerWire.then(prepare);
+    t.steerWire = written.then(
+      () => undefined,
+      () => undefined,
+    );
+    return written.then(({ answer }) => answer);
+  }
+
+  private promptIntoTurn(
+    t: ThreadRecord,
+    agent: AgentSession,
+    sessionId: string,
+    request: TurnRequestId,
+    steer: SteerMessage,
+  ): void {
+    this.echoUserMessage(t, steer.content, steer.attachments, steer.shownAs, steer.resendOfSeq);
+    const echoedSeq = t.info.lastSeq;
+    this.emitInfo(t);
+    const sent = this.writeInOrder(
+      t,
+      agent,
+      steer.content,
+      steer.attachments,
+      (blocks, conn, dropped) => {
+        if (turnCancelRequested(t.turn)) throw new PromptCancelledBeforeDispatchError();
+        this.noteAttachmentsNotSent(t, steer.attachments, dropped);
+        return conn.agent.request(acpMethods.agent.session.prompt, { sessionId, prompt: blocks });
+      },
+    );
+    sent
+      .then(
+        (response) => {
+          this.settleTurnRequest(t, agent, request, {
+            kind: 'stopped',
+            stopReason: response.stopReason,
+          });
+        },
+        (error: unknown) => {
+          const home = this.undeliveredSteerHomeNow(t, agent, request);
+          const ended = this.settleTurnRequest(t, agent, request, { kind: 'failed', error });
+          if (ended || home !== 'queue-head') return;
+          this.opts.log.warn(
+            { threadId: t.info.threadId, agentId: t.info.agent.id, err: error },
+            '[acp-threads] the agent refused a prompt sent into its running turn; it goes next',
+          );
+          this.requeueAtHead(t, request, { ...steer, resendOfSeq: echoedSeq }, false, 'shown');
+        },
+      )
+      .catch((err: unknown) => {
+        this.opts.log.error({ err, threadId: t.info.threadId }, '[acp-threads] turn end failed');
+      });
+  }
+
+  private steerIntoTurn(
+    t: ThreadRecord,
+    agent: AgentSession,
+    sessionId: string,
+    request: TurnRequestId,
+    steer: SteerMessage,
+  ): void {
+    this.emitInfo(t);
+    const unanswered = new Promise<SteeringOutcome>((resolve) => {
+      t.unansweredSteers.set(request, () => resolve({ kind: 'returned', why: 'unanswered' }));
+    });
+    this.armSteerBackstop(t);
+    const answered = this.writeInOrder(
+      t,
+      agent,
+      steer.content,
+      steer.attachments,
+      (blocks, conn, dropped) => {
+        if (!t.unansweredSteers.has(request) || turnCancelRequested(t.turn)) {
+          return Promise.resolve<SteeringOutcome>({
+            kind: 'returned',
+            why: 'rejected',
+            detail: 'stopped before it was sent',
+          });
+        }
+        this.noteAttachmentsNotSent(t, steer.attachments, dropped);
+        return requestSteering(conn.agent, sessionId, blocks);
+      },
+    ).catch(
+      (error: unknown): SteeringOutcome => ({
+        kind: 'returned',
+        why: 'rejected',
+        detail: agentErrorMessage(error),
+      }),
+    );
+    Promise.race([answered, unanswered])
+      .then((outcome) => {
+        t.unansweredSteers.delete(request);
+        if (isThreadClosed(t)) return;
+        if (outcome.kind === 'delivered') {
+          this.opts.log.info(
+            { threadId: t.info.threadId, agentId: t.info.agent.id },
+            '[acp-threads] the agent took the steer into its running turn',
+          );
+          this.echoUserMessage(
+            t,
+            steer.content,
+            steer.attachments,
+            steer.shownAs,
+            steer.resendOfSeq,
+          );
+          this.emitInfo(t);
+        } else {
+          this.keepUndeliveredSteer(t, agent, request, steer, outcome);
+        }
+        this.settleTurnRequest(t, agent, request, null);
+      })
+      .catch((err: unknown) => {
+        this.opts.log.error({ err, threadId: t.info.threadId }, '[acp-threads] turn end failed');
+      });
+  }
+
+  private undeliveredSteerHomeNow(
+    t: ThreadRecord,
+    agent: AgentSession,
+    request: TurnRequestId,
+  ): UndeliveredSteerHome {
+    if (t.agent !== agent || agent.conn === null || agent.conn.signal.aborted) return 'transcript';
+    return undeliveredSteerHome(t.turn, request);
+  }
+
+  private keepUndeliveredSteer(
+    t: ThreadRecord,
+    agent: AgentSession,
+    request: TurnRequestId,
+    steer: SteerMessage,
+    outcome: Extract<SteeringOutcome, { kind: 'returned' }>,
+  ): void {
+    const home = this.undeliveredSteerHomeNow(t, agent, request);
+    this.opts.log.info(
+      {
+        threadId: t.info.threadId,
+        agentId: t.info.agent.id,
+        why: outcome.why,
+        detail: outcome.detail,
+        home,
+      },
+      '[acp-threads] steer not taken into the running turn',
+    );
+    if (home === 'transcript') {
+      this.echoUserMessage(t, steer.content, steer.attachments, steer.shownAs, steer.resendOfSeq);
+      this.emitInfo(t);
+      return;
+    }
+    this.requeueAtHead(t, request, steer, home === 'queue-head-held', 'not-shown');
+  }
+
+  private requeueAtHead(
+    t: ThreadRecord,
+    request: TurnRequestId,
+    steer: SteerMessage,
+    held: boolean,
+    transcript: ReturnedSteerTranscript,
+  ): void {
+    const queue = t.info.queue ?? [];
+    const entry: QueuedMessage = held
+      ? { ...queuedFromSteer(steer), held: true }
+      : queuedFromSteer(steer);
+    const firstNotReturned = queue.findIndex((m) => !t.returnedSteers.has(m.id));
+    const returnedEnd = firstNotReturned === -1 ? queue.length : firstNotReturned;
+    const queued = new Set(queue.map((m) => m.id));
+    const firstSentLater = queue
+      .slice(0, returnedEnd)
+      .findIndex((m) => (t.returnedSteers.get(m.id)?.request ?? request) > request);
+    const at = firstSentLater === -1 ? returnedEnd : firstSentLater;
+    t.info.queue = [...queue.slice(0, at), entry, ...queue.slice(at)];
+    t.returnedSteers = new Map([
+      ...[...t.returnedSteers].filter(([id]) => queued.has(id)),
+      [entry.id, { request, transcript }],
+    ]);
+    this.emitInfo(t);
+  }
+
+  private keepReturnedSteersInTranscript(t: ThreadRecord): void {
+    for (const m of t.info.queue ?? []) {
+      if (t.returnedSteers.get(m.id)?.transcript !== 'not-shown') continue;
+      this.echoUserMessage(t, m.content, m.attachments, m.shownAs, m.resendOfSeq);
+    }
+  }
+
+  private parkAndCancel(t: ThreadRecord, steer: SteerMessage): void {
     if (this.stepTurn(t, { kind: 'steer', steer }).kind === 'refuse') throw noLiveSession();
     t.info.lastActivityAt = Date.now();
     this.emitInfo(t);
     this.sendCancel(t, 'steered');
   }
 
-  private stepTurn(t: ThreadRecord, event: ThreadTurnEvent): ThreadTurnStep {
+  private nextTurnRequest(): TurnRequestId {
+    this.turnRequests += 1;
+    return this.turnRequests as TurnRequestId;
+  }
+
+  private stepTurn(t: ThreadRecord, event: ThreadTurnEvent): ThreadTurnResult {
     const from = t.turn;
-    const { step, next } = stepThreadTurn(from, event);
-    if (step.kind !== 'move') return step;
+    const { result, next } = stepThreadTurn(from, event);
+    if (result.kind !== 'move' && result.kind !== 'end') return result;
     t.turn = next;
     if (from.kind === 'steering' || next.kind === 'steering') {
       t.info.steer = next.kind === 'steering' ? next.steer : undefined;
@@ -3520,13 +3767,10 @@ export class AcpThreadManager {
       t.info.stalledSince = next.kind === 'stalled' ? next.silentSince : undefined;
     }
     if (from.kind === 'steering') this.disarmSteerTimer(t);
-    if (from.kind === 'running') this.disarmStallTimer(t);
-    if (next.kind === 'steering') {
-      const timer = setTimeout(() => this.demoteStalledSteer(t), this.steerStallMs);
-      timer.unref?.();
-      t.steerStallTimer = timer;
-    }
-    if (next.kind === 'running') this.armStallTimer(t);
+    if (from.kind === 'running' && next.kind !== 'running') this.disarmStallTimer(t);
+    if (next.kind === 'steering') this.armSteerTimer(t);
+    else this.armSteerBackstop(t);
+    if (next.kind === 'running' && from.kind !== 'running') this.armStallTimer(t);
     if (next.kind !== from.kind) {
       const now = Date.now();
       reportAcpTransition(this.opts.log, 'turn', {
@@ -3539,12 +3783,43 @@ export class AcpThreadManager {
       });
       t.turnSince = now;
     }
-    return step;
+    return result;
+  }
+
+  private armSteerTimer(t: ThreadRecord): void {
+    this.disarmSteerTimer(t);
+    const timer = setTimeout(() => this.steerTimerFired(t), this.steerStallMs);
+    timer.unref?.();
+    t.steerStallTimer = timer;
+  }
+
+  private onlySteersHoldTurn(t: ThreadRecord): boolean {
+    if (t.turn.kind === 'idle') return false;
+    for (const request of t.turn.open) if (!t.unansweredSteers.has(request)) return false;
+    return true;
+  }
+
+  private armSteerBackstop(t: ThreadRecord): void {
+    if (t.turn.kind === 'steering') return;
+    if (!this.onlySteersHoldTurn(t)) this.disarmSteerTimer(t);
+    else if (t.steerStallTimer === null) this.armSteerTimer(t);
+  }
+
+  private steerTimerFired(t: ThreadRecord): void {
+    t.steerStallTimer = null;
+    if (t.closed) return;
+    this.demoteStalledSteer(t);
+    if (!this.onlySteersHoldTurn(t)) return;
+    this.opts.log.warn(
+      { threadId: t.info.threadId, agentId: t.info.agent.id, steers: t.unansweredSteers.size },
+      '[acp-threads] the agent never answered a steer; it goes next',
+    );
+    const givenUp = [...t.unansweredSteers.values()];
+    t.unansweredSteers.clear();
+    for (const giveUp of givenUp) giveUp();
   }
 
   private demoteStalledSteer(t: ThreadRecord): void {
-    t.steerStallTimer = null;
-    if (t.closed) return;
     const from = t.turn;
     if (this.stepTurn(t, { kind: 'steer-stalled' }).kind !== 'move' || from.kind !== 'steering') {
       return;
@@ -3641,6 +3916,8 @@ export class AcpThreadManager {
       const { shownAs: _shownBeforeTheEdit, resendOfSeq: _resentBeforeTheEdit, ...edited } = m;
       return { ...edited, content, held: false };
     });
+    const returned = t.returnedSteers.get(id);
+    if (returned !== undefined) t.returnedSteers.set(id, { ...returned, transcript: 'not-shown' });
     this.emitInfo(t);
     this.drainIfIdle(t);
     return true;
@@ -3674,11 +3951,7 @@ export class AcpThreadManager {
     if (!this.startsTurnNow(t) || this.refusal(t, 'prompt') !== null) return;
     const next = this.takeNextQueued(t);
     if (next === null) return;
-    this.dispatchPrompt(t, next.content, next.attachments, {
-      echo: true,
-      shownAs: next.shownAs,
-      resendOfSeq: next.resendOfSeq,
-    });
+    this.dispatchPrompt(t, next);
   }
 
   private takeNextQueued(t: ThreadRecord): QueuedMessage | null {
@@ -3734,17 +4007,17 @@ export class AcpThreadManager {
 
   private dispatchPrompt(
     t: ThreadRecord,
-    content: string,
-    attachments: readonly AttachmentPart[] | undefined,
-    opts: { echo: boolean; shownAs?: string; resendOfSeq?: number },
+    message: OutgoingMessage,
+    opts: { echo: boolean } = { echo: true },
   ): void {
-    if (t.sessionId === null || connectionOf(t) === null) {
+    if (t.sessionId === null || connectionOf(t) === null || t.agent === null) {
       throw noLiveSession();
     }
     const sessionId = t.sessionId;
     const agent = t.agent;
+    const { content, attachments } = message;
     if (opts.echo) {
-      this.echoUserMessage(t, content, attachments, opts.shownAs, opts.resendOfSeq);
+      this.echoUserMessage(t, content, attachments, message.shownAs, message.resendOfSeq);
     }
     let wireText = content;
     let skillBlock: ContentBlock | null = null;
@@ -3785,7 +4058,8 @@ export class AcpThreadManager {
     }
     const startedAt = Date.now();
     t.agentActivityAt = startedAt;
-    this.stepTurn(t, { kind: 'started', at: startedAt });
+    const request = this.nextTurnRequest();
+    this.stepTurn(t, { kind: 'started', at: startedAt, request });
     this.appendEvent(t, { kind: 'turn_started', ts: startedAt });
     this.transition(t, 'turn-started');
     this.opts.log.info(
@@ -3793,6 +4067,35 @@ export class AcpThreadManager {
       '[acp-threads] turn started',
     );
 
+    const sent = this.writeInOrder(
+      t,
+      agent,
+      wireText,
+      attachments,
+      (blocks, conn, dropped) => {
+        if (turnCancelRequested(t.turn)) throw new PromptCancelledBeforeDispatchError();
+        this.noteAttachmentsNotSent(t, attachments, dropped);
+        return conn.agent.request(acpMethods.agent.session.prompt, {
+          sessionId,
+          prompt: skillBlock === null ? blocks : [...blocks, skillBlock],
+        });
+      },
+      true,
+    );
+    this.settleWhenAnswered(t, agent, request, sent);
+  }
+
+  private preparePromptBlocks<Sent>(
+    t: ThreadRecord,
+    agent: AgentSession,
+    wireText: string,
+    attachments: readonly AttachmentPart[] | undefined,
+    send: (
+      blocks: ContentBlock[],
+      conn: ClientConnection,
+      dropped: DroppedParts,
+    ) => Sent | Promise<Sent>,
+  ): Promise<Sent> {
     const conversionDeps =
       this.opts.attachmentSources === 'project'
         ? {
@@ -3800,149 +4103,173 @@ export class AcpThreadManager {
             readDocText: this.opts.readDocText,
           }
         : { attachmentSources: 'embedded' as const };
-    const promptBuild = buildPromptBlocks(
+    return buildPromptBlocks(
       wireText,
       attachments,
       t.info.promptCapabilities,
       (requested) => this.confinePath(requested),
       conversionDeps,
-    );
-    const requestPromise = promptBuild.then((built) => {
+    ).then((built) => {
       if (t.agent !== agent) throw noLiveSession();
-      if (built.dropped.length > 0) {
-        this.opts.log.warn(
-          {
-            threadId: t.info.threadId,
-            dropped: built.dropped.map((d) => ({ kind: d.part.kind, reason: d.reason })),
-          },
-          '[acp-threads] dropped attachment parts before session/prompt',
-        );
-        const dropTs = Date.now();
-        for (const d of built.dropped) {
-          this.appendEvent(t, {
-            kind: 'attachment_dropped',
-            attachmentKind: d.part.kind,
-            reason: d.reason,
-            ts: dropTs,
-          });
-        }
-      }
       const conn = connectionOf(t);
       if (t.sessionId === null || conn === null) {
         throw noLiveSession();
       }
-      if (turnCancelRequested(t.turn)) {
-        throw new PromptCancelledBeforeDispatchError();
-      }
-      if (t.info.promptCapabilities?.image !== true) {
-        for (const part of attachments ?? []) {
-          if (
-            (part.kind === 'image' && part.path !== undefined) ||
-            (part.kind === 'path' && part.attachmentKind === 'image')
-          ) {
-            this.opts.log.info(
-              { kind: 'image-path-only', attachmentKind: part.kind },
-              '[acp-threads] inline image omitted',
-            );
-            this.appendEvent(t, {
-              kind: 'attachment_dropped',
-              attachmentKind: part.kind,
-              reason: 'image-path-only',
-              ts: Date.now(),
-            });
-          }
-        }
-      }
-      return conn.agent.request(acpMethods.agent.session.prompt, {
-        sessionId,
-        prompt: skillBlock === null ? [...built.blocks] : [...built.blocks, skillBlock],
-      });
+      return send([...built.blocks], conn, built.dropped);
     });
-    requestPromise
-      .then((response) => {
-        if (t.agent !== agent) return;
-        const turn = t.turn;
-        this.logTurnEnded(t, response.stopReason, turn);
-        if (isThreadClosed(t)) return;
-        this.stepTurn(t, { kind: 'ended' });
+  }
+
+  private noteAttachmentsNotSent(
+    t: ThreadRecord,
+    attachments: readonly AttachmentPart[] | undefined,
+    dropped: DroppedParts,
+  ): void {
+    if (dropped.length > 0) {
+      this.opts.log.warn(
+        {
+          threadId: t.info.threadId,
+          dropped: dropped.map((d) => ({ kind: d.part.kind, reason: d.reason })),
+        },
+        '[acp-threads] dropped attachment parts before session/prompt',
+      );
+      const dropTs = Date.now();
+      for (const d of dropped) {
         this.appendEvent(t, {
-          kind: 'turn_ended',
-          stopReason: response.stopReason,
+          kind: 'attachment_dropped',
+          attachmentKind: d.part.kind,
+          reason: d.reason,
+          ts: dropTs,
+        });
+      }
+    }
+    if (t.info.promptCapabilities?.image === true) return;
+    for (const part of attachments ?? []) {
+      if (
+        (part.kind === 'image' && part.path !== undefined) ||
+        (part.kind === 'path' && part.attachmentKind === 'image')
+      ) {
+        this.opts.log.info(
+          { kind: 'image-path-only', attachmentKind: part.kind },
+          '[acp-threads] inline image omitted',
+        );
+        this.appendEvent(t, {
+          kind: 'attachment_dropped',
+          attachmentKind: part.kind,
+          reason: 'image-path-only',
           ts: Date.now(),
         });
-        if (t.sessionId !== null && connectionOf(t) !== null) {
-          if (turn.kind === 'steering') {
-            this.dispatchPrompt(t, turn.steer.content, turn.steer.attachments, {
-              echo: true,
-              shownAs: turn.steer.shownAs,
-              resendOfSeq: turn.steer.resendOfSeq,
-            });
-            return;
-          }
-          const next = this.takeNextQueued(t);
-          if (next !== null) {
-            this.dispatchPrompt(t, next.content, next.attachments, {
-              echo: true,
-              shownAs: next.shownAs,
-              resendOfSeq: next.resendOfSeq,
-            });
-            return;
-          }
-        }
-        this.transition(t, 'turn-ended');
-      })
-      .catch(async (err) => {
-        if (t.agent !== agent) return;
-        const turn = t.turn;
-        const cancelled = turnCancelRequested(turn);
-        this.logTurnEnded(t, cancelled ? 'cancelled' : 'failed', turn);
-        if (isThreadClosed(t)) return;
-        this.stepTurn(t, { kind: 'ended' });
-        this.appendEvent(t, { kind: 'turn_ended', stopReason: 'cancelled', ts: Date.now() });
-        if (t.sessionId !== null && connectionOf(t) !== null && turn.kind === 'steering') {
-          this.dispatchPrompt(t, turn.steer.content, turn.steer.attachments, {
-            echo: true,
-            shownAs: turn.steer.shownAs,
-            resendOfSeq: turn.steer.resendOfSeq,
-          });
-          return;
-        }
-        if (cancelled) {
-          this.transition(t, 'turn-ended');
-          this.drainIfIdle(t);
-          return;
-        }
-        if (isAuthRequiredError(err)) {
-          this.transition(t, 'auth-required', `sign in required: ${agentErrorMessage(err)}`, {
-            reason: 'auth-required',
-            agentMessage: agentErrorMessage(err),
-            machineDetail: authMachineDetail(err, t),
-            authMethods: threadAuthMethods(t.agent?.init?.authMethods, t.terminalAuthBase),
-          });
-          return;
-        }
-        const tail = await stderrTailDetail(t);
-        const detail = `prompt failed: ${agentErrorMessage(err)}`;
-        const failure: ThreadFailureDetail = {
-          reason: 'prompt',
-          agentMessage: agentErrorMessage(err),
-          machineDetail: joinMachineDetail({
-            primary: agentErrorData(err),
-            tail,
+      }
+    }
+  }
+
+  private settleWhenAnswered(
+    t: ThreadRecord,
+    agent: AgentSession,
+    request: TurnRequestId,
+    sent: Promise<PromptResponse>,
+  ): void {
+    sent
+      .then(
+        (response) =>
+          this.settleTurnRequest(t, agent, request, {
+            kind: 'stopped',
+            stopReason: response.stopReason,
           }),
-        };
-        if (t.agent !== agent) {
-          this.logSuppressedStatus(t, 'error', detail, failure);
-          return;
-        }
-        this.transition(t, 'prompt-failed', detail, failure);
-      })
+        (error: unknown) => this.settleTurnRequest(t, agent, request, { kind: 'failed', error }),
+      )
       .catch((err: unknown) => {
-        this.opts.log.error(
-          { err, threadId: t.info.threadId },
-          '[acp-threads] prompt diagnostics failed',
-        );
+        this.opts.log.error({ err, threadId: t.info.threadId }, '[acp-threads] turn end failed');
       });
+  }
+
+  private settleTurnRequest(
+    t: ThreadRecord,
+    agent: AgentSession,
+    request: TurnRequestId,
+    stop: TurnStop | null,
+  ): boolean {
+    if (t.agent !== agent || isThreadClosed(t)) return false;
+    const before = t.turn;
+    const result = this.stepTurn(t, { kind: 'settled', request, stop });
+    if (result.kind !== 'end') return false;
+    const ended = result.stop;
+    this.logTurnEnded(
+      t,
+      ended.kind === 'stopped'
+        ? ended.stopReason
+        : turnCancelRequested(before)
+          ? 'cancelled'
+          : 'failed',
+      before,
+    );
+    this.finishTurn(t, agent, before, ended);
+    return true;
+  }
+
+  private finishTurn(
+    t: ThreadRecord,
+    agent: AgentSession,
+    before: ThreadTurnState,
+    stop: TurnStop,
+  ): void {
+    this.appendEvent(t, {
+      kind: 'turn_ended',
+      stopReason: stop.kind === 'stopped' ? stop.stopReason : 'cancelled',
+      ts: Date.now(),
+    });
+    const live = t.sessionId !== null && connectionOf(t) !== null;
+    if (live && before.kind === 'steering') {
+      this.dispatchPrompt(t, before.steer);
+      return;
+    }
+    if (stop.kind === 'stopped') {
+      const next = live ? this.takeNextQueued(t) : null;
+      if (next !== null) this.dispatchPrompt(t, next);
+      else this.transition(t, 'turn-ended');
+      return;
+    }
+    if (turnCancelRequested(before)) {
+      this.transition(t, 'turn-ended');
+      this.drainIfIdle(t);
+      return;
+    }
+    this.reportPromptFailure(t, agent, stop.error).catch((err: unknown) => {
+      this.opts.log.error(
+        { err, threadId: t.info.threadId },
+        '[acp-threads] prompt diagnostics failed',
+      );
+    });
+  }
+
+  private async reportPromptFailure(
+    t: ThreadRecord,
+    agent: AgentSession,
+    err: unknown,
+  ): Promise<void> {
+    if (isAuthRequiredError(err)) {
+      this.transition(t, 'auth-required', `sign in required: ${agentErrorMessage(err)}`, {
+        reason: 'auth-required',
+        agentMessage: agentErrorMessage(err),
+        machineDetail: authMachineDetail(err, t),
+        authMethods: threadAuthMethods(t.agent?.init?.authMethods, t.terminalAuthBase),
+      });
+      return;
+    }
+    const tail = await stderrTailDetail(t);
+    const detail = `prompt failed: ${agentErrorMessage(err)}`;
+    const failure: ThreadFailureDetail = {
+      reason: 'prompt',
+      agentMessage: agentErrorMessage(err),
+      machineDetail: joinMachineDetail({
+        primary: agentErrorData(err),
+        tail,
+      }),
+    };
+    if (t.agent !== agent) {
+      this.logSuppressedStatus(t, 'error', detail, failure);
+      return;
+    }
+    this.transition(t, 'prompt-failed', detail, failure);
   }
 
   cancel(threadId: string): void {
@@ -4829,6 +5156,7 @@ export class AcpThreadManager {
       t.statusSince = now;
     }
     if (status === 'exited' || status === 'error') {
+      this.keepReturnedSteersInTranscript(t);
       t.info.queue = undefined;
       this.stepTurn(t, { kind: 'agent-lost' });
     }
@@ -4983,6 +5311,7 @@ export class AcpThreadManager {
     const {
       queue: _queue,
       steer: _steer,
+      steerMode: _steerMode,
       signInOutput: _signInOutput,
       stalledSince: _stalledSince,
       newChatSettingsStale: _newChatSettingsStale,
@@ -5265,6 +5594,9 @@ function rehydratedRecord(meta: PersistedThreadMeta, globalDir: string | null): 
     turn: THREAD_TURN_IDLE,
     turnSince: Date.now(),
     steerStallTimer: null,
+    steerWire: Promise.resolve(),
+    unansweredSteers: new Map(),
+    returnedSteers: new Map(),
     stallTimer: null,
     agentActivityAt: Date.now(),
     unwatchedSince: null,
@@ -5484,6 +5816,25 @@ async function connectionFailureDetail(
       tail: ownsStderrTail ? await stderrTailDetail(record) : undefined,
     }),
   };
+}
+
+type OutgoingMessage = Pick<SteerMessage, 'content' | 'attachments' | 'shownAs' | 'resendOfSeq'>;
+
+type ReturnedSteerTranscript = 'shown' | 'not-shown';
+
+interface ReturnedSteer {
+  request: TurnRequestId;
+  transcript: ReturnedSteerTranscript;
+}
+
+function steerMessage(message: OutgoingMessage): SteerMessage {
+  const steer: SteerMessage = { content: message.content, ts: Date.now() };
+  if (message.shownAs !== undefined) steer.shownAs = message.shownAs;
+  if (message.attachments !== undefined && message.attachments.length > 0) {
+    steer.attachments = message.attachments;
+  }
+  if (message.resendOfSeq !== undefined) steer.resendOfSeq = message.resendOfSeq;
+  return steer;
 }
 
 function queuedFromSteer(steer: SteerMessage): QueuedMessage {

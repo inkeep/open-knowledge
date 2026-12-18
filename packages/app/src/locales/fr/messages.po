@@ -12923,6 +12923,9 @@ msgstr "Envoi du rapport"
 msgid "Sending…"
 msgstr "Envoi…"
 
+msgid "Sends this to the agent without stopping the current run"
+msgstr "Envoie ceci à l’agent sans arrêter l’exécution en cours"
+
 msgid "Sends when {agentName} is ready"
 msgstr "Sera envoyé quand {agentName} sera prêt"
 
@@ -13924,6 +13927,9 @@ msgstr "Arrêter"
 msgid "Stop (Esc)"
 msgstr "Arrêter (Échap)"
 
+msgid "Stop and send"
+msgstr "Arrêter et envoyer"
+
 msgid "Stop following {userName}"
 msgstr "Arrêter de suivre {userName}"
 
@@ -13996,8 +14002,8 @@ msgstr "Arrêt en cours"
 msgid "Stopping…"
 msgstr "Arrêt en cours…"
 
-msgid "Stops the current run and sends this instead"
-msgstr "Arrête l’exécution en cours et envoie ceci à la place"
+msgid "Stops the current run, including any running commands, and sends this instead"
+msgstr "Arrête l’exécution en cours, y compris les commandes en cours, et envoie ceci à la place"
 
 msgid "Storage"
 msgstr "Stockage"

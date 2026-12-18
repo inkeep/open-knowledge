@@ -51,7 +51,7 @@ export const ACP_THREAD_STATUS_RULES: Readonly<
   'turn-started': { to: 'running', from: 'any' },
   'permission-requested': { to: 'awaiting_permission', from: { only: ['running'] } },
   'permission-settled': { to: 'running', from: { only: ['awaiting_permission'] } },
-  'turn-ended': { to: 'ready', from: 'any' },
+  'turn-ended': { to: 'ready', from: { except: ['exited', 'error'] } },
   'launch-failed': { to: 'error', from: 'any' },
   'prompt-failed': { to: 'error', from: 'any' },
   'agent-exited': { to: 'exited', from: { except: ['error'] } },

@@ -15,6 +15,11 @@ describe('agent capabilities', () => {
     });
   });
 
+  it('lets a steer reach Antigravity as a second prompt in the running turn', () => {
+    expect(agentCapabilities('antigravity-acp')).toEqual({ steering: 'concurrent-prompt' });
+    expect(agentCapabilities('codex-acp').steering).toBeUndefined();
+  });
+
   it('picks the largest window any model in the catalog allows', () => {
     expect(
       largestContextWindow({
