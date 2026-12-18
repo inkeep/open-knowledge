@@ -1,5 +1,12 @@
 import { useLingui } from '@lingui/react/macro';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { Button } from '@/components/ui/base-button';
 import { guardFrameFocus } from './preview-frame-focus';
@@ -18,6 +25,7 @@ interface PreviewFrameProps {
   className?: string;
   frameRef?: RefObject<HTMLIFrameElement | null>;
   onLoad?: () => void;
+  onFrameReset?: () => void;
 }
 
 export function PreviewFrame(props: PreviewFrameProps) {
@@ -32,6 +40,7 @@ function GuardedPreviewFrame({
   className,
   frameRef,
   onLoad,
+  onFrameReset,
 }: PreviewFrameProps) {
   const { t } = useLingui();
   const fingerprint = previewRunFingerprint(authoredContent);
@@ -41,10 +50,21 @@ function GuardedPreviewFrame({
   });
   const runButton = useRef<HTMLButtonElement>(null);
   const runningWindow = useRef<Window | null>(null);
+  const pressPort = useRef<MessagePort | null>(null);
   const focusOnMount = useRef(false);
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   const [engaged, setEngaged] = useState(false);
   const engagedNow = useRef(false);
+  const clearFrame = useEffectEvent(() => onFrameReset?.());
+  const awaitingDocumentLoad = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!frame) return;
+    return () => {
+      pressPort.current?.close();
+      clearFrame();
+    };
+  }, [frame]);
 
   const setEngagement = (next: boolean) => {
     engagedNow.current = next;
@@ -54,7 +74,12 @@ function GuardedPreviewFrame({
   useEffect(() => {
     if (!frame) return;
     return guardFrameFocus(frame, {
+      pressPort: () => pressPort.current,
       isEngaged: () => engagedNow.current,
+      onEngage: () => {
+        engagedNow.current = true;
+        setEngaged(true);
+      },
       onLeave: () => {
         engagedNow.current = false;
         setEngaged(false);
@@ -108,7 +133,24 @@ function GuardedPreviewFrame({
   }
 
   return (
-    <div tabIndex={-1} className="relative size-full outline-none">
+    <div
+      tabIndex={-1}
+      className="relative size-full outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-[-2px]"
+    >
+      {engaged ? null : (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-10"
+          onClick={() => {
+            setEngagement(true);
+            frame?.focus();
+          }}
+        >
+          {t`Use preview`}
+        </Button>
+      )}
       <iframe
         ref={(element) => {
           if (frameRef) frameRef.current = element;
@@ -124,6 +166,7 @@ function GuardedPreviewFrame({
         referrerPolicy="no-referrer"
         tabIndex={engaged ? undefined : -1}
         className={className}
+        data-engaged={engaged || undefined}
         onLoad={(event) => {
           const element = event.currentTarget;
           const contentWindow = element.contentWindow;
@@ -132,28 +175,22 @@ function GuardedPreviewFrame({
             return;
           }
           if (contentWindow && runningWindow.current !== contentWindow) {
+            onFrameReset?.();
+            awaitingDocumentLoad.current = true;
             runningWindow.current = contentWindow;
             windowPreviewRunGuard().begin(fingerprint, () => element.isConnected);
-            contentWindow.postMessage(buildPreviewDocumentMessage(header + content), '*');
+            pressPort.current?.close();
+            const { port1, port2 } = new MessageChannel();
+            pressPort.current = port1;
+            contentWindow.postMessage(buildPreviewDocumentMessage(header + content), '*', [port2]);
+          } else if (awaitingDocumentLoad.current) {
+            awaitingDocumentLoad.current = false;
+          } else {
+            onFrameReset?.();
           }
           onLoad?.();
         }}
       />
-      {engaged ? null : (
-        <Button
-          type="button"
-          variant="ghost"
-          className="group/cover absolute inset-0 size-full items-end justify-end rounded-none border-0 bg-white/[0.01] p-2 hover:bg-white/[0.01] dark:hover:bg-white/[0.01] active:not-aria-[haspopup]:translate-y-0"
-          onClick={() => {
-            setEngagement(true);
-            frame?.focus();
-          }}
-        >
-          <span className="rounded-md bg-background/90 px-2 py-1 text-foreground text-xs opacity-0 shadow-sm transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100 [@media(hover:none)]:opacity-100">
-            {t`Click to use this preview`}
-          </span>
-        </Button>
-      )}
     </div>
   );
 }

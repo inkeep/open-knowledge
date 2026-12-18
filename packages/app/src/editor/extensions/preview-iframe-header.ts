@@ -39,6 +39,14 @@ export function buildPreviewDocumentMessage(html: string): PreviewDocumentMessag
   return { [PREVIEW_DOCUMENT_MESSAGE_KEY]: html };
 }
 
+const PREVIEW_LINK_MESSAGE_KEY = 'okPreviewLink';
+
+export function parsePreviewLinkMessage(data: unknown): string | null {
+  if (typeof data !== 'object' || data === null) return null;
+  const href = (data as Record<string, unknown>)[PREVIEW_LINK_MESSAGE_KEY];
+  return typeof href === 'string' ? href : null;
+}
+
 const PREVIEW_HEIGHT_MESSAGE_KEY = 'okPreviewHeight';
 
 export function parsePreviewHeightMessage(data: unknown): number | null {
@@ -122,6 +130,17 @@ function previewBootstrapScript(theme: PreviewTheme): string {
     `for(var n in k){applied.push(n);try{d.style.setProperty(n,k[n]);}catch(_e){}}` +
     `}` +
     `});` +
+    `document.addEventListener('click',function(e){` +
+    `var a=e.composedPath().find(function(n){return n.localName==='a'&&(n.hasAttribute('href')||n.hasAttribute('xlink:href'));});` +
+    `if(!a)return;` +
+    `var raw=a.getAttribute('href')??a.getAttribute('xlink:href');` +
+    `if(raw.startsWith('#'))return;` +
+    `if(raw.includes('#')){try{` +
+    `var url=new URL(raw,document.baseURI);` +
+    `if(url.href.split('#')[0]===location.href.split('#')[0])return;` +
+    `}catch{}}` +
+    `e.preventDefault();parent.postMessage({${PREVIEW_LINK_MESSAGE_KEY}:raw},'*');` +
+    `},true);` +
     `var raf;` +
     `function report(){` +
     `var b=document.body;if(!b)return;` +

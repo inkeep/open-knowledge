@@ -4,6 +4,61 @@
   <meta charset="UTF-8" />
 </head>
 <body>
-  <script>addEventListener('message', (e) => { if (e.source !== parent) return; if (location.protocol !== 'file:' && e.origin !== location.origin) return; const html = e.data?.okPreviewDocument; if (typeof html !== 'string') return; document.open(); document.write(`<!doctype html>${html}`); document.close(); });</script>
+  <script type="module">
+    let pendingTheme;
+    addEventListener('message', (e) => {
+      if (e.source !== parent) return;
+      if (location.protocol !== 'file:' && e.origin !== location.origin) return;
+      if (e.data?.okPreviewTheme || e.data?.okPreviewTokens) pendingTheme = e.data;
+      const html = e.data?.okPreviewDocument;
+      if (typeof html !== 'string') return;
+      const port = e.ports[0];
+      setTimeout(() => {
+        document.open();
+        if (port) {
+          const send = port.postMessage.bind(port);
+          const now = performance.now.bind(performance);
+          const origin = performance.timeOrigin;
+          const activation = navigator.userActivation;
+          const active = activation
+            ? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(activation), 'isActive').get.bind(activation)
+            : () => false;
+          const focused = Object.getOwnPropertyDescriptor(Document.prototype, 'activeElement').get.bind(document);
+          const nodeName = Function.call.bind(Object.getOwnPropertyDescriptor(Node.prototype, 'nodeName').get);
+          const later = setTimeout.bind(window);
+          let pressedAt = 0;
+          let consumed = false;
+          const rearm = () => {
+            if (active()) later(rearm, 200);
+            else consumed = false;
+          };
+          const consume = () => {
+            if (consumed) return;
+            consumed = true;
+            later(rearm, 200);
+          };
+          const onPress = (event) => {
+            if (!event.isTrusted) return;
+            pressedAt = origin + now();
+            consume();
+          };
+          addEventListener('pointerdown', onPress, { capture: true, passive: true });
+          addEventListener('touchstart', onPress, { capture: true, passive: true });
+          port.onmessage = () => {
+            const element = focused();
+            if (!consumed && active() && element && nodeName(element) === 'IFRAME') {
+              pressedAt = origin + now();
+              consume();
+            }
+            send(pressedAt);
+            pressedAt = 0;
+          };
+        }
+        document.write(`<!doctype html>${html}`);
+        document.close();
+        if (pendingTheme) dispatchEvent(new MessageEvent('message', { source: parent, data: pendingTheme }));
+      }, 0);
+    });
+  </script>
 </body>
 </html>

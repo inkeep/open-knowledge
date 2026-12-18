@@ -2106,6 +2106,11 @@ section[data-editor-pane-id] {
   border-top-right-radius: 0.5rem;
 }
 
+.ok-codeblock-preview-frame[data-engaged] {
+  outline: 2px solid color-mix(in oklab, var(--ring) 60%, transparent);
+  outline-offset: -2px;
+}
+
 .ok-codeblock-preview-frame {
   display: block;
   width: 100%;

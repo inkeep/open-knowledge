@@ -3731,9 +3731,6 @@ msgstr "CLI + Habilidad"
 msgid "Click to expand"
 msgstr "Haz clic para expandir"
 
-msgid "Click to use this preview"
-msgstr "Haz clic para usar esta vista previa"
-
 msgid "Clocking out."
 msgstr "Fin de la jornada."
 
@@ -17314,6 +17311,9 @@ msgstr "Usa solo letras minúsculas, números y guiones"
 
 msgid "Use one slash between folder names."
 msgstr "Usa una sola barra entre los nombres de carpeta."
+
+msgid "Use preview"
+msgstr "Usar vista previa"
 
 msgid "Use the arrow keys to move between items, and Enter to open one."
 msgstr "Usa las teclas de flecha para moverte entre los elementos y Enter para abrir uno."

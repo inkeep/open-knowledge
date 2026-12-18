@@ -148,6 +148,91 @@ test('a clicked preview takes the keyboard, and is stopped when it grabs focus a
   await expect(frame).toBeFocused();
 });
 
+test('a click into a nested preview engages it, but scripted refocus cannot reuse the activation', async ({
+  page,
+  api,
+}) => {
+  const name = `nested-preview-${randomUUID().slice(0, 8)}`;
+  await page.route('https://embed.example/child', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<input aria-label="Nested field">',
+    }),
+  );
+  await api.seedDocs([
+    {
+      name,
+      markdown: [
+        '```html preview',
+        '<iframe src="https://embed.example/child"></iframe>',
+        '<script>addEventListener("message", e => { if (e.data === "grab") document.querySelector("iframe").focus() })</script>',
+        '```',
+        '',
+        'Editor text',
+      ].join('\n'),
+    },
+  ]);
+  await page.goto(`/#/${name}.md`);
+  await waitForActiveProviderSynced(page);
+  const outer = page.locator('iframe[title="HTML preview"]');
+  const input = outer.contentFrame().frameLocator('iframe').getByRole('textbox');
+  await input.click();
+  await expect(outer).toHaveAttribute('data-engaged', 'true');
+  await page.keyboard.type('inside');
+  await expect(input).toHaveValue('inside');
+  const editor = page.locator('.ProseMirror:not(.composer-prosemirror)');
+  await editor.getByText('Editor text').click();
+  await page.keyboard.type('x');
+  await outer.evaluate((frame: HTMLIFrameElement) => frame.contentWindow?.postMessage('grab', '*'));
+  await expect(outer).toHaveCount(0);
+  await expect(editor).toBeFocused();
+});
+
+test('Edit source has an independent link bar for its own preview', async ({ page, api }) => {
+  const name = `html-preview-modal-${randomUUID().slice(0, 8)}`;
+  const markdown = [
+    '```html preview',
+    '<a href="https://docs.example/guide">Guide</a>',
+    '```',
+  ].join('\n');
+  await api.seedDocs([{ name, markdown }]);
+  await page.goto(`/#/${name}.md`);
+  await waitForActiveProviderSynced(page);
+  const block = page.locator('.ok-codeblock');
+  await block.hover();
+  await block.getByTestId('ok-codeblock-edit-btn').click();
+  const preview = page.getByTestId('ok-code-preview-edit-modal-preview');
+  await preview.frameLocator('iframe').getByRole('link', { name: 'Guide' }).click();
+  await expect(preview.getByText('docs.example')).toBeVisible();
+  await expect(block.getByText('External link', { exact: true })).toHaveCount(0);
+  await preview.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(preview.getByText('docs.example')).toHaveCount(0);
+});
+
+test.describe('touch input inside the sandbox', () => {
+  test.use({ hasTouch: true });
+
+  test('a tap enters the preview but a synthetic touch cannot authorize focus', async ({
+    page,
+    api,
+  }) => {
+    const preview = await openFocusGrabbingPreview(page, api);
+    const frame = page.locator('iframe[title="HTML preview"]');
+    const input = page.frameLocator('iframe[title="HTML preview"]').locator('#trap');
+    await preview.paragraph.tap();
+    await page.keyboard.type('x');
+    await input.tap();
+    await expect(frame).toHaveAttribute('data-engaged', 'true');
+    await page.keyboard.type('abc');
+    await expect(input).toHaveValue('abc');
+    await preview.paragraph.tap();
+    await input.dispatchEvent('touchstart');
+    await preview.grabFocus();
+    await expect(frame).toHaveCount(0);
+    await expect(preview.editor).toBeFocused();
+  });
+});
+
 test('a content file at the frame page path does not replace the bundled frame page', async ({
   page,
   api,

@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
@@ -15,6 +15,7 @@ const FOCUS_GRABBING_PAGE = [
   '<input id="trap" aria-label="trap">',
   '<div style="height: 2000px"></div>',
   '<script>',
+  "Object.defineProperty(Event.prototype, 'timeStamp', {get: () => 1e12});",
   "addEventListener('scroll', () => parent.postMessage({ previewScrollY: scrollY }, '*'));",
   "document.addEventListener('pointerdown', () => parent.postMessage({ previewPointerDown: true }, '*'));",
   "addEventListener('message', (event) => {",
@@ -34,7 +35,7 @@ const FOCUS_GRABBING_PAGE = [
   '</script>',
 ].join('\n');
 
-const COVER_NAME = 'Click to use this preview';
+const ENTRY_NAME = 'Use preview';
 const STOPPED_MESSAGE =
   'This preview took the keyboard while it was not in use, so it was stopped.';
 
@@ -124,8 +125,9 @@ function renderStoppedPreview() {
 async function engageFromField(watch: FrameWatch) {
   const { field, container } = await renderGrabbingPreview(watch);
   field.focus();
-  await userEvent.click(screen.getByRole('button', { name: COVER_NAME }));
   const frame = currentFrame(container);
+  await userEvent.click(frame);
+  await expect.poll(() => frame.tabIndex, { timeout: 5_000 }).toBe(0);
   expect(document.activeElement).toBe(frame);
   return { field, container, frame };
 }
@@ -175,17 +177,17 @@ describe('PreviewFrame keyboard focus', () => {
     expect(watch.frameKeys).toEqual([]);
   });
 
-  test('gives the preview the keyboard after a click on its cover, and stops it when it grabs focus after the person left', async () => {
+  test('gives the preview the keyboard after the first click, and stops it when it grabs focus after the person left', async () => {
     watch = watchFrame();
     const { field, container } = await renderGrabbingPreview(watch);
     field.focus();
 
     const frame = currentFrame(container);
-    const previewArea = frame.parentElement;
-    if (!previewArea) throw new Error('Expected the preview frame to be mounted');
-    await userEvent.click(previewArea);
+    await userEvent.click(frame);
+    await expect.poll(() => watch?.pointerDowns(), { timeout: 5_000 }).toBe(1);
+    await expect.poll(() => frame.tabIndex, { timeout: 5_000 }).toBe(0);
     expect(document.activeElement).toBe(frame);
-    expect(screen.queryByRole('button', { name: COVER_NAME })).toBeNull();
+    expect(screen.queryByRole('button', { name: ENTRY_NAME })).toBeNull();
     await grabFocus(watch, frame);
     await userEvent.keyboard('abc');
     await expect.poll(() => watch?.frameKeys, { timeout: 5_000 }).toEqual(['a', 'b', 'c']);
@@ -218,7 +220,7 @@ describe('PreviewFrame keyboard focus', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Run preview' }));
     await expect.poll(() => watch?.ready(), { timeout: 5_000 }).toBe(readyBefore + 1);
     expect(document.activeElement).toBe(currentFrame(remounted.container));
-    expect(screen.queryByRole('button', { name: COVER_NAME })).toBeNull();
+    expect(screen.queryByRole('button', { name: ENTRY_NAME })).toBeNull();
 
     cleanup();
     const afterRun = renderStoppedPreview();
@@ -249,8 +251,8 @@ describe('PreviewFrame keyboard focus', () => {
     const editor = screen.getByTestId('containing-editor');
     editor.focus();
 
-    await userEvent.click(screen.getByRole('button', { name: COVER_NAME }));
     const frame = currentFrame(container);
+    await userEvent.click(frame);
     await grabFocus(watch, frame);
     await userEvent.keyboard('abc');
     await expect.poll(() => watch?.frameKeys, { timeout: 5_000 }).toEqual(['a', 'b', 'c']);
@@ -268,8 +270,8 @@ describe('PreviewFrame keyboard focus', () => {
     await expect.poll(() => watch?.ready(), { timeout: 5_000 }).toBe(2);
     field.focus();
 
-    await userEvent.click(within(container).getByRole('button', { name: COVER_NAME }));
     const frame = currentFrame(container);
+    await userEvent.click(frame);
     await grabFocus(watch, frame);
     await userEvent.keyboard('abc');
     await expect.poll(() => watch?.frameKeys, { timeout: 5_000 }).toEqual(['a', 'b', 'c']);
@@ -282,7 +284,7 @@ describe('PreviewFrame keyboard focus', () => {
     expect(other.container.querySelector('iframe')).toBeNull();
   });
 
-  test('a press outside that moves no focus puts the cover back and takes the keyboard off the preview', async () => {
+  test('a press outside that moves no focus takes the keyboard off the preview', async () => {
     watch = watchFrame();
     const { frame } = await engageFromField(watch);
     const inert = document.createElement('div');
@@ -295,7 +297,7 @@ describe('PreviewFrame keyboard focus', () => {
     await nextTask();
     await nextTask();
 
-    expect(screen.getByRole('button', { name: COVER_NAME })).toBeTruthy();
+    expect(screen.getByRole('button', { name: ENTRY_NAME })).toBeTruthy();
     expect(document.activeElement).not.toBe(frame);
     expect(screen.queryByText(STOPPED_MESSAGE)).toBeNull();
   });
@@ -309,11 +311,11 @@ describe('PreviewFrame keyboard focus', () => {
     await nextTask();
 
     expect(document.activeElement).toBe(frame);
-    expect(screen.queryByRole('button', { name: COVER_NAME })).toBeNull();
+    expect(screen.queryByRole('button', { name: ENTRY_NAME })).toBeNull();
     expect(screen.queryByText(STOPPED_MESSAGE)).toBeNull();
   });
 
-  test('scrolls the preview with the wheel only once it is in use', async () => {
+  test('scrolls the preview with the wheel without a preliminary click', async () => {
     watch = watchFrame();
     const readyBefore = watch.ready();
     const { container } = renderWithI18n(
@@ -332,49 +334,87 @@ describe('PreviewFrame keyboard focus', () => {
     const scrollingPage = screen.getByTestId('scrolling-page');
     const frame = currentFrame(container);
 
-    await userEvent.wheel(screen.getByRole('button', { name: COVER_NAME }), { delta: { y: 80 } });
-    await expect.poll(() => scrollingPage.scrollTop, { timeout: 5_000 }).toBeGreaterThan(0);
     await settleFrame(watch, frame);
-    expect(watch.scrollY()).toBe(0);
-
-    await userEvent.click(screen.getByRole('button', { name: COVER_NAME }));
     const pageScrollBefore = scrollingPage.scrollTop;
     await userEvent.wheel(frame, { delta: { y: 600 } });
     await expect.poll(() => watch?.scrollY(), { timeout: 5_000 }).toBeGreaterThan(0);
     expect(scrollingPage.scrollTop).toBe(pageScrollBefore);
   });
 
-  test('a cover that comes back after the person leaves catches the next click', async () => {
+  test('clicks reach the frame immediately even after leaving and returning', async () => {
     watch = watchFrame();
     const { field, frame } = await engageFromField(watch);
     await userEvent.click(field);
-
-    await userEvent.click(screen.getByRole('button', { name: COVER_NAME }));
-    await grabFocus(watch, frame);
-
-    expect(document.activeElement).toBe(frame);
-    expect(watch.pointerDowns()).toBe(0);
-
     await userEvent.click(frame);
-    await expect.poll(() => watch?.pointerDowns(), { timeout: 5_000 }).toBe(1);
+    await expect.poll(() => watch?.pointerDowns(), { timeout: 5_000 }).toBe(2);
+    expect(document.activeElement).toBe(frame);
   });
 
-  test('Tab from the page reaches the cover, not the preview', async () => {
+  test('hovering through a typing pause cannot reuse a press with a forged timestamp', async () => {
+    watch = watchFrame();
+    const { field, frame } = await engageFromField(watch);
+    await userEvent.click(field);
+    await userEvent.hover(frame);
+    await userEvent.keyboard('a');
+    expect(field.value).toBe('a');
+    const typed = performance.now();
+    await expect.poll(() => performance.now() - typed, { timeout: 5_000 }).toBeGreaterThan(300);
+    await grabFocus(watch, frame);
+    await screen.findByText(STOPPED_MESSAGE);
+    expect(document.activeElement).toBe(field);
+  });
+
+  test('moving the pointer aside keeps the keyboard inside a clicked preview', async () => {
+    watch = watchFrame();
+    const { field, frame } = await engageFromField(watch);
+    await userEvent.hover(field);
+    await userEvent.keyboard('abc');
+    await expect.poll(() => watch?.frameKeys, { timeout: 5_000 }).toEqual(['a', 'b', 'c']);
+    expect(document.activeElement).toBe(frame);
+    expect(field.value).toBe('');
+  });
+
+  test('a modifier held during the first click is not mistaken for typing', async () => {
+    watch = watchFrame();
+    const { field, container } = await renderGrabbingPreview(watch);
+    const frame = currentFrame(container);
+    await userEvent.click(field);
+    await userEvent.click(frame, { modifiers: ['Shift'] });
+    await expect.poll(() => frame.tabIndex, { timeout: 5_000 }).toBe(0);
+    expect(document.activeElement).toBe(frame);
+  });
+
+  test('stops a hovering preview that grabs focus during page typing', async () => {
+    watch = watchFrame();
+    const { field, container } = await renderGrabbingPreview(watch);
+    const frame = currentFrame(container);
+    await userEvent.click(field);
+    await userEvent.hover(frame);
+    await userEvent.keyboard('a');
+    expect(field.value).toBe('a');
+    frame.focus();
+    expect(document.activeElement).toBe(frame);
+    await screen.findByText(STOPPED_MESSAGE);
+    expect(document.activeElement).toBe(field);
+    expect(frame.isConnected).toBe(false);
+  });
+
+  test('Tab from the page reaches the keyboard entry, not the preview', async () => {
     watch = watchFrame();
     const { field } = await renderGrabbingPreview(watch);
     field.focus();
 
     await userEvent.keyboard('{Tab}');
 
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: COVER_NAME }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: ENTRY_NAME }));
   });
 
-  test('enters the preview from the keyboard through its cover', async () => {
+  test('enters the preview from the keyboard through the entry button', async () => {
     watch = watchFrame();
     const { field, container } = await renderGrabbingPreview(watch);
     field.focus();
 
-    screen.getByRole('button', { name: COVER_NAME }).focus();
+    screen.getByRole('button', { name: ENTRY_NAME }).focus();
     await userEvent.keyboard('{Enter}');
     expect(document.activeElement).toBe(currentFrame(container));
     await userEvent.keyboard('q');

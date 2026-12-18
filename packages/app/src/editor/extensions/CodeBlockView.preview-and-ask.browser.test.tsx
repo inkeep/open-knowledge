@@ -1,9 +1,11 @@
 import { parseDeviceBrainId } from '@inkeep/openknowledge-core/names';
-import { act, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, waitFor, within } from '@testing-library/react';
 import type { NodeViewProps } from '@tiptap/core';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { subscribeStartComment } from '@/comments/thread-bus';
 import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
+import { paneVisibilityStore } from '@/lib/pane-visibility-store';
 import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { CodeBlockView } from './CodeBlockView';
 
@@ -20,11 +22,11 @@ function makeEditor(): NodeViewProps['editor'] {
   } as unknown as NodeViewProps['editor'];
 }
 
-function makeProps(textContent = '<div id="probe">hello</div>'): NodeViewProps {
+function makeProps(textContent = '<div id="probe">hello</div>', meta = 'preview'): NodeViewProps {
   return {
     editor: makeEditor(),
     node: {
-      attrs: { language: 'html', meta: 'preview' },
+      attrs: { language: 'html', meta },
       textContent,
     },
     getPos: () => 0,
@@ -46,6 +48,209 @@ function renderPostedPreviewDocument(content?: string): string {
   expect(typeof posted?.okPreviewDocument).toBe('string');
   return posted?.okPreviewDocument as string;
 }
+
+describe('HTML preview links', () => {
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  async function preview(href: string) {
+    const messages: unknown[] = [];
+    const onMessage = (e: MessageEvent) => {
+      if (e.source === frame.contentWindow) messages.push(e.data);
+    };
+    const html = `<a style="display:grid;place-items:center;height:130px" href="${href}"><span>Read the guide</span></a>
+      <div style="height:1000px"></div><div id="end">End</div>
+      <script>
+        addEventListener('scroll', () => parent.postMessage('scrolled', '*'));
+        document.addEventListener('click', e => parent.postMessage(e.defaultPrevented, '*'));
+        parent.postMessage('ready', '*');
+      </script>`;
+    const view = renderWithI18n(
+      <div className="ProseMirror" style={{ width: 550, maxWidth: '100%' }}>
+        <CodeBlockView {...makeProps(html, 'preview h=160px')} />
+      </div>,
+    );
+    const frame = view.container.querySelector('iframe');
+    if (!frame) throw new Error('Expected preview');
+    window.addEventListener('message', onMessage);
+    try {
+      await expect.poll(() => messages, { timeout: 5_000 }).toContain('ready');
+      await userEvent.click(frame, { position: { x: 100, y: 65 } });
+      await expect.poll(() => messages, { timeout: 5_000 }).toContain(href !== '#end');
+      if (href === '#end')
+        await expect.poll(() => messages, { timeout: 5_000 }).toContain('scrolled');
+    } finally {
+      window.removeEventListener('message', onMessage);
+    }
+    return { ...view, frame };
+  }
+
+  test('the first click offers the real external host and only a fresh press can open it', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const { container, frame } = await preview('https://trusted.test@docs.example/guide');
+    const bar = (await within(container).findByText('External link')).closest('[role=status]');
+    if (!(bar instanceof HTMLElement)) throw new Error('Expected link bar');
+    expect(bar.textContent).toContain('docs.example');
+    expect(bar.textContent).not.toContain('trusted.test');
+    expect(document.activeElement).toBe(frame);
+    const button = within(bar).getByRole('button', { name: 'Open' });
+    fireEvent(document, new Event('visibilitychange'));
+    fireEvent.pointerDown(button);
+    await expect.poll(() => button.getAttribute('aria-disabled'), { timeout: 5_000 }).toBe('false');
+    fireEvent.click(button);
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.pointerDown(button);
+    fireEvent(
+      window,
+      new MessageEvent('message', {
+        source: frame.contentWindow,
+        data: { okPreviewLink: 'https://new.example' },
+      }),
+    );
+    const next = await within(container).findByText('new.example');
+    const nextBar = next.closest('[role=status]');
+    if (!(nextBar instanceof HTMLElement)) throw new Error('Expected link bar');
+    const nextButton = within(nextBar).getByRole('button', { name: 'Open' });
+    fireEvent.click(nextButton);
+    expect(open).not.toHaveBeenCalled();
+    await expect
+      .poll(() => nextButton.getAttribute('aria-disabled'), { timeout: 5_000 })
+      .toBe('false');
+    await userEvent.click(nextButton);
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      'https://new.example/',
+      '_blank',
+      'noopener,noreferrer',
+    );
+    expect(nextBar.isConnected).toBe(false);
+    expect(document.activeElement).toBe(frame.parentElement);
+  });
+
+  test('copies the canonical URL, ignores other windows and clears stale offers', async () => {
+    const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const { container, frame, rerender } = await preview('https://EXAMPLE.org:443/a b');
+    const offer = (source: Window | null) =>
+      fireEvent(
+        window,
+        new MessageEvent('message', {
+          source,
+          data: { okPreviewLink: 'https://other.example/' },
+        }),
+      );
+    const bar = (await within(container).findByText('External link')).closest('[role=status]');
+    if (!(bar instanceof HTMLElement)) throw new Error('Expected link bar');
+    offer(window);
+    await userEvent.click(within(bar).getByRole('button', { name: 'Copy' }));
+    expect(copy).toHaveBeenCalledWith('https://example.org/a%20b');
+    await userEvent.click(within(bar).getByRole('button', { name: 'Dismiss' }));
+    expect(bar.isConnected).toBe(false);
+    expect(document.activeElement).toBe(frame.parentElement);
+    offer(frame.contentWindow);
+    expect(within(container).getByText('other.example')).toBeTruthy();
+    fireEvent.load(frame);
+    expect(within(container).queryByText('other.example')).toBeNull();
+    offer(frame.contentWindow);
+    expect(within(container).getByText('other.example')).toBeTruthy();
+    rerender(
+      <div className="ProseMirror">
+        <CodeBlockView {...makeProps()} />
+      </div>,
+    );
+    expect(within(container).queryByText('other.example')).toBeNull();
+  });
+
+  test('keeps a link offered before the document load and requires visible dwell for virtual clicks', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const { container } = renderWithI18n(
+      <CodeBlockView
+        {...makeProps(`<script>
+        parent.postMessage({ okPreviewLink: 'https://docs.example/' }, '*');
+        addEventListener('load', () => parent.postMessage({okPreviewCspViolation: {blocked: [{directive: 'img-src', uri: 'test-asset'}]}}, '*'));
+      </script>`)}
+      />,
+    );
+    await within(container).findByText('test-asset', {}, { timeout: 5_000 });
+    const button = await within(container).findByRole('button', { name: 'Open' });
+    button.scrollIntoView({ block: 'center' });
+    await expect.poll(() => button.getAttribute('aria-disabled'), { timeout: 5_000 }).toBe('false');
+    container.style.visibility = 'hidden';
+    container.style.transform = 'translateY(200vh)';
+    await expect.poll(() => button.getAttribute('aria-disabled'), { timeout: 5_000 }).toBe('true');
+    container.style.transform = '';
+    container.style.visibility = '';
+    fireEvent.click(button);
+    expect(open).not.toHaveBeenCalled();
+    await expect.poll(() => button.getAttribute('aria-disabled'), { timeout: 5_000 }).toBe('false');
+    fireEvent.click(button);
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      'https://docs.example/',
+      '_blank',
+      'noopener,noreferrer',
+    );
+  });
+
+  test('an editor cover resets dwell and a long manual copy fallback does not hide Open', async () => {
+    const initial = paneVisibilityStore.getSnapshot();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(document, 'execCommand').mockReturnValue(false);
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(
+      new DOMException('Denied', 'NotAllowedError'),
+    );
+    const { container } = await preview(`https://example.org/${'a'.repeat(4096)}`);
+    const open = await within(container).findByRole('button', { name: 'Open' });
+    const ready = () => open.getAttribute('aria-disabled');
+    await expect.poll(ready, { timeout: 5000 }).toBe('false');
+    try {
+      act(() =>
+        paneVisibilityStore.publish({ ...initial, editor: { open: true, onScreen: false } }),
+      );
+      expect(ready()).toBe('true');
+    } finally {
+      act(() => paneVisibilityStore.publish(initial));
+    }
+    expect(ready()).toBe('true');
+    const copy = within(container).getByRole('button', { name: 'Copy', exact: true });
+    await userEvent.click(copy);
+    await within(copy).findByText("Couldn't copy");
+    open.scrollIntoView({ block: 'center' });
+    await expect.poll(ready, { timeout: 5000 }).toBe('false');
+  });
+
+  test('hiding the document cancels keyboard approval and repeats cannot renew it', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const { container } = await preview('https://example.org/');
+    const button = await within(container).findByRole('button', { name: 'Open' });
+    await expect.poll(() => button.getAttribute('aria-disabled'), { timeout: 5_000 }).toBe('false');
+    fireEvent.keyDown(button, { key: ' ' });
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    fireEvent(document, new Event('visibilitychange'));
+    visibility.mockReturnValue('visible');
+    fireEvent(document, new Event('visibilitychange'));
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    await expect.poll(() => button.getAttribute('aria-disabled'), { timeout: 5_000 }).toBe('false');
+    fireEvent.keyDown(button, { key: ' ', repeat: true });
+    fireEvent.click(button);
+    expect(open).not.toHaveBeenCalled();
+    button.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      'https://example.org/',
+      '_blank',
+      'noopener,noreferrer',
+    );
+  });
+
+  test.each(['#end', 'http://127.0.0.1/', 'javascript:void(0)', '../relative'])(
+    'keeps %s in the preview without offering Open',
+    async (href) => {
+      const { container, frame } = await preview(href);
+      expect(frame.isConnected).toBe(true);
+      expect(within(container).queryByText('External link')).toBeNull();
+    },
+  );
+});
 
 describe('CodeBlockView preview-CSP wiring', () => {
   afterEach(() => {

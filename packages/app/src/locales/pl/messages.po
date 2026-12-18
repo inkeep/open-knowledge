@@ -3731,9 +3731,6 @@ msgstr "CLI + Umiejętność"
 msgid "Click to expand"
 msgstr "Kliknij, aby rozwinąć"
 
-msgid "Click to use this preview"
-msgstr "Kliknij, aby użyć tego podglądu"
-
 msgid "Clocking out."
 msgstr "Fajrant."
 
@@ -17314,6 +17311,9 @@ msgstr "Używaj wyłącznie małych liter, cyfr i myślników"
 
 msgid "Use one slash between folder names."
 msgstr "Między nazwami folderów użyj jednego ukośnika."
+
+msgid "Use preview"
+msgstr "Użyj podglądu"
 
 msgid "Use the arrow keys to move between items, and Enter to open one."
 msgstr "Użyj klawiszy strzałek, aby przechodzić między elementami, i klawisza Enter, aby otworzyć jeden z nich."

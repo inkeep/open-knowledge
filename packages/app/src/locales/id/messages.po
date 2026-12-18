@@ -3731,9 +3731,6 @@ msgstr "CLI + Keterampilan"
 msgid "Click to expand"
 msgstr "Klik untuk membuka"
 
-msgid "Click to use this preview"
-msgstr "Klik untuk menggunakan pratinjau ini"
-
 msgid "Clocking out."
 msgstr "Waktunya pulang."
 
@@ -17314,6 +17311,9 @@ msgstr "Pakai hanya huruf kecil, angka, dan tanda hubung"
 
 msgid "Use one slash between folder names."
 msgstr "Gunakan satu garis miring di antara nama folder."
+
+msgid "Use preview"
+msgstr "Gunakan pratinjau"
 
 msgid "Use the arrow keys to move between items, and Enter to open one."
 msgstr "Gunakan tombol panah untuk berpindah antar item, dan Enter untuk membuka salah satunya."

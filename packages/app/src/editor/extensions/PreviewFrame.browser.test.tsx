@@ -30,6 +30,60 @@ describe('PreviewFrame document hand-off', () => {
     }
   });
 
+  test('applies a theme sent immediately after the document handoff', async () => {
+    let dark: boolean | undefined;
+    const report = (event: MessageEvent) => {
+      if (typeof event.data?.dark === 'boolean') dark = event.data.dark;
+    };
+    const frameRef = { current: null as HTMLIFrameElement | null };
+    let sent = false;
+    window.addEventListener('message', report);
+    try {
+      renderWithI18n(
+        <PreviewFrame
+          frameRef={frameRef}
+          header={buildPreviewIframeHeader('light')}
+          title="HTML preview"
+          onLoad={() => {
+            if (sent) return;
+            sent = true;
+            frameRef.current?.contentWindow?.postMessage({ okPreviewTheme: 'dark' }, '*');
+          }}
+          content={`<script>
+            addEventListener('message', () => parent.postMessage({dark: document.documentElement.classList.contains('dark')}, '*'));
+          </script>`}
+        />,
+      );
+      await expect.poll(() => dark, { timeout: 5_000 }).toBe(true);
+    } finally {
+      window.removeEventListener('message', report);
+    }
+  });
+
+  test('inline author code cannot obtain the private press port from the handoff event', async () => {
+    let exposed: boolean | undefined;
+    const report = (event: MessageEvent) => {
+      if (typeof event.data?.pressPortExposed === 'boolean') exposed = event.data.pressPortExposed;
+    };
+    window.addEventListener('message', report);
+    try {
+      renderWithI18n(
+        <PreviewFrame
+          header={buildPreviewIframeHeader('light')}
+          title="HTML preview"
+          content={`<script>
+            const port = window.event?.ports?.[0];
+            port?.postMessage(performance.timeOrigin + performance.now());
+            parent.postMessage({pressPortExposed: Boolean(port)}, '*');
+          </script>`}
+        />,
+      );
+      await expect.poll(() => exposed, { timeout: 5_000 }).toBe(false);
+    } finally {
+      window.removeEventListener('message', report);
+    }
+  });
+
   test('renders initial HTML once per mount and never posts HTML to a navigated page', async () => {
     const targetUrl = crossOriginLoopbackUrl(TARGET_PATH);
     await commands.servePathBytes({
@@ -72,11 +126,10 @@ describe('PreviewFrame document hand-off', () => {
     try {
       const content = [
         `<p id="secret">${SECRET_MARKER}</p>`,
-        `<a id="nav" href="${targetUrl}">External site</a>`,
         '<script>',
         "addEventListener('message', (event) => {",
-        '  if (event.data && event.data.previewTriggerClick === true) {',
-        "    document.getElementById('nav').click();",
+        '  if (event.data && event.data.previewNavigate === true) {',
+        `    location.assign(${JSON.stringify(targetUrl)});`,
         '  }',
         '});',
         "parent.postMessage({ previewInitialRendered: document.getElementById('secret').textContent }, '*');",
@@ -103,7 +156,7 @@ describe('PreviewFrame document hand-off', () => {
       expect(iframe).not.toBeNull();
 
       const loadsBeforeNavigation = loadEvents;
-      iframe?.contentWindow?.postMessage({ previewTriggerClick: true }, '*');
+      iframe?.contentWindow?.postMessage({ previewNavigate: true }, '*');
 
       await expect
         .poll(() => targetLoaded && loadEvents > loadsBeforeNavigation, { timeout: 5_000 })

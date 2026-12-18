@@ -3731,9 +3731,6 @@ msgstr "CLI + المهارة"
 msgid "Click to expand"
 msgstr "انقر للتوسيع"
 
-msgid "Click to use this preview"
-msgstr "انقر لاستخدام هذه المعاينة"
-
 msgid "Clocking out."
 msgstr "انتهى الدوام."
 
@@ -17314,6 +17311,9 @@ msgstr "استخدم الحروف الصغيرة والأرقام والشرطا
 
 msgid "Use one slash between folder names."
 msgstr "استخدم شرطة مائلة واحدة بين أسماء المجلدات."
+
+msgid "Use preview"
+msgstr "استخدام المعاينة"
 
 msgid "Use the arrow keys to move between items, and Enter to open one."
 msgstr "استخدم مفاتيح الأسهم للتنقل بين العناصر، ومفتاح Enter لفتح أحدها."
