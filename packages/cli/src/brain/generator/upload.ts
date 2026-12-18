@@ -19,7 +19,7 @@ export function cloudUploadCommand(deps: {
 }): Command {
   return new Command('upload')
     .description(
-      'Upload any local file, up to the per-file upload limit (100 MiB by default), to a Cloud brain and print its path; a .md or .mdx file becomes a page, and a code, config, text or diagram file a text document. Run upload --help for its options.',
+      'Upload any local file to a cloud brain and print its path. We recommend files of 100 MB or less. The per-file upload limit depends on the server your account uses. Run upload --help for options and file types.',
     )
     .helpOption(false)
     .allowUnknownOption()
