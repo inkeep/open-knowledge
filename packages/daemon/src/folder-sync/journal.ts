@@ -533,6 +533,12 @@ export class FolderSyncJournal {
     this.#updateOperation(batchKey, position, 'local_phase = ?', "local_phase = 'pending'", phase);
   }
 
+  markDelivered(batchKey: string, positions: readonly number[]): void {
+    this.#transaction(() => {
+      for (const position of positions) this.markLocalPhase(batchKey, position, 'not-required');
+    });
+  }
+
   markAcknowledged(batchKey: string): void {
     this.#updateBatch(batchKey, "state = 'acknowledged'");
     this.#pruneAcknowledged();

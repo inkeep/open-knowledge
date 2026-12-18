@@ -303,6 +303,7 @@ import {
   type FailureClassification,
   type FailureInjector,
   type FailureSite,
+  FolderSyncNotReadyError,
   FolderSyncOperationFailedError,
   FolderSyncOutcomeUnknownError,
   FolderSyncUnknownRefusalError,
@@ -339,6 +340,7 @@ import {
 } from './folder-scope.ts';
 import {
   type ConditionalCreateOutcome,
+  type InitialCreateResult,
   pagePathRefusal,
 } from './folder-sync/document-operations.ts';
 import {
@@ -1146,6 +1148,7 @@ function unsendableModeChangeReason(error: unknown): string | null {
 }
 
 const INITIAL_SCAN_CHUNK = 100;
+const INITIAL_CREATE_GROUP = 12;
 
 const HEAL_MAX_PER_TICK = 32;
 
@@ -1259,6 +1262,12 @@ type RecoveryPass = 'all' | 'before-inventory' | 'publications';
 type StoppedWrite = 'held' | 'path-refused' | 'safety-held' | 'disk-full';
 
 type MaterializeOutcome = 'written' | 'quarantined' | StoppedWrite;
+
+type InitialPage = LocalCreate & {
+  readonly docId: string;
+  readonly relPath: AdmittedDocumentPath;
+  readonly permit: SafetyPermit;
+};
 
 type MintOutcome = 'created' | 'adopted' | 'conflict';
 
@@ -6889,7 +6898,16 @@ export class SyncCoordinator {
       async (span) => {
         const ops = await this.#classify(nonEcho);
         span.setAttributes({ 'batch.ops': ops.length });
+        const pending = new Map<string, InitialPage>();
         for (const [index, op] of ops.entries()) {
+          if (
+            pending.size > 0 &&
+            (pending.size >= INITIAL_CREATE_GROUP ||
+              op.kind !== 'create' ||
+              pending.has(cloudNameFold(op.toPath)) ||
+              textSiblingOfPage(op.toPath) !== undefined)
+          )
+            await this.#publishInitialPages(pending);
           if (this.#stopRequested()) break;
           if (this.#deferWhileHeld('local-change')) {
             this.#carryOps(ops.slice(index));
@@ -6928,11 +6946,20 @@ export class SyncCoordinator {
               continue;
             }
             this.#injectFailure('batch-op', target);
-            await this.#dispatch(
-              op,
-              target,
-              op.kind === 'edit' ? (reads.get(op.docId)?.readOrder ?? null) : null,
+            const page = await withSpan(
+              'daemon.op',
+              { attributes: { 'op.kind': op.kind, 'doc.name': target.documentPath } },
+              () =>
+                this.#dispatchOp(
+                  op,
+                  target,
+                  op.kind === 'edit' ? (reads.get(op.docId)?.readOrder ?? null) : null,
+                ),
             );
+            if (page !== undefined) {
+              pending.set(cloudNameFold(page.relPath), page);
+              continue;
+            }
             this.#refusedContentHashes.delete(target.relPath);
             this.#clearIfSettled(target.docId, 'local');
           } catch (err) {
@@ -6947,8 +6974,70 @@ export class SyncCoordinator {
             await this.#recordOriginalFailure(target, err, 'batch-op', { content: opContent });
           }
         }
+        if (pending.size > 0) await this.#publishInitialPages(pending);
       },
     );
+  }
+
+  async #publishInitialPages(pending: Map<string, InitialPage>): Promise<void> {
+    const pages = [...pending.values()];
+    pending.clear();
+    if (this.#stopRequested()) return;
+    const prepared = new Map<string, RecoveryOperation | null>();
+    const results =
+      pages.length > 1
+        ? await this.#folderSync.documents.createInitial(
+            pages.map(({ docId, relPath, content, permit }) => ({
+              relPath,
+              permit,
+              prepare: async () => {
+                if (this.#stopRequested())
+                  throw new FolderSyncNotReadyError('stopping', { beforeSend: true });
+                prepared.set(
+                  relPath,
+                  await this.#prepareMint({ docId, documentPath: relPath, relPath }, content),
+                );
+              },
+              saveIdentity: (itemId) =>
+                this.#saveCreatedPage(
+                  { workspaceId: this.#workspaceId, docId },
+                  relPath,
+                  prepared.get(relPath) ?? null,
+                  itemId,
+                ),
+            })),
+          )
+        : null;
+    for (const page of pages) {
+      const { relPath, content, docId } = page;
+      const operation = prepared.get(relPath);
+      if (operation === undefined && this.#stopRequested()) continue;
+      this.#markedThisTurn.clear();
+      try {
+        const result = results === null ? undefined : results.get(relPath);
+        if (results !== null && result === undefined) throw new FolderSyncOutcomeUnknownError();
+        if (result?.kind === 'failed' && operation === undefined) throw result.error;
+        if (result?.kind === 'retry' && (await this.#admitDocument(relPath)).kind !== 'admitted')
+          continue;
+        await this.#mint(relPath, content, docId, {
+          initialCreate: page,
+          ...(result !== undefined &&
+            result.kind !== 'retry' && { grouped: { operation, result } }),
+        });
+        this.#refusedContentHashes.delete(relPath);
+        this.#clearIfSettled(docId, 'local');
+      } catch (error) {
+        if (isRefusedContent(error)) this.#refusedContentHashes.set(relPath, contentHash(content));
+        await this.#recordOriginalFailure(
+          { docId, documentPath: relPath, relPath },
+          error,
+          'batch-op',
+          {
+            content,
+          },
+        );
+      }
+    }
   }
 
   async #classify(batch: readonly FolderEvent[]): Promise<DetectedOp[]> {
@@ -7193,17 +7282,11 @@ export class SyncCoordinator {
     }
   }
 
-  async #dispatch(op: DetectedOp, target: OpTarget, readOrder: number | null): Promise<void> {
-    return withSpan(
-      'daemon.op',
-      {
-        attributes: { 'op.kind': op.kind, 'doc.name': target.documentPath },
-      },
-      () => this.#dispatchOp(op, target, readOrder),
-    );
-  }
-
-  async #dispatchOp(op: DetectedOp, target: OpTarget, readOrder: number | null): Promise<void> {
+  async #dispatchOp(
+    op: DetectedOp,
+    target: OpTarget,
+    readOrder: number | null,
+  ): Promise<InitialPage | undefined> {
     const destination =
       op.kind === 'edit' ? op.relPath : op.kind === 'delete' ? op.fromPath : op.toPath;
     const admission = await this.#admitDocument(destination);
@@ -7212,14 +7295,17 @@ export class SyncCoordinator {
     if (from.kind !== 'admitted') return;
     switch (op.kind) {
       case 'edit':
-        return this.#handleEdit(op.docId, admission.path, op.content, readOrder);
+        await this.#handleEdit(op.docId, admission.path, op.content, readOrder);
+        return;
       case 'create':
-        return this.#handleCreate(admission.path, op.content, op.toInode, target.docId);
+        return this.#handleCreate(admission.path, op.content, op.toInode, target.docId, 'group');
       case 'rename':
         setActiveSpanAttributes({ 'rename.match': op.pairedBy, 'rename.origin': op.origin });
-        return this.#handleRename(op.docId, from.path, admission.path, op.content, op.toInode);
+        await this.#handleRename(op.docId, from.path, admission.path, op.content, op.toInode);
+        return;
       case 'delete':
-        return this.#handleDelete(op.docId, admission.path);
+        await this.#handleDelete(op.docId, admission.path);
+        return;
     }
   }
 
@@ -7490,14 +7576,16 @@ export class SyncCoordinator {
     content: string,
     inode: FileId | null,
     docId: string,
-  ): Promise<void> {
+    mode: 'group' | 'single',
+  ): Promise<InitialPage | undefined> {
     const minted = this.#mappingAt(relPath);
     if (minted !== null) {
       setActiveSpanAttributes({ 'create.resolution': 'already-mapped' });
       if (minted.contentHash === contentHash(content)) return;
       const admitted = await this.#admitDocument(minted.relPath);
       if (admitted.kind !== 'admitted') throw new DocumentAdmissionRefused();
-      return this.#handleEdit(minted.docId, admitted.path, content, null);
+      await this.#handleEdit(minted.docId, admitted.path, content, null);
+      return;
     }
     const textSibling = await this.#releaseTextSiblingOf(relPath);
     if (textSibling !== 'none') {
@@ -7523,6 +7611,15 @@ export class SyncCoordinator {
     setActiveSpanAttributes({ 'create.resolution': resolution.kind });
     switch (resolution.kind) {
       case 'no-collision':
+        if (
+          unlisted &&
+          mode === 'group' &&
+          docId === documentPath &&
+          textSiblingOfPage(relPath) === undefined
+        ) {
+          const permit = this.#gate.require('remote-document-create', { relPath });
+          return { docId, relPath, content, inode, permit };
+        }
         await this.#mint(relPath, content, docId, unlisted ? { initialCreate: create } : {});
         return;
       case 'adopted': {
@@ -7730,6 +7827,7 @@ export class SyncCoordinator {
       content,
       inode,
       (await this.#createTarget(toPath, content)).docId,
+      'single',
     );
     if (!(await this.#cloudHoldsAt(toPath, content, docId))) return;
     try {
@@ -9595,14 +9693,39 @@ export class SyncCoordinator {
     return outcome.kind === 'propagated' || outcome.kind === 'unbound';
   }
 
+  async #prepareMint(target: AdmittedTarget, content: string): Promise<RecoveryOperation | null> {
+    assertCloudDocumentSize(content);
+    assertPageGrowth('', content);
+    const operation = await this.#admitOriginal(target, 'create');
+    if (operation !== null) {
+      this.#pathsAwaitingAccount.delete(pathFold(target.relPath));
+      this.#custody.prepareOriginalCreation(
+        operation.operationId,
+        target.relPath,
+        encoder.encode(content),
+      );
+      await this.#config.operationCheckpoint?.('before-creation', operation);
+    }
+    return operation;
+  }
+
   async #mint(
     relPath: AdmittedDocumentPath,
     content: string,
     docId: string = this.#documentKeyFor(relPath),
-    { onCreated, initialCreate }: { onCreated?: () => void; initialCreate?: LocalCreate } = {},
+    {
+      onCreated,
+      initialCreate,
+      grouped,
+    }: {
+      onCreated?: () => void;
+      initialCreate?: LocalCreate;
+      grouped?: {
+        operation: RecoveryOperation | null | undefined;
+        result: Exclude<InitialCreateResult, { kind: 'retry' }>;
+      };
+    } = {},
   ): Promise<MintOutcome> {
-    assertCloudDocumentSize(content);
-    assertPageGrowth('', content);
     const documentPath = relPath;
     return withSpan(
       'daemon.mint',
@@ -9610,17 +9733,11 @@ export class SyncCoordinator {
       async (): Promise<MintOutcome> => {
         const key: DocKey = { workspaceId: this.#workspaceId, docId };
         const target: AdmittedTarget = { docId, documentPath, relPath };
-        const operation = await this.#admitOriginal(target, 'create');
-        if (operation !== null) {
-          this.#pathsAwaitingAccount.delete(pathFold(relPath));
-          this.#custody.prepareOriginalCreation(
-            operation.operationId,
-            relPath,
-            encoder.encode(content),
-          );
-          await this.#config.operationCheckpoint?.('before-creation', operation);
-        }
-        let created = await this.#createOriginalPage(relPath, operation);
+        const operation =
+          grouped?.operation === undefined
+            ? await this.#prepareMint(target, content)
+            : grouped.operation;
+        let created = await this.#createOriginalPage(relPath, operation, grouped?.result);
         if (operation !== null)
           await this.#config.operationCheckpoint?.('after-creation', operation);
         let boundName: string = documentPath;
@@ -9708,8 +9825,10 @@ export class SyncCoordinator {
         }
         if (createdPage(created)) {
           const converted = typeof created === 'object' ? created.convertedSibling : undefined;
-          if (converted === undefined) this.#commitCreatedPage(key, relPath);
-          else {
+          if (converted === undefined) {
+            if (grouped?.result.kind !== 'created')
+              this.#saveCreatedPage(key, relPath, operation, null);
+          } else {
             const assetId = parseAssetId(converted.assetId);
             const sha256 = parseSha256Hex(converted.sha256);
             const asset =
@@ -9731,11 +9850,6 @@ export class SyncCoordinator {
               });
             return 'created';
           }
-          if (operation !== null)
-            this.#custody.recordOriginalCreationResult(operation.operationId, {
-              kind: 'bound',
-              cloudIdentity: null,
-            });
           onCreated?.();
         }
         const conn = await this.#bind(
@@ -9771,9 +9885,14 @@ export class SyncCoordinator {
   async #createOriginalPage(
     relPath: AdmittedDocumentPath,
     operation: RecoveryOperation | null,
+    result?: Exclude<InitialCreateResult, { kind: 'retry' }>,
   ): Promise<CreatePageOutcome> {
     try {
-      return await this.#createPage(relPath);
+      if (result?.kind === 'failed') throw result.error;
+      if (result?.kind === 'exists') return 'exists';
+      const outcome = result?.kind === 'created' ? result : await this.#sendCreatePage(relPath);
+      if (createdPage(outcome)) this.#noteCloudPath(relPath);
+      return outcome;
     } catch (error) {
       if (operation !== null && creationNotCommitted(error))
         this.#custody.recordOriginalCreationResult(operation.operationId, {
@@ -9797,6 +9916,20 @@ export class SyncCoordinator {
     }
     this.#raiseCloudDivergence(key, target, cloud, content, null, CREATE_DIVERGENCE);
     return 'conflict';
+  }
+
+  #saveCreatedPage(
+    key: DocKey,
+    relPath: string,
+    operation: RecoveryOperation | null,
+    cloudIdentity: string | null,
+  ): void {
+    this.#commitCreatedPage(key, relPath);
+    if (operation !== null)
+      this.#custody.recordOriginalCreationResult(operation.operationId, {
+        kind: 'bound',
+        cloudIdentity,
+      });
   }
 
   #commitCreatedPage(key: DocKey, relPath: string): void {
@@ -12541,12 +12674,6 @@ export class SyncCoordinator {
       const reason = unsendableModeChangeReason(error);
       throw reason === null ? error : new ModeChangeRefusedError(reason, error);
     }
-  }
-
-  async #createPage(relPath: AdmittedDocumentPath): Promise<CreatePageOutcome> {
-    const outcome = await this.#sendCreatePage(relPath);
-    if (createdPage(outcome)) this.#noteCloudPath(relPath);
-    return outcome;
   }
 
   async #sendCreatePage(relPath: AdmittedDocumentPath): Promise<CreatePageOutcome> {
