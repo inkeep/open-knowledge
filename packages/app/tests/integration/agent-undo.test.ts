@@ -6,6 +6,7 @@ import {
   agentUndoRequest,
   agentWriteMdSession,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createDocument,
   createTestClient,
   createTestServer,
@@ -55,7 +56,7 @@ describe('Agent undo — V0-14 per-session', () => {
       );
       expect(s2Session).not.toBe(s1Session);
 
-      await wait(600);
+      await awaitConvergedServerText(server, client);
 
       expect(client.ytext.toString()).toContain('Section A');
       expect(client.ytext.toString()).toContain('claude-1 content');
@@ -65,7 +66,7 @@ describe('Agent undo — V0-14 per-session', () => {
       const undoRes = await agentUndoFor(documentPath, s2Session, 1);
       expect(undoRes.ok).toBe(true);
 
-      await wait(600);
+      await awaitConvergedServerText(server, client);
 
       const finalText = client.ytext.toString();
 
@@ -101,7 +102,7 @@ describe('Agent undo — V0-14 per-session', () => {
       sessions.push(await agentWriteAs('drain', '## Frame 2\n\nsecond\n', documentPath));
       await wait(700);
       sessions.push(await agentWriteAs('drain', '## Frame 3\n\nthird\n', documentPath));
-      await wait(700);
+      await awaitConvergedServerText(server, client);
       const [session] = sessions;
       expect(sessions).toEqual([session, session, session]);
 
@@ -114,7 +115,7 @@ describe('Agent undo — V0-14 per-session', () => {
       expect(res.ok).toBe(true);
       expect(await res.json()).toMatchObject({ undone: true, undoneSteps: 3 });
 
-      await wait(600);
+      await awaitConvergedServerText(server, client);
 
       const after = client.ytext.toString();
       expect(after).not.toContain('first');
@@ -134,13 +135,10 @@ describe('Agent undo — V0-14 per-session', () => {
   test('undo is a no-op when UM stack is empty', async () => {
     const documentPath = `test-undo-empty-${crypto.randomUUID()}.md`;
     const session = await agentWriteAs('snoop', '# content\n', documentPath);
-    await wait(400);
 
     const res1 = await agentUndoFor(documentPath, session, 1);
     expect(res1.ok).toBe(true);
     expect(((await res1.json()) as { undone?: boolean }).undone).toBe(true);
-
-    await wait(400);
 
     const res2 = await agentUndoFor(documentPath, session, 1);
     expect(res2.ok).toBe(true);

@@ -1,13 +1,14 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClients,
   createTestServer,
+  getServerState,
   pollUntil,
   readTestDoc,
   type TestServer,
@@ -42,7 +43,7 @@ async function runInterleave(clientId: number): Promise<string> {
     for (const c of clients) {
       await pollUntil(() => c.ytext.toString().includes('M3-'), 5000);
     }
-    await wait(300);
+    for (const c of clients) await awaitConvergedServerText(server, c);
 
     paused.pauseSync();
 
@@ -61,7 +62,13 @@ async function runInterleave(clientId: number): Promise<string> {
     paused.doc.transact(() => {
       paused.ytext.insert(paused.ytext.length, `\n\n${CONCURRENT_LINE}\n`);
     });
-    await wait(300);
+    await pollUntil(
+      () =>
+        getServerState(server, documentPath)?.ytext.toString().includes(CONCURRENT_LINE) === true,
+      5000,
+      50,
+      `the server to receive ${CONCURRENT_LINE} in ${documentPath}`,
+    );
 
     paused.resumeSync();
     await pollUntil(
@@ -70,7 +77,7 @@ async function runInterleave(clientId: number): Promise<string> {
         live.ytext.toString().includes(CONCURRENT_LINE),
       10_000,
     );
-    await wait(600);
+    for (const c of clients) await awaitConvergedServerText(server, c);
 
     const texts = clients.map((c) => c.ytext.toString());
     expect(texts[1]).toBe(texts[0]);

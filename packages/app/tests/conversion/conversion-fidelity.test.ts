@@ -1,6 +1,5 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -339,7 +338,6 @@ describe('disk round-trip: XmlFragment → persistence → disk → onLoadDocume
   for (const { name, input } of DISK_CONSTRUCTS) {
     test(name, async () => {
       await testReset(server.port);
-      await wait(300);
 
       const client = await createTestClient(server.port, 'test-doc.md');
       try {
@@ -369,7 +367,6 @@ describe('disk round-trip: XmlFragment → persistence → disk → onLoadDocume
       }
 
       await testReset(server.port);
-      await wait(300);
       writeFileSync(join(server.contentDir, 'test-doc.md'), input, 'utf-8');
       await recheckLocalFiles(server);
 
@@ -433,7 +430,6 @@ describe('agent-as-file-editor fidelity', () => {
     ].join('\n');
 
     await testReset(server.port);
-    await wait(300);
 
     writeFileSync(join(server.contentDir, 'test-doc.md'), complexMd, 'utf-8');
     await recheckLocalFiles(server);
@@ -470,7 +466,6 @@ describe('agent-as-file-editor fidelity', () => {
 
   test('agent writes via API + user writes coexist', async () => {
     await testReset(server.port);
-    await wait(300);
 
     const client = await createTestClient(server.port, 'test-doc.md');
     try {

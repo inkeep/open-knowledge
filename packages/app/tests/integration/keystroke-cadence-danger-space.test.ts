@@ -174,7 +174,6 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
     async () => {
       const documentPath = `keystroke-callout-noflip-${crypto.randomUUID()}.md`;
       await agentWriteMd(server.port, CALLOUT_SEED, { documentPath, position: 'replace' });
-      await wait(300);
       const client = await createTestClient(server.port, documentPath);
       try {
         await awaitDocQuiescence(client.doc);
@@ -222,7 +221,6 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
     async () => {
       const documentPath = `keystroke-callout-flip-${crypto.randomUUID()}.md`;
       await agentWriteMd(server.port, CALLOUT_SEED, { documentPath, position: 'replace' });
-      await wait(300);
       const client = await createTestClient(server.port, documentPath);
       try {
         await awaitDocQuiescence(client.doc);
@@ -265,7 +263,6 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
     async () => {
       const documentPath = `keystroke-tablecell-${crypto.randomUUID()}.md`;
       await agentWriteMd(server.port, TABLE_SEED, { documentPath, position: 'replace' });
-      await wait(300);
       const client = await createTestClient(server.port, documentPath);
       try {
         await awaitDocQuiescence(client.doc);
@@ -301,7 +298,6 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
     async () => {
       const documentPath = `keystroke-correct-${crypto.randomUUID()}.md`;
       await agentWriteMd(server.port, CALLOUT_SEED, { documentPath, position: 'replace' });
-      await wait(300);
       const client = await createTestClient(server.port, documentPath);
       try {
         await awaitDocQuiescence(client.doc);
@@ -351,7 +347,6 @@ describe('keystroke-cadence fidelity — registered danger-space, per-drain guar
     async () => {
       const documentPath = `keystroke-sibling-${crypto.randomUUID()}.md`;
       await agentWriteMd(server.port, TWO_CALLOUTS, { documentPath, position: 'replace' });
-      await wait(300);
       const [a, b] = await createTestClients(server.port, { count: 2, documentPath });
       try {
         await awaitDocQuiescence(a.doc);

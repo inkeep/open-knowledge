@@ -41,7 +41,6 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   test('agent write populates Y.Map("agent-effects") with correct key/value shape', async () => {
     const documentPath = `test-${randomUUID()}.md`;
     await testReset(server.port, documentPath);
-    await wait(200);
 
     const client = await createTestClient(server.port, documentPath);
     try {
@@ -50,9 +49,13 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
         '# Hello World',
         randomUUID(),
       );
-      await wait(400);
 
       const effectsMap = client.doc.getMap<EffectValue>('agent-effects');
+      await expect
+        .poll(() => [...effectsMap.keys()].some((k) => k.startsWith(`${expectedSessionId}:`)), {
+          timeout: 5000,
+        })
+        .toBe(true);
       expect(effectsMap.size).toBeGreaterThanOrEqual(1);
 
       const entries = [...effectsMap.entries()] as [string, EffectValue][];
@@ -73,10 +76,10 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   test('ring-buffer caps at 50 entries across 60 consecutive writes', async () => {
     const documentPath = `test-${randomUUID()}.md`;
     await testReset(server.port, documentPath);
-    await wait(200);
 
     const client = await createTestClient(server.port, documentPath);
     try {
+      const effectsMap = client.doc.getMap<EffectValue>('agent-effects');
       for (let i = 0; i < 60; i++) {
         const agentId = `agent-${randomUUID()}`;
         const response = await agentWriteMdRequest(server, {
@@ -88,9 +91,18 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
         const body = await response.text();
         expect(response.ok, `Write ${i}: ${response.status} ${body}`).toBe(true);
       }
-      await wait(600);
+      await expect
+        .poll(
+          () =>
+            [...effectsMap.values()].some((effect) =>
+              effect.delta.some(
+                (op) => typeof op.insert === 'string' && op.insert.includes('# Write 59'),
+              ),
+            ),
+          { timeout: 10_000 },
+        )
+        .toBe(true);
 
-      const effectsMap = client.doc.getMap<EffectValue>('agent-effects');
       expect(effectsMap.size).toBeLessThanOrEqual(50);
     } finally {
       await client.cleanup();
@@ -100,7 +112,6 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   test('parallel appends from one agent each record exactly one entry', async () => {
     const documentPath = `test-${randomUUID()}.md`;
     await testReset(server.port, documentPath);
-    await wait(200);
 
     const client = await createTestClient(server.port, documentPath);
     try {
@@ -134,15 +145,22 @@ describe('activity-log ring-buffer — agent-effects Y.Map', () => {
   test('two sessions produce distinct entries keyed by session ID', async () => {
     const documentPath = `test-${randomUUID()}.md`;
     await testReset(server.port, documentPath);
-    await wait(200);
 
     const client = await createTestClient(server.port, documentPath);
     try {
       const sessionA = await writeAsConnection(documentPath, '# Section A', randomUUID());
       const sessionB = await writeAsConnection(documentPath, '# Section B', randomUUID());
-      await wait(500);
 
       const effectsMap = client.doc.getMap<EffectValue>('agent-effects');
+      await expect
+        .poll(
+          () => {
+            const sessions = [...effectsMap.values()].map((v) => v.sessionId);
+            return sessions.includes(sessionA) && sessions.includes(sessionB);
+          },
+          { timeout: 5000 },
+        )
+        .toBe(true);
       const entries = [...effectsMap.entries()] as [string, EffectValue][];
 
       const entryA = entries.find(([, v]) => v.sessionId === sessionA);

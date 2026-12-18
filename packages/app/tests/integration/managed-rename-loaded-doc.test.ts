@@ -6,7 +6,6 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
 import { createMultiClientContext } from './renderer-harness.test-helper';
 import { createInspectableServer, movePathRequest, pollUntil } from './test-harness';
@@ -26,7 +25,7 @@ describe('Managed rename — loaded-Y.Doc rewrite path (QA-040 / QA-008)', () =>
 
     writeFileSync(join(server.contentDir, 'old.md'), '# Old doc\n', 'utf-8');
     writeFileSync(join(server.contentDir, 'host.md'), '# Host doc\n\nLink: [[old]]\n', 'utf-8');
-    await wait(300);
+    await server.settleLocalFiles();
 
     const ctx = await createMultiClientContext({
       server,
@@ -73,9 +72,9 @@ describe('Managed rename — loaded-Y.Doc rewrite path (QA-040 / QA-008)', () =>
     expect(ytext.toString()).toContain('Link: [[new|old]]');
     expect(ytext.toString()).not.toContain('[[old]]');
 
-    await wait(800);
-    const hostDisk = readFileSync(join(server.contentDir, 'host.md'), 'utf-8');
-    expect(hostDisk).toBe('# Host doc\n\nLink: [[new|old]]\n');
+    await expect
+      .poll(() => readFileSync(join(server.contentDir, 'host.md'), 'utf-8'), { timeout: 5000 })
+      .toBe('# Host doc\n\nLink: [[new|old]]\n');
 
     const fragmentText = fragment.toString();
     expect(fragmentText).toContain('new');

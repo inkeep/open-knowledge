@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { markUserTyping } from '../../src/editor/observers';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
@@ -12,6 +12,7 @@ import {
   agentWriteMd,
   agentWriteMdSession,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClient,
   createTestServer,
   mdManager,
@@ -308,10 +309,8 @@ describe('agent-api-write: agent writes', () => {
 describe('file-watcher-disk-to-crdt: disk writes', () => {
   test('file-watcher-disk-to-crdt→Y.Text: disk file change propagates to client Y.Text', async () => {
     await testReset(server.port);
-    await wait(300);
     const client = await createTestClient(server.port, 'test-doc.md');
     try {
-      await wait(500);
       writeFileSync(
         join(server.contentDir, 'test-doc.md'),
         '# From Disk\n\nWritten externally.',
@@ -327,10 +326,8 @@ describe('file-watcher-disk-to-crdt: disk writes', () => {
 
   test('file-watcher-disk-to-crdt→XmlFragment: disk file change propagates to client XmlFragment', async () => {
     await testReset(server.port);
-    await wait(300);
     const client = await createTestClient(server.port, 'test-doc.md');
     try {
-      await wait(500);
       writeFileSync(
         join(server.contentDir, 'test-doc.md'),
         '# Disk Fragment\n\nVisible in WYSIWYG from disk.',
@@ -349,7 +346,6 @@ describe('file-watcher-disk-to-crdt: disk writes', () => {
 describe('initial sync and test isolation', () => {
   test('initial sync: server with existing .md file populates client', async () => {
     await testReset(server.port);
-    await wait(300);
     writeFileSync(
       join(server.contentDir, 'test-doc.md'),
       '# Pre-existing\n\nAlready on disk.',
@@ -371,7 +367,7 @@ describe('initial sync and test isolation', () => {
     const originalBytes = '# Title\n\n| A | B |\n| - | - |\n| 1 | 22 |\n';
     const filePath = join(server.contentDir, documentPath);
     writeFileSync(filePath, originalBytes, 'utf-8');
-    await wait(500);
+    await server.settleLocalFiles();
 
     const client = await createTestClient(server.port, documentPath);
     try {
@@ -391,7 +387,7 @@ describe('initial sync and test isolation', () => {
       '---\ntitle: Test\ntags: [a, b]\n---\n\n# Content\n\n| A | B |\n| - | - |\n| 1 | 22 |\n';
     const filePath = join(server.contentDir, documentPath);
     writeFileSync(filePath, originalBytes, 'utf-8');
-    await wait(500);
+    await server.settleLocalFiles();
 
     const client = await createTestClient(server.port, documentPath);
     try {
@@ -407,7 +403,6 @@ describe('initial sync and test isolation', () => {
 
   test('test-reset isolates state between tests', async () => {
     await testReset(server.port);
-    await wait(300);
     const client1 = await createTestClient(server.port, 'test-doc.md');
     await agentWriteMd(server.port, '# Stale Content\n\nShould be gone after reset.', {
       documentPath: 'test-doc.md',
@@ -417,7 +412,6 @@ describe('initial sync and test isolation', () => {
     await client1.cleanup();
 
     await testReset(server.port);
-    await wait(300);
 
     const client2 = await createTestClient(server.port, 'test-doc.md');
     try {
@@ -435,16 +429,13 @@ describe('multi-client sync', () => {
 
   beforeEach(async () => {
     await testReset(server.port);
-    await wait(600);
     clientA = await createTestClient(server.port, 'test-doc.md', { skipInvariantWatcher: true });
     clientB = await createTestClient(server.port, 'test-doc.md', { skipInvariantWatcher: true });
-    await wait(200);
   });
 
   afterEach(async () => {
     await clientA?.cleanup();
     await clientB?.cleanup();
-    await wait(500);
   });
 
   test('client A WYSIWYG edit propagates to client B source view', async () => {
@@ -487,7 +478,7 @@ describe('multi-client sync', () => {
 
     await pollUntil(() => clientA.ytext.toString().includes('CLIENT-B-SOURCE-EDIT'), 5000);
     await pollUntil(() => clientB.ytext.toString().includes('CLIENT-A-WYSIWYG-EDIT'), 5000);
-    await wait(400);
+    for (const c of [clientA, clientB]) await awaitConvergedServerText(server, c);
 
     await agentWriteMd(server.port, '## Agent Contribution\n\nSERVER-AGENT-CONTENT', {
       documentPath: 'test-doc.md',
@@ -569,13 +560,11 @@ describe('multi-client sync on an isolated document', () => {
     clientB = await createTestClient(server.port, clientA.documentPath, {
       skipInvariantWatcher: true,
     });
-    await wait(200);
   });
 
   afterEach(async () => {
     await clientA?.cleanup();
     await clientB?.cleanup();
-    await wait(500);
   });
 
   test('simultaneous cross-mode edits on two clients converge', async () => {
@@ -593,7 +582,7 @@ describe('multi-client sync on an isolated document', () => {
 
     await pollUntil(() => clientA.ytext.toString().includes('CLIENT-B-SOURCE-MARKER'), 5000);
     await pollUntil(() => clientB.ytext.toString().includes('CLIENT-A-WYSIWYG-MARKER'), 5000);
-    await wait(800);
+    for (const c of [clientA, clientB]) await awaitConvergedServerText(server, c);
 
     expect(clientA.ytext.toString()).toContain('CLIENT-A-WYSIWYG-MARKER');
     expect(clientA.ytext.toString()).toContain('CLIENT-B-SOURCE-MARKER');
@@ -657,15 +646,19 @@ describe('multi-client FR-4: agent-origin Items preserved through Observer A', (
 
     try {
       applyMarkdownToFragment(client, 'Line one.\n\nLine two.\n');
-      await wait(500);
-      expect(client.ytext.toString()).toContain('Line one');
+      await vi.waitFor(
+        () => {
+          expect(client.ytext.toString()).toContain('Line one');
+        },
+        { timeout: 5000 },
+      );
 
       await agentWriteMd(server.port, 'Agent paragraph.\n', {
         documentPath: client.documentPath,
       });
 
       await pollUntil(() => client.ytext.toString().includes('Agent paragraph'), 5000);
-      await wait(500);
+      await awaitConvergedServerText(server, client);
 
       markUserTyping();
       const typingInterval = setInterval(() => markUserTyping(), 30);
@@ -674,11 +667,15 @@ describe('multi-client FR-4: agent-origin Items preserved through Observer A', (
 
       await wait(200);
       clearInterval(typingInterval);
-      await wait(1000);
 
-      const finalText = client.ytext.toString();
-      expect(finalText).toContain('User added this');
-      expect(finalText).toContain('Agent paragraph');
+      await vi.waitFor(
+        () => {
+          const finalText = client.ytext.toString();
+          expect(finalText).toContain('User added this');
+          expect(finalText).toContain('Agent paragraph');
+        },
+        { timeout: 5000 },
+      );
 
       assertBridgeInvariant(client.ytext, client.fragment);
     } finally {
@@ -703,10 +700,13 @@ describe('FR-4: server-side per-agent UM under bridge-convergence fixes', () => 
         position: 'append',
         agentId,
       });
-      await wait(800);
-
-      expect(client.ytext.toString()).toContain('user typed here');
-      expect(client.ytext.toString()).toContain('agent wrote after');
+      await vi.waitFor(
+        () => {
+          expect(client.ytext.toString()).toContain('user typed here');
+          expect(client.ytext.toString()).toContain('agent wrote after');
+        },
+        { timeout: 5000 },
+      );
 
       const undo = await agentUndoRequest(server, { documentPath, sessionId: session });
       expect(undo.ok).toBe(true);

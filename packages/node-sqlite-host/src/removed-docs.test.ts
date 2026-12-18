@@ -44,6 +44,16 @@ test('a change seen before restore is saved once restored, without a close', asy
   expect(journaledNames()).toEqual(['early.md']);
 });
 
+test('a late delete of the old path preserves the rename redirect', () => {
+  const journal = openFolderRemovedDocs(brainDir, log);
+  journal.restore(() => false);
+  const from = storedDocumentPath('old.md');
+  const to = storedDocumentPath('new.md');
+  journal.noteChange({ kind: 'renamed', from, to });
+  journal.noteChange({ kind: 'deleted', path: from });
+  expect(journal.cache.renamedTo(from)).toBe(to);
+});
+
 test('moving a document back clears the redirect its first move left at the name it returns to', () => {
   const journal = openFolderRemovedDocs(brainDir, log);
   journal.restore(() => false);

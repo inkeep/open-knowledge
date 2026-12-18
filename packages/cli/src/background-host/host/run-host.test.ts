@@ -22,7 +22,7 @@ import {
   takeStartFailure,
 } from '@inkeep/openknowledge-core/server';
 import { readProcessLockDetailed } from '@inkeep/openknowledge-server';
-import { expect, onTestFinished, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { admitOssCli, ossHostOrigin } from '../../brain/cli-install-kind.ts';
 import { inProcessHost } from '../../brain-checks/brain-checks.test-helper.ts';
 import { createHostHome } from '../testing/host-process.test-helper.ts';
@@ -167,9 +167,13 @@ test('a running host log over its cap is copied to one backup and emptied in pla
     const { fd, close, logger } = openHostLog(log.path, 100, 20);
     try {
       appendFileSync(log.path, 'x'.repeat(101));
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      expect(readFileSync(`${log.path}.1`, 'utf8')).toContain('x'.repeat(101));
-      expect(readFileSync(log.path, 'utf8')).toBe('');
+      await vi.waitFor(
+        () => {
+          expect(readFileSync(`${log.path}.1`, 'utf8')).toContain('x'.repeat(101));
+          expect(readFileSync(log.path, 'utf8')).toBe('');
+        },
+        { timeout: 5_000, interval: 5 },
+      );
       logger.info('after rotation');
       writeFileSync(fd, 'child stderr\n');
       const after = readFileSync(log.path, 'utf8');

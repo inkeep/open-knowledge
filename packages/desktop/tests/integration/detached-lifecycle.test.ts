@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -132,7 +133,7 @@ describe('detached-server lifecycle integration', () => {
       await configureBrainGitRepositories(tmpDir, `http://127.0.0.1:${lock.port}`);
     } finally {
       child.kill('SIGKILL');
-      await wait(200);
+      if (child.exitCode === null && child.signalCode === null) await once(child, 'exit');
     }
   }, 60_000);
 

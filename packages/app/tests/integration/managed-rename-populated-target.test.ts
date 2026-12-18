@@ -35,7 +35,7 @@ describe('T8: Managed-rename with populated target', () => {
     writeFileSync(join(server.contentDir, 'source-doc.md'), SOURCE_CONTENT, 'utf-8');
     writeFileSync(join(server.contentDir, 'target-doc.md'), TARGET_CONTENT, 'utf-8');
 
-    await wait(300);
+    await server.settleLocalFiles();
 
     const ctx = await createMultiClientContext({
       server,

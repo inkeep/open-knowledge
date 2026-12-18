@@ -1,5 +1,4 @@
-import { setTimeout as wait } from 'node:timers/promises';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { getCollector, getHistogramSnapshot } from '../lib/perf/collector';
 import { resetPerfOverrideWarnings } from '../lib/perf/env-override';
 import { attachTypingBurstDetector } from './typing-burst-detector';
@@ -7,6 +6,7 @@ import { attachTypingBurstDetector } from './typing-burst-detector';
 const hadWindow = typeof (globalThis as { window?: unknown }).window !== 'undefined';
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   if (!hadWindow) (globalThis as unknown as { window: unknown }).window = globalThis;
   window.__okPerfOverrides = { BURST_DEBOUNCE_MS: 50 };
   resetPerfOverrideWarnings();
@@ -14,6 +14,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   delete window.__okPerfOverrides;
   if (!hadWindow) delete (globalThis as { window?: unknown }).window;
 });
@@ -28,7 +29,7 @@ describe('typing-burst-detector', () => {
     sampler.recordUserInput(2, 1);
     sampler.recordUserInput(3, 1);
     sampler.recordUserInput(4, 1);
-    await wait(120);
+    vi.advanceTimersByTime(120);
     const settled = getCollector()
       ?.marks.toArray()
       .filter(
@@ -54,7 +55,7 @@ describe('typing-burst-detector', () => {
       mountId: 'mid-h',
     });
     sampler.recordUserInput(1, 1);
-    await wait(120);
+    vi.advanceTimersByTime(120);
     const snap = getHistogramSnapshot('ok/typing/burst-total-ms');
     expect(snap?.count).toBe(1);
     sampler.detach();
@@ -68,11 +69,11 @@ describe('typing-burst-detector', () => {
     });
     sampler.recordUserInput(1, 1);
     sampler.recordUserInput(1, 1);
-    await wait(120);
+    vi.advanceTimersByTime(120);
     sampler.recordUserInput(1, 1);
     sampler.recordUserInput(1, 1);
     sampler.recordUserInput(1, 1);
-    await wait(120);
+    vi.advanceTimersByTime(120);
     const settled = getCollector()
       ?.marks.toArray()
       .filter(
@@ -91,11 +92,11 @@ describe('typing-burst-detector', () => {
       mountId: 'mid-d',
     });
     sampler.recordUserInput(1, 1);
-    await wait(30);
+    vi.advanceTimersByTime(30);
     sampler.recordUserInput(1, 1);
-    await wait(30);
+    vi.advanceTimersByTime(30);
     sampler.recordUserInput(1, 1);
-    await wait(120);
+    vi.advanceTimersByTime(120);
     const settled = getCollector()
       ?.marks.toArray()
       .filter(
@@ -153,7 +154,7 @@ describe('typing-burst-detector', () => {
     });
     a.recordUserInput(2, 1);
     b.recordUserInput(3, 5);
-    await wait(120);
+    vi.advanceTimersByTime(120);
     const settled =
       getCollector()
         ?.marks.toArray()
@@ -177,7 +178,7 @@ describe('typing-burst-detector', () => {
     });
     sampler.recordUserInput(1, 5);
     sampler.recordUserInput(1, -3);
-    await wait(120);
+    vi.advanceTimersByTime(120);
     const settled = getCollector()
       ?.marks.toArray()
       .find(
@@ -195,7 +196,7 @@ describe('typing-burst-detector', () => {
     });
     sampler.recordUserInput(1, 0);
     sampler.recordUserInput(1, 0);
-    await wait(120);
+    vi.advanceTimersByTime(120);
     const settled = getCollector()
       ?.marks.toArray()
       .filter(

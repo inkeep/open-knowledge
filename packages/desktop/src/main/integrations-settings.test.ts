@@ -557,7 +557,7 @@ describe('ok:integrations:dispatch — gates and serialization', () => {
     const { set } = setup({ path });
     const first = set({ component: { kind: 'path' }, enabled: true });
     const second = set({ component: { kind: 'path' }, enabled: false });
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await vi.waitFor(() => expect(order).toContain('install-start'), { timeout: 5_000 });
     releaseFirst();
     await Promise.all([first, second]);
     expect(order).toEqual(['install-start', 'install-end', 'uninstall']);
@@ -601,7 +601,7 @@ describe('ok:integrations:dispatch — gates and serialization', () => {
 
     const toggle = set({ component: { kind: 'path' }, enabled: true });
     const batch = applyBatch([]);
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await vi.waitFor(() => expect(order).toContain('toggle-start'), { timeout: 5_000 });
     releaseInstall();
     await Promise.all([toggle, batch]);
 

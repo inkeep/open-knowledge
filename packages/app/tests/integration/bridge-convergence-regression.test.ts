@@ -92,7 +92,6 @@ describe('Bridge convergence regression', () => {
 
   test('P1: user XmlFragment edit + file-watcher disk update — bridge invariant holds', async () => {
     await testReset(server.port);
-    await wait(200);
     const client = await createTestClient(server.port, 'test-doc.md');
 
     try {

@@ -1,10 +1,10 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClient,
   createTestClients,
   createTestServer,
@@ -44,7 +44,7 @@ async function assertConverged(clients: TestClient[], markers: string[]): Promis
     }
   }
 
-  await wait(500);
+  for (const c of clients) await awaitConvergedServerText(server, c);
 
   for (const c of clients) {
     for (const marker of markers) {
@@ -94,12 +94,12 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
         position: 'replace',
       });
       await pollUntil(() => client.ytext.toString().includes('Base content'), 5000);
-      await wait(500);
+      await awaitConvergedServerText(server, client);
 
       appendParagraph(client, 'C4-SEED-WYSIWYG-ADDITION');
 
       await pollUntil(() => client.ytext.toString().includes('C4-SEED-WYSIWYG-ADDITION'), 5000);
-      await wait(200);
+      await awaitConvergedServerText(server, client);
 
       await agentWriteMd(server.port, '\n\nC4-SEED-AGENT-APPEND\n', {
         documentPath,
@@ -137,7 +137,7 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
           clients[1].ytext.toString().includes('C4-MULTI-CLIENT-A'),
         5000,
       );
-      await wait(400);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       await agentWriteMd(server.port, '\n\nC4-MULTI-AGENT-WRITE\n', {
         documentPath,
@@ -165,7 +165,7 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
         position: 'replace',
       });
       await pollUntil(() => client.ytext.toString().includes('C4-SEQ-AGENT-FIRST'), 5000);
-      await wait(500);
+      await awaitConvergedServerText(server, client);
 
       assertBridgeInvariant(client.ytext, client.fragment);
 
@@ -188,19 +188,19 @@ describe('C4: agent write + concurrent WYSIWYG', () => {
     try {
       await agentWriteMd(server.port, '# Rapid Test\n', { documentPath, position: 'replace' });
       await pollUntil(() => client.ytext.toString().includes('Rapid Test'), 5000);
-      await wait(500);
+      await awaitConvergedServerText(server, client);
 
       appendParagraph(client, 'C4-RAPID-WYSIWYG-0');
 
       await pollUntil(() => client.ytext.toString().includes('C4-RAPID-WYSIWYG-0'), 5000);
-      await wait(300);
+      await awaitConvergedServerText(server, client);
 
       await agentWriteMd(server.port, '\n\nC4-RAPID-AGENT-0\n', {
         documentPath,
         position: 'append',
       });
       await pollUntil(() => client.ytext.toString().includes('C4-RAPID-AGENT-0'), 5000);
-      await wait(300);
+      await awaitConvergedServerText(server, client);
 
       appendParagraph(client, 'C4-RAPID-WYSIWYG-1');
 

@@ -3,6 +3,7 @@ import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-ti
 import { describe, expect, test } from 'vitest';
 import {
   agentWriteMd,
+  awaitConvergedServerText,
   createTestClient,
   createTestServer,
   mdManager,
@@ -57,7 +58,6 @@ describe('Bug-A mechanism isolation: server stomp via syncTextToFragment', () =>
     clientFinal: { ytext: string; frag: string };
   }> {
     await testReset(server.port, DOC_NAME);
-    await wait(200);
     const client = await createTestClient(server.port, DOC_NAME);
 
     try {
@@ -76,7 +76,7 @@ describe('Bug-A mechanism isolation: server stomp via syncTextToFragment', () =>
 
       const t2 = captureServerState(server, DOC_NAME, `delay=${delayMs}/T2`);
 
-      await wait(800);
+      await awaitConvergedServerText(server, client);
 
       const t3 = captureServerState(server, DOC_NAME, `delay=${delayMs}/T3`);
 

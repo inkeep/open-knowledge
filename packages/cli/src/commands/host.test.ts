@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import {
   chmodSync,
   existsSync,
@@ -995,26 +996,24 @@ test.runIf(process.platform === 'darwin' || process.platform === 'linux')(
 test.skipIf(process.platform === 'win32')(
   'ps never lists an unverified running background process as an orphan or puts it in the kill command',
   async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'ok-host-unverified-'));
-    const entry = join(dir, 'cli.mjs');
+    const entry = join(hostHome.home, 'cli.mjs');
     writeFileSync(entry, 'setInterval(() => {}, 1000);\n');
-    const unverifiedHost = spawn(
-      process.execPath,
-      [entry, 'host', '--host-kind', 'app', '--trigger', 'login'],
-      { stdio: 'ignore' },
-    );
-    ensurePrivateRunDir(hostHome.paths);
-    mkdirSync(dirname(hostHome.paths.controlSocketPath), { recursive: true, mode: 0o700 });
     const refusing = createServer((socket) =>
       socket.once('data', (chunk) => {
         const { id } = JSON.parse(chunk.toString('utf8')) as { id: number };
         socket.write(`${JSON.stringify({ id, ok: true, result: 'hello' })}\n`);
       }),
     );
-    await new Promise<void>((resolve) =>
-      refusing.listen({ path: hostHome.paths.controlSocketPath }, resolve),
+    const unverifiedHost = spawn(
+      process.execPath,
+      [entry, 'host', '--host-kind', 'app', '--trigger', 'login'],
+      { stdio: 'ignore' },
     );
     try {
+      await once(unverifiedHost, 'spawn');
+      ensurePrivateRunDir(hostHome.paths);
+      mkdirSync(dirname(hostHome.paths.controlSocketPath), { recursive: true, mode: 0o700 });
+      await once(refusing.listen({ path: hostHome.paths.controlSocketPath }), 'listening');
       chmodSync(hostHome.paths.controlSocketPath, 0o600);
       writeFileSync(
         hostHome.paths.discoveryPath,
@@ -1031,7 +1030,6 @@ test.skipIf(process.platform === 'win32')(
         { mode: 0o600 },
       );
       chmodSync(hostHome.paths.discoveryPath, 0o600);
-      await new Promise((resolve) => setTimeout(resolve, 300));
       const listed = await cli(['ps', '--verbose', '--format', 'json']);
       expect(listed.code, listed.err).toBe(69);
       const parsed = JSON.parse(listed.out);
@@ -1041,9 +1039,8 @@ test.skipIf(process.platform === 'win32')(
       );
       expect(parsed.killCommand ?? '').not.toMatch(new RegExp(`\\b${unverifiedHost.pid}\\b`));
     } finally {
-      unverifiedHost.kill('SIGKILL');
-      await new Promise((resolve) => refusing.close(resolve));
-      rmSync(dir, { recursive: true, force: true });
+      if (unverifiedHost.kill('SIGKILL')) await once(unverifiedHost, 'exit');
+      if (refusing.listening) await new Promise((resolve) => refusing.close(resolve));
       rmSync(dirname(hostHome.paths.controlSocketPath), { recursive: true, force: true });
     }
   },
@@ -1065,7 +1062,7 @@ test.skipIf(process.platform === 'win32')(
     );
     const kill = vi.spyOn(process, 'kill');
     try {
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await once(stray, 'spawn');
       const listed = await cli(['ps', '--verbose', '--format', 'json']);
       expect(listed.code, listed.err).toBe(0);
       const parsed = JSON.parse(listed.out).processes;
@@ -1488,7 +1485,7 @@ test('stop BRAIN and stop all signal nothing to a brain server a live background
   const spawned = await startLeftover();
   const discovery = hostHome.paths.discoveryPath;
   const hidden = `${discovery}.hidden`;
-  const sent: [number, NodeJS.Signals | number | undefined][] = [];
+  const sent: Parameters<typeof process.kill>[] = [];
   const realKill = process.kill.bind(process);
   try {
     registerLeftover(spawned.pid, {

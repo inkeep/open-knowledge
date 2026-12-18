@@ -122,8 +122,7 @@ describe('CC1 broadcast — L1 integration', () => {
     const { provider, signals, destroy } = connectSystemDoc(server.port);
     try {
       await waitForSync(provider);
-      await wait(300);
-      const baseline = signals.length;
+      const baseline = await settledSignalCount(signals);
 
       for (let i = 0; i < 10; i++) {
         const fileName = `cc1-mono-${i}-${crypto.randomUUID()}.md`;
@@ -156,8 +155,7 @@ describe('CC1 broadcast — L1 integration', () => {
     const { provider, signals, destroy } = connectSystemDoc(server.port);
     try {
       await waitForSync(provider);
-      await wait(300);
-      const baseline = signals.length;
+      const baseline = await settledSignalCount(signals);
 
       const burstDocs: string[] = [];
       for (let i = 0; i < 50; i++) {
@@ -387,8 +385,7 @@ describe('CC1 broadcast — L1 integration', () => {
     });
     try {
       await waitForSync(provider);
-      await wait(300);
-      const arrivalBaseline = arrivals.length;
+      const arrivalBaseline = await settledSignalCount(arrivals);
 
       const sendTimes: number[] = [];
 

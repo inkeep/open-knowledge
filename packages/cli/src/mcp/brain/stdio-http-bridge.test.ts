@@ -1,5 +1,4 @@
 import { PassThrough } from 'node:stream';
-import { setTimeout as wait } from 'node:timers/promises';
 import { MAX_MCP_REQUEST_BYTES } from '@inkeep/openknowledge-server/brain-mcp-request-body';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
@@ -77,11 +76,14 @@ describe('bridgeStdioToHttpMcp error paths', () => {
       method: 'notifications/initialized',
     } as JSONRPCMessage);
 
-    await wait(20);
-
-    expect(httpSendCalled).toBe(true);
-    expect(stderr.output()).toContain('failed to forward stdio notification');
-    expect(stderr.output()).toContain('connection refused');
+    await vi.waitFor(
+      () => {
+        expect(httpSendCalled).toBe(true);
+        expect(stderr.output()).toContain('failed to forward stdio notification');
+        expect(stderr.output()).toContain('connection refused');
+      },
+      { timeout: 5_000, interval: 5 },
+    );
 
     await bridge.close();
   });
@@ -113,11 +115,14 @@ describe('bridgeStdioToHttpMcp error paths', () => {
       params: {},
     } as JSONRPCMessage);
 
-    await wait(20);
-
-    const out = stderr.output();
-    expect(out).toContain('failed to write stdio error response');
-    expect(out).toContain('stdio send failed');
+    await vi.waitFor(
+      () => {
+        const out = stderr.output();
+        expect(out).toContain('failed to write stdio error response');
+        expect(out).toContain('stdio send failed');
+      },
+      { timeout: 5_000, interval: 5 },
+    );
 
     await bridge.close();
   });

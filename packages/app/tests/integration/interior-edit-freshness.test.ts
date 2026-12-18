@@ -1,4 +1,3 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
@@ -75,7 +74,6 @@ describe('interior-edit freshness — Observer-A drain re-derives a dirty regist
   test('an interior edit reaches the persisted Y.Text bytes via re-derivation', async () => {
     const documentPath = `interior-edit-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, SEED, { documentPath, position: 'replace' });
-    await wait(300);
     const client = await createTestClient(server.port, documentPath);
     try {
       await awaitDocQuiescence(client.doc);
@@ -101,7 +99,6 @@ describe('interior-edit freshness — Observer-A drain re-derives a dirty regist
   test('without the client flip, the server structural-freshness derivation re-derives fresh bytes', async () => {
     const documentPath = `interior-edit-noflip-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, SEED, { documentPath, position: 'replace' });
-    await wait(300);
     const client = await createTestClient(server.port, documentPath);
     try {
       await awaitDocQuiescence(client.doc);

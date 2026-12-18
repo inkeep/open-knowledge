@@ -1,7 +1,7 @@
 import type { OkUpdateRelaunchFailedInfo } from '@inkeep/openknowledge-core/desktop-bridge';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg, t } from '@lingui/core/macro';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
 import {
   addSchemaIncompatibilityNotice,
@@ -310,6 +310,14 @@ describe('attachUpdateSubscribers — registration', () => {
 });
 
 describe('Notice F — ok:update:manual-check', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   test('repeated started events reuse the notice id and replace the pending expiry', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const bridge = makeFakeBridge();
@@ -325,7 +333,7 @@ describe('Notice F — ok:update:manual-check', () => {
         'update-checking',
       ]);
       expect(dismissNotice).not.toHaveBeenCalled();
-      await new Promise((resolve) => setTimeout(resolve, 45));
+      vi.advanceTimersByTime(45);
       expect(dismissNotice).toHaveBeenCalledExactlyOnceWith('update-checking');
       expect(warn).toHaveBeenCalledExactlyOnceWith(
         '[update-notice] manual check notice expired without settled',
@@ -345,7 +353,7 @@ describe('Notice F — ok:update:manual-check', () => {
     try {
       bridge._manualCheck?.({ phase: 'started' });
       unsubscribe();
-      await new Promise((resolve) => setTimeout(resolve, 45));
+      vi.advanceTimersByTime(45);
       expect(dismissNotice).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
     } finally {
@@ -392,7 +400,7 @@ describe('Notice F — ok:update:manual-check', () => {
     try {
       bridge._manualCheck?.({ phase: 'started' });
       expect(dismissNotice).not.toHaveBeenCalled();
-      await new Promise((resolve) => setTimeout(resolve, 45));
+      vi.advanceTimersByTime(45);
       expect(dismissNotice).toHaveBeenCalledExactlyOnceWith('update-checking');
       expect(warn).toHaveBeenCalledExactlyOnceWith(
         '[update-notice] manual check notice expired without settled',
@@ -415,7 +423,7 @@ describe('Notice F — ok:update:manual-check', () => {
       bridge._manualCheck?.({ phase: 'settled' });
       expect(dismissNotice).toHaveBeenCalledExactlyOnceWith('update-checking');
       dismissNotice.mockClear();
-      await new Promise((resolve) => setTimeout(resolve, 45));
+      vi.advanceTimersByTime(45);
       expect(dismissNotice).not.toHaveBeenCalled();
       expect(warn).not.toHaveBeenCalled();
     } finally {

@@ -1,4 +1,3 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import type { Hocuspocus } from '@hocuspocus/server';
 import {
   CC1_CHANNEL_AGENT_REPLY,
@@ -82,6 +81,7 @@ describe('CC1Broadcaster', () => {
   let mockHocuspocus: { documents: Map<string, typeof mockDoc> };
 
   beforeEach(() => {
+    vi.useFakeTimers();
     resetMetrics();
     broadcasts = [];
     filters = [];
@@ -100,22 +100,23 @@ describe('CC1Broadcaster', () => {
 
   afterEach(() => {
     broadcaster.destroy();
+    vi.useRealTimers();
   });
 
-  test('debounce collapses 10 rapid signal() calls into 1 broadcast', async () => {
+  test('debounce collapses 10 rapid signal() calls into 1 broadcast', () => {
     for (let i = 0; i < 10; i++) {
       broadcaster.signal('files');
     }
-    await wait(150);
+    vi.advanceTimersByTime(150);
     expect(broadcasts).toHaveLength(1);
     const payload = CC1DerivedViewPayloadSchema.parse(JSON.parse(broadcasts[0]));
     expect(payload).toEqual({ v: 1, ch: 'files', seq: 1 });
   });
 
-  test('unions directory scopes across a debounce window', async () => {
+  test('unions directory scopes across a debounce window', () => {
     broadcaster.signal('files', undefined, directoryScopeOf(['a/b/doc', 'a/b/other']));
     broadcaster.signal('files', undefined, directoryScopeOf(['root-doc', 'c/']));
-    await wait(150);
+    vi.advanceTimersByTime(150);
     expect(broadcasts).toHaveLength(1);
     expect(CC1DerivedViewPayloadSchema.parse(JSON.parse(broadcasts[0]))).toEqual({
       v: 1,
@@ -125,21 +126,21 @@ describe('CC1Broadcaster', () => {
     });
   });
 
-  test('an unscoped signal in the window makes the broadcast global', async () => {
+  test('an unscoped signal in the window makes the broadcast global', () => {
     broadcaster.signal('files', undefined, directoryScopeOf(['a/doc']));
     broadcaster.signal('files');
     broadcaster.signal('files', undefined, directoryScopeOf(['b/doc']));
-    await wait(150);
+    vi.advanceTimersByTime(150);
     expect(JSON.parse(broadcasts[0])).toEqual({ v: 1, ch: 'files', seq: 1 });
   });
 
-  test('an empty directory scope degrades to a global broadcast', async () => {
+  test('an empty directory scope degrades to a global broadcast', () => {
     broadcaster.signal('files', undefined, directoryScopeOf([]));
-    await wait(150);
+    vi.advanceTimersByTime(150);
     expect(JSON.parse(broadcasts[0])).toEqual({ v: 1, ch: 'files', seq: 1 });
   });
 
-  test('more directories than the payload cap degrade to a global broadcast', async () => {
+  test('more directories than the payload cap degrade to a global broadcast', () => {
     broadcaster.signal(
       'files',
       undefined,
@@ -147,56 +148,56 @@ describe('CC1Broadcaster', () => {
         Array.from({ length: CC1_MAX_SCOPED_DIRECTORIES + 1 }, (_, index) => `d${index}/doc`),
       ),
     );
-    await wait(150);
+    vi.advanceTimersByTime(150);
     expect(JSON.parse(broadcasts[0])).toEqual({ v: 1, ch: 'files', seq: 1 });
   });
 
-  test('a principal-scoped signal folds its directories into a pending broadcast to everyone', async () => {
+  test('a principal-scoped signal folds its directories into a pending broadcast to everyone', () => {
     broadcaster.signal('files', undefined, directoryScopeOf(['a/doc']));
     broadcaster.signal('files', { principalId: 'p1' }, directoryScopeOf(['b/doc']));
-    await wait(150);
+    vi.advanceTimersByTime(150);
     expect(broadcasts).toHaveLength(1);
     expect(JSON.parse(broadcasts[0]).dirs).toEqual(['a', 'b']);
     expect(filters[0]).toBeUndefined();
   });
 
-  test('debounce per-channel independence', async () => {
+  test('debounce per-channel independence', () => {
     broadcaster.signal('files');
-    await wait(50);
+    vi.advanceTimersByTime(50);
     broadcaster.signal('backlinks');
-    await wait(70);
+    vi.advanceTimersByTime(70);
 
     expect(broadcasts).toHaveLength(1);
     const first = CC1DerivedViewPayloadSchema.parse(JSON.parse(broadcasts[0]));
     expect(first.ch).toBe('files');
 
-    await wait(50);
+    vi.advanceTimersByTime(50);
     expect(broadcasts).toHaveLength(2);
     const second = CC1DerivedViewPayloadSchema.parse(JSON.parse(broadcasts[1]));
     expect(second.ch).toBe('backlinks');
     expect(second.seq).toBe(1);
   });
 
-  test('seq monotonicity per channel', async () => {
+  test('seq monotonicity per channel', () => {
     broadcaster.signal('files');
-    await wait(120);
+    vi.advanceTimersByTime(120);
     broadcaster.signal('files');
-    await wait(120);
+    vi.advanceTimersByTime(120);
     broadcaster.signal('files');
-    await wait(120);
+    vi.advanceTimersByTime(120);
 
     expect(broadcasts).toHaveLength(3);
     const seqs = broadcasts.map((b) => CC1DerivedViewPayloadSchema.parse(JSON.parse(b)).seq);
     expect(seqs).toEqual([1, 2, 3]);
   });
 
-  test('seq is independent per channel', async () => {
+  test('seq is independent per channel', () => {
     broadcaster.signal('files');
-    await wait(120);
+    vi.advanceTimersByTime(120);
     broadcaster.signal('backlinks');
-    await wait(120);
+    vi.advanceTimersByTime(120);
     broadcaster.signal('files');
-    await wait(120);
+    vi.advanceTimersByTime(120);
 
     expect(broadcasts).toHaveLength(3);
     const payloads = broadcasts.map((b) => CC1DerivedViewPayloadSchema.parse(JSON.parse(b)));
@@ -205,17 +206,17 @@ describe('CC1Broadcaster', () => {
     expect(payloads[2]).toEqual({ v: 1, ch: 'files', seq: 2 });
   });
 
-  test('graceful no-op when Document missing', async () => {
+  test('graceful no-op when Document missing', () => {
     mockHocuspocus.documents.clear();
     broadcaster.signal('files');
-    await wait(150);
+    vi.advanceTimersByTime(150);
     expect(broadcasts).toHaveLength(0);
   });
 
-  test('destroy clears pending timers', async () => {
+  test('destroy clears pending timers', () => {
     broadcaster.signal('files');
     broadcaster.destroy();
-    await wait(150);
+    vi.advanceTimersByTime(150);
     expect(broadcasts).toHaveLength(0);
   });
 
@@ -228,13 +229,13 @@ describe('CC1Broadcaster', () => {
     expect(broadcaster.subscriberCount).toBe(0);
   });
 
-  test('metrics updated on broadcast', async () => {
+  test('metrics updated on broadcast', () => {
     broadcaster.signal('files');
-    await wait(120);
+    vi.advanceTimersByTime(120);
     broadcaster.signal('files');
-    await wait(120);
+    vi.advanceTimersByTime(120);
     broadcaster.signal('files');
-    await wait(120);
+    vi.advanceTimersByTime(120);
 
     const m = getMetrics();
     expect(m.cc1BroadcastCount).toBe(3);
@@ -242,17 +243,17 @@ describe('CC1Broadcaster', () => {
     expect(m.cc1SubscriberCount).toBe(2);
   });
 
-  test('payload shape matches CC1 contract v1', async () => {
+  test('payload shape matches CC1 contract v1', () => {
     broadcaster.signal('files');
-    await wait(150);
+    vi.advanceTimersByTime(150);
     const payload = CC1DerivedViewPayloadSchema.parse(JSON.parse(broadcasts[0]));
     expect(payload).toEqual({ v: 1, ch: 'files', seq: 1 });
     expect(Object.keys(payload).sort()).toEqual(['ch', 'seq', 'v']);
   });
 
-  test('a principal audience filters the content-free event by authenticated context', async () => {
+  test('a principal audience filters the content-free event by authenticated context', () => {
     broadcaster.signal('comments', { principalId: 'principal-me' });
-    await wait(150);
+    vi.advanceTimersByTime(150);
 
     expect(broadcasts).toHaveLength(1);
     expect(CC1DerivedViewPayloadSchema.parse(JSON.parse(broadcasts[0]))).toEqual({
@@ -265,11 +266,11 @@ describe('CC1Broadcaster', () => {
     expect(filters[0]?.({ context: {} })).toBe(false);
   });
 
-  test('a principal set audience reaches only authorized authenticated contexts', async () => {
+  test('a principal set audience reaches only authorized authenticated contexts', () => {
     broadcaster.signal('comments', {
       principalIds: new Set(['principal-me', 'principal-collaborator']),
     });
-    await wait(150);
+    vi.advanceTimersByTime(150);
 
     expect(broadcasts).toHaveLength(1);
     expect(filters[0]?.({ context: { principalId: 'principal-me' } })).toBe(true);
@@ -315,11 +316,11 @@ describe('CC1Broadcaster', () => {
     expect(getMetrics().cc1LastSeq[CC1_CHANNEL_AGENT_REPLY]).toBe(2);
   });
 
-  test('a workspace signal supersedes pending principal signals for the same channel', async () => {
+  test('a workspace signal supersedes pending principal signals for the same channel', () => {
     broadcaster.signal('comments', { principalId: 'principal-me' });
     broadcaster.signal('comments', { principalId: 'principal-other' });
     broadcaster.signal('comments');
-    await wait(150);
+    vi.advanceTimersByTime(150);
 
     expect(broadcasts).toHaveLength(1);
     expect(filters).toEqual([undefined]);
@@ -399,9 +400,9 @@ describe('CC1Broadcaster', () => {
     expect(m.cc1BroadcastCount).toBe(2);
   });
 
-  test('emitDiskAck seq independent from other channels', async () => {
+  test('emitDiskAck seq independent from other channels', () => {
     broadcaster.signal('files');
-    await wait(120);
+    vi.advanceTimersByTime(120);
     broadcaster.emitDiskAck('doc-a', new Uint8Array([1]));
     broadcaster.emitDiskAck('doc-b', new Uint8Array([2]));
 
@@ -464,14 +465,6 @@ describe('CC1Broadcaster', () => {
   });
 
   describe('content signal', () => {
-    beforeEach(() => {
-      vi.useFakeTimers();
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
     function contentPayloads() {
       return broadcasts.map((b) => CC1ContentPayloadSchema.parse(JSON.parse(b)));
     }

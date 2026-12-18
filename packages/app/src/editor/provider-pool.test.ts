@@ -536,7 +536,14 @@ describe('ProviderPool disconnect recycling', () => {
 
     expect(entry.pendingRecycleTimer).not.toBeNull();
 
-    await wait(100);
+    await vi.waitFor(
+      () => {
+        const active = pool.getActive();
+        expect(active).not.toBeNull();
+        expect(active?.provider).not.toBe(originalProvider);
+      },
+      { timeout: 2_000 },
+    );
 
     const recycled = pool.getActive();
     expect(recycled).not.toBeNull();
@@ -755,7 +762,7 @@ describe('ProviderPool setupObservers init-throw recovery (S4)', () => {
     expect(entry2.pendingRecycleTimer).not.toBeNull();
     expect(pool.has('doc2')).toBe(true);
 
-    await wait(100);
+    await vi.waitFor(() => expect(pool.has('doc2')).toBe(false), { timeout: 2_000 });
 
     expect(pool.has('doc2')).toBe(false);
 
@@ -1973,7 +1980,7 @@ describe("ProviderPool authenticationFailed handling (US-002 / 'server-instance-
 
     await vi.waitFor(() => expect(persistence.clearData).toHaveBeenCalledOnce());
     resolveClear();
-    await wait(50);
+    await pool.awaitMismatchSettled();
 
     expect(pool.getServerRestartRecoveryState()).toMatchObject({
       kind: 'recovering',
@@ -2003,7 +2010,7 @@ describe("ProviderPool authenticationFailed handling (US-002 / 'server-instance-
       persistence.clearData = vi.fn(() => Promise.reject(new Error('idb blocked')));
 
       entry.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
-      await wait(50);
+      await pool.awaitMismatchSettled();
 
       expect(pool.getActive()?.provider).toBe(originalProvider);
       expect(pool.getServerRestartRecoveryState()).toMatchObject({
@@ -2059,7 +2066,7 @@ describe("ProviderPool authenticationFailed handling (US-002 / 'server-instance-
       persistence.clearData = vi.fn(() => new Promise<void>(() => {}));
 
       entry.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
-      await wait(30);
+      await pool.awaitMismatchSettled();
 
       expect(pool.getServerRestartRecoveryState()).toMatchObject({
         kind: 'failed',
@@ -2389,7 +2396,7 @@ describe('ProviderPool syncPromise lifecycle integration (F15)', () => {
       event: { code: 1006, reason: 'server restart', wasClean: false },
     });
 
-    await wait(100);
+    await vi.waitFor(() => expect(__syncPromiseCacheSize()).toBe(0), { timeout: 2_000 });
 
     expect(__syncPromiseCacheSize()).toBe(0);
   });
@@ -3175,7 +3182,7 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
     entry.provider.emit('disconnect', {
       event: { code: 1006, reason: 'server restart', wasClean: false },
     });
-    await wait(100);
+    await vi.waitFor(() => expect(order).toHaveLength(2), { timeout: 2_000 });
 
     expect(persistenceSpy).toHaveBeenCalledTimes(1);
     expect(order[0]).toBe('persistence');
@@ -3351,7 +3358,7 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
     p2.clearData = clearSpy2;
 
     e1.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
-    await wait(50);
+    await pool.awaitMismatchSettled();
 
     expect(clearSpy1).toHaveBeenCalledTimes(1);
     expect(clearSpy2).toHaveBeenCalledTimes(1);
@@ -3391,7 +3398,7 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
     p3.clearData = clearOk2;
 
     e1.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
-    await wait(50);
+    await pool.awaitMismatchSettled();
 
     expect(clearOk1).toHaveBeenCalledTimes(1);
     expect(clearFail).toHaveBeenCalledTimes(1);
@@ -3429,7 +3436,7 @@ describe('ProviderPool client-persistence attachment (US-003)', () => {
     pb.clearData = vi.fn(() => new Promise<void>(() => {}));
 
     ea.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
-    await wait(60);
+    await pool.awaitMismatchSettled();
 
     const postActive = pool.entries.get(docActive);
     if (postActive?.kind !== 'active') throw new Error('expected active doc post-recycle');
@@ -3919,7 +3926,7 @@ describe('ProviderPool handleServerInstanceMismatch baseline-selection', () => {
       entry.lastServerSyncedSV = svAfterAAABBB;
 
       entry.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
-      await wait(100);
+      await pool.awaitMismatchSettled();
 
       const noBaselineSkipped = warnSpy.mock.calls.filter(([first]) => {
         if (typeof first !== 'string') return false;
@@ -3965,7 +3972,7 @@ describe('ProviderPool handleServerInstanceMismatch baseline-selection', () => {
     expect(entry.lastDiskAckedSV).toBeNull();
 
     entry.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
-    await wait(100);
+    await pool.awaitMismatchSettled();
 
     const buffered = pool.__test_getBufferedUpdate(documentPath);
     if (!buffered) throw new Error('expected buffered update');
@@ -3989,7 +3996,7 @@ describe('ProviderPool handleServerInstanceMismatch baseline-selection', () => {
       expect(entry.lastDiskAckedSV).toBeNull();
 
       entry.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
-      await wait(100);
+      await pool.awaitMismatchSettled();
 
       expect(pool.__test_getBufferedUpdate(documentPath)).toBeUndefined();
 
@@ -4044,7 +4051,7 @@ describe('ProviderPool structured mismatch telemetry', () => {
       entry.lastDiskAckedSV = svDisk;
 
       entry.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
-      await wait(150);
+      await pool.awaitMismatchSettled();
 
       const neo = pool.entries.get(documentPath);
       if (neo?.kind !== 'active') throw new Error('expected recycled active entry');
@@ -4053,7 +4060,15 @@ describe('ProviderPool structured mismatch telemetry', () => {
       pool.__test_seedBufferedUpdate(documentPath, new Uint8Array([255, 0, 254]));
       neo.provider.emit('synced', { state: true });
 
-      await wait(20);
+      await vi.waitFor(
+        () =>
+          expect(
+            warnSpy.mock.calls.some(
+              ([first]) => typeof first === 'string' && first.includes('ok-buffer-replay-failed'),
+            ),
+          ).toBe(true),
+        { timeout: 2_000 },
+      );
 
       const replayFailedCalls = warnSpy.mock.calls
         .map((c) => c[0])
@@ -4109,7 +4124,7 @@ describe('ProviderPool structured mismatch telemetry', () => {
       pool.setActive(documentPath);
 
       entry.provider.emit('authenticationFailed', { reason: 'server-instance-mismatch' });
-      await wait(30);
+      await pool.awaitMismatchSettled();
 
       const epochCalls = warnSpy.mock.calls
         .map((c) => c[0])

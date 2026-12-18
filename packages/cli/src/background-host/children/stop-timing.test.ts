@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { SERVER_STOP_GRACE_MS } from '@inkeep/openknowledge-core/server';
 import type { ImportedLocalBrain } from '@inkeep/openknowledge-local-brain';
 import { isProcessAlive, PROTOCOL_VERSION, RUNTIME_VERSION } from '@inkeep/openknowledge-server';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { createHolderStop } from './brain-server-operation.ts';
 import { createBrainSupervisor } from './supervisor.ts';
 
@@ -60,7 +60,10 @@ server.on('upgrade', (request, socket) => {
   socket.write('HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Accept: ' + accept + '\\r\\n\\r\\n');
 });
 server.listen(0, '127.0.0.1', () => {
-  if (mode === 'never-ready') return;
+  if (mode === 'never-ready') {
+    writeFileSync(marker + '.listening', '');
+    return;
+  }
   writeFileSync(join(lockDir, 'server.lock'), JSON.stringify({
     pid: process.pid,
     hostname: require('node:os').hostname(),
@@ -111,7 +114,7 @@ function stubbornSupervisor(
     channel: 'cloud',
     runtimeVersion: RUNTIME_VERSION,
     protocolVersion: PROTOCOL_VERSION,
-    readyTimeoutMs: 15_000,
+    readyTimeoutMs: mode === 'never-ready' ? undefined : 15_000,
     spawn: (file, _args, options) => {
       const child = spawn(
         file,
@@ -278,14 +281,25 @@ test('stopping everything also stops a brain server that is still starting', asy
   const brain = folderBrain();
   const marker = join(root, 'sigterm');
   const supervisor = stubbornSupervisor(brain, marker, 'never-ready');
-  void supervisor.startFolder(brain).catch(() => undefined);
-  const deadline = Date.now() + 5_000;
-  while (pids.length === 0 && Date.now() < deadline)
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  const [pid] = pids;
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  await supervisor.stopAll();
-  expect(pid !== undefined && isProcessAlive(pid)).toBe(false);
+  let startError: unknown;
+  const starting = supervisor.startFolder(brain).catch((error: unknown) => {
+    startError = error;
+  });
+  let pid: number;
+  try {
+    pid = await vi.waitUntil(
+      () => {
+        if (startError !== undefined) throw startError;
+        return existsSync(`${marker}.listening`) && pids[0];
+      },
+      { timeout: 10_000 },
+    );
+  } finally {
+    await supervisor.stopAll();
+  }
+  expect(isProcessAlive(pid)).toBe(false);
+  await starting;
+  expect(startError).toMatchObject({ message: expect.stringContaining('it is stopping') });
 }, 40_000);
 
 test('adopting an older server that accepts retire but never exits waits only the stop budget, then refuses to adopt it', async () => {

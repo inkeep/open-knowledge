@@ -4,7 +4,6 @@
  * byte-range replace of the fenced FM region under FORM_WRITE_ORIGIN, leaving the body untouched.
  */
 
-import { setTimeout as wait } from 'node:timers/promises';
 import {
   bindFrontmatterDoc,
   type FrontmatterBinding,
@@ -16,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
+  awaitConvergedServerText,
   bridgeFragmentMarkdown,
   createTestClients,
   createTestServer,
@@ -90,7 +90,7 @@ async function assertConvergedAtDepth(
       await pollUntil(() => clients[i].ytext.toString().includes(marker), 5000);
     }
   }
-  await wait(500);
+  for (const c of clients) await awaitConvergedServerText(server, c);
 
   const ytexts = clients.map((c) => c.ytext.toString());
   for (let i = 1; i < ytexts.length; i++) {
@@ -142,7 +142,7 @@ describe('C12: multi-client nested frontmatter convergence', () => {
     try {
       seedSource(clients[0], SKILL_SHAPED_FM);
       await pollUntil(() => clients[1].ytext.toString().includes('version: 1.0.0'), 5000);
-      await wait(200);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       const a = attachBinding(clients[0]);
       try {
@@ -176,7 +176,7 @@ describe('C12: multi-client nested frontmatter convergence', () => {
     try {
       seedSource(clients[0], SKILL_SHAPED_FM);
       await pollUntil(() => clients[1].ytext.toString().includes('version: 1.0.0'), 5000);
-      await wait(200);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       const a = attachBinding(clients[0]);
       const b = attachBinding(clients[1]);
@@ -185,7 +185,7 @@ describe('C12: multi-client nested frontmatter convergence', () => {
         expect(aRes.ok).toBe(true);
 
         await pollUntil(() => clients[1].ytext.toString().includes('version: 2.0.0'), 5000);
-        await wait(200);
+        for (const c of clients) await awaitConvergedServerText(server, c);
 
         const bRes = b.binding.patchPath(['metadata', 'author'], 'Bob');
         expect(bRes.ok).toBe(true);
@@ -215,7 +215,7 @@ describe('C12: multi-client nested frontmatter convergence', () => {
     try {
       seedSource(clients[0], SKILL_SHAPED_FM);
       await pollUntil(() => clients[1].ytext.toString().includes('version: 1.0.0'), 5000);
-      await wait(200);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       appendParagraph(clients[0], 'C12-WYSIWYG-FROM-A');
 
@@ -249,7 +249,7 @@ describe('C12: multi-client nested frontmatter convergence', () => {
     try {
       seedSource(clients[0], ARRAY_OF_OBJECTS_FM);
       await pollUntil(() => clients[1].ytext.toString().includes('name: beta'), 5000);
-      await wait(200);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       const a = attachBinding(clients[0]);
       try {

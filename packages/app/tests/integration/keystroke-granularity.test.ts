@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
+  awaitConvergedServerText,
   createTestClients,
   createTestServer,
   pollUntil,
@@ -92,7 +93,7 @@ async function seedLazyDoc(client: TestClient): Promise<void> {
     client.ytext.insert(0, LAZY_DOC);
   });
   await pollUntil(() => client.ytext.toString().includes('Trigger to revisit'), 5000);
-  await wait(500);
+  await awaitConvergedServerText(server, client);
 }
 
 describe('keystroke granularity: resting beyond-tolerance docs', () => {
@@ -196,7 +197,7 @@ describe('keystroke granularity: canonical docs (controls)', () => {
         clients[0].ytext.insert(0, CANONICAL_DOC);
       });
       await pollUntil(() => clients[0].ytext.toString().includes('plain paragraph'), 5000);
-      await wait(400);
+      await awaitConvergedServerText(server, clients[0]);
       const events = await captureHealthEvents(clients[0].documentPath, async () => {
         for (const literal of ['**bold**', '| pipe | row |', '<br />']) {
           await typeNewParagraph(clients[0], literal, 0);
@@ -221,7 +222,7 @@ describe('keystroke granularity: canonical docs (controls)', () => {
         clients[0].ytext.insert(0, md);
       });
       await pollUntil(() => clients[0].ytext.toString().includes('| b |'), 5000);
-      await wait(400);
+      await awaitConvergedServerText(server, clients[0]);
       const events = await captureHealthEvents(clients[0].documentPath, async () => {
         for (let i = 0; i < '| b |\n'.length; i++) {
           await wait(20);

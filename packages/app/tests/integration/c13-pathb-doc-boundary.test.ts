@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
+  awaitConvergedServerText,
   createTestClients,
   createTestServer,
   pollUntil,
@@ -51,7 +52,7 @@ describe('C13: Path B doc-boundary alignment across clients', () => {
     try {
       await agentWriteMd(server.port, RAW, { documentPath, position: 'replace' });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === RAW), 5000);
-      await wait(500);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       const b = clients[1];
       b.doc.transact(() => {
@@ -64,7 +65,7 @@ describe('C13: Path B doc-boundary alignment across clients', () => {
         () => clients.every((c) => c.ytext.toString().includes('First paragraph body. \n')),
         5000,
       );
-      await wait(300);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       const a = clients[0];
       a.doc.transact(() => {

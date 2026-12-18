@@ -1,11 +1,11 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
+  awaitConvergedServerText,
   createTestClients,
   createTestServer,
   pollUntil,
@@ -51,7 +51,7 @@ describe('interior blank runs on the CRDT path', () => {
     try {
       await agentWriteMd(server.port, raw, { documentPath, position: 'replace' });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === raw), 5000);
-      await wait(500);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       for (const c of clients) {
         expect(countBlankLineNodes(c.fragment)).toBe(3);
@@ -74,7 +74,7 @@ describe('interior blank runs on the CRDT path', () => {
     try {
       await agentWriteMd(server.port, raw, { documentPath, position: 'replace' });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === raw), 5000);
-      await wait(500);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       const a = clients[0];
       a.doc.transact(() => {
@@ -83,7 +83,7 @@ describe('interior blank runs on the CRDT path', () => {
         (text as { insert(i: number, s: string): void }).insert(0, 'Z');
       });
       await pollUntil(() => clients.every((c) => c.ytext.toString().includes('ZAlpha')), 5000);
-      await wait(500);
+      for (const c of clients) await awaitConvergedServerText(server, c);
       await pollUntil(
         () => clients.every((c) => serializeFragment(c.fragment).includes('ZAlpha')),
         5000,
@@ -111,7 +111,7 @@ describe('interior blank runs on the CRDT path', () => {
     try {
       await agentWriteMd(server.port, raw, { documentPath, position: 'replace' });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === raw), 5000);
-      await wait(500);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       const a = clients[0];
       a.doc.transact(() => {
@@ -120,7 +120,7 @@ describe('interior blank runs on the CRDT path', () => {
 
       const expected = 'Above.\n\n\n\nBelow.\n';
       await pollUntil(() => clients.every((c) => c.ytext.toString() === expected), 5000);
-      await wait(500);
+      for (const c of clients) await awaitConvergedServerText(server, c);
       for (const c of clients) {
         expect(c.ytext.toString()).toBe(expected);
         expect(countBlankLineNodes(c.fragment)).toBe(2);
@@ -142,7 +142,7 @@ describe('interior blank runs on the CRDT path', () => {
     try {
       await agentWriteMd(server.port, raw, { documentPath, position: 'replace' });
       await pollUntil(() => clients.every((c) => c.ytext.toString() === raw), 5000);
-      await wait(500);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       const a = clients[0];
       a.doc.transact(() => {
@@ -153,7 +153,7 @@ describe('interior blank runs on the CRDT path', () => {
       await pollUntil(() => clients.every((c) => c.ytext.toString() === expected), 5000).catch(
         () => {},
       );
-      await wait(500);
+      for (const c of clients) await awaitConvergedServerText(server, c);
       for (const c of clients) {
         expect(c.ytext.toString()).toBe(expected);
         expect(serializeFragment(c.fragment)).toBe(expected);
@@ -181,7 +181,7 @@ describe('interior blank runs on the CRDT path', () => {
     });
     try {
       await pollUntil(() => clients[0].ytext.toString() === raw, 10_000);
-      await wait(500);
+      await awaitConvergedServerText(server, clients[0]);
       expect(countBlankLineNodes(clients[0].fragment)).toBe(4);
       expect(serializeFragment(clients[0].fragment)).toBe(raw);
       expect(readTestDoc(server.contentDir, documentPath)).toBe(raw);

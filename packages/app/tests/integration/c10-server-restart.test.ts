@@ -1,6 +1,5 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
@@ -29,7 +28,7 @@ describe('C10: server restart — canonical disk state converges on fresh server
     const canonical = `# Post-restart doc\n\n${markerPre}\n\nSecond paragraph with body text.\n`;
 
     writeFileSync(join(server.contentDir, documentPath), canonical, 'utf-8');
-    await wait(300);
+    await server.settleLocalFiles();
 
     const client = await createTestClient(server.port, documentPath);
     try {
@@ -61,7 +60,7 @@ describe('C10: server restart — canonical disk state converges on fresh server
     const canonical = `# Multi-paragraph doc\n\n${marker1}\n\n${marker2}\n\n${marker3}\n`;
 
     writeFileSync(join(server.contentDir, documentPath), canonical, 'utf-8');
-    await wait(300);
+    await server.settleLocalFiles();
 
     const client = await createTestClient(server.port, documentPath);
     try {
@@ -102,7 +101,7 @@ describe('C10: server restart — canonical disk state converges on fresh server
     const canonical = `${canonicalMarker}\n`;
 
     writeFileSync(join(server.contentDir, documentPath), canonical, 'utf-8');
-    await wait(300);
+    await server.settleLocalFiles();
 
     const client = await createTestClient(server.port, documentPath);
     try {

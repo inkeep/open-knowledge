@@ -153,8 +153,10 @@ test('a requested stop is announced to menu subscribers with its reason before t
     events.push(event);
   });
   await host.stop('stop');
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(events).toContainEqual({ kind: 'stopping', reason: 'stop' });
+  await vi.waitFor(() => expect(events).toContainEqual({ kind: 'stopping', reason: 'stop' }), {
+    timeout: 5_000,
+    interval: 5,
+  });
   client.close();
 }, 40_000);
 
@@ -180,8 +182,10 @@ test('a drain request is announced to menu subscribers as an update stop', async
   });
   await client.request('drain');
   expect(await host.stopped).toBe('update');
-  await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(events).toContainEqual({ kind: 'stopping', reason: 'update' });
+  await vi.waitFor(() => expect(events).toContainEqual({ kind: 'stopping', reason: 'update' }), {
+    timeout: 5_000,
+    interval: 5,
+  });
   client.close();
 }, 40_000);
 

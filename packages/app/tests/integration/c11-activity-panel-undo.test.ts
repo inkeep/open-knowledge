@@ -55,7 +55,6 @@ describe('C11 — Agent undo isolation + CC1 signal', () => {
     await writeAs(agentSuffix, 'burst 2\n', docX);
     await wait(600);
     expect(await writeAs(agentSuffix, 'burst Y\n', docY)).toBe(session);
-    await wait(400);
 
     const sessX = await sessionManager.getSession(docX, connectionId);
     const sessY = await sessionManager.getSession(docY, connectionId);
@@ -67,7 +66,6 @@ describe('C11 — Agent undo isolation + CC1 signal', () => {
     expect(stackYBefore).toBeGreaterThanOrEqual(1);
 
     await undoAs(docX, session, 1);
-    await wait(300);
 
     expect(sessX.um.undoStack.length).toBe(stackXBefore - 1);
     expect(sessY.um.undoStack.length).toBe(stackYBefore);
@@ -88,7 +86,6 @@ describe('C11 — Agent undo isolation + CC1 signal', () => {
     await writeAs(agentSuffix, 'beta\n', docX);
     await wait(600);
     expect(await writeAs(agentSuffix, 'Y-content\n', docY)).toBe(session);
-    await wait(400);
 
     const sessX = await sessionManager.getSession(docX, connectionId);
     const sessY = await sessionManager.getSession(docY, connectionId);
@@ -102,10 +99,8 @@ describe('C11 — Agent undo isolation + CC1 signal', () => {
     expect(stackYBefore).toBeGreaterThanOrEqual(1);
 
     await undoAs(docX, session, 'all');
-    await wait(400);
 
     expect(sessX.um.undoStack.length).toBe(0);
-
     expect(ytextX.toString().trim()).toBe('');
 
     expect(sessY.um.undoStack.length).toBe(stackYBefore);
@@ -131,17 +126,13 @@ describe('C11 — Agent undo isolation + CC1 signal', () => {
       ytext.insert(ytext.length, 'human-unique-content\n');
     });
 
-    await wait(400);
-
     expect(ytext.toString()).toContain('A-unique-content');
     expect(ytext.toString()).toContain('B-unique-content');
     expect(ytext.toString()).toContain('human-unique-content');
 
     await undoAs(docZ, sessionA, 'all');
-    await wait(400);
 
     const finalText = ytext.toString();
-
     expect(finalText).not.toContain('A-unique-content');
     expect(finalText).toContain('B-unique-content');
     expect(finalText).toContain('human-unique-content');

@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { updateYFragment } from '@tiptap/y-tiptap';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
@@ -74,7 +73,6 @@ describe('bug #3 — source-mode write-back guard (re-indent facet closed by #19
   test('V1 baseline: an isolated source keystroke stays byte-verbatim (no Observer-A write-back)', async () => {
     const documentPath = `bug3-v1-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, STEPS, { documentPath, position: 'replace' });
-    await wait(300);
     const client = await createTestClient(server.port, documentPath);
     try {
       const ytext = client.doc.getText('source');
@@ -317,7 +315,6 @@ describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A 
       ),
     );
     await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
-    await wait(300);
     const client = await createTestClient(server.port, documentPath);
     try {
       await awaitDocQuiescence(client.doc);
@@ -362,7 +359,6 @@ describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A 
       '',
     ].join('\n');
     await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
-    await wait(300);
     const clients = await createTestClients(server.port, { count: 2, documentPath });
     try {
       await assertAllConverged(clients, { timeout: 5000 });
@@ -409,7 +405,6 @@ describe('QA canary — cold-reopen / concurrent-peer / idempotence (Observer-A 
       '',
     ].join('\n');
     await agentWriteMd(server.port, seed, { documentPath, position: 'replace' });
-    await wait(300);
     const client = await createTestClient(server.port, documentPath);
     try {
       await awaitDocQuiescence(client.doc);
@@ -486,7 +481,6 @@ describe('QA canary — repo docs with <Steps>', () => {
 
     const documentPath = `real-gh-load-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, md, { documentPath, position: 'replace' });
-    await wait(300);
     const client = await createTestClient(server.port, documentPath);
     try {
       await awaitDocQuiescence(client.doc);
@@ -507,7 +501,6 @@ describe('QA canary — repo docs with <Steps>', () => {
     const md = INDENTED_STEPS_DOC;
     const documentPath = `real-gh-edit-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, md, { documentPath, position: 'replace' });
-    await wait(300);
     const client = await createTestClient(server.port, documentPath);
     try {
       const ytext = client.doc.getText('source');
@@ -540,7 +533,6 @@ describe('QA canary — repo docs with <Steps>', () => {
     const md = readFileSync(QUICKSTART, 'utf-8');
     const documentPath = `real-qs-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, md, { documentPath, position: 'replace' });
-    await wait(300);
     const client = await createTestClient(server.port, documentPath);
     try {
       await awaitDocQuiescence(client.doc);

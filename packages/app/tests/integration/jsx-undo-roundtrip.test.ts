@@ -1,6 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { normalizeBridge } from '@inkeep/openknowledge-core';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentUndo,
@@ -78,16 +78,24 @@ describe('O4 — undo round-trip on an indented multi-Step doc', () => {
       agentName: `A-${agentSuffix}`,
       position: 'append',
     });
-    await wait(600);
-    expect(ytext.toString()).toContain('O4-UNDOABLE-EDIT');
+    await vi.waitFor(
+      () => {
+        expect(ytext.toString()).toContain('O4-UNDOABLE-EDIT');
+      },
+      { timeout: 5000 },
+    );
 
     await agentUndo(server, { documentPath, sessionId: session });
-    await wait(400);
 
-    const afterUndo = ytext.toString();
-    expect(afterUndo).not.toContain('O4-UNDOABLE-EDIT');
-    expect(normalizeBridge(afterUndo)).toBe(normalizeBridge(preEdit));
-    for (const m of STEP_MARKERS) expect(afterUndo).toContain(m);
+    await vi.waitFor(
+      () => {
+        const afterUndo = ytext.toString();
+        expect(afterUndo).not.toContain('O4-UNDOABLE-EDIT');
+        expect(normalizeBridge(afterUndo)).toBe(normalizeBridge(preEdit));
+        for (const m of STEP_MARKERS) expect(afterUndo).toContain(m);
+      },
+      { timeout: 5000 },
+    );
 
     await wait(600);
     expect(ytext.toString()).not.toContain('O4-UNDOABLE-EDIT');
@@ -112,7 +120,6 @@ describe('O4 — undo round-trip on an indented multi-Step doc', () => {
       agentName: `A-${agentSuffix}`,
       position: 'append',
     });
-    await wait(400);
 
     const { ytext } = serverDoc(documentPath);
     const peer = await createTestClient(server.port, documentPath);
@@ -126,12 +133,16 @@ describe('O4 — undo round-trip on an indented multi-Step doc', () => {
       expect(ytext.toString()).toContain('O4-PEER-KEYSTROKE');
 
       await agentUndo(server, { documentPath, sessionId: session });
-      await wait(400);
 
-      const finalText = ytext.toString();
-      expect(finalText).not.toContain('O4-AGENT-EDIT');
-      expect(finalText).toContain('O4-PEER-KEYSTROKE');
-      for (const m of STEP_MARKERS) expect(finalText).toContain(m);
+      await vi.waitFor(
+        () => {
+          const finalText = ytext.toString();
+          expect(finalText).not.toContain('O4-AGENT-EDIT');
+          expect(finalText).toContain('O4-PEER-KEYSTROKE');
+          for (const m of STEP_MARKERS) expect(finalText).toContain(m);
+        },
+        { timeout: 5000 },
+      );
 
       await pollUntil(() => !peer.ytext.toString().includes('O4-AGENT-EDIT'), 5000);
       const peerText = peer.ytext.toString();

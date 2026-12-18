@@ -1,13 +1,14 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClient,
   createTestClients,
   createTestServer,
+  getServerState,
   pollUntil,
   serializeFragment,
   type TestClient,
@@ -32,6 +33,18 @@ function appendParagraph(client: TestClient, text: string): void {
   client.fragment.push([paragraph]);
 }
 
+async function awaitServerHasMarkers(documentPath: string, markers: string[]): Promise<void> {
+  await pollUntil(
+    () => {
+      const text = getServerState(server, documentPath)?.ytext.toString() ?? '';
+      return markers.every((marker) => text.includes(marker));
+    },
+    5000,
+    50,
+    `the server to receive ${markers.join(', ')} in ${documentPath}`,
+  );
+}
+
 async function assertConverged(clients: TestClient[], markers: string[]): Promise<void> {
   for (const marker of markers) {
     for (let i = 0; i < clients.length; i++) {
@@ -44,7 +57,7 @@ async function assertConverged(clients: TestClient[], markers: string[]): Promis
     }
   }
 
-  await wait(500);
+  for (const c of clients) await awaitConvergedServerText(server, c);
 
   for (const c of clients) {
     for (const marker of markers) {
@@ -75,7 +88,7 @@ describe('C7: disconnect-reconnect burst', () => {
       appendParagraph(clients[0], 'C7-DISCONNECTED-A');
       appendParagraph(clients[1], 'C7-DISCONNECTED-B');
 
-      await wait(200);
+      await awaitServerHasMarkers(documentPath, ['C7-DISCONNECTED-A', 'C7-DISCONNECTED-B']);
 
       clients[0].resumeSync();
       clients[1].resumeSync();
@@ -99,7 +112,6 @@ describe('C7: disconnect-reconnect burst', () => {
       documentPath,
       position: 'replace',
     });
-    await wait(500);
 
     const clients = await createTestClients(server.port, {
       count: 3,
@@ -110,7 +122,7 @@ describe('C7: disconnect-reconnect burst', () => {
       for (const c of clients) {
         await pollUntil(() => c.ytext.toString().includes('Base content'), 5000);
       }
-      await wait(300);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       for (const c of clients) c.pauseSync();
 
@@ -118,7 +130,11 @@ describe('C7: disconnect-reconnect burst', () => {
       appendParagraph(clients[1], 'C7-SEEDED-EDIT-B');
       appendParagraph(clients[2], 'C7-SEEDED-EDIT-C');
 
-      await wait(200);
+      await awaitServerHasMarkers(documentPath, [
+        'C7-SEEDED-EDIT-A',
+        'C7-SEEDED-EDIT-B',
+        'C7-SEEDED-EDIT-C',
+      ]);
 
       for (const c of clients) c.resumeSync();
 
@@ -151,7 +167,7 @@ describe('C7: disconnect-reconnect burst', () => {
         position: 'replace',
       });
       await pollUntil(() => client.ytext.toString().includes('Initial'), 5000);
-      await wait(500);
+      await awaitConvergedServerText(server, client);
 
       client.pauseSync();
 
@@ -162,7 +178,7 @@ describe('C7: disconnect-reconnect burst', () => {
         position: 'append',
       });
 
-      await wait(300);
+      await awaitServerHasMarkers(documentPath, ['C7-AGENT-CLIENT-EDIT', 'C7-AGENT-SERVER-EDIT']);
 
       client.resumeSync();
 
@@ -189,12 +205,19 @@ describe('C7: disconnect-reconnect burst', () => {
       appendParagraph(clients[1], 'C7-STAGGER-B');
       appendParagraph(clients[2], 'C7-STAGGER-C');
 
-      await wait(200);
+      const staggerMarkers = ['C7-STAGGER-A', 'C7-STAGGER-B', 'C7-STAGGER-C'];
+      await awaitServerHasMarkers(documentPath, staggerMarkers);
 
       clients[0].resumeSync();
-      await wait(200);
+      await pollUntil(
+        () => staggerMarkers.every((m) => clients[0].ytext.toString().includes(m)),
+        5000,
+      );
       clients[1].resumeSync();
-      await wait(200);
+      await pollUntil(
+        () => staggerMarkers.every((m) => clients[1].ytext.toString().includes(m)),
+        5000,
+      );
       clients[2].resumeSync();
 
       await assertConverged(clients, ['C7-STAGGER-A', 'C7-STAGGER-B', 'C7-STAGGER-C']);
@@ -216,7 +239,7 @@ describe('C7: disconnect-reconnect burst', () => {
       appendParagraph(clients[0], 'C7-CYCLE1-A');
       appendParagraph(clients[1], 'C7-CYCLE1-B');
 
-      await wait(200);
+      await awaitServerHasMarkers(documentPath, ['C7-CYCLE1-A', 'C7-CYCLE1-B']);
       for (const c of clients) c.resumeSync();
 
       await assertConverged(clients, ['C7-CYCLE1-A', 'C7-CYCLE1-B']);
@@ -226,7 +249,7 @@ describe('C7: disconnect-reconnect burst', () => {
       appendParagraph(clients[0], 'C7-CYCLE2-A');
       appendParagraph(clients[1], 'C7-CYCLE2-B');
 
-      await wait(200);
+      await awaitServerHasMarkers(documentPath, ['C7-CYCLE2-A', 'C7-CYCLE2-B']);
       for (const c of clients) c.resumeSync();
 
       await assertConverged(clients, ['C7-CYCLE1-A', 'C7-CYCLE1-B', 'C7-CYCLE2-A', 'C7-CYCLE2-B']);

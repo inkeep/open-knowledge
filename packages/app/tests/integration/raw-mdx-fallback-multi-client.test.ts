@@ -1,10 +1,10 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
+  awaitConvergedServerText,
   createTestClient,
   createTestServer,
   pollUntil,
@@ -62,7 +62,6 @@ describe('rawMdxFallback multi-client Y.Item identity (US-011, M8, Q5)', () => {
 
   beforeEach(async () => {
     await testReset(server.port);
-    await wait(300);
     clientA = await createTestClient(server.port, 'test-doc.md');
     clientB = await createTestClient(server.port, 'test-doc.md');
   });
@@ -70,17 +69,29 @@ describe('rawMdxFallback multi-client Y.Item identity (US-011, M8, Q5)', () => {
   afterEach(async () => {
     await clientA?.cleanup();
     await clientB?.cleanup();
-    await wait(300);
   });
 
-  test('rawMdxFallback Y.XmlElement identity preserved during source-mode char-by-char edits', async () => {
+  test('rawMdxFallback Y.XmlElement identity preserved during source-mode char-by-char edits', async ({
+    signal,
+    task,
+  }) => {
+    const deadline = task.timeout > 0 ? Date.now() + task.timeout - 1000 : Infinity;
+    function remaining(limit: number): number {
+      signal.throwIfAborted();
+      const ms = deadline - Date.now();
+      if (ms <= 0) throw new Error('Timed out syncing character edits across both clients');
+      return Math.min(ms, limit);
+    }
+    const sync = (client: TestClient) =>
+      awaitConvergedServerText(server, client, { timeoutMs: remaining(5000) });
     const brokenContent =
       '# Top heading\n\nSafe paragraph above.\n\n<Foo>broken content</Bar>\n\n## Bottom heading\n\nSafe text below.\n';
     writeFileSync(join(server.contentDir, 'test-doc.md'), brokenContent, 'utf-8');
 
-    await pollUntil(() => clientA.ytext.toString().includes('broken content'), 10_000);
-    await pollUntil(() => clientB.ytext.toString().includes('broken content'), 10_000);
-    await wait(800);
+    await pollUntil(() => clientA.ytext.toString().includes('broken content'), remaining(10_000));
+    await pollUntil(() => clientB.ytext.toString().includes('broken content'), remaining(10_000));
+    await sync(clientA);
+    await sync(clientB);
 
     const fallbackA = findRawMdxFallback(clientA.fragment);
     const fallbackB = findRawMdxFallback(clientB.fragment);
@@ -117,20 +128,24 @@ describe('rawMdxFallback multi-client Y.Item identity (US-011, M8, Q5)', () => {
     };
     clientA.doc.on('update', updateHandler);
 
-    for (let i = 0; i < KEYSTROKE_COUNT; i++) {
-      clientA.doc.transact(() => {
-        clientA.ytext.insert(insertPos + i, String.fromCharCode(97 + (i % 26)));
-      }, 'user-edit');
-      await wait(50);
+    try {
+      for (let i = 0; i < KEYSTROKE_COUNT; i++) {
+        signal.throwIfAborted();
+        clientA.doc.transact(() => {
+          clientA.ytext.insert(insertPos + i, String.fromCharCode(97 + (i % 26)));
+        }, 'user-edit');
+        await sync(clientA);
+      }
+    } finally {
+      clientA.doc.off('update', updateHandler);
     }
-
-    clientA.doc.off('update', updateHandler);
 
     const expectedInserted = Array.from({ length: KEYSTROKE_COUNT }, (_, i) =>
       String.fromCharCode(97 + (i % 26)),
     ).join('');
-    await pollUntil(() => clientB.ytext.toString().includes(expectedInserted), 10_000);
-    await wait(800);
+    await pollUntil(() => clientB.ytext.toString().includes(expectedInserted), remaining(10_000));
+    await sync(clientA);
+    await sync(clientB);
 
     expect(clientB.ytext.toString()).toContain(expectedInserted);
     expect(clientA.ytext.toString()).toContain(expectedInserted);
@@ -165,7 +180,8 @@ describe('rawMdxFallback multi-client Y.Item identity (US-011, M8, Q5)', () => {
 
     await pollUntil(() => clientA.ytext.toString().includes('mismatched'), 10_000);
     await pollUntil(() => clientB.ytext.toString().includes('mismatched'), 10_000);
-    await wait(800);
+    await awaitConvergedServerText(server, clientA);
+    await awaitConvergedServerText(server, clientB);
 
     const fallbackA = findRawMdxFallback(clientA.fragment);
     const fallbackB = findRawMdxFallback(clientB.fragment);
@@ -183,7 +199,8 @@ describe('rawMdxFallback multi-client Y.Item identity (US-011, M8, Q5)', () => {
 
     await pollUntil(() => clientA.ytext.toString().includes('Broken'), 10_000);
     await pollUntil(() => clientB.ytext.toString().includes('Broken'), 10_000);
-    await wait(800);
+    await awaitConvergedServerText(server, clientA);
+    await awaitConvergedServerText(server, clientB);
 
     const fallbackA = findRawMdxFallback(clientA.fragment);
     const fallbackB = findRawMdxFallback(clientB.fragment);
@@ -212,7 +229,8 @@ describe('rawMdxFallback multi-client Y.Item identity (US-011, M8, Q5)', () => {
         clientB.ytext.toString().includes('First EDITED'),
       10_000,
     );
-    await wait(800);
+    await awaitConvergedServerText(server, clientA);
+    await awaitConvergedServerText(server, clientB);
 
     expect(clientA.ytext.toString()).toContain('First EDITED paragraph.');
     expect(clientA.ytext.toString()).toContain('Second EDITED paragraph.');

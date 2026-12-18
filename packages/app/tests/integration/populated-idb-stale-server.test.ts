@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
 import { seedClientPersistenceState } from './renderer-harness.test-helper';
-import { createRestartableServer, pollUntil } from './test-harness';
+import { createRestartableServer, fetchDocumentContent, pollUntil } from './test-harness';
 
 const CURRENT_SERVER_MARKDOWN = `# Current Server Doc
 
@@ -29,7 +29,11 @@ describe('T14: populated IDB meets stale server instance', () => {
     const server = await createRestartableServer();
     cleanups.push(() => server.shutdown());
     writeFileSync(join(server.contentDir, 'test-doc.md'), CURRENT_SERVER_MARKDOWN, 'utf-8');
-    await wait(250);
+    await expect
+      .poll(async () => (await fetchDocumentContent(server.port, 'test-doc.md')).text(), {
+        timeout: 5000,
+      })
+      .toContain('T14-CURRENT');
 
     const STALE_INSTANCE_ID = 't14-stale-instance-id-mismatch-xyz';
     const seedDoc = new Y.Doc();

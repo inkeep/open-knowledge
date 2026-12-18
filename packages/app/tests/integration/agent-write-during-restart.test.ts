@@ -1,5 +1,4 @@
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { afterEach, describe, expect, test } from 'vitest';
 import { ProviderPool } from '../../src/editor/provider-pool.test-helper';
 import {
@@ -68,8 +67,7 @@ describe('T6: Agent write during restart', () => {
     cleanups.unshift(() => server.shutdown());
 
     await pollUntil(() => pool.getActive()?.provider.isSynced === true, 10_000, 50);
-
-    await wait(500);
+    await pollUntil(() => pool.getActive()?.provider.unsyncedChanges === 0, 10_000, 50);
 
     await agentWriteMd(server.port, `\n\n${POST_RESTART_MARKER}\n`, {
       documentPath: 'test-doc.md',

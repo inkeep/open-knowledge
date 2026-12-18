@@ -2,7 +2,7 @@
 
 import type { HocuspocusProvider } from '@hocuspocus/provider';
 import type { Editor } from '@tiptap/core';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { getCollector, getHistogramSnapshot } from '../lib/perf/collector';
 import { validatePerfMarkName } from '../lib/perf/mark';
@@ -659,7 +659,9 @@ describe('stalled-but-pending observability (D27 LOCKED, precedent 41)', () => {
         construct: h.construct,
       });
       promise.catch(() => {});
-      await new Promise<void>((resolve) => setTimeout(resolve, 80));
+      await vi.waitFor(() => expect(__mountPromiseStalledEmitted(h.documentPath)).toBe(true), {
+        timeout: 2_000,
+      });
       expect(__mountPromiseStalledEmitted(h.documentPath)).toBe(true);
       expect(__mountPromiseSettled(h.documentPath)).toBe(false);
       expect(__mountPromiseCacheSize()).toBe(1);
@@ -710,7 +712,9 @@ describe('stalled-but-pending observability (D27 LOCKED, precedent 41)', () => {
         construct: h.construct,
       });
       promise.catch(() => {});
-      await new Promise<void>((resolve) => setTimeout(resolve, 80));
+      await vi.waitFor(() => expect(__mountPromiseStalledEmitted(h.documentPath)).toBe(true), {
+        timeout: 2_000,
+      });
       expect(__mountPromiseStalledEmitted(h.documentPath)).toBe(true);
       const collector = getCollector();
       const beforeCount = collector
@@ -906,7 +910,7 @@ describe('subscribeMountStalled (FW13 affordance contract)', () => {
         construct: h.construct,
       });
       promise.catch(() => {});
-      await new Promise<void>((resolve) => setTimeout(resolve, 80));
+      await vi.waitFor(() => expect(events).toHaveLength(1), { timeout: 2_000 });
       expect(events).toEqual([{ documentPath: h.documentPath, mountId: 'sub-mount-id' }]);
       unsubscribe();
     } finally {
@@ -931,7 +935,9 @@ describe('subscribeMountStalled (FW13 affordance contract)', () => {
         construct: h.construct,
       });
       promise.catch(() => {});
-      await new Promise<void>((resolve) => setTimeout(resolve, 80));
+      await vi.waitFor(() => expect(__mountPromiseStalledEmitted(h.documentPath)).toBe(true), {
+        timeout: 2_000,
+      });
       expect(__mountPromiseStalledEmitted(h.documentPath)).toBe(true);
       const events: { documentPath: string; mountId: string }[] = [];
       const unsubscribe = subscribeMountStalled((documentPath, mountId) => {

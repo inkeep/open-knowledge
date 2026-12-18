@@ -1,9 +1,9 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import {
   agentWriteMd,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   awaitDocQuiescence,
   classifyFinalState,
   createTestClients,
@@ -16,7 +16,6 @@ describe('paragraph lazy-continuation indent — doc settles within tolerance', 
     const documentPath = `stall-repro-${Date.now()}.md`;
     try {
       await agentWriteMd(server.port, 'seed paragraph\n', { documentPath, position: 'replace' });
-      await wait(200);
       const clients = await createTestClients(server.port, {
         count: 2,
         documentPath,
@@ -28,7 +27,7 @@ describe('paragraph lazy-continuation indent — doc settles within tolerance', 
           c0.ytext.insert(c0.ytext.length, '\n\npara two\n continuation text');
         });
         await awaitDocQuiescence(c0.doc, { timeoutMs: 3000 });
-        await wait(300);
+        for (const c of clients) await awaitConvergedServerText(server, c);
         await Promise.all(clients.map((c) => awaitDocQuiescence(c.doc, { timeoutMs: 3000 })));
 
         const paragraph = new Y.XmlElement('paragraph');
@@ -37,7 +36,7 @@ describe('paragraph lazy-continuation indent — doc settles within tolerance', 
         paragraph.insert(0, [t]);
         c1.fragment.push([paragraph]);
         await Promise.all(clients.map((c) => awaitDocQuiescence(c.doc, { timeoutMs: 3000 })));
-        await wait(300);
+        for (const c of clients) await awaitConvergedServerText(server, c);
 
         const outcome = classifyFinalState(clients);
         expect(outcome.outcome).toBe('converged-late');

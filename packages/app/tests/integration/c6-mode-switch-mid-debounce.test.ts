@@ -5,6 +5,7 @@ import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClient,
   createTestClients,
   createTestServer,
@@ -44,7 +45,7 @@ async function assertConverged(clients: TestClient[], markers: string[]): Promis
     }
   }
 
-  await wait(500);
+  for (const c of clients) await awaitConvergedServerText(server, c);
 
   for (const c of clients) {
     for (const marker of markers) {
@@ -110,7 +111,7 @@ describe('C6: mode-switch mid-debounce', () => {
         position: 'replace',
       });
       await pollUntil(() => client.ytext.toString().includes('Existing content'), 5000);
-      await wait(500);
+      await awaitConvergedServerText(server, client);
 
       appendParagraph(client, 'C6-SEEDED-WYSIWYG');
 
@@ -160,7 +161,7 @@ describe('C6: mode-switch mid-debounce', () => {
     try {
       await agentWriteMd(server.port, '# Rapid Switch\n', { documentPath, position: 'replace' });
       await pollUntil(() => client.ytext.toString().includes('Rapid Switch'), 5000);
-      await wait(500);
+      await awaitConvergedServerText(server, client);
 
       appendParagraph(client, 'C6-RAPID-W1');
 
@@ -174,7 +175,7 @@ describe('C6: mode-switch mid-debounce', () => {
           serializeFragment(client.fragment).includes('C6-RAPID-S1'),
         5000,
       );
-      await wait(300);
+      await awaitConvergedServerText(server, client);
 
       appendParagraph(client, 'C6-RAPID-W2');
 
@@ -202,7 +203,7 @@ describe('C6: mode-switch mid-debounce', () => {
         position: 'replace',
       });
       await pollUntil(() => client.ytext.toString().includes('Agent Switch Test'), 5000);
-      await wait(500);
+      await awaitConvergedServerText(server, client);
 
       appendParagraph(client, 'C6-AGENT-WYSIWYG');
 
@@ -216,7 +217,7 @@ describe('C6: mode-switch mid-debounce', () => {
           serializeFragment(client.fragment).includes('C6-AGENT-SOURCE'),
         5000,
       );
-      await wait(400);
+      await awaitConvergedServerText(server, client);
 
       await agentWriteMd(server.port, '\n\nC6-AGENT-SERVER-WRITE\n', {
         documentPath,

@@ -1,12 +1,13 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClients,
   createTestServer,
+  getServerState,
   pollUntil,
   type TestClient,
   type TestServer,
@@ -69,7 +70,7 @@ async function awaitAllContain(clients: TestClient[], markers: string[]): Promis
       await pollUntil(() => client.ytext.toString().includes(marker), 5000);
     }
   }
-  await wait(600);
+  for (const client of clients) await awaitConvergedServerText(server, client);
 }
 
 describe('C14: concurrent edits on a 4-Step indented-JSX doc', () => {
@@ -91,15 +92,19 @@ describe('C14: concurrent edits on a 4-Step indented-JSX doc', () => {
         documentPath,
         position: 'append',
       });
-      await wait(300);
+      const edits = ['C14-WYSIWYG-A', 'C14-WYSIWYG-B', 'C14-AGENT-EDIT'];
+      await pollUntil(
+        () => {
+          const text = getServerState(server, documentPath)?.ytext.toString() ?? '';
+          return edits.every((marker) => text.includes(marker));
+        },
+        5000,
+        50,
+        `the server to receive ${edits.join(', ')} in ${documentPath}`,
+      );
 
       clients[0].resumeSync();
-      await awaitAllContain(clients, [
-        ...STEP_MARKERS,
-        'C14-WYSIWYG-A',
-        'C14-WYSIWYG-B',
-        'C14-AGENT-EDIT',
-      ]);
+      await awaitAllContain(clients, [...STEP_MARKERS, ...edits]);
 
       const ytexts = clients.map((c) => c.ytext.toString());
       expect(ytexts[1]).toBe(ytexts[0]);
