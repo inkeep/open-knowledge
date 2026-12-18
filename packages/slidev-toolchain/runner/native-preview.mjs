@@ -4,6 +4,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createSlideCompileGate, restrictSlideMarkdown } from './compile-gate.mjs';
 import { slidevPackageRoot } from './slidev-path.mjs';
 
 const option = (name) => {
@@ -69,8 +70,9 @@ const resource = (raw) => {
       !/(?:^|\/)(?:package\.json|vite\.config\.[^/]+)$/.test(path) &&
       !path.endsWith('.map') &&
       (!path.endsWith('.md') ||
-        path === '/@slidev/title-renderer.md' ||
-        /__slidev_\d+\.md$/.test(path)) &&
+        ((path === '/@slidev/title-renderer.md' ||
+          (/__slidev_\d+\.md$/.test(path) && !/^\/@[^/]*\//.test(path))) &&
+          [...url.searchParams.keys()].every((name) => name === 'import' || name === 't'))) &&
       !['raw', 'url', 'monaco-types'].some((name) => url.searchParams.has(name))
     );
   } catch {
@@ -120,12 +122,16 @@ const theme =
 const options = await resolveOptions({ entry, base: '/', theme, inspect: false }, 'dev');
 options.data.features.katex = true;
 options.utils = await createDataUtils(options);
+const gate = createSlideCompileGate(options, (check) =>
+  process.send({ type: 'ok-slidev-checked/1', ...check }),
+);
 vite = await createServer(
   options,
   {
     configFile: false,
     cacheDir: resolve(process.cwd(), '.vite'),
-    slidev: { unocss: { inspector: false } },
+    plugins: [gate.plugin],
+    slidev: { unocss: { inspector: false }, markdown: { markdownSetup: restrictSlideMarkdown } },
     resolve: { alias: { 'floating-vue': resolve(dirname(lookup.resolve('floating-vue')), '..') } },
     server: {
       host: '127.0.0.1',
@@ -147,13 +153,17 @@ vite = await createServer(
     },
   },
 );
-await new Promise((ready, reject) => {
-  server.once('error', reject);
-  server.listen(port, '127.0.0.1', ready);
-});
-const address = server.address();
-if (!address || typeof address === 'string') throw new Error('Compiler listener unavailable');
-process.send({ type: 'ok-slidev-listening/1', port: address.port });
+const initial = await gate.check(vite);
+process.send({ type: 'ok-slidev-checked/1', ...initial });
+if (initial.refusal === null) {
+  await new Promise((ready, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', ready);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Compiler listener unavailable');
+  process.send({ type: 'ok-slidev-listening/1', port: address.port });
+}
 let closing;
 const close = () => {
   closing ??= (async () => {

@@ -13,4 +13,9 @@ export const REFUSED_PREVIEW_PATHS = [
   '/__mcp',
   '/__uno_other.css',
   '/__uno.css?raw',
+  '/@slidev/a__slidev_1.md?import',
+  '/@slidev/a__slidev_1.md?import&q=__slidev_2.md',
+  '/deck.md__slidev_1.md?import&q=1',
+  '/@fs/tmp/deck.md__slidev_1.md?import',
+  '/@slidev/title-renderer.md?import&q=__slidev_2.md',
 ] as const;

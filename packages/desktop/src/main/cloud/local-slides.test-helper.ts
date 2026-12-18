@@ -5,6 +5,7 @@ import type { DeviceBrainIdentity } from '../brain-opening/brain-opener.ts';
 import type { SlidevProcess } from '../slidev-server.ts';
 import type { LocalSlidevStarter } from './local-deck.ts';
 import { LocalCloudSlides, type SlideDeckBrain } from './local-slides.ts';
+import { compilingDeckChecks } from './slidev-process.test-helper.ts';
 
 export function localSlidesFixture({
   compilerPort = 12345,
@@ -37,10 +38,11 @@ export function localSlidesFixture({
     },
   };
   let account: string | null = 'account-a';
-  const start = vi.fn<LocalSlidevStarter>(async () => {
+  const start = vi.fn<LocalSlidevStarter>(async (entry) => {
     let alive = true;
     const listeners: ((code: number | null) => void)[] = [];
     const process: SlidevProcess = {
+      ...compilingDeckChecks(() => entry),
       pid: undefined,
       isAlive: () => alive,
       onExit: (cb) => {

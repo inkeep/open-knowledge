@@ -28,14 +28,28 @@ test('the real compiler exits when its held parent IPC channel disconnects', asy
     output = `${output}${data}`.slice(-2000);
   });
   const exited = once(child, 'exit');
+  const messages: unknown[] = [];
+  const listening = new Promise<void>((resolve) =>
+    child.on('message', (message: { type?: unknown }) => {
+      messages.push(message);
+      if (message.type === 'ok-slidev-listening/1') resolve();
+    }),
+  );
   try {
-    const [message] = await Promise.race([
-      once(child, 'message', { signal: AbortSignal.timeout(20_000) }),
-      exited.then(() => {
+    await Promise.race([
+      listening,
+      once(child, 'exit', { signal: AbortSignal.timeout(20_000) }).then(() => {
         throw new Error(`Compiler exited before listening: ${output}`);
       }),
     ]);
-    expect(message).toMatchObject({ type: 'ok-slidev-listening/1', port: expect.any(Number) });
+    expect(messages).toEqual([
+      {
+        type: 'ok-slidev-checked/1',
+        digest: expect.stringMatching(/^[a-f0-9]{64}$/),
+        refusal: null,
+      },
+      { type: 'ok-slidev-listening/1', port: expect.any(Number) },
+    ]);
     const disconnectedExit = once(child, 'exit', { signal: AbortSignal.timeout(5_000) });
     child.disconnect();
     expect(await disconnectedExit).toEqual([0, null]);

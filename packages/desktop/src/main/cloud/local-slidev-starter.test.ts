@@ -10,11 +10,13 @@ vi.mock('../slidev-server.ts', async (original) => ({
   probeSlidevReady: async () => ({ reachable: true, hasVersionMeta: true }),
 }));
 
+import { LocalSlidevRefusal } from './local-deck.ts';
 import { createLocalSlidevStarter } from './local-slidev-starter.ts';
 
 const listening = (): SlidevProcess => ({
   pid: undefined,
   listenerPort: 54321,
+  onDeckCheck: () => () => undefined,
   isAlive: () => true,
   onExit: vi.fn(),
   signal: vi.fn(async () => {}),
@@ -22,10 +24,24 @@ const listening = (): SlidevProcess => ({
 const exited = (spawnError?: NodeJS.ErrnoException): SlidevProcess => ({
   pid: undefined,
   spawnError,
+  onDeckCheck: () => () => undefined,
   isAlive: () => false,
   onExit: (report) => report(spawnError ? null : 1),
   signal: vi.fn(async () => {}),
 });
+const refused = (): SlidevProcess => {
+  let alive = true;
+  return {
+    pid: undefined,
+    deckCheck: { digest: 'a'.repeat(64), admitted: false, sourceIndex: 1 },
+    isAlive: () => alive,
+    onExit: vi.fn(),
+    onDeckCheck: () => () => undefined,
+    signal: vi.fn(async () => {
+      alive = false;
+    }),
+  };
+};
 const location = (id: string): SlidevToolchainLocation => ({
   id,
   payloadRoot: `/toolchains/${id}/payload`,
@@ -112,4 +128,19 @@ test('reports an early compiler exit to the toolchain it started from, and no ot
     start('/private/deck.md', '/private', '0'.repeat(64), 'default'),
   ).rejects.toMatchObject({ reason: 'exited-early', diagnostic: { code: 'runtime' } });
   expect(source.suspect).toHaveBeenCalledExactlyOnceWith(resolved);
+});
+
+test('a deck the compiler refuses keeps the installed toolchain trusted', async () => {
+  spawned.mockImplementation(refused);
+  const tools = toolchain(location('plugin'));
+  const start = createLocalSlidevStarter({
+    toolchain: tools,
+    isPackaged: true,
+    nodeExecutable: '/usr/bin/node',
+    platform: 'linux',
+  });
+  await expect(
+    start('/private/deck.md', '/private', '0'.repeat(64), 'default'),
+  ).rejects.toBeInstanceOf(LocalSlidevRefusal);
+  expect(tools.suspect).not.toHaveBeenCalled();
 });

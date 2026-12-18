@@ -156,28 +156,27 @@ export function SlidePreview({
   useEffect(() => {
     if (!active) return;
     const text = provider.document.getText('source');
-    let revision = 0;
-    let pending: Promise<void> | undefined;
+    const key = ['slide-preview', documentId, lease?.id];
+    let queued = false;
     let stopped = false;
-    const retry = () => {
-      const key = ['slide-preview', documentId, lease?.id];
+    const retryIfRefused = () => {
+      queued = false;
+      if (stopped) return;
       const state = queryClient.getQueryState<PreviewResult, Error>(key);
       if (editCannotFix(state?.error)) return;
-      if (!pending && state?.status !== 'error' && state?.data?.kind !== 'refused') return;
-      revision += 1;
-      if (pending) return;
-      pending = Promise.resolve()
-        .then(async () => {
-          while (!stopped) {
-            const requested = revision;
-            await queryClient.invalidateQueries({ queryKey: key }, { cancelRefetch: false });
-            if (editCannotFix(queryClient.getQueryState(key)?.error)) return;
-            if (revision === requested) return;
-          }
-        })
-        .finally(() => {
-          pending = undefined;
-        });
+      if (state?.status === 'error' || state?.data?.kind === 'refused')
+        void queryClient.invalidateQueries(
+          { queryKey: key, exact: true },
+          { cancelRefetch: false },
+        );
+    };
+    const retry = () => {
+      if (queued) return;
+      queued = true;
+      const current = queryClient.getQueryCache().find({ queryKey: key, exact: true });
+      if (current?.state.fetchStatus === 'fetching' && current.promise)
+        void current.promise.then(retryIfRefused, retryIfRefused);
+      else queueMicrotask(retryIfRefused);
     };
     text.observe(retry);
     return () => {

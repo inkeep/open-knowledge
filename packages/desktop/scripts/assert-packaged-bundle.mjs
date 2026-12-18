@@ -117,6 +117,10 @@ export const REQUIRED_BUNDLE_PATHS = [
     reason: "the cloud slide compiler's runner script",
   },
   {
+    pattern: /^slidev-runner\/compile-gate\.mjs$/,
+    reason: "the runner's slide compile check",
+  },
+  {
     pattern: /^slidev-runner\/slidev-path\.mjs$/,
     reason: "the runner's Slidev path helper",
   },

@@ -3,6 +3,7 @@ import { statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { augmentAgentSpawnPath } from '@inkeep/openknowledge-core';
 import { isProgramLookupSwitch } from '@inkeep/openknowledge-core/util/windows-program-lookup';
+import { z } from 'zod';
 import {
   composeOkChildEnv,
   hasNoResolvableOkHome,
@@ -13,14 +14,20 @@ import {
 import { windowsPathKey } from '../shared/windows-env.ts';
 import { getLogger } from './desktop-logger.ts';
 
+export type SlidevDeckCheck =
+  | { readonly digest: string; readonly admitted: true }
+  | { readonly digest: string; readonly admitted: false; readonly sourceIndex: number };
+
 export interface SlidevProcess {
   onExit(cb: (code: number | null) => void): void;
+  onDeckCheck(cb: (check: SlidevDeckCheck) => void): () => void;
   signal(signal: 'SIGTERM' | 'SIGKILL'): Promise<void>;
   isAlive(): boolean;
   readonly pid: number | undefined;
   readonly spawnError?: NodeJS.ErrnoException | undefined;
   readonly failureOutput?: string;
   readonly listenerPort?: number;
+  readonly deckCheck?: SlidevDeckCheck;
 }
 
 export type ReadinessProbe = { reachable: false } | { reachable: true; hasVersionMeta: boolean };
@@ -34,7 +41,8 @@ export type SlidevStartFailure =
 
 export type StartSlidevResult =
   | { ok: true; port: number; process: SlidevProcess }
-  | { ok: false; reason: SlidevStartFailure };
+  | { ok: false; reason: SlidevStartFailure }
+  | { ok: false; reason: 'refused'; sourceIndex: number };
 
 export interface StartSlidevDeps {
   findFreePort(): Promise<number>;
@@ -48,7 +56,7 @@ export interface StartSlidevDeps {
   portFromProcess?: boolean;
 }
 
-const DEFAULT_TIMEOUT_MS = 20_000;
+const DEFAULT_TIMEOUT_MS = 45_000;
 const DEFAULT_POLL_INTERVAL_MS = 250;
 
 function logSlidevFailure(event: string, err: unknown): void {
@@ -91,8 +99,17 @@ export async function startSlidevServer(deps: StartSlidevDeps): Promise<StartSli
     }
   };
 
+  const refusal = async (): Promise<StartSlidevResult | undefined> => {
+    const check = child.deckCheck;
+    if (check === undefined || check.admitted) return undefined;
+    await cleanupFailedStart();
+    return { ok: false, reason: 'refused', sourceIndex: check.sourceIndex };
+  };
+
   const deadline = deps.now() + timeoutMs;
   while (true) {
+    const refused = await refusal();
+    if (refused) return refused;
     if (exited) {
       if (child.spawnError !== undefined) return { ok: false, reason: 'spawn-error' };
       return { ok: false, reason: 'exited-early' };
@@ -102,6 +119,8 @@ export async function startSlidevServer(deps: StartSlidevDeps): Promise<StartSli
       deps.portFromProcess && !child.listenerPort
         ? { reachable: false as const }
         : await deps.probeReady(port);
+    const refusedDuringProbe = await refusal();
+    if (refusedDuringProbe) return refusedDuringProbe;
     if (exited) {
       if (child.spawnError !== undefined) return { ok: false, reason: 'spawn-error' };
       return { ok: false, reason: 'exited-early' };
@@ -313,12 +332,35 @@ export function slidevSpawnEnv(
   return composeSlidevSpawnEnv(process.env, options);
 }
 
+const DeckCheckMessageSchema = z.strictObject({
+  type: z.literal('ok-slidev-checked/1'),
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  refusal: z.strictObject({ sourceIndex: z.number().int().nonnegative() }).nullable(),
+});
+
+export function slidevDeckCheck(message: unknown): SlidevDeckCheck | undefined {
+  const parsed = DeckCheckMessageSchema.safeParse(message);
+  if (!parsed.success) return undefined;
+  const { digest, refusal } = parsed.data;
+  return refusal === null
+    ? { digest, admitted: true }
+    : { digest, admitted: false, sourceIndex: refusal.sourceIndex };
+}
+
 export function adaptSlidevChild(
   child: ChildProcess,
   output?: () => string,
   listener?: () => number | undefined,
 ): SlidevProcess {
   let alive = true;
+  let deckCheck: SlidevDeckCheck | undefined;
+  const deckCheckListeners = new Set<(check: SlidevDeckCheck) => void>();
+  child.on('message', (message: unknown) => {
+    const check = slidevDeckCheck(message);
+    if (!check) return;
+    deckCheck = check;
+    for (const notify of deckCheckListeners) notify(check);
+  });
   let spawnError: NodeJS.ErrnoException | undefined;
   child.on('exit', () => {
     alive = false;
@@ -345,6 +387,13 @@ export function adaptSlidevChild(
     },
     get spawnError() {
       return spawnError;
+    },
+    onDeckCheck: (cb) => {
+      deckCheckListeners.add(cb);
+      return () => deckCheckListeners.delete(cb);
+    },
+    get deckCheck() {
+      return deckCheck;
     },
     get failureOutput() {
       return output?.();

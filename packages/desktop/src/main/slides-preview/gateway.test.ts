@@ -204,7 +204,13 @@ test('refuses compiler control, raw source and package metadata before forwardin
     ])
       expect(await status(path), path).toBe(404);
     expect(await status('/', 'POST')).toBe(405);
-    expect(await status('/@slidev/title-renderer.md?import')).toBe(502);
+    for (const path of [
+      '/@slidev/title-renderer.md?import',
+      '/deck.md__slidev_1.md',
+      '/deck.md__slidev_1.md?import&t=1',
+      '/@Roadmap.md__slidev_1.md?import',
+    ])
+      expect(await status(path), path).toBe(502);
     for (const path of ADMITTED_PREVIEW_PATHS) expect(await status(path), path).toBe(502);
   } finally {
     await gateway.close();

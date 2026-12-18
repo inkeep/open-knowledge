@@ -34,6 +34,7 @@ const commonFiles = [
   'app.asar.unpacked/node_modules/@napi-rs/keyring/index.js',
   'locales/en/messages.json',
   'slidev-runner/native-preview.mjs',
+  'slidev-runner/compile-gate.mjs',
   'slidev-runner/slidev-path.mjs',
   'slidev-runner/verify.mjs',
   'slidev-plugin/package.json',

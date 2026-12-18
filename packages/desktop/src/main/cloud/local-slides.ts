@@ -143,6 +143,8 @@ const SourceRefusalSchema = z.object({
 });
 const log = getLogger('cloud-local-slides');
 const SOURCE_READ_INTERVAL_MS = 1_000;
+const SOURCE_LEASE_MS = 30_000;
+const SOURCE_RECHECK_MS = 25_000;
 const ROUTE_NOT_FOUND = 'urn:openknowledge:error:not-found';
 
 export class LocalCloudSlides {
@@ -254,7 +256,7 @@ export class LocalCloudSlides {
       const manager = new PreviewManager(
         `preview.localhost:${port}`,
         Date.now,
-        30_000,
+        SOURCE_LEASE_MS,
         2,
         (source) =>
           LocalSlidesRuntime.start(
@@ -324,7 +326,8 @@ export class LocalCloudSlides {
       if (
         cached &&
         cached.account === account &&
-        Date.now() - cached.checkedAt < (operation === 'renew' ? 30_000 : SOURCE_READ_INTERVAL_MS)
+        Date.now() - cached.checkedAt <
+          (operation === 'renew' ? SOURCE_RECHECK_MS : SOURCE_READ_INTERVAL_MS)
       )
         return cached;
       const spacing = (this.readStarts.get(key) ?? 0) + SOURCE_READ_INTERVAL_MS - Date.now();
@@ -439,7 +442,7 @@ export class LocalCloudSlides {
           cached?.published &&
           cached.account === account &&
           this.readerOf(spec) === account &&
-          Date.now() - cached.checkedAt < 30_000
+          Date.now() - cached.checkedAt < SOURCE_LEASE_MS
         ) {
           log.warn(
             {
@@ -566,24 +569,31 @@ export class LocalCloudSlides {
         this.recovered(spec, refusals);
         return { ok: true, kind: 'state', state: { ...state, stale: snapshot.stale ?? false } };
       }
-      const lease =
+      let lease =
         command.operation === 'open'
           ? await manager.open(brainIdOf(spec), snapshot.source.docId, snapshot.subject, id)
-          : await manager.renew(id, brainIdOf(spec), snapshot.subject);
-      if (!lease) throw new SlidePreviewError({ code: 'runtime' }, false);
+          : undefined;
       try {
+        const recheck = !snapshot.stale && Date.now() - snapshot.checkedAt >= SOURCE_RECHECK_MS;
+        const fresh = recheck
+          ? await this.source(spec, documentId, command.operation, account)
+          : snapshot;
         this.checkAccount(spec, documentId, account);
+        if (this.cancelled.has(id) || this.stopping)
+          throw new SlidePreviewError({ code: 'runtime' }, false);
+        if (fresh.account !== account || fresh.subject !== snapshot.subject)
+          throw new SlidePreviewError({ code: 'access' }, false);
+        if (!lease || recheck) lease = manager.renew(id, brainIdOf(spec), snapshot.subject);
+        if (!lease) throw new SlidePreviewError({ code: 'runtime' }, recheck);
+        if (
+          fresh.source.docId !== lease.docId ||
+          fresh.source.epoch !== lease.epoch ||
+          !manager.boundLease(id, fresh.checkedAt + SOURCE_LEASE_MS)
+        )
+          throw new SlidePreviewError({ code: 'runtime' }, true);
       } catch (error) {
         await manager.release(id, brainIdOf(spec), snapshot.subject);
         throw error;
-      }
-      if (!manager.boundLease(id, snapshot.checkedAt + 30_000)) {
-        await manager.release(id, brainIdOf(spec), snapshot.subject);
-        throw new SlidePreviewError({ code: 'access' }, false);
-      }
-      if (this.cancelled.has(id) || this.stopping) {
-        await manager.release(id, brainIdOf(spec), snapshot.subject);
-        throw new SlidePreviewError({ code: 'runtime' }, false);
       }
       this.viewers.set(id, {
         owner,

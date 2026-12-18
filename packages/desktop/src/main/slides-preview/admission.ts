@@ -110,6 +110,7 @@ type MarkdownNode = {
     end: { offset?: number };
   };
 };
+// WARN: FENCE_LANGUAGES and FENCE_RANGES in packages/slidev-toolchain/runner/compile-gate.mjs must admit the same fence languages and ranges as this check.
 const languages = new Set([
   '',
   'text',
@@ -421,6 +422,11 @@ export function deckAdmissionError(
   return code === 'frontmatter' || code === 'syntax' || code === 'asset' || code === 'limit'
     ? new DeckAdmissionError(code, line, column, field)
     : new SlidePreviewError(diagnostic, retryable);
+}
+
+export function compiledSlideRefusal(content: string, sourceIndex: number): SlidePreviewError {
+  const slide = parseSync(content, 'slides.md', { noParseYAML: true }).slides[sourceIndex];
+  return new DeckAdmissionError('syntax', slide.start + 1);
 }
 
 export const inProcessDeckAdmission: DeckAdmission = {

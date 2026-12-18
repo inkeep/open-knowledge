@@ -184,6 +184,7 @@ describe('findMissingBundlePaths', () => {
     ['cli/dist/imported-folder-check-worker.mjs', "bundled CLI's imported folder check worker"],
     ['locales/en/messages.json', "main process's compiled menu catalog"],
     ['slidev-runner/native-preview.mjs', "cloud slide compiler's runner script"],
+    ['slidev-runner/compile-gate.mjs', "runner's slide compile check"],
     ['slidev-runner/slidev-path.mjs', "runner's Slidev path helper"],
     ['slidev-runner/verify.mjs', 'Slidev payload verifier'],
     ['slidev-plugin/package.json', "Slidev plugin's npm manifest"],

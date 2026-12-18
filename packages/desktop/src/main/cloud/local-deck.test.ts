@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { access, chmod, readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { access, chmod, readdir, readFile, stat, utimes } from 'node:fs/promises';
+import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
@@ -10,7 +10,8 @@ import {
 import { expect, test, vi } from 'vitest';
 import { PreviewManager, PreviewRuntimeStartError } from '../slides-preview/manager.ts';
 import type { SlidevProcess } from '../slidev-server.ts';
-import { LocalSlidesRuntime, startLocalSlidev } from './local-deck.ts';
+import { LocalSlidesRuntime, type LocalSlidevStarter, startLocalSlidev } from './local-deck.ts';
+import { compilingDeckChecks, silentDeckChecks } from './slidev-process.test-helper.ts';
 
 function source(assets: SlidePreviewSource['assets'] = []): SlidePreviewSource {
   return {
@@ -31,7 +32,10 @@ test('materializes only a private projection, updates assets and removes the own
     alive = false;
     for (const exit of exits) exit(0);
   });
+  let directory = '',
+    entry = '';
   const process: SlidevProcess = {
+    ...compilingDeckChecks(() => entry),
     pid: undefined,
     isAlive: () => alive,
     onExit: (exit) => {
@@ -39,8 +43,6 @@ test('materializes only a private projection, updates assets and removes the own
     },
     signal,
   };
-  let directory = '',
-    entry = '';
   const asset = {
     path: '/assets/pixel.png',
     mediaType: 'image/png' as const,
@@ -108,6 +110,7 @@ test('projects bare and reference-style image URLs without rewriting stored sour
       port: 12345,
       process: {
         pid: undefined,
+        onDeckCheck: () => () => undefined,
         isAlive: () => alive,
         onExit: (cb) => {
           exited = () => cb(0);
@@ -144,6 +147,7 @@ test('copies an AVIF image into the private workspace and starts the compiler', 
       port: 12345,
       process: {
         pid: undefined,
+        onDeckCheck: () => () => undefined,
         isAlive: () => alive,
         onExit: (callback) => {
           exited = () => callback(0);
@@ -230,6 +234,7 @@ test('a failed cleanup can be retried on the same owned compiler', async () => {
       port: 12345,
       process: {
         pid: undefined,
+        onDeckCheck: () => () => undefined,
         isAlive: () => alive,
         onExit: (callback) => {
           exit = () => callback(0);
@@ -256,6 +261,7 @@ test('keeps the startup workspace until the failed owned compiler has exited', a
   const { promise: killed, resolve: signalled } = Promise.withResolvers<void>();
   const process: SlidevProcess = {
     pid: undefined,
+    onDeckCheck: () => () => undefined,
     isAlive: () => alive,
     onExit: (cb) => {
       exits.push(cb);
@@ -293,6 +299,7 @@ test('a startup cleanup deadline retains the actual adapter owner and quota unti
   const { promise: entered, resolve: cleanupStarted } = Promise.withResolvers<void>();
   const child: SlidevProcess = {
     pid: undefined,
+    onDeckCheck: () => () => undefined,
     isAlive: () => alive,
     onExit: (callback) => {
       exits.push(callback);
@@ -353,6 +360,7 @@ test.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
         port: 12345,
         process: {
           pid: undefined,
+          onDeckCheck: () => () => undefined,
           isAlive: () => alive,
           onExit: (callback) => {
             exited = () => callback(0);
@@ -389,6 +397,7 @@ test.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
       return {
         port: 12345,
         process: {
+          ...silentDeckChecks,
           pid: undefined,
           isAlive: () => alive,
           onExit: () => undefined,
@@ -413,3 +422,193 @@ test.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)(
     }
   },
 );
+
+function liveProcess(checks: Pick<SlidevProcess, 'onDeckCheck'>) {
+  let alive = true;
+  const exits: ((code: number | null) => void)[] = [];
+  const process: SlidevProcess = {
+    ...checks,
+    pid: undefined,
+    isAlive: () => alive,
+    onExit: (exit) => {
+      exits.push(exit);
+    },
+    signal: async () => {
+      alive = false;
+      for (const exit of exits.splice(0)) exit(null);
+    },
+  };
+  return process;
+}
+
+const CONFIG_FILES = ['vite.config.ts', 'setup/main.ts', 'uno.config.ts'];
+
+test.each(CONFIG_FILES)(
+  'keeps the compiled folder to the deck, its manifest and images when the deck is named %s',
+  async (name) => {
+    const image = {
+      path: '/assets/pixel.png',
+      mediaType: 'image/png' as const,
+      references: ['pixel.png', 'images/pixel.webp'],
+      base64: Buffer.from('pixel').toString('base64'),
+    };
+    const initial = { ...source([image]), name: storedDocumentPath(name) };
+    initial.content += '\n![a](pixel.png)\n\n![b](images/pixel.webp)\n';
+    let files: string[] = [];
+    let entryName = '';
+    const runtime = await LocalSlidesRuntime.start(initial, async (entry, root) => {
+      entryName = basename(entry);
+      files = (await readdir(root, { recursive: true, withFileTypes: true }))
+        .filter((item) => item.isFile())
+        .map((item) => relative(root, join(item.parentPath, item.name)));
+      return { port: 12345, process: liveProcess(silentDeckChecks) };
+    });
+    try {
+      expect(entryName).toBe(`${basename(name)}.md`);
+      expect(files.sort()).toEqual(
+        ['package.json', entryName, ...files.filter((file) => /\.(png|webp)$/.test(file))].sort(),
+      );
+      expect(files.some((file) => CONFIG_FILES.includes(file))).toBe(false);
+    } finally {
+      await runtime.stop();
+    }
+  },
+);
+
+test.each([...CONFIG_FILES, '../vite.config.ts', '/setup/main.ts', 'folder/../uno.config.ts'])(
+  'refuses an image reference that would write %s into the compiled folder',
+  async (reference) => {
+    const starter = vi.fn<LocalSlidevStarter>();
+    await expect(
+      LocalSlidesRuntime.start(
+        source([
+          {
+            path: '/assets/pixel.png',
+            mediaType: 'image/png',
+            references: [reference],
+            base64: Buffer.from('pixel').toString('base64'),
+          },
+        ]),
+        starter,
+      ),
+    ).rejects.toMatchObject({ diagnostic: { code: 'asset' } });
+    expect(starter).not.toHaveBeenCalled();
+  },
+);
+
+test('an edit that leaves the compiled deck unchanged does not wait for the compiler', async () => {
+  const image = {
+    path: '/assets/pixel.png',
+    mediaType: 'image/png' as const,
+    references: ['pixel.png'],
+    base64: Buffer.from('first').toString('base64'),
+  };
+  const initial = source([image]);
+  initial.content += '\n![a](pixel.png)\n';
+  let directory = '';
+  let entry = '';
+  const runtime = await LocalSlidesRuntime.start(initial, async (entryPath, root) => {
+    directory = root;
+    entry = entryPath;
+    return { port: 12345, process: liveProcess(silentDeckChecks) };
+  });
+  try {
+    const written = new Date('2020-01-01T00:00:00Z');
+    await utimes(entry, written, written);
+    await runtime.update({
+      ...initial,
+      seq: 1,
+      assets: [{ ...image, base64: Buffer.from('second').toString('base64') }],
+    });
+    expect(await readFile(join(directory, 'folder/pixel.png'), 'utf8')).toBe('second');
+    expect((await stat(entry)).mtime).toEqual(written);
+  } finally {
+    await runtime.stop();
+  }
+});
+
+test('an edit the compiler refuses names the first line of the refused slide', async () => {
+  let entry = '';
+  const initial = source();
+  const runtime = await LocalSlidesRuntime.start(initial, async (file) => {
+    entry = file;
+    return {
+      port: 12345,
+      process: liveProcess(
+        compilingDeckChecks(
+          () => entry,
+          (content) => (content.includes('Refused') ? 2 : undefined),
+        ),
+      ),
+    };
+  });
+  try {
+    await expect(
+      runtime.update({
+        ...initial,
+        seq: 1,
+        content: `${initial.content}\n---\nhide: true\n---\n\n# Hidden\n\n---\n\n# Refused\n`,
+      }),
+    ).rejects.toMatchObject({ retryable: false, diagnostic: { code: 'syntax', line: 14 } });
+  } finally {
+    await runtime.stop();
+  }
+});
+
+test('an edit is retryable when a live compiler never reports by the check deadline', async () => {
+  const initial = source();
+  const runtime = await LocalSlidesRuntime.start(initial, async () => ({
+    port: 12345,
+    process: liveProcess(silentDeckChecks),
+  }));
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const outcome = runtime
+      .update({ ...initial, seq: 1, content: initial.content.replace('Local', 'Edited') })
+      .then(
+        () => 'resolved',
+        (error: unknown) => error,
+      );
+    while (vi.getTimerCount() === 0) await new Promise((resolve) => setImmediate(resolve));
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(await Promise.race([outcome, Promise.resolve('pending')])).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await Promise.race([outcome, Promise.resolve('pending')])).toMatchObject({
+      retryable: true,
+      diagnostic: { code: 'runtime' },
+    });
+    expect(runtime.isAlive()).toBe(true);
+  } finally {
+    vi.useRealTimers();
+    await runtime.stop();
+  }
+});
+
+test('an edit is retryable when the compiler exits before it reports', async () => {
+  const initial = source();
+  const process = liveProcess(silentDeckChecks);
+  let entry = '';
+  const runtime = await LocalSlidesRuntime.start(initial, async (file) => {
+    entry = file;
+    return { port: 12345, process };
+  });
+  try {
+    const pending = runtime.update({
+      ...initial,
+      seq: 1,
+      content: initial.content.replace('Local', 'Edited'),
+    });
+    const settled = expect(pending).rejects.toMatchObject({
+      retryable: true,
+      diagnostic: { code: 'runtime' },
+    });
+    await vi.waitFor(async () => {
+      expect(await readFile(entry, 'utf8')).toContain('# Edited preview');
+    });
+    await process.signal('SIGKILL');
+    await settled;
+  } finally {
+    await runtime.stop();
+  }
+});
