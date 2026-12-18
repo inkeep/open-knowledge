@@ -21,11 +21,16 @@ import {
 
 export type BrainStoredBytes =
   | { readonly kind: 'bytes'; readonly bytes: Uint8Array }
+  | { readonly kind: 'changed' }
   | { readonly kind: 'gone' }
   | { readonly kind: 'not-found' };
 
 export interface BrainFileReads {
-  storedBytes(assetId: string, version?: string): Promise<BrainStoredBytes>;
+  storedBytes(
+    assetId: string,
+    version: string | undefined,
+    expected: { readonly etag: string; readonly maxBytes: number },
+  ): Promise<BrainStoredBytes>;
 }
 
 const VERSION_UNREADABLE_MESSAGE =
@@ -246,6 +251,7 @@ export async function withSmallImage(
     const stored = await reads.storedBytes(
       assetId,
       typeof args.version === 'string' ? args.version : undefined,
+      { etag: asset.data.etag, maxBytes: READ_FILE_IMAGE_MAX_BYTES },
     );
     setToolCallAttributes({ image: stored.kind === 'bytes' ? 'shown' : 'unreadable' });
     if (stored.kind === 'gone')
@@ -256,7 +262,7 @@ export async function withSmallImage(
           retryable: false,
         },
       });
-    if (stored.kind === 'not-found') return result;
+    if (stored.kind === 'not-found' || stored.kind === 'changed') return result;
     const data = Buffer.from(stored.bytes).toString('base64');
     return withImages({ ...result, content: result.content ?? [] }, [
       { path, type: contentType, size, data },

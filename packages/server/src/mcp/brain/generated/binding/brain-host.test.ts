@@ -391,6 +391,29 @@ const olderRead = {
   ...olderLink,
 };
 
+test('read_asset keeps the link alone when the selected image has changed', async () => {
+  const reads: Parameters<BrainFileReads['storedBytes']>[] = [];
+  const { bound } = host(
+    (call) =>
+      routeOf(call) === 'brains.assets.versions.get' ? { ...olderVersion, ...olderLink } : fileRead,
+    {
+      storedBytes: async (...args) => {
+        reads.push(args);
+        return { kind: 'changed' };
+      },
+    },
+  );
+  const mcp = await client(bound, ['read_asset']);
+  const read = await mcp.callTool({
+    name: 'read_asset',
+    arguments: { path: asset.path, version: OLDER },
+  });
+  expect(reads).toEqual([[asset.assetId, OLDER, { etag: olderVersion.etag, maxBytes: 102_400 }]]);
+  expect(read.isError).toBeFalsy();
+  expect(read.structuredContent).toEqual(olderRead);
+  expect(read.content).toEqual([expect.objectContaining({ type: 'text' })]);
+});
+
 test('read_asset reads one version of a file named by path by reading the file by path, without the version, and then that version by ID, answering as a read by assetId does', async () => {
   const versionBytes: BrainFileReads = {
     storedBytes: async (assetId, version) =>

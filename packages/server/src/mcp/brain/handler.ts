@@ -91,7 +91,7 @@ export type { AccountV1 } from './generated/binding/account-routes.ts';
 export { runApiToolOperation } from './generated/binding/brain-host.ts';
 export { callApiProcedure } from './generated/binding/in-process.ts';
 export type { ForwardedCreator, V1Host } from './generated/binding/types.ts';
-export type { BrainStoredBytes } from './generated/extras/read-asset.ts';
+export type { BrainFileReads, BrainStoredBytes } from './generated/extras/read-asset.ts';
 export { cloudMcpServed } from './generated/tools/assemble.ts';
 export { READ_FILE_IMAGE_MAX_BYTES } from './generated/tools/registry.ts';
 export type {

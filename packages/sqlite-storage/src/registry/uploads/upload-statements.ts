@@ -773,11 +773,28 @@ export function sqlReleasePart(
   uploadId: string,
   partNumber: number,
   token: string,
+): boolean {
+  return (
+    conn.query(
+      `UPDATE upload_parts SET lease_token = NULL, lease_expires_at = NULL
+       WHERE upload_id = $1 AND part_number = $2 AND lease_token = $3`,
+      [uploadId, partNumber, token],
+    ).rowCount === 1
+  );
+}
+
+export function sqlHoldReturnedObject(
+  conn: BrainTransaction,
+  brainId: string,
+  uploadId: string,
+  storedKey: string,
 ): void {
+  conn.wrote('upload');
   conn.query(
-    `UPDATE upload_parts SET lease_token = NULL, lease_expires_at = NULL
-     WHERE upload_id = $1 AND part_number = $2 AND lease_token = $3`,
-    [uploadId, partNumber, token],
+    `UPDATE uploads SET stored_key = $1
+     WHERE upload_id = $2 AND brain_id = $3 AND state = 'uploading' AND stored_key IS NULL
+       AND EXISTS (SELECT 1 FROM stored_objects WHERE brain_id = $3 AND stored_key = $1)`,
+    [storedKey, uploadId, brainId],
   );
 }
 
