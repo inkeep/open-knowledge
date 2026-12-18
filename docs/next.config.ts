@@ -171,34 +171,39 @@ const nextConfig: NextConfig = {
         destination: '/docs/features/broken-links',
         permanent: false,
       },
+      ...temporaryPageRedirects(
+        '/docs/features/github',
+        '/docs/features/folder-sync#git-branches',
+        '/docs/features/folder-sync',
+      ),
       {
         source: '/docs/features/git/github',
-        destination: '/docs/features/github',
+        destination: '/docs/features/folder-sync#git-branches',
         permanent: false,
       },
       {
         source: '/docs/features/git/github/',
-        destination: '/docs/features/github',
+        destination: '/docs/features/folder-sync#git-branches',
         permanent: false,
       },
       {
         source: '/docs/features/github-sync',
-        destination: '/docs/features/github',
+        destination: '/docs/features/folder-sync#git-branches',
         permanent: false,
       },
       {
         source: '/docs/features/github-sync/',
-        destination: '/docs/features/github',
+        destination: '/docs/features/folder-sync#git-branches',
         permanent: false,
       },
       {
         source: '/docs/features/git/sync',
-        destination: '/docs/features/github',
+        destination: '/docs/features/folder-sync#git-branches',
         permanent: false,
       },
       {
         source: '/docs/features/git/sync/',
-        destination: '/docs/features/github',
+        destination: '/docs/features/folder-sync#git-branches',
         permanent: false,
       },
       {

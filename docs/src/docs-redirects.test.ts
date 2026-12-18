@@ -38,6 +38,24 @@ test.each([
   }
 });
 
+test('redirects the removed Git repositories page and its older URLs to Folder sync', () => {
+  for (const suffix of pageSuffixes) {
+    const source = `/docs/features/github${suffix}`;
+    expect(bySource.get(source), source).toMatchObject({
+      destination: `/docs/features/folder-sync${suffix.startsWith('.') ? suffix : '#git-branches'}`,
+      permanent: false,
+    });
+  }
+  for (const from of ['git/github', 'github-sync', 'git/sync']) {
+    for (const suffix of ['', '/']) {
+      const source = `/docs/features/${from}${suffix}`;
+      expect(bySource.get(source)?.destination, source).toBe(
+        '/docs/features/folder-sync#git-branches',
+      );
+    }
+  }
+});
+
 test.each(['/docs/plugins/okf', '/docs/workflows/supporting-open-knowledge-format'])(
   'redirects %s to the OKF retirement notice and its Markdown versions',
   (from) => {
