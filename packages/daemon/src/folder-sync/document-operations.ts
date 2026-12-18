@@ -3,12 +3,14 @@ import { decomposedPathSegment } from '@inkeep/openknowledge-core/asset-naming';
 import {
   FolderSyncDocumentPathSchema,
   type FolderSyncOperationRefusalReason,
+  type FolderSyncReceipt,
 } from '@inkeep/openknowledge-core/public-api';
 import type { SafetyPermit } from '../binding-safety/safety-model.ts';
 import {
   beforeCreateSent,
   FolderSyncCreateRefusedError,
   FolderSyncOperationFailedError,
+  FolderSyncOutcomeUnknownError,
   FolderSyncSnapshotBusyError,
   FolderSyncUnknownRefusalError,
   failureDetail,
@@ -60,6 +62,49 @@ export type ConditionalCreateOutcome =
         readonly byteLength: number;
       };
     };
+
+interface InitialPage {
+  readonly relPath: string;
+  readonly permit: SafetyPermit;
+  prepare(): Promise<void>;
+  saveIdentity(itemId: string): void;
+}
+
+export type InitialCreateResult =
+  | { readonly kind: 'created'; readonly itemId: string }
+  | { readonly kind: 'exists' }
+  | { readonly kind: 'retry' }
+  | { readonly kind: 'failed'; readonly error: unknown };
+
+function createdPage(receipt: FolderSyncReceipt | undefined) {
+  return {
+    kind: 'created' as const,
+    itemId: receipt?.item.kind === 'document' ? receipt.item.itemId : null,
+  };
+}
+
+function createRefusal(relPath: string, reason: FolderSyncOperationRefusalReason) {
+  if (reason === 'destination_conflict' || reason === 'parent_changed')
+    return { kind: 'exists' } as const;
+  return { kind: 'failed', error: new FolderSyncCreateRefusedError(relPath, reason) } as const;
+}
+
+function beforeCreation(error: unknown): unknown {
+  const failure = failureOf(error);
+  return failure?.kind === 'unavailable'
+    ? new FolderSyncOperationFailedError(failureDetail(error), failure, { beforeSend: true })
+    : beforeCreateSent(error);
+}
+
+function initialPlanningFailure(relPath: string, error: unknown): InitialCreateResult {
+  if (failureOf(error)?.kind === 'invalid') return { kind: 'retry' };
+  if (error instanceof FolderSyncOperationFailedError && error.stop.kind === 'refused') {
+    const { reason } = error.stop;
+    if (reason === 'invalid_manifest' || reason === 'manifest_too_large') return { kind: 'retry' };
+    if (reason === 'storage_full') return createRefusal(relPath, reason);
+  }
+  return { kind: 'failed', error: beforeCreation(error) };
+}
 
 class FolderSyncDependencyError extends Error {
   constructor(path: string, reason: string) {
@@ -295,6 +340,109 @@ export class FolderSyncDocuments {
     });
   }
 
+  async createInitial(
+    pages: readonly InitialPage[],
+  ): Promise<ReadonlyMap<string, InitialCreateResult>> {
+    const results = new Map<string, InitialCreateResult>();
+    const candidates = pages.filter(({ relPath }) => {
+      if (
+        isReservedCatalogPath(relPath) ||
+        pagePathRefusal(relPath) !== null ||
+        textSiblingOfPage(relPath) !== undefined ||
+        relPath.normalize('NFC') !== relPath
+      ) {
+        results.set(relPath, { kind: 'retry' });
+        return false;
+      }
+      return true;
+    });
+    if (candidates.length === 0) return results;
+    const byId = new Map<string, InitialPage>();
+    const pageFor = (id: string) => {
+      const page = byId.get(id);
+      if (page === undefined) throw new Error('Missing page for a registered create operation');
+      return page;
+    };
+    let active: string | undefined;
+    let notCommitted = false;
+    let identityUnsaved = false;
+    try {
+      await this.#session.exclusive(async (identity) => {
+        const { entries } = await this.#session.api.snapshot(
+          identity,
+          pathSubjects(candidates.map((page) => page.relPath)),
+        );
+        const builder = new ManifestBuilder(new SnapshotIndex(entries));
+        const empty = documentContentOf('');
+        for (const page of candidates) {
+          try {
+            byId.set(builder.create('document_create', page.relPath, empty), page);
+          } catch (error) {
+            if (!(error instanceof ManifestProblemError)) throw error;
+            results.set(
+              page.relPath,
+              error.problem.code === 'occupied' ? { kind: 'exists' } : { kind: 'retry' },
+            );
+          }
+        }
+        if (byId.size === 0) return;
+        await this.#session.runAutomatic(identity, plan(builder), {
+          admit: (op) => pageFor(op.operationId).permit,
+          content: async (op) => {
+            const page = pageFor(op.operationId);
+            active = page.relPath;
+            try {
+              await page.prepare();
+            } catch (error) {
+              results.set(page.relPath, { kind: 'failed', error: beforeCreateSent(error) });
+              throw error;
+            }
+            return { kind: 'content', content: { kind: 'document', source: '' } };
+          },
+          acceptOutcome: (op, settle, refusal) => {
+            const page = pageFor(op.operationId);
+            const { relPath } = page;
+            if (op.receipt?.item.kind === 'document') {
+              const { itemId } = op.receipt.item;
+              try {
+                page.saveIdentity(itemId);
+                settle();
+              } catch (error) {
+                identityUnsaved = true;
+                results.set(relPath, { kind: 'failed', error });
+                throw error;
+              }
+              results.set(relPath, { kind: 'created', itemId });
+            } else if (refusal !== null) results.set(relPath, createRefusal(relPath, refusal));
+            else if (relPath === active)
+              notCommitted = op.remote === 'refused' || op.remote === 'unsent';
+            else if (!op.attempted) results.set(relPath, { kind: 'retry' });
+          },
+        });
+      });
+    } catch (error) {
+      if (candidates.every(({ relPath }) => results.has(relPath)))
+        this.#log.warn(
+          { err: error, pages: candidates.length },
+          'a group of new pages stopped after every page had a result',
+        );
+      for (const { relPath } of candidates) {
+        if (results.has(relPath)) continue;
+        if (active === undefined) results.set(relPath, initialPlanningFailure(relPath, error));
+        else if (relPath !== active || !notCommitted)
+          results.set(relPath, { kind: 'failed', error });
+        else
+          results.set(relPath, {
+            kind: 'failed',
+            error: identityUnsaved
+              ? new FolderSyncOutcomeUnknownError({ beforeSend: true })
+              : beforeCreateSent(error),
+          });
+      }
+    }
+    return results;
+  }
+
   create(
     relPath: string,
     seed: string,
@@ -314,11 +462,7 @@ export class FolderSyncDocuments {
           pathSubjects(siblingPath === undefined ? [cloudPath] : [cloudPath, siblingPath]),
         )
         .catch((error: unknown) => {
-          const failure = failureOf(error);
-          if (failure?.kind !== 'unavailable') throw beforeCreateSent(error);
-          throw new FolderSyncOperationFailedError(failureDetail(error), failure, {
-            beforeSend: true,
-          });
+          throw beforeCreation(error);
         });
       const view = new SnapshotIndex(entries);
       const builder = new ManifestBuilder(view);
@@ -362,11 +506,7 @@ export class FolderSyncDocuments {
         });
       if (result.kind === 'applied') {
         const receipt = result.receipts[0];
-        if (siblingPath === undefined || sibling?.kind !== 'document')
-          return {
-            kind: 'created',
-            itemId: receipt?.item.kind === 'document' ? receipt.item.itemId : null,
-          };
+        if (siblingPath === undefined || sibling?.kind !== 'document') return createdPage(receipt);
         if (receipt?.item.kind !== 'asset')
           throw new Error(`the cloud created '${relPath}' without its converted sibling asset`);
         return {
@@ -380,9 +520,9 @@ export class FolderSyncDocuments {
           },
         };
       }
-      if (result.reason === 'destination_conflict' || result.reason === 'parent_changed')
-        return 'exists';
-      throw new FolderSyncCreateRefusedError(relPath, result.reason);
+      const refusal = createRefusal(relPath, result.reason);
+      if (refusal.kind === 'exists') return 'exists';
+      throw refusal.error;
     });
   }
 }

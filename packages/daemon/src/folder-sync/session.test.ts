@@ -33,6 +33,7 @@ import {
   classifyFailure,
   creationNotCommitted,
   DocumentAdmissionRefused,
+  FolderSyncCreateRefusedError,
   FolderSyncNotReadyError,
   FolderSyncOperationFailedError,
   FolderSyncOutcomeUnknownError,
@@ -2349,6 +2350,389 @@ describe('the folder sync session on the final wire contract', () => {
   });
 
   const sha256Of = (text: string) => `sha256:${createHash('sha256').update(text).digest('hex')}`;
+
+  function initialPages(...paths: string[]) {
+    vi.spyOn(session.api, 'snapshot').mockImplementation(async (_id, subjects) => ({
+      entries: subjects.map((subject, index) =>
+        absentAt(index, subject.kind === 'path' ? subject.path : ''),
+      ),
+      dependencies: [],
+    }));
+    return paths.map((relPath) => ({
+      relPath,
+      permit: gate.require('remote-document-create', { relPath }),
+      prepare: async () => {},
+      saveIdentity: (_itemId: string) => {},
+    }));
+  }
+
+  test('a refused initial create preserves the earlier receipt and leaves the rest unattempted', async () => {
+    const pages = initialPages('first.md', 'collision.md', 'next.md');
+    cloud.overrides.push((seen) => {
+      if (seen.path.endsWith('/operations/op-2/execute'))
+        cloud.refusalReason = 'destination_conflict';
+      return undefined;
+    });
+
+    const outcomes = await new FolderSyncDocuments(session, silent).createInitial(pages);
+
+    expect(outcomes.get('first.md')).toEqual({ kind: 'created', itemId: expect.any(String) });
+    expect(outcomes.get('collision.md')).toEqual({ kind: 'exists' });
+    expect(outcomes.get('next.md')).toEqual({ kind: 'retry' });
+    expect(cloud.batches.size).toBe(1);
+    expect(cloud.requests((seen) => seen.path.endsWith('/execute'))).toHaveLength(2);
+    expect(session.journal.unacknowledged()).toEqual([]);
+  });
+
+  test.each(['confirmed', 'unanswered'] as const)(
+    'a lost initial create response preserves previous successes when the seal is %s',
+    async (seal) => {
+      const pages = initialPages('first.md', 'interrupted.md', 'next.md');
+      cloud.overrides.push((seen) => {
+        if (seen.path.endsWith('/operations/op-2/execute')) {
+          for (const batch of cloud.batches.values()) batch.applied.add('op-2');
+          return refusal(504, 'WRITE_OUTCOME_UNKNOWN', {});
+        }
+        if (seal === 'unanswered' && seen.path.endsWith('/seal')) throw new TypeError('offline');
+        return undefined;
+      });
+
+      const outcomes = await new FolderSyncDocuments(session, silent).createInitial(pages);
+
+      expect(outcomes.get('first.md')).toEqual({ kind: 'created', itemId: expect.any(String) });
+      const interrupted = outcomes.get('interrupted.md');
+      if (seal === 'confirmed')
+        expect(interrupted).toEqual({ kind: 'created', itemId: expect.any(String) });
+      else {
+        if (interrupted?.kind !== 'failed') throw new Error('the unconfirmed create should fail');
+        expect(creationNotCommitted(interrupted.error)).toBe(false);
+      }
+      expect(outcomes.get('next.md')).toEqual({ kind: 'retry' });
+      expect(cloud.requests((seen) => seen.path.endsWith('/execute'))).toHaveLength(2);
+      cloud.overrides.length = 0;
+      const recovered: string[] = [];
+      session.automaticLocalPhases = async (op) => {
+        if (op.operation.kind === 'document_create') recovered.push(op.operation.path);
+        return 'done';
+      };
+      await session.exclusive(async () => {});
+      expect(recovered).toEqual(seal === 'confirmed' ? [] : ['interrupted.md']);
+      expect(session.journal.unacknowledged()).toEqual([]);
+    },
+  );
+
+  test('an initial create excluded after registration never executes and keeps the earlier receipt', async () => {
+    const pages = initialPages('first.md', 'excluded.md', 'next.md');
+    cloud.overrides.push((seen) => {
+      if (seen.path.endsWith('/execute')) {
+        admitPath = (path) => {
+          if (path === 'excluded.md') throw new DocumentAdmissionRefused();
+        };
+      }
+      return undefined;
+    });
+
+    const outcomes = await new FolderSyncDocuments(session, silent).createInitial(pages);
+
+    expect(outcomes.get('first.md')).toEqual({ kind: 'created', itemId: expect.any(String) });
+    const excluded = outcomes.get('excluded.md');
+    if (excluded?.kind !== 'failed') throw new Error('the excluded page should fail');
+    expect(excluded.error).toBeInstanceOf(DocumentAdmissionRefused);
+    expect(creationNotCommitted(excluded.error)).toBe(true);
+    expect(outcomes.get('next.md')).toEqual({ kind: 'retry' });
+    expect(cloud.requests((seen) => seen.path.endsWith('/execute'))).toHaveLength(1);
+  });
+
+  test('each initial page is prepared right before its own create and unsent pages never are', async () => {
+    const steps: string[] = [];
+    const pages = initialPages('first.md', 'collision.md', 'next.md').map((page) => ({
+      ...page,
+      prepare: async () => void steps.push(`prepare ${page.relPath}`),
+      saveIdentity: () => void steps.push(`save ${page.relPath}`),
+    }));
+    cloud.overrides.push((seen) => {
+      if (seen.path.endsWith('/execute')) steps.push('execute');
+      if (seen.path.endsWith('/acknowledge')) steps.push('acknowledge');
+      if (seen.path.endsWith('/operations/op-2/execute'))
+        cloud.refusalReason = 'destination_conflict';
+      return undefined;
+    });
+
+    await new FolderSyncDocuments(session, silent).createInitial(pages);
+
+    expect(steps).toEqual([
+      'prepare first.md',
+      'execute',
+      'prepare collision.md',
+      'execute',
+      'save first.md',
+      'acknowledge',
+    ]);
+  });
+
+  test('an initial page that cannot be prepared fails as not created and stops the group', async () => {
+    const [first, broken, next] = initialPages('first.md', 'broken.md', 'next.md');
+    if (first === undefined || broken === undefined || next === undefined)
+      throw new Error('three initial pages are expected');
+    const cause = new Error('the local file could not be read');
+
+    const outcomes = await new FolderSyncDocuments(session, silent).createInitial([
+      first,
+      { ...broken, prepare: () => Promise.reject(cause) },
+      next,
+    ]);
+
+    expect(outcomes.get('first.md')).toEqual({ kind: 'created', itemId: expect.any(String) });
+    expect(outcomes.get('broken.md')).toEqual({ kind: 'failed', error: cause });
+    expect(creationNotCommitted(cause)).toBe(true);
+    expect(outcomes.get('next.md')).toEqual({ kind: 'retry' });
+    expect(cloud.requests((seen) => seen.path.endsWith('/execute'))).toHaveLength(1);
+  });
+
+  test('an initial page whose identity could not be saved stays uncertain until recovery settles it', async () => {
+    const [first, second] = initialPages('first.md', 'second.md');
+    if (first === undefined || second === undefined)
+      throw new Error('two initial pages are expected');
+    const full = new Error('database or disk is full');
+
+    const outcomes = await new FolderSyncDocuments(session, silent).createInitial([
+      first,
+      {
+        ...second,
+        saveIdentity: () => {
+          throw full;
+        },
+      },
+    ]);
+
+    expect(outcomes.get('first.md')).toEqual({ kind: 'created', itemId: expect.any(String) });
+    const unsaved = outcomes.get('second.md');
+    if (unsaved?.kind !== 'failed') throw new Error('the unsaved page should fail');
+    expect(unsaved.error).toBe(full);
+    expect(creationNotCommitted(unsaved.error)).toBe(false);
+    expect(gate.has('outcome-checking')).toBe(true);
+    expect(cloud.requests((seen) => seen.path.endsWith('/acknowledge'))).toEqual([]);
+    const recovered: string[] = [];
+    session.automaticLocalPhases = async (op) => {
+      if (op.operation.kind === 'document_create') recovered.push(op.operation.path);
+      return 'done';
+    };
+    await session.exclusive(async () => {});
+    expect(recovered).toEqual(['second.md']);
+    expect(session.journal.unacknowledged()).toEqual([]);
+  });
+
+  test('a failed identity save keeps the refusal of the next page and leaves the unsent page ready to retry', async () => {
+    const [first, refused, next] = initialPages('first.md', 'refused.md', 'next.md');
+    if (first === undefined || refused === undefined || next === undefined)
+      throw new Error('three initial pages are expected');
+    cloud.overrides.push((seen) => {
+      if (seen.path.endsWith('/operations/op-2/execute'))
+        cloud.refusalReason = 'destination_conflict';
+      return undefined;
+    });
+    const full = new Error('database or disk is full');
+
+    const outcomes = await new FolderSyncDocuments(session, silent).createInitial([
+      {
+        ...first,
+        saveIdentity: () => {
+          throw full;
+        },
+      },
+      refused,
+      next,
+    ]);
+
+    const unsaved = outcomes.get('first.md');
+    if (unsaved?.kind !== 'failed') throw new Error('the unsaved page should fail');
+    expect(unsaved.error).toBe(full);
+    expect(creationNotCommitted(unsaved.error)).toBe(false);
+    expect(outcomes.get('refused.md')).toEqual({ kind: 'exists' });
+    expect(outcomes.get('next.md')).toEqual({ kind: 'retry' });
+  });
+
+  test('a failed identity save leaves a page excluded before its create marked not created', async () => {
+    const [first, excluded] = initialPages('first.md', 'excluded.md');
+    if (first === undefined || excluded === undefined)
+      throw new Error('two initial pages are expected');
+    cloud.overrides.push((seen) => {
+      if (seen.path.endsWith('/execute')) {
+        admitPath = (path) => {
+          if (path === 'excluded.md') throw new DocumentAdmissionRefused();
+        };
+      }
+      return undefined;
+    });
+    const full = new Error('database or disk is full');
+
+    const outcomes = await new FolderSyncDocuments(session, silent).createInitial([
+      {
+        ...first,
+        saveIdentity: () => {
+          throw full;
+        },
+      },
+      excluded,
+    ]);
+
+    const unsaved = outcomes.get('first.md');
+    if (unsaved?.kind !== 'failed') throw new Error('the unsaved page should fail');
+    expect(creationNotCommitted(unsaved.error)).toBe(false);
+    const unsent = outcomes.get('excluded.md');
+    if (unsent?.kind !== 'failed') throw new Error('the excluded page should fail');
+    expect(creationNotCommitted(unsent.error)).toBe(true);
+    expect(cloud.requests((seen) => seen.path.endsWith('/execute'))).toHaveLength(1);
+  });
+
+  test('a page the cloud refused keeps that refusal when the group cannot be acknowledged', async () => {
+    const pages = initialPages('first.md', 'refused.md');
+    cloud.overrides.push((seen) => {
+      if (seen.path.endsWith('/operations/op-2/execute'))
+        cloud.refusalReason = 'permission_changed';
+      return undefined;
+    });
+    const acknowledged = vi.spyOn(session.journal, 'markAcknowledged').mockImplementation(() => {
+      throw new Error('database or disk is full');
+    });
+    onTestFinished(() => acknowledged.mockRestore());
+
+    const outcomes = await new FolderSyncDocuments(session, silent).createInitial(pages);
+
+    expect(acknowledged).toHaveBeenCalled();
+    expect(outcomes.get('first.md')).toEqual({ kind: 'created', itemId: expect.any(String) });
+    expect(outcomes.get('refused.md')).toEqual({
+      kind: 'failed',
+      error: new FolderSyncCreateRefusedError('refused.md', 'permission_changed'),
+    });
+  });
+
+  test.each([1, 2])(
+    'applied operations whose receipts never reached the caller are all recovered when hand-over write %i fails',
+    async (failing) => {
+      const current = await session.ready();
+      const markLocalPhase = session.journal.markLocalPhase.bind(session.journal);
+      const full = new Error('database or disk is full');
+      let writes = 0;
+      const marked = vi.spyOn(session.journal, 'markLocalPhase').mockImplementation((...args) => {
+        if (args[2] === 'not-required') writes += 1;
+        if (writes === failing) throw full;
+        markLocalPhase(...args);
+      });
+      onTestFinished(() => marked.mockRestore());
+
+      await expect(
+        session.runAutomatic(
+          current,
+          [1, 2].map((index) => ({ operation: deleteOperation(index), sourcePath: null })),
+          {
+            admit: () => gate.require('remote-document-delete', { relPath: 'notes' }),
+            content: async () => ({ kind: 'none' }),
+          },
+        ),
+      ).rejects.toBe(full);
+      marked.mockRestore();
+
+      const recovered: string[] = [];
+      session.automaticLocalPhases = async (op) => {
+        recovered.push(op.operationId);
+        return 'done';
+      };
+      await session.exclusive(async () => {});
+      expect(recovered).toEqual(['op-1', 'op-2']);
+      expect(session.journal.unacknowledged()).toEqual([]);
+    },
+  );
+
+  test('a local failure after every initial page is confirmed keeps the pages created and settles the group later', async () => {
+    const pages = initialPages('first.md', 'second.md');
+    const failure = new Error('database or disk is full');
+    const acknowledged = vi.spyOn(session.journal, 'markAcknowledged').mockImplementation(() => {
+      throw failure;
+    });
+    onTestFinished(() => acknowledged.mockRestore());
+    const warn = vi.spyOn(silent, 'warn');
+    onTestFinished(() => warn.mockRestore());
+
+    await session.ready();
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+
+    const outcomes = await new FolderSyncDocuments(session, silent).createInitial(pages);
+
+    expect([...outcomes.values()].map((result) => result.kind)).toEqual(['created', 'created']);
+    expect(warn).toHaveBeenCalledWith({ err: failure, pages: 2 }, expect.any(String));
+    expect(session.journal.unacknowledged()).toHaveLength(1);
+    acknowledged.mockRestore();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(session.journal.unacknowledged()).toEqual([]);
+  });
+
+  test('a full brain refuses each initial page as a storage refusal that was never created', async () => {
+    const pages = initialPages('first.md', 'second.md');
+    cloud.overrides.push((seen) =>
+      seen.path.endsWith('/batches') ? refusal(507, 'STORAGE_FULL', {}) : undefined,
+    );
+
+    const outcomes = await new FolderSyncDocuments(session, silent).createInitial(pages);
+
+    for (const relPath of ['first.md', 'second.md']) {
+      const outcome = outcomes.get(relPath);
+      if (outcome?.kind !== 'failed') throw new Error(`${relPath} should be refused`);
+      expect(outcome.error).toEqual(new FolderSyncCreateRefusedError(relPath, 'storage_full'));
+      expect(creationNotCommitted(outcome.error)).toBe(true);
+    }
+    expect(cloud.requests((seen) => seen.path.endsWith('/execute'))).toEqual([]);
+  });
+
+  test('a path taken since the listing and a name Cloud cannot store leave the other page created', async () => {
+    const decomposed = 'cafe\u0301.md';
+    const pages = initialPages('new.md', 'taken.md', decomposed);
+    vi.spyOn(session.api, 'snapshot').mockImplementation(async (_id, subjects) => ({
+      entries: subjects.map((subject, index) => {
+        const path = subject.kind === 'path' ? subject.path : '';
+        return path !== 'taken.md'
+          ? absentAt(index, path)
+          : {
+              ...absentAt(index, path),
+              kind: 'document' as const,
+              item: { kind: 'document' as const, itemId: randomUUID() },
+              version: 'ofs1.theirs',
+              content: { source: '# Theirs\n', digest: sha256Of('# Theirs\n'), length: 9 },
+            };
+      }),
+      dependencies: [],
+    }));
+
+    const outcomes = await new FolderSyncDocuments(session, silent).createInitial(pages);
+
+    expect(outcomes.get('new.md')).toEqual({ kind: 'created', itemId: expect.any(String) });
+    expect(outcomes.get('taken.md')).toEqual({ kind: 'exists' });
+    expect(outcomes.get(decomposed)).toEqual({ kind: 'retry' });
+  });
+
+  test('a throttled initial create waits and resends only that page in the same batch', async () => {
+    const pages = initialPages('first.md', 'limited.md', 'next.md');
+    let limited = false;
+    cloud.overrides.push((seen) => {
+      if (limited || !seen.path.endsWith('/operations/op-2/execute')) return undefined;
+      limited = true;
+      return refusal(429, 'TOO_MANY_REQUESTS', {}, { 'retry-after': '2' });
+    });
+
+    const outcomes = await new FolderSyncDocuments(session, silent).createInitial(pages);
+
+    expect(sleeps).toEqual([2000]);
+    expect([...outcomes.values()].map((result) => result.kind)).toEqual([
+      'created',
+      'created',
+      'created',
+    ]);
+    const attempts = cloud.requests((seen) => seen.path.endsWith('/execute'));
+    expect(attempts).toHaveLength(4);
+    expect(attempts[2]).toEqual(attempts[1]);
+    expect(session.journal.unacknowledged()).toEqual([]);
+  });
 
   async function publishGroup(names: string[]) {
     vi.spyOn(session.api, 'snapshot').mockResolvedValue({

@@ -637,7 +637,13 @@ export class FolderSyncSession {
       | 'dispatched'
       | 'prepareTogether'
       | 'settled'
-    >,
+    > & {
+      readonly acceptOutcome?: (
+        operation: JournalOperation,
+        settle: () => void,
+        refusal: FolderSyncOperationRefusalReason | null,
+      ) => void;
+    },
   ): Promise<AutomaticResult> {
     const registered = await this.#executor.register(
       {
@@ -669,6 +675,38 @@ export class FolderSyncSession {
       );
     }
     const { batchKey } = registered.batch;
+    const settle = (operations: readonly JournalOperation[]) =>
+      this.#journal.markDelivered(
+        batchKey,
+        operations
+          .filter(
+            (op) => op.remote === 'applied' && op.localPhase === 'pending' && deliveredByReturn(op),
+          )
+          .map((op) => op.position),
+      );
+    const handOver = (batch: JournalBatch, outcome: AutomaticResult | null = null) => {
+      const failures: unknown[] = [];
+      const attempt = (step: () => void) => {
+        try {
+          step();
+        } catch (error) {
+          failures.push(error);
+        }
+      };
+      const { acceptOutcome } = hooks;
+      if (acceptOutcome === undefined) attempt(() => settle(batch.operations));
+      else
+        for (const op of batch.operations) {
+          const refusal =
+            outcome?.kind === 'refused' && outcome.operationId === op.operationId
+              ? outcome.reason
+              : null;
+          attempt(() => acceptOutcome(op, () => settle([op]), refusal));
+        }
+      if (failures.length === 0) return;
+      this.holdOutcomeChecking();
+      throw failures[0];
+    };
     let result: Awaited<ReturnType<FolderSyncExecutor['run']>>;
     try {
       result = await this.#executor.run(batchKey, {
@@ -687,22 +725,24 @@ export class FolderSyncSession {
           { err: asError(error), batchKey },
           'a folder sync batch failed after every operation was applied; its result was taken from the journal',
         );
-        this.#handOver(batch);
+        handOver(batch);
         this.holdOutcomeChecking();
         return { kind: 'applied', receipts: receiptsOf(batch) };
       }
+      if (batch !== null && hooks.acceptOutcome) handOver(batch);
       this.#recoveryOwed = true;
       this.#reflectPendingOutcomes();
       this.#scheduleRetry();
       throw nothingCommitted(batch) ? beforeCreateSent(error) : error;
     }
     if (result.kind === 'completed') {
-      this.#handOver(result.batch);
+      handOver(result.batch);
       await this.#acknowledgeDecided(batchKey);
       return { kind: 'applied', receipts: receiptsOf(result.batch) };
     }
     const { cause, sealed } = result;
     if (!sealed) {
+      if (hooks.acceptOutcome) handOver(result.batch);
       this.#recoveryOwed = true;
       this.#reflectPendingOutcomes();
       this.#scheduleRetry();
@@ -737,7 +777,7 @@ export class FolderSyncSession {
         : batch.operations.every((op) => op.remote === 'applied')
           ? { kind: 'applied', receipts }
           : null;
-    if (returned !== null) this.#handOver(batch);
+    if (returned !== null || hooks.acceptOutcome) handOver(batch, returned);
     await this.#acknowledgeDecided(batchKey);
     if (hooks.settled !== undefined) {
       for (const op of batch.operations)
@@ -762,18 +802,14 @@ export class FolderSyncSession {
   }
 
   async #acknowledgeDecided(batchKey: string): Promise<void> {
+    let acknowledged = false;
     try {
-      if (await this.#executor.acknowledge(batchKey)) return;
+      acknowledged = await this.#executor.acknowledge(batchKey);
     } catch (error) {
       if (!(error instanceof DaemonAuthenticationError)) throw error;
+    } finally {
+      if (!acknowledged) this.holdOutcomeChecking();
     }
-    this.holdOutcomeChecking();
-  }
-
-  #handOver(batch: JournalBatch): void {
-    for (const op of batch.operations)
-      if (op.remote === 'applied' && op.localPhase === 'pending' && deliveredByReturn(op))
-        this.#journal.markLocalPhase(batch.batchKey, op.position, 'not-required');
   }
 
   async #settleAutomatic(
