@@ -3731,9 +3731,6 @@ msgstr "CLI + Skill"
 msgid "Click to expand"
 msgstr "Click to expand"
 
-msgid "Click to use this preview"
-msgstr "Click to use this preview"
-
 msgid "Clocking out."
 msgstr "Clocking out."
 
@@ -17314,6 +17311,9 @@ msgstr "Use lowercase letters, numbers, and hyphens only"
 
 msgid "Use one slash between folder names."
 msgstr "Use one slash between folder names."
+
+msgid "Use preview"
+msgstr "Use preview"
 
 msgid "Use the arrow keys to move between items, and Enter to open one."
 msgstr "Use the arrow keys to move between items, and Enter to open one."

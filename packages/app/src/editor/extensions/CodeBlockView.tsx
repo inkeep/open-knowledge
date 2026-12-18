@@ -62,6 +62,7 @@ import {
 } from './code-block-meta';
 import { getEditorPath } from './doc-context';
 import { PreviewFrame } from './PreviewFrame';
+import { usePreviewLinks } from './PreviewLinkBar';
 import { previewBrainMedia } from './preview-brain-media';
 import {
   buildPreviewIframeHeader,
@@ -73,6 +74,25 @@ import {
 } from './preview-iframe-header';
 
 const PLAIN_TEXT = 'plaintext';
+
+function EditPreview(props: { header: string; content: string; authoredContent: string }) {
+  const { t } = useLingui();
+  const { frameRef, reset, bar } = usePreviewLinks();
+  return (
+    <div className="flex size-full flex-col">
+      <div className="min-h-24 flex-1">
+        <PreviewFrame
+          title={t`HTML preview`}
+          className="size-full border-0"
+          {...props}
+          frameRef={frameRef}
+          onFrameReset={reset}
+        />
+      </div>
+      {bar}
+    </div>
+  );
+}
 
 function readAppTheme(): PreviewTheme {
   return typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
@@ -109,7 +129,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
   const CommentIcon = commentReachesAgents ? Sparkles : MessageSquare;
   const [open, setOpen] = useState(false);
   const previewWrapperRef = useRef<HTMLDivElement | null>(null);
-  const previewFrameRef = useRef<HTMLIFrameElement | null>(null);
+  const { frameRef: previewFrameRef, reset, bar } = usePreviewLinks();
   const [autoHeight, setAutoHeight] = useState<number | null>(null);
   const [blockedRequests, setBlockedRequests] = useState<{
     blocked: PreviewBlockedRequest[];
@@ -190,11 +210,11 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
     };
     postTheme();
     return subscribeColorThemeEpoch(postTheme);
-  }, [appTheme, previewActive]);
+  }, [appTheme, previewActive, previewFrameRef]);
 
   useEffect(() => {
     function onMessage(e: MessageEvent) {
-      if (e.source !== previewFrameRef.current?.contentWindow) return;
+      if (!e.source || e.source !== previewFrameRef.current?.contentWindow) return;
       const reported = parsePreviewHeightMessage(e.data);
       if (reported !== null) {
         setAutoHeight((prev) =>
@@ -207,7 +227,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
     }
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
-  }, []);
+  }, [previewFrameRef]);
 
   const handleDelete = () => {
     const pos = typeof getPos === 'function' ? getPos() : undefined;
@@ -288,6 +308,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
             frameRef={previewFrameRef}
             {...previewProps(node.textContent)}
             className="ok-codeblock-preview-frame"
+            onFrameReset={reset}
             onLoad={() => {
               setBlockedRequests(null);
               previewFrameRef.current?.contentWindow?.postMessage(
@@ -316,6 +337,8 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
           ) : null}
         </div>
       ) : null}
+
+      {previewActive ? bar : null}
 
       {previewActive && blockedRequests ? (
         <PreviewBlockedNotice
@@ -551,13 +574,7 @@ export function CodeBlockView({ node, updateAttributes, editor, getPos, selected
           initialValue={node.textContent}
           language={normalized === 'xml' ? 'html' : 'plain'}
           title={t`Edit source`}
-          renderPreview={(value) => (
-            <PreviewFrame
-              title={t`HTML preview`}
-              className="size-full border-0"
-              {...previewProps(value)}
-            />
-          )}
+          renderPreview={(value) => <EditPreview {...previewProps(value)} />}
           onSave={handleEditSave}
         />
       ) : null}

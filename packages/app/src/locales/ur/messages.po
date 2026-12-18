@@ -3731,9 +3731,6 @@ msgstr "CLI + مہارت"
 msgid "Click to expand"
 msgstr "پھیلانے کے لیے کلک کریں"
 
-msgid "Click to use this preview"
-msgstr "یہ پیش منظر استعمال کرنے کے لیے کلک کریں"
-
 msgid "Clocking out."
 msgstr "چھٹی کا وقت۔"
 
@@ -17314,6 +17311,9 @@ msgstr "صرف چھوٹے حروف، اعداد اور ڈیش استعمال ک�
 
 msgid "Use one slash between folder names."
 msgstr "فولڈر کے ناموں کے درمیان ایک سلیش استعمال کریں۔"
+
+msgid "Use preview"
+msgstr "پیش منظر استعمال کریں"
 
 msgid "Use the arrow keys to move between items, and Enter to open one."
 msgstr "آئٹمز کے درمیان جانے کے لیے تیر والی کلیدیں استعمال کریں، اور کسی ایک کو کھولنے کے لیے Enter دبائیں۔"

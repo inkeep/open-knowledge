@@ -3731,9 +3731,6 @@ msgstr "CLI + স্কিল"
 msgid "Click to expand"
 msgstr "প্রসারিত করতে ক্লিক করুন"
 
-msgid "Click to use this preview"
-msgstr "এই প্রাকদর্শন ব্যবহার করতে ক্লিক করুন"
-
 msgid "Clocking out."
 msgstr "ছুটি হলো।"
 
@@ -17314,6 +17311,9 @@ msgstr "কেবল ছোট হাতের অক্ষর, সংখ্য�
 
 msgid "Use one slash between folder names."
 msgstr "ফোল্ডারের নামের মাঝে একটি স্ল্যাশ ব্যবহার করুন।"
+
+msgid "Use preview"
+msgstr "প্রাকদর্শন ব্যবহার করুন"
 
 msgid "Use the arrow keys to move between items, and Enter to open one."
 msgstr "আইটেমগুলোর মধ্যে যেতে তীর কী ব্যবহার করুন, এবং একটি খুলতে Enter চাপুন।"

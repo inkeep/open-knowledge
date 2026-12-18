@@ -3731,9 +3731,6 @@ msgstr "CLI + 技能"
 msgid "Click to expand"
 msgstr "点击展开"
 
-msgid "Click to use this preview"
-msgstr "点击以使用此预览"
-
 msgid "Clocking out."
 msgstr "下班了。"
 
@@ -17314,6 +17311,9 @@ msgstr "只能使用小写字母、数字和连字符"
 
 msgid "Use one slash between folder names."
 msgstr "文件夹名称之间只用一个斜杠。"
+
+msgid "Use preview"
+msgstr "使用预览"
 
 msgid "Use the arrow keys to move between items, and Enter to open one."
 msgstr "使用方向键在项目之间移动，按 Enter 键打开其中一项。"

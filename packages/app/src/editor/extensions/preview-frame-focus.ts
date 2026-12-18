@@ -1,5 +1,7 @@
 interface FrameFocusGuardOptions {
+  pressPort: () => MessagePort | null;
   isEngaged: () => boolean;
+  onEngage: () => void;
   onLeave: () => void;
   onTakeover: (previousFocus: HTMLElement | null) => void;
 }
@@ -15,17 +17,43 @@ function focusOwnerOutside(doc: Document): HTMLElement | null {
 
 export function guardFrameFocus(
   frame: HTMLIFrameElement,
-  { isEngaged, onLeave, onTakeover }: FrameFocusGuardOptions,
+  { pressPort, isEngaged, onEngage, onLeave, onTakeover }: FrameFocusGuardOptions,
 ): () => void {
   const doc = frame.ownerDocument;
   const win = doc.defaultView;
+  const host = frame.closest<HTMLElement>(`[${PREVIEW_HOST_ATTRIBUTE}]`) ?? frame.parentElement;
+  let lastOutside = performance.now();
   let lastOwner = focusOwnerOutside(doc);
   let pendingReclaim: ReturnType<typeof setTimeout> | undefined;
+  let checking: MessagePort | null = null;
+
+  const cancelCheck = () => {
+    clearTimeout(pendingReclaim);
+    pendingReclaim = undefined;
+    if (checking) checking.onmessage = null;
+    checking = null;
+  };
+
+  const decide = (timestamp: unknown) => {
+    cancelCheck();
+    if (isEngaged() || doc.activeElement !== frame) return;
+    const now = performance.now();
+    const pressedAt =
+      typeof timestamp === 'number' && Number.isFinite(timestamp)
+        ? Math.min(now, timestamp - performance.timeOrigin)
+        : -Infinity;
+    if (pressedAt > lastOutside && now - pressedAt < 300) onEngage();
+    else onTakeover(lastOwner);
+  };
 
   const reclaimNow = () => {
     pendingReclaim = undefined;
     if (isEngaged() || doc.activeElement !== frame) return;
-    onTakeover(lastOwner);
+    checking = pressPort();
+    if (!checking) return decide(null);
+    checking.onmessage = (event) => decide(event.data);
+    pendingReclaim = setTimeout(() => decide(null), 100);
+    checking.postMessage(null);
   };
 
   const reclaim = () => {
@@ -39,6 +67,8 @@ export function guardFrameFocus(
     }
     const owner = focusOwnerOutside(doc);
     if (owner && owner !== frame.parentElement) lastOwner = owner;
+    cancelCheck();
+    lastOutside = performance.now();
     onLeave();
   };
 
@@ -48,8 +78,8 @@ export function guardFrameFocus(
   };
 
   const onPointerDown = (event: PointerEvent) => {
-    const host = frame.closest(`[${PREVIEW_HOST_ATTRIBUTE}]`) ?? frame.parentElement;
-    if (host && event.target instanceof Node && host.contains(event.target)) return;
+    if (event.target instanceof Node && host?.contains(event.target)) return;
+    lastOutside = performance.now();
     if (!isEngaged()) return;
     onLeave();
     if (doc.activeElement === frame) frame.blur();
@@ -63,7 +93,7 @@ export function guardFrameFocus(
   win?.addEventListener('blur', reclaim);
   win?.addEventListener('focus', onWindowFocus);
   return () => {
-    clearTimeout(pendingReclaim);
+    cancelCheck();
     frame.removeEventListener('focus', reclaim);
     doc.removeEventListener('focusin', onFocusIn, true);
     doc.removeEventListener('focusout', reclaim, true);

@@ -3731,9 +3731,6 @@ msgstr "CLI + Compétence"
 msgid "Click to expand"
 msgstr "Cliquez pour développer"
 
-msgid "Click to use this preview"
-msgstr "Cliquez pour utiliser cet aperçu"
-
 msgid "Clocking out."
 msgstr "Fin de service."
 
@@ -17314,6 +17311,9 @@ msgstr "Utilisez uniquement des lettres minuscules, des chiffres et des traits d
 
 msgid "Use one slash between folder names."
 msgstr "Utilisez une seule barre oblique entre les noms de dossier."
+
+msgid "Use preview"
+msgstr "Utiliser l’aperçu"
 
 msgid "Use the arrow keys to move between items, and Enter to open one."
 msgstr "Utilisez les touches fléchées pour passer d'un élément à l'autre, et Entrée pour en ouvrir un."

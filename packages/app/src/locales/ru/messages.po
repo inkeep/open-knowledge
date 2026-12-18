@@ -3733,9 +3733,6 @@ msgstr "CLI + навык"
 msgid "Click to expand"
 msgstr "Нажмите, чтобы развернуть"
 
-msgid "Click to use this preview"
-msgstr "Нажмите, чтобы использовать этот предпросмотр"
-
 msgid "Clocking out."
 msgstr "Конец смены."
 
@@ -17316,6 +17313,9 @@ msgstr "Используйте только строчные буквы, циф�
 
 msgid "Use one slash between folder names."
 msgstr "Разделяйте имена папок одной косой чертой."
+
+msgid "Use preview"
+msgstr "Использовать предпросмотр"
 
 msgid "Use the arrow keys to move between items, and Enter to open one."
 msgstr "Используйте клавиши со стрелками для перехода между элементами и Enter, чтобы открыть один из них."
