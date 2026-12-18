@@ -660,6 +660,67 @@ test.each([
   },
 );
 
+test.each(['syntax', 'image', 'shown', 'access'])(
+  'an edit while a shown preview refreshes retries only a fixable result (%s)',
+  async (outcome) => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
+    });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const mounted = await mount();
+    const frame = await vi.waitFor(() => screen.getByTestId('slide-preview-frame'));
+    const bridge = window.okDesktop?.slides.preview;
+    if (!bridge) throw new Error('Preview bridge fixture missing');
+    const preview = vi.mocked(bridge);
+    const original = preview.getMockImplementation();
+    if (!original) throw new Error('Preview fixture missing');
+    const text = mounted.provider.document.getText('source');
+    const revisions: string[] = [];
+    const { promise: held, resolve: finish } = Promise.withResolvers<void>();
+    onTestFinished(() => finish());
+    preview.mockImplementation(async (body) => {
+      if (body.operation !== 'open') return original(body);
+      revisions.push(text.toString());
+      if (revisions.length === 1) {
+        await held;
+        if (outcome === 'syntax')
+          return { ok: false, diagnostic: { code: 'syntax', line: 3 }, retryable: false };
+        if (outcome === 'image')
+          return { ok: false, diagnostic: { code: 'asset', clearedBy: 'image' }, retryable: false };
+        if (outcome === 'access')
+          return { ok: false, diagnostic: { code: 'access' }, retryable: false };
+      }
+      return original(body);
+    });
+    await act(async () => {
+      text.insert(0, 'Revision A');
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(revisions).toEqual(['Revision A']);
+    expect(screen.getByTestId('slide-preview-frame')).toBe(frame);
+    await act(async () => {
+      text.delete(0, text.length);
+      text.insert(0, 'Revision B');
+    });
+    expect(revisions).toEqual(['Revision A']);
+    await act(async () => {
+      finish();
+      await vi.advanceTimersByTimeAsync(999);
+    });
+    const fixable = outcome === 'syntax' || outcome === 'image';
+    expect(revisions).toEqual(fixable ? ['Revision A', 'Revision B'] : ['Revision A']);
+    if (outcome === 'access') {
+      expect(screen.getByRole('status').textContent).toContain('Access was refused');
+      expect(screen.queryByTestId('slide-preview-frame')).toBeNull();
+    } else {
+      expect(screen.getByTestId('slide-preview-frame')).toBeTruthy();
+      expect(screen.getByRole('status').textContent).toBe('');
+    }
+  },
+);
+
 test('a source edit during a held correction is coalesced into a follow-up without cancellation', async () => {
   vi.useFakeTimers();
   const bridge = window.okDesktop?.slides.preview;

@@ -76,6 +76,7 @@ function fakeProcess(opts: { exitImmediately?: boolean } = {}) {
       signals.push(sig);
       return Promise.resolve();
     },
+    onDeckCheck: () => () => undefined,
     isAlive: () => alive,
     pid: 4242,
   };
@@ -264,6 +265,54 @@ describe('startSlidevServer', () => {
     expect(spawned).toBe(false);
     expect(slidevWarnRecords()).toHaveLength(1);
     expect(slidevWarnRecords()[0]).toMatchObject({ event: 'slides-port-error', code: null });
+  });
+});
+
+describe('slide compile reports', () => {
+  const digest = 'a'.repeat(64);
+  it('reads an admitted and a refused deck check from the compiler', () => {
+    const child = fakeChildProcess(4321);
+    const process = adaptSlidevChild(child);
+    const seen = vi.fn();
+    const stop = process.onDeckCheck(seen);
+    child.emit('message', { type: 'ok-slidev-checked/1', digest, refusal: null });
+    child.emit('message', { type: 'ok-slidev-checked/1', digest, refusal: { sourceIndex: 3 } });
+    stop();
+    child.emit('message', { type: 'ok-slidev-checked/1', digest, refusal: null });
+    expect(seen.mock.calls).toEqual([
+      [{ digest, admitted: true }],
+      [{ digest, admitted: false, sourceIndex: 3 }],
+    ]);
+    expect(process.deckCheck).toEqual({ digest, admitted: true });
+  });
+  it.each([
+    { type: 'ok-slidev-checked/1', digest: 'A'.repeat(64), refusal: null },
+    { type: 'ok-slidev-checked/1', digest, refusal: { sourceIndex: -1 } },
+    { type: 'ok-slidev-checked/1', digest, refusal: { sourceIndex: 0, extra: true } },
+    { type: 'ok-slidev-checked/1', digest },
+    { type: 'ok-slidev-listening/1', port: 54321 },
+  ])('ignores a malformed compile report: %j', (message) => {
+    const child = fakeChildProcess(4321);
+    const process = adaptSlidevChild(child);
+    const seen = vi.fn();
+    process.onDeckCheck(seen);
+    child.emit('message', message);
+    expect(seen).not.toHaveBeenCalled();
+    expect(process.deckCheck).toBeUndefined();
+  });
+  it('reports a refused deck as its own start outcome and reaps the compiler', async () => {
+    const { deps, proc, probeQueries } = makeDeps({ freePort: 0, probes: [] });
+    deps.portFromProcess = true;
+    Object.defineProperty(proc.proc, 'deckCheck', {
+      get: () => ({ digest, admitted: false, sourceIndex: 2 }),
+    });
+    expect(await startSlidevServer(deps)).toEqual({
+      ok: false,
+      reason: 'refused',
+      sourceIndex: 2,
+    });
+    expect(probeQueries).toEqual([]);
+    expect(proc.signals()).toEqual(['SIGKILL']);
   });
 });
 

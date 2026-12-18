@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { chmod, lstat, mkdir, mkdtemp, open, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,7 @@ import {
 import { toMarkdown } from 'mdast-util-to-markdown';
 import { getLogger } from '../desktop-logger.ts';
 import {
+  compiledSlideRefusal,
   type DeckAdmission,
   type DeckSource,
   deckPreset,
@@ -21,6 +22,7 @@ import { localPreviewFailure } from '../slides-preview/local-failure.ts';
 import type { PreviewRuntime } from '../slides-preview/manager.ts';
 import { PreviewRuntimeStartError } from '../slides-preview/manager.ts';
 import {
+  type SlidevDeckCheck,
   type SlidevProcess,
   type SlidevStartFailure,
   type StartSlidevDeps,
@@ -36,12 +38,20 @@ export type LocalSlidevStarter = (
 
 const log = getLogger('cloud-local-slides');
 const SLIDE_IMAGE_FILE = new RegExp(`\\.(${SLIDE_IMAGE_EXTENSIONS.join('|')})$`, 'i');
+const DECK_CHECK_TIMEOUT_MS = 20_000;
 export class LocalSlidevStartError extends SlidePreviewError {
   readonly reason: SlidevStartFailure;
   constructor(reason: SlidevStartFailure, output: string | undefined) {
     super({ code: 'runtime' }, reason === 'timeout' || reason === 'port-error');
     this.reason = reason;
     this.message = `Local Slidev startup failed: ${reason}${output ? `\n${output}` : ''}`;
+  }
+}
+export class LocalSlidevRefusal extends Error {
+  readonly sourceIndex: number;
+  constructor(sourceIndex: number) {
+    super('Local compiler refused a slide');
+    this.sourceIndex = sourceIndex;
   }
 }
 class LocalSlidevCleanupError extends Error {
@@ -83,6 +93,7 @@ export async function startLocalSlidev(deps: StartSlidevDeps): ReturnType<LocalS
       },
     });
     if (result.ok) return { port: result.port, process: result.process };
+    if (result.reason === 'refused') throw new LocalSlidevRefusal(result.sourceIndex);
     const failure = new LocalSlidevStartError(result.reason, process?.failureOutput);
     log.warn(
       {
@@ -144,6 +155,16 @@ async function writeOwned(root: string, path: string, bytes: string | Uint8Array
   }
 }
 
+function compileRefusal(source: DeckSource, sourceIndex: number, operation: 'start' | 'update') {
+  log.warn(
+    { event: 'cloud.slides.compile.refused', operation, sourceIndex },
+    'Local compiler refused a slide',
+  );
+  return compiledSlideRefusal(source.content, sourceIndex);
+}
+
+const digestOf = (content: string) => createHash('sha256').update(content, 'utf8').digest('hex');
+
 function entryFile(name: string): string {
   const file = posix.basename(name);
   return file.toLowerCase().endsWith('.md') ? file : `${file}.md`;
@@ -199,6 +220,8 @@ export class LocalSlidesRuntime implements PreviewRuntime {
   private readonly admission: DeckAdmission;
   private stopping: Promise<void> | undefined;
   private retired = false;
+  private compiled: string;
+  private abandonCheck: (() => void) | undefined;
 
   private constructor(
     source: DeckSource,
@@ -207,8 +230,10 @@ export class LocalSlidesRuntime implements PreviewRuntime {
     files: Map<string, string>,
     compilerToken: string,
     admission: DeckAdmission,
+    compiled: string,
   ) {
     this.admission = admission;
+    this.compiled = compiled;
     this.sourceName = source.name;
     this.preset = deckPreset(source.content);
     this.directory = directory;
@@ -220,6 +245,7 @@ export class LocalSlidesRuntime implements PreviewRuntime {
       this.process.onExit(() => resolveExit());
       if (!this.process.isAlive()) resolveExit();
     });
+    void this.exited.then(() => this.abandonCheck?.());
   }
 
   static async start(
@@ -242,7 +268,8 @@ export class LocalSlidesRuntime implements PreviewRuntime {
         'package.json',
         JSON.stringify({ type: 'module', private: true }),
       );
-      await writeOwned(directory, entryFile(validated.name), projectedSource(validated));
+      const projected = projectedSource(validated);
+      await writeOwned(directory, entryFile(validated.name), projected);
       const files = new Map<string, string>();
       await LocalSlidesRuntime.materialize(directory, validated, files);
       const compilerToken = randomBytes(32).toString('hex');
@@ -252,9 +279,20 @@ export class LocalSlidesRuntime implements PreviewRuntime {
         compilerToken,
         deckPreset(validated.content),
       );
-      return new LocalSlidesRuntime(validated, directory, started, files, compilerToken, admission);
+      return new LocalSlidesRuntime(
+        validated,
+        directory,
+        started,
+        files,
+        compilerToken,
+        admission,
+        digestOf(projected),
+      );
     } catch (thrown) {
-      const error = localPreviewFailure(thrown, 'start');
+      const error =
+        thrown instanceof LocalSlidevRefusal
+          ? compileRefusal(validated, thrown.sourceIndex, 'start')
+          : localPreviewFailure(thrown, 'start');
       if (error instanceof LocalSlidevCleanupError) {
         throw new PreviewRuntimeStartError(
           {
@@ -318,11 +356,47 @@ export class LocalSlidesRuntime implements PreviewRuntime {
     const validated = await this.admission.admit(source);
     if (this.retired || validated.name !== this.sourceName)
       throw new SlidePreviewError({ code: 'runtime' }, false);
+    const projected = projectedSource(validated);
+    const digest = digestOf(projected);
+    const write = async (entryChanged: boolean) => {
+      try {
+        await LocalSlidesRuntime.materialize(this.directory, validated, this.files);
+        if (entryChanged) await writeOwned(this.directory, entryFile(validated.name), projected);
+      } catch (error) {
+        throw localPreviewFailure(error, 'update');
+      }
+    };
+    if (digest === this.compiled) return write(false);
+    const check = await this.compile(digest, () => write(true));
+    if (!check.admitted) throw compileRefusal(validated, check.sourceIndex, 'update');
+    this.compiled = digest;
+  }
+
+  private async compile(digest: string, write: () => Promise<void>): Promise<SlidevDeckCheck> {
+    let checked: SlidevDeckCheck | undefined;
+    let settle = () => {};
+    const unsubscribe = this.process.onDeckCheck((check) => {
+      if (check.digest !== digest) return;
+      checked ??= check;
+      settle();
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await LocalSlidesRuntime.materialize(this.directory, validated, this.files);
-      await writeOwned(this.directory, entryFile(validated.name), projectedSource(validated));
-    } catch (error) {
-      throw localPreviewFailure(error, 'update');
+      await write();
+      return await new Promise<SlidevDeckCheck>((resolveCheck, reject) => {
+        const unavailable = () => reject(new SlidePreviewError({ code: 'runtime' }, true));
+        settle = () => {
+          if (checked) resolveCheck(checked);
+        };
+        settle();
+        this.abandonCheck = unavailable;
+        if (!this.process.isAlive()) unavailable();
+        timer = setTimeout(unavailable, DECK_CHECK_TIMEOUT_MS);
+      });
+    } finally {
+      this.abandonCheck = undefined;
+      clearTimeout(timer);
+      unsubscribe();
     }
   }
 

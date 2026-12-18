@@ -189,6 +189,7 @@ test('a failed deck cleanup is retried by the runtime without another preview re
     port: 12345,
     process: {
       pid: undefined,
+      onDeckCheck: () => () => undefined,
       isAlive: () => alive,
       onExit: (callback) => {
         exits.push(callback);
@@ -463,6 +464,65 @@ test('preview capacity names the resource limit and becomes available after anot
     rejected.mockRestore();
   }
 });
+
+test.each(['unchanged', 'edited', 'revoked', 'different subject'])(
+  'a slow compiler start checks the source again before handing out a lease (%s)',
+  async (outcome) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const f = fixture();
+    onTestFinished(() => f.service.close());
+    const start = f.start.getMockImplementation();
+    if (!start) throw new Error('Missing compiler fixture');
+    const id = '6'.repeat(48);
+    let compiler: SlidevProcess | undefined;
+    f.fetcher.mockResolvedValueOnce(Response.json(f.snapshot, { headers: { etag: '"initial"' } }));
+    f.start.mockImplementationOnce(async (...args) => {
+      const result = await start(...args);
+      compiler = result.process;
+      vi.setSystemTime(Date.now() + 31_000);
+      if (outcome === 'revoked')
+        f.fetcher.mockResolvedValueOnce(new Response(null, { status: 403 }));
+      if (outcome === 'different subject') f.snapshot.subject = 'bob';
+      if (outcome === 'unchanged')
+        f.fetcher.mockImplementationOnce(async () => {
+          vi.setSystemTime(Date.now() + 1_000);
+          return new Response(null, { status: 304 });
+        });
+      if (outcome === 'edited') {
+        f.snapshot.source.seq++;
+        f.snapshot.source.content += '\n# Edited\n';
+      }
+      return result;
+    });
+    const opened = await f.service.request(
+      f.spec,
+      { operation: 'open', documentId: 'deck', viewerId: id },
+      'renderer:1',
+    );
+    expect.soft(f.fetcher).toHaveBeenCalledTimes(2);
+    if (outcome === 'revoked' || outcome === 'different subject') {
+      expect(opened).toMatchObject({ ok: false, diagnostic: { code: 'access' }, retryable: false });
+      expect(compiler?.isAlive()).toBe(false);
+      return;
+    }
+    expect(opened).toMatchObject({
+      ok: true,
+      kind: 'session',
+      session: { expiresAt: Date.now() + 30_000 },
+    });
+    expect(
+      await f.service.request(f.spec, { operation: 'state', leaseId: id }, 'renderer:1'),
+    ).toMatchObject({
+      ok: true,
+      kind: 'state',
+      state: { status: 'ready', requested: { seq: f.snapshot.source.seq }, stale: false },
+    });
+    expect(compiler?.isAlive()).toBe(true);
+  },
+);
 
 test.each(['revoke', 'rotate'] as const)(
   'an account %s during compiler startup releases the issued lease',
@@ -1039,6 +1099,7 @@ test('credential loss closes the existing capability, socket and owned compiler 
     port: address.port,
     process: {
       pid: undefined,
+      onDeckCheck: () => () => undefined,
       isAlive: () => alive,
       onExit: (callback) => {
         exits.push(callback);

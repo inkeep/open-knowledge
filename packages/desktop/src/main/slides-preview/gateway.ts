@@ -24,10 +24,15 @@ function previewRefusal(raw: string): 'path' | 'query' | 'malformed' | undefined
       path.endsWith('.map') ||
       (path.endsWith('.md') &&
         path !== '/@slidev/title-renderer.md' &&
-        !/__slidev_\d+\.md$/.test(path))
+        (!/__slidev_\d+\.md$/.test(path) || /^\/@[^/]*\//.test(path)))
     )
       return 'path';
-    if (['raw', 'url', 'monaco-types'].some((key) => url.searchParams.has(key))) return 'query';
+    if (
+      ['raw', 'url', 'monaco-types'].some((key) => url.searchParams.has(key)) ||
+      (path.endsWith('.md') &&
+        [...url.searchParams.keys()].some((key) => key !== 'import' && key !== 't'))
+    )
+      return 'query';
     return undefined;
   } catch {
     return 'malformed';

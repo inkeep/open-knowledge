@@ -65,7 +65,7 @@ extraResources:
     filter: ["payload.mjs"]
   - from: "../slidev-toolchain/runner"
     to: "slidev-runner"
-    filter: ["native-preview.mjs", "slidev-path.mjs", "verify.mjs"]
+    filter: ["native-preview.mjs", "compile-gate.mjs", "slidev-path.mjs", "verify.mjs"]
   - from: "build/sqlite-staging/native"
     to: "cli/dist/sqlite-native"
     filter: ["**/*"]
