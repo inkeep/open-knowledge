@@ -37,6 +37,7 @@ import { InternalLink } from './internal-link';
 import { JsxComponent } from './jsx-component';
 import { JsxInline } from './jsx-inline';
 import { LocalRenderDrag } from './local-render-drag';
+import { MarkdownCheckboxes } from './markdown-checkboxes';
 import { MathInline } from './math-inline';
 import { MentionSuggestionExtension } from './mention-suggestion';
 import { PastedFileUpload } from './pasted-file-upload';
@@ -49,7 +50,6 @@ import { SlashCommand } from './slash-command';
 import { SourceDirtyObserver } from './source-dirty-observer';
 import { SuggestionCompositionEnd } from './suggestion-ime';
 import { TabFocusTrap } from './tab-focus-trap';
-import { TableCheckboxes } from './table-checkboxes';
 import { TableInsertControls } from './table-insert-controls';
 import { TableLayout } from './table-layout';
 import { TableRowEdges } from './table-row-edges';
@@ -138,7 +138,7 @@ export const sharedExtensions = [
   CodeExitCaret,
   BlockMover,
   TrailingAffordance,
-  TableCheckboxes,
+  MarkdownCheckboxes,
   TableInsertControls,
   TableLayout,
   TableRowEdges,

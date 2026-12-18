@@ -1915,11 +1915,11 @@ section[data-editor-pane-id] {
 
 /* Task lists — unified List extension emits <li data-type="taskItem"> */
 
-.ProseMirror .ok-table-checkbox ~ .ok-table-checkbox-marker {
+.ProseMirror .ok-markdown-checkbox ~ .ok-markdown-checkbox-marker {
   display: none;
 }
 
-.ProseMirror input.ok-table-checkbox {
+.ProseMirror input.ok-markdown-checkbox {
   appearance: none;
   width: 1rem;
   height: 1rem;
@@ -1930,12 +1930,12 @@ section[data-editor-pane-id] {
   place-content: center;
 }
 
-.ProseMirror input.ok-table-checkbox:checked {
+.ProseMirror input.ok-markdown-checkbox:checked {
   background-color: var(--primary);
   border-color: var(--primary);
 }
 
-.ProseMirror input.ok-table-checkbox:enabled {
+.ProseMirror input.ok-markdown-checkbox:enabled {
   cursor: pointer;
 }
 
@@ -1947,7 +1947,7 @@ section[data-editor-pane-id] {
     border-color 150ms;
 }
 
-.ProseMirror input.ok-table-checkbox:checked::after,
+.ProseMirror input.ok-markdown-checkbox:checked::after,
 .ProseMirror li[data-type="taskItem"] > label input[type="checkbox"]:checked::after {
   content: "";
   width: 0.55rem;
@@ -1958,7 +1958,7 @@ section[data-editor-pane-id] {
   background-color: var(--color-primary-foreground);
 }
 
-.ProseMirror input.ok-table-checkbox:focus-visible,
+.ProseMirror input.ok-markdown-checkbox:focus-visible,
 .ProseMirror li[data-type="taskItem"] > label input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--color-ring);
   outline-offset: 2px;
@@ -1966,6 +1966,16 @@ section[data-editor-pane-id] {
 
 .ProseMirror li[data-type="taskItem"] > div {
   min-width: 0;
+}
+
+@media (forced-colors: active) {
+  .ProseMirror input.ok-markdown-checkbox {
+    appearance: auto;
+  }
+
+  .ProseMirror input.ok-markdown-checkbox:checked::after {
+    content: none;
+  }
 }
 
 /* Code blocks — fallback for any <pre> not wrapped by the .ok-codeblock NodeView */
