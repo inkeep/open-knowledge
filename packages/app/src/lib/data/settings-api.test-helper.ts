@@ -8,6 +8,7 @@ import {
 import { documentLinkHash } from '@inkeep/openknowledge-core/doc-route';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
+  accountSettingsRows,
   type BrainAction,
   BrainActionDeniedError,
   type BrainActionPermission,
@@ -16,6 +17,7 @@ import {
   type BrainRole,
   type BrainRoleAssignment,
   type BrainRoleMutation,
+  type BrainSettingAccess,
   type BrainUsage,
   blockedOnlyBy,
   brainActionReasons,
@@ -25,6 +27,7 @@ import {
   brainPermissionRefusal,
   brainRoleMutationActions,
   brainRoleMutationPermission,
+  brainSettingsAnswer,
   CAUSES,
   type CloudBrain,
   can,
@@ -53,6 +56,7 @@ import {
   parseWorkspaceRoles,
   planLimitOf,
   publicApiContract,
+  readableBrainSettings,
   readWorkspaceCapabilities,
   refusalData,
   type SoleOwnedBrain,
@@ -90,8 +94,9 @@ import {
   type AccountSettingsList,
   BRAIN_SETTINGS,
   createSettingsService,
-  type SettingsAnswer,
-  type SettingsService,
+  type DatabaseSettingsAnswer,
+  type DatabaseSettingsService,
+  namedStoredValues,
   type SettingsStore,
   type StoredValues,
   type UnreadableSettings,
@@ -389,7 +394,7 @@ interface SettingsApiBrainState {
 
 interface AccountSettingsState {
   readonly store: SettingsStore;
-  readonly service: SettingsService<AccountSettingsList>;
+  readonly service: DatabaseSettingsService<AccountSettingsList>;
   themes: SavedTheme[];
 }
 
@@ -516,7 +521,9 @@ export interface SettingsApiFake {
   readonly requests: SettingsApiRequest[];
   readonly violations: Error[];
   serverNow: () => number;
-  accountSettings(): Promise<SettingsAnswer<AccountSettingsList>>;
+  accountSettings(): Promise<
+    DatabaseSettingsAnswer<AccountSettingsList> & { savedThemesInUse: SavedTheme[] }
+  >;
   changeAccountSettings(set?: StoredValues, reset?: readonly string[]): Promise<void>;
   readonly brainSettings: Map<string, SettingsApiBrainSettingsState>;
   changeBrainSettings(brainId: string, change: SettingsApiBrainSettingsChange): void;
@@ -1727,6 +1734,17 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
   const localBrain = options.localBrain && { ...options.localBrain };
   const sitePages = new Map(Object.entries(options.sitePages ?? {}));
 
+  const themesFor = (
+    state: AccountSettingsState,
+    answer: DatabaseSettingsAnswer<AccountSettingsList>,
+  ) => {
+    const ids = [
+      answer.settings['appearance.colorThemeLight'].value,
+      answer.settings['appearance.colorThemeDark'].value,
+    ];
+    return state.themes.filter(({ id }) => ids.includes(id));
+  };
+
   const accountState = (account: Me): AccountSettingsState => {
     const existing = settingsByAccount.get(account.id);
     if (existing !== undefined) return existing;
@@ -1756,21 +1774,28 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     return created;
   };
 
+  const snapshotOf = (state: SettingsApiBrainSettingsState, names: readonly string[]) => ({
+    kind: 'stored' as const,
+    values: namedStoredValues(state.stored, names),
+    misplaced: state.misplaced.filter((name) => names.includes(name)),
+  });
+
   const brainSettingsStore = (state: SettingsApiBrainSettingsState): SettingsStore => ({
-    load: async () =>
+    load: async (names) =>
       state.unreadable === null
-        ? { kind: 'stored', values: { ...state.stored }, misplaced: state.misplaced }
+        ? snapshotOf(state, names)
         : { kind: 'unreadable', unreadable: state.unreadable },
-    apply: async (_names, decide) => {
+    apply: async (names, decide, snapshot) => {
       if (state.unreadable !== null) return { kind: 'unreadable', unreadable: state.unreadable };
-      const toStore = decide(state.stored, state.misplaced);
-      if (toStore === undefined) return { kind: 'unchanged' };
+      const current = snapshotOf(state, names);
+      const toStore = decide(current.values, current.misplaced);
+      if (toStore === undefined) return { kind: 'unchanged', stored: snapshotOf(state, snapshot) };
       const next: Record<string, unknown> = { ...state.stored, ...toStore.set };
       for (const name of toStore.reset) delete next[name];
       state.stored = next;
       const named = [...Object.keys(toStore.set), ...toStore.reset];
       state.misplaced = state.misplaced.filter((name) => !named.includes(name));
-      return { kind: 'stored' };
+      return { kind: 'stored', stored: snapshotOf(state, snapshot) };
     },
   });
 
@@ -1816,10 +1841,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     };
   };
 
-  const brainServerRefused = (
-    brainId: string,
-    permission: BrainActionPermission,
-  ): { readonly message: string; readonly data: unknown } | undefined => {
+  const brainServerRefused = (brainId: string, permission: BrainActionPermission) => {
     const state = fake.brains.get(brainId);
     if (state === undefined) return undefined;
     const reasons = brainPermissionReasons(
@@ -1827,14 +1849,17 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       permission,
     );
     if (reasons.length === 0) return undefined;
-    const refused = publicActionRefusalError(
+    return publicActionRefusalError(
       new BrainActionDeniedError('permission', { permission, reasons }),
     );
-    return { message: refused.message, data: refused.data };
   };
 
-  const mayEditBrain = (brainId: string): boolean =>
-    brainServerRefused(brainId, 'can_edit') === undefined;
+  const settingAccess = (brainId: string): BrainSettingAccess => {
+    const state = fake.brains.get(brainId);
+    return state === undefined
+      ? { kind: 'local', gitHeld: false }
+      : { kind: 'role', role: state.role, workspaceReadOnly: workspaceReadOnly(state) };
+  };
 
   const signedIn = (): Me => {
     if (fake.account === null) throw new Error('no session');
@@ -2111,17 +2136,17 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     accountSettings: async () => {
       const state = accountState(signedIn());
       const answer = await state.service.read({ canChange: true });
-      const ids = [
-        answer.settings['appearance.colorThemeLight'].value,
-        answer.settings['appearance.colorThemeDark'].value,
-      ];
-      return { ...answer, savedThemesInUse: state.themes.filter(({ id }) => ids.includes(id)) };
+      return { ...answer, savedThemesInUse: themesFor(state, answer) };
     },
     changeAccountSettings: async (set = {}, reset = []) => {
-      await accountState(signedIn()).store.apply([...Object.keys(set), ...reset], () => ({
-        set,
-        reset,
-      }));
+      await accountState(signedIn()).store.apply(
+        [...Object.keys(set), ...reset],
+        () => ({
+          set,
+          reset,
+        }),
+        ACCOUNT_SETTINGS.map(({ name }) => name),
+      );
     },
     brainSettings: new Map(
       Object.entries(options.brainSettings ?? {}).map(
@@ -2640,8 +2665,13 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         fake.account = active;
         return ok({ ...active, leftWorkspaces: [...(options.leftWorkspaces ?? [])] });
       }
-      case 'me.settings.get':
-        return ok(await fake.accountSettings());
+      case 'me.settings.get': {
+        const answer = await fake.accountSettings();
+        return ok({
+          settings: accountSettingsRows(answer),
+          savedThemesInUse: answer.savedThemesInUse,
+        });
+      }
       case 'me.brains.markOpened': {
         const state = fake.brains.get(decodeURIComponent(params.brainId ?? ''));
         if (state?.brain.status !== 'ready')
@@ -2752,12 +2782,14 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       }
       case 'me.settings.update': {
         const input = await validated(inputSchemaOf(operation), body, `${operation} input`);
-        const outcome = await accountState(signedIn()).service.change(input);
-        if (outcome.kind === 'stored' || outcome.kind === 'unchanged')
-          return ok(await fake.accountSettings());
+        const state = accountState(signedIn());
+        const outcome = await state.service.change(input);
         if (outcome.kind === 'invalid')
           return refusal(operation, 'BAD_REQUEST', 'Invalid settings change');
-        return refusal(operation, 'SETTINGS_UNREADABLE', outcome.unreadable.message);
+        return ok({
+          settings: accountSettingsRows(outcome.answer),
+          savedThemesInUse: themesFor(state, outcome.answer),
+        });
       }
       case 'me.joinableWorkspaces.list': {
         const input = (await validated(inputSchemaOf(operation), params, `${operation} input`)) as {
@@ -3940,11 +3972,10 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       case 'brains.settings.get': {
         const brainId = params.brainId ?? '';
         if (!brainKnown(brainId)) return refusal(operation, 'NOT_FOUND', 'Brain not found');
-        return ok(
-          await brainSettingsService(brainSettingsState(brainId)).read({
-            canChange: mayEditBrain(brainId),
-          }),
-        );
+        const answer = await brainSettingsService(brainSettingsState(brainId)).read({
+          canChange: true,
+        });
+        return ok(brainSettingsAnswer(answer, settingAccess(brainId)));
       }
       case 'brains.documents.delete':
       case 'brains.assets.delete': {
@@ -4126,7 +4157,12 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         )) as PublicApiInputs['brains']['settings']['update'];
         const settingsRefused = brainServerRefused(brainId, 'can_edit');
         if (settingsRefused)
-          return refusal(operation, 'FORBIDDEN', settingsRefused.message, settingsRefused.data);
+          return refusal(
+            operation,
+            settingsRefused.code,
+            settingsRefused.message,
+            settingsRefused.data,
+          );
         const outcome = await brainSettingsService(brainSettingsState(brainId)).change({
           set: input.set,
           reset: input.reset,
@@ -4134,13 +4170,18 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         switch (outcome.kind) {
           case 'stored':
           case 'unchanged':
-            return ok(outcome.answer);
+            return ok(readableBrainSettings(outcome.answer, { kind: 'admitted' }));
           case 'invalid':
             return refusal(operation, 'BAD_REQUEST', 'Input validation failed', {
               issues: outcome.issues.map(({ path, message }) => ({ path: [...path], message })),
             });
-          case 'unreadable':
-            return refusal(operation, 'SETTINGS_UNREADABLE', outcome.unreadable.message);
+          case 'unreadable': {
+            const { message, file, line, column } = outcome.unreadable;
+            return refusal(operation, 'SETTINGS_UNREADABLE', message, {
+              location: { file, line, column },
+              reasons: ['settings_unreadable'],
+            });
+          }
         }
       }
     }

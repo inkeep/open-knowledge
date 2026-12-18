@@ -46,8 +46,6 @@ const EARLIER_ANSWERS: readonly (readonly [string, unknown, unknown])[] = [
       ],
     },
   ],
-  ['brains_settings_get', settingsAnswer, settingsFilled],
-  ['brains_settings_update', settingsAnswer, settingsFilled],
   ['local_device_settings_get', settingsAnswer, settingsFilled],
   ['local_device_settings_update', settingsAnswer, settingsFilled],
   ['local_device_brains_settings_get', settingsAnswer, settingsFilled],

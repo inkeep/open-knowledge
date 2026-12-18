@@ -1,5 +1,6 @@
 import {
   BrainActionDeniedError,
+  type BrainSettingAccess,
   type DeclaredBrainAction,
   declaredBrainAction,
   declaredBrainActionPermission,
@@ -88,32 +89,12 @@ const BRAIN_EDIT: DeclaredBrainAction = {
   action: editBrain.name,
 };
 
-function refusedForPermission(error: unknown): boolean {
-  return (
-    error instanceof ORPCError &&
-    error.cause instanceof BrainActionDeniedError &&
-    error.cause.reason === 'permission'
-  );
-}
-
-export interface BrainActionCaller {
-  readonly resourceAccess?: Resolved['resourceAccess'];
-  readonly getAuthorization?: Resolved['getAuthorization'];
-  readonly actor: { readonly actionAccess?: BrainActionAccess };
-}
-
-export async function mayEditBrain(caller: BrainActionCaller): Promise<boolean> {
-  try {
-    await guardBrainAction(BRAIN_EDIT, {
-      resourceAccess: caller.resourceAccess,
-      getAuthorization: caller.getAuthorization,
-      actionAccess: caller.actor.actionAccess,
-    });
-    return true;
-  } catch (error) {
-    if (refusedForPermission(error)) return false;
-    throw error;
-  }
+export async function brainSettingAccess(
+  getAuthorization: Resolved['getAuthorization'],
+): Promise<BrainSettingAccess> {
+  if (getAuthorization === undefined) throw new UncheckedBrainActionError();
+  const { decision, workspaceReadOnly } = await appliedAuthorization(BRAIN_EDIT, getAuthorization);
+  return { kind: 'role', role: decision.role, workspaceReadOnly };
 }
 
 export async function guardDeclaredBrainAction(

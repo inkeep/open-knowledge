@@ -67,8 +67,16 @@ test('starts with the account copy and reads it only once', () => {
       readAt: '2026-11-17T12:00:00.000Z',
       answer: {
         settings: {
-          'appearance.theme': { value: 'light', source: 'chosen', canChange: true },
-          'appearance.language': { value: 'es', source: 'chosen', canChange: true },
+          'appearance.theme': {
+            value: 'light',
+            source: 'chosen',
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
+          'appearance.language': {
+            value: 'es',
+            source: 'chosen',
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
         },
       },
     }),

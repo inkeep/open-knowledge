@@ -57,8 +57,7 @@ function filledIn(path: string, fill: unknown): AnswerEdit {
 }
 
 const WRITE_SUMMARY = nullsOmitted('summary.hint', 'summary.truncatedFrom');
-const SETTINGS = nullsOmitted('settings.*.changeBlocked');
-const ACCOUNT_SETTINGS = [...SETTINGS, ...nullsOmitted('savedThemesInUse[].scheme.author')];
+const ACCOUNT_SETTINGS = nullsOmitted('savedThemesInUse[].scheme.author');
 const COMMENT_THREAD_FIELDS = ['passage.reason', 'target.quote', 'target.prefix', 'target.suffix'];
 const COMMENT_THREAD = nullsOmitted(...COMMENT_THREAD_FIELDS);
 
@@ -92,8 +91,6 @@ const EARLIER_ANSWER_EDITS = new Map<PublicApiProcedure['procedure'], readonly A
       filledIn('serves.agentActivity', false),
     ],
   ],
-  [brains.settings.get, SETTINGS],
-  [brains.settings.update, SETTINGS],
 ]);
 
 let editsByOperation: ReadonlyMap<string, readonly AnswerEdit[]> | undefined;

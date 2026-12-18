@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { isPublicApiAnswerObject, nullFilledIn } from '../public-api/answer.ts';
 import { procedure } from '../public-api/define.ts';
-import {
-  AccountSettingsAnswerSchema,
-  AccountSettingsChangeSchema,
-  accountSettingsChangeErrors,
-} from '../public-api/families/account-settings.ts';
+import { causes } from '../public-api/errors/causes/index.ts';
+import { AccountSettingsChangeSchema } from '../public-api/families/account-settings.ts';
+import { InputValidationIssuesSchema } from '../public-api/families/shared.ts';
 import { timestampSchema } from '../public-api/timestamps.ts';
+import { ACCOUNT_SETTINGS } from '../settings/list.ts';
+import { settingsAnswerSchema } from '../settings/wire.ts';
 import { LocalSettingsThemeResourceSchema } from '../theme/settings-themes.ts';
 import { localEndpoint } from './admission.ts';
 
@@ -37,17 +37,19 @@ export type CloudUnreachable = z.infer<typeof CloudUnreachableSchema>;
 const LOCAL_SAVED_THEMES_IN_USE_DESCRIPTION =
   'Custom themes used by `appearance.colorThemeLight` or `appearance.colorThemeDark`, listed once each. Unavailable themes are omitted. When signed out, the app uses local theme files. When signed in, it uses the latest cloud records with `createdAt` and without `updatedAt`.';
 
-export const LocalMySettingsSchema = AccountSettingsAnswerSchema.extend({
-  savedThemesInUse: z
-    .array(LocalSettingsThemeResourceSchema)
-    .meta({ description: LOCAL_SAVED_THEMES_IN_USE_DESCRIPTION }),
-  cloudUnreachable: CloudUnreachableSchema.optional().meta({
-    'x-openknowledge-omitted-when': 'not_applicable',
-  }),
-}).meta({
-  id: 'LocalMySettings',
-  description: 'Settings for the signed-in account, or local settings when signed out.',
-});
+export const LocalMySettingsSchema = settingsAnswerSchema(ACCOUNT_SETTINGS)
+  .extend({
+    savedThemesInUse: z
+      .array(LocalSettingsThemeResourceSchema)
+      .meta({ description: LOCAL_SAVED_THEMES_IN_USE_DESCRIPTION }),
+    cloudUnreachable: CloudUnreachableSchema.optional().meta({
+      'x-openknowledge-omitted-when': 'not_applicable',
+    }),
+  })
+  .meta({
+    id: 'LocalMySettings',
+    description: 'Settings for the signed-in account, or local settings when signed out.',
+  });
 
 export type LocalMySettings = z.infer<typeof LocalMySettingsSchema>;
 
@@ -87,6 +89,10 @@ export const updateLocalMySettings = procedure(
     idempotent: true,
   },
 )
-  .errors({ ...accountSettingsChangeErrors, GATEWAY_TIMEOUT: {} })
+  .errors({
+    BAD_REQUEST: { data: InputValidationIssuesSchema.optional() },
+    ...causes('SETTINGS_UNREADABLE'),
+    GATEWAY_TIMEOUT: {},
+  })
   .input(AccountSettingsChangeSchema)
   .output(LocalMySettingsSchema);

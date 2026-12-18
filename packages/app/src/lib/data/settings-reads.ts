@@ -11,7 +11,14 @@ import {
   paginate,
 } from '@inkeep/openknowledge-core/public-api';
 import type { FileKind } from '@inkeep/openknowledge-core/schemas/api';
-import { readSettingsAnswer, type SettingsList } from '@inkeep/openknowledge-core/settings';
+import {
+  ACCOUNT_SETTINGS,
+  BRAIN_SETTINGS,
+  readBrainSettingsAnswer,
+  readCloudAccountRows,
+  readSettingsAnswer,
+  type SettingsList,
+} from '@inkeep/openknowledge-core/settings';
 import {
   type DefaultError,
   infiniteQueryOptions,
@@ -49,14 +56,32 @@ type AccountClients = Pick<SettingsWriteClients, 'accountApi'>;
 const AUTHORIZED_LIST_FRESH_MS = 60_000;
 const PLAN_OFFERS_FRESH_MS = 300_000;
 
+function unreadableSettings(procedure: string): never {
+  warnUnreadablePublicApiResponse('settings', procedure, null, ['settings']);
+  throw new Error(unreadableAnswerGuidance());
+}
+
+export function decodeBrainSettingsResponse(
+  answer: unknown,
+  procedure: 'brains.settings.get' | 'brains.settings.update',
+) {
+  const reading = readBrainSettingsAnswer(BRAIN_SETTINGS, answer);
+  if (!reading || (procedure === 'brains.settings.update' && reading.unreadable !== undefined))
+    return unreadableSettings(procedure);
+  return reading;
+}
+
+export function decodeAccountSettingsResponse(answer: unknown, procedure: string) {
+  return readCloudAccountRows(ACCOUNT_SETTINGS, answer) ?? unreadableSettings(procedure);
+}
+
 export function decodeSettingsResponse<L extends SettingsList>(
   list: L,
   answer: unknown,
   procedure: string,
 ) {
   if (!isPublicApiAnswerObject(answer) || !isPublicApiAnswerObject(answer.settings)) {
-    warnUnreadablePublicApiResponse('settings', procedure, null, ['settings']);
-    throw new Error(unreadableAnswerGuidance());
+    return unreadableSettings(procedure);
   }
   return readSettingsAnswer(list, answer);
 }

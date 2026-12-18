@@ -275,6 +275,11 @@ export interface SettingsFileRead {
 
 export interface SettingsFile extends SettingsSource {
   readonly path: string;
+  parse(
+    text: string | undefined,
+    names: readonly string[],
+    sectionPath?: readonly string[],
+  ): StoredSettings;
   read(names: readonly string[], sectionPath?: readonly string[]): Promise<SettingsFileRead>;
   load(names: readonly string[], sectionPath?: readonly string[]): Promise<StoredSettings>;
 }
@@ -325,6 +330,8 @@ export function readSettingsFileSync(
 export function settingsFile(file: SettingsFileDescription): SettingsFile {
   return {
     path: file.path,
+    parse: (text, names, sectionPath) =>
+      storedSettingsInFileText(text, names, file, sectionPath).stored,
     read: (names, sectionPath) => readSettingsFile(file, names, sectionPath),
     load: async (names, sectionPath) => (await readSettingsFile(file, names, sectionPath)).stored,
   };
@@ -332,6 +339,7 @@ export function settingsFile(file: SettingsFileDescription): SettingsFile {
 
 export function brainSettingsFile(folder: string): BrainSettingsFile {
   const path = brainSettingsFilePath(folder);
+  const file = { path, describedAs: BRAIN_SETTINGS_FILE };
   const read = async (
     names: readonly string[],
     sectionPath?: readonly string[],
@@ -339,10 +347,10 @@ export function brainSettingsFile(folder: string): BrainSettingsFile {
     const state = inspectBrainSettingsPath(path);
     if (typeof state !== 'string') return { stored: state, text: undefined };
     if (state === 'missing') return { stored: { kind: 'stored', values: {} }, text: undefined };
-    return readSettingsFile({ path, describedAs: BRAIN_SETTINGS_FILE }, names, sectionPath);
+    return readSettingsFile(file, names, sectionPath);
   };
   return {
-    path,
+    ...settingsFile(file),
     read,
     load: async (names, sectionPath) => (await read(names, sectionPath)).stored,
   };

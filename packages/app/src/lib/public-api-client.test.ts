@@ -7,6 +7,7 @@ import {
   parseDeviceBrainId,
 } from '@inkeep/openknowledge-core/names';
 import {
+  accountSettingsRows,
   brainCapabilities,
   classifyPublicApiError,
   isAccountDeactivatedRefusal,
@@ -55,10 +56,12 @@ const ME = {
   deactivatedAt: null,
 } as const;
 const SETTINGS = {
-  ...(await createSettingsService({
-    settings: ACCOUNT_SETTINGS,
-    store: memorySettingsStore({ 'appearance.theme': 'dark' }),
-  }).read({ canChange: true })),
+  settings: accountSettingsRows(
+    await createSettingsService({
+      settings: ACCOUNT_SETTINGS,
+      store: memorySettingsStore({ 'appearance.theme': 'dark' }),
+    }).read({ canChange: true }),
+  ),
   savedThemesInUse: [],
 };
 const EMPTY_FILES = { items: [], nextCursor: null, folderRevision: null };

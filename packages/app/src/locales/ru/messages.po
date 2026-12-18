@@ -3469,6 +3469,9 @@ msgstr "Проверять орфографию при вводе"
 msgid "Check that you opened the complete link from the invitation email. If it still does not open, ask the person who invited you to send a new one."
 msgstr "Убедитесь, что вы открыли полную ссылку из письма с приглашением. Если она по-прежнему не открывается, попросите пригласившего вас человека отправить новое приглашение."
 
+msgid "Check the Git operation or branch in this folder."
+msgstr "Проверьте операцию или ветку Git в этой папке."
+
 msgid "Check the latest message before saving your changes again."
 msgstr "Прежде чем снова сохранить изменения, проверьте последнее сообщение."
 
@@ -6767,6 +6770,9 @@ msgstr "Исправьте оставшиеся ссылки вручную."
 
 msgid "Fix the repository's ownership or mark it safe in Git after checking that you trust it."
 msgstr "Исправьте владельца репозитория или, убедившись, что ему можно доверять, отметьте его в Git как безопасный."
+
+msgid "Fix the settings file before making this change."
+msgstr "Исправьте файл настроек перед внесением этого изменения."
 
 msgid "Fixed folder in content root"
 msgstr "Постоянная папка внутри корневой папки содержимого"

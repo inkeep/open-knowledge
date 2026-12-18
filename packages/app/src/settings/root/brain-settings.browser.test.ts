@@ -7,6 +7,7 @@ import { queryClient } from '@/lib/data/query-client';
 import { endAccountSession } from '@/lib/data/resource';
 import { installSettingsApi, SETTINGS_API_ACCOUNT } from '@/lib/data/settings-api.test-helper';
 import { connectThroughSettingsFake } from '@/lib/data/settings-section-harness.test-helper';
+import { unreadableAnswerGuidance } from '@/lib/public-api-guidance';
 import { brainSettingsReadOptions } from './brain-settings';
 import type { BrainSettingsPlace } from './settings-root';
 
@@ -27,6 +28,22 @@ const DEVICE_BRAIN = {
   }),
   connect: connectThroughSettingsFake,
 } satisfies BrainSettingsPlace;
+
+test('a brain reply missing change capabilities fails without hiding every setting', async () => {
+  const fake = installSettingsApi({ brainSettings: { local: { stored: {} } } });
+  onTestFinished(() => {
+    queryClient.clear();
+    fake.uninstall();
+  });
+  fake.replaceEveryAnswer('brains.settings.get', {
+    settings: {
+      'validation.links': { value: 'off', source: 'chosen', canChange: true, changeBlocked: null },
+    },
+  });
+  await expect(queryClient.query(brainSettingsReadOptions(DEVICE_BRAIN))).rejects.toThrow(
+    unreadableAnswerGuidance(),
+  );
+});
 
 test('ending the account session drops a Cloud brain’s cached settings and keeps a device brain’s', async () => {
   const fake = installSettingsApi({

@@ -394,27 +394,36 @@ describe('public API client validation', () => {
 const settings = {
   savedThemesInUse: [],
   settings: {
-    'appearance.theme': { value: 'dark', source: 'chosen', canChange: true, changeBlocked: null },
+    'appearance.theme': {
+      value: 'dark',
+      source: 'chosen',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
     'appearance.language': {
       value: 'system',
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
     'appearance.colorThemeLight': {
       value: 'default',
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
     'appearance.colorThemeDark': {
       value: 'default',
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
-    'editor.wordWrap': { value: true, source: 'default', canChange: true, changeBlocked: null },
-    'editor.previewTabs': { value: true, source: 'default', canChange: true, changeBlocked: null },
+    'editor.wordWrap': {
+      value: true,
+      source: 'default',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
+    'editor.previewTabs': {
+      value: true,
+      source: 'default',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
   },
 };
 const themeEtag = '"ocean"';
@@ -532,7 +541,11 @@ describe('forward-compatible response validation', () => {
         ...settings.settings,
         'appearance.theme': { ...settings.settings['appearance.theme'], later: true },
         'editor.wordWrap': { ...settings.settings['editor.wordWrap'], later: true },
-        'editor.fontSize': { value: 14, source: 'chosen', canChange: true, changeBlocked: null },
+        'editor.fontSize': {
+          value: 14,
+          source: 'chosen',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
       },
     };
 

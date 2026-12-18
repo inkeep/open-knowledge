@@ -32,7 +32,7 @@ describe('the settings store checks', () => {
           values === undefined ? held.load(names) : { kind: 'stored', values },
         apply: async (_names, decide) => {
           values = { ...decide({})?.set };
-          return { kind: 'stored' };
+          return { kind: 'stored', stored: { kind: 'stored', values } };
         },
       };
     });
@@ -44,7 +44,7 @@ describe('the settings store checks', () => {
       const held = memorySettingsStore(stored);
       return {
         load: (names) => held.load(names),
-        apply: (names, decide) => held.apply(names, () => decide({})),
+        apply: (names, decide, snapshot) => held.apply(names, () => decide({}), snapshot),
       };
     });
     await expect(check('decides a change from what is stored').run(unread)).rejects.toThrow();
@@ -59,7 +59,7 @@ describe('the settings store checks', () => {
           first ??= held.load(names);
           return first;
         },
-        apply: (names, decide) => held.apply(names, decide),
+        apply: held.apply,
       };
     });
     await expect(check('stores each value a change sets').run(remembering)).rejects.toThrow();
@@ -79,7 +79,7 @@ describe('the settings store checks', () => {
             ),
           };
         },
-        apply: (names, decide) => held.apply(names, decide),
+        apply: held.apply,
       };
     });
     await expect(check('as stored and unchecked').run(judging)).rejects.toThrow();

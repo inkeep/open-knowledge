@@ -106,7 +106,7 @@ import { type BrainOpenGate, createBrainOpenGate } from './brain-open-gate.ts';
 import { watchCatalogChangePaths } from './catalog-change-paths.ts';
 import { type CloseStepObserver, createCloseSteps } from './close-steps.ts';
 import { createDiskPageIdentityReader } from './disk-page-identities.ts';
-import { folderBrainSettings, settingsBehindPageRule } from './folder-brain-settings.ts';
+import { folderBrainSettings } from './folder-brain-settings.ts';
 import { createFolderProjection } from './folder-projection.ts';
 import { type FolderSearch, startFolderSearch } from './folder-search.ts';
 import { watchFolderIgnoreRules, watchFolderSettings } from './folder-watchers.ts';
@@ -856,7 +856,7 @@ async function openLocalFolderBrain(
       diagnosticsRecord: options.diagnosticsRecord,
       lossCapture: { projectDir: brainDir, home, recordingEnabled: options.recordingEnabled },
       search,
-      brainSettings: settingsBehindPageRule(brainSettings, localOriginRules().admitApiOrigin),
+      brainSettings: brainSettings.host,
       assets,
       ...(local.project.rebuildBackup === undefined
         ? {}
@@ -958,6 +958,7 @@ async function openLocalFolderBrain(
   let sentFolderSync = JSON.stringify(local.gitFence.folderSync());
   const stopCounting = [
     local.gitFence.onChange(() => {
+      composedRuntime.cc1Broadcaster.signal('settings');
       const next = JSON.stringify(local.gitFence.folderSync());
       if (next === sentFolderSync) return;
       sentFolderSync = next;

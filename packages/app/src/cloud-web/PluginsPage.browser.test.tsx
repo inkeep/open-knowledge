@@ -584,11 +584,15 @@ function serveCloudDecks(endpoint: LocalEndpointStandIn) {
   endpoint.answerRelay((relay) => relay.join());
   endpoint.answerCloud('brains.settings.get', () => ({
     settings: {
-      'validation.links': { value: 'on', source: 'default', canChange: true },
+      'validation.links': {
+        value: 'on',
+        source: 'default',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
       'content.attachmentFolderPath': {
         value: './{{filename}}.assets',
         source: 'default',
-        canChange: true,
+        capabilities: { change: { allowed: true, reasons: [] } },
       },
     },
   }));

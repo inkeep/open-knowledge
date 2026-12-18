@@ -1,4 +1,9 @@
-import { publicApiContract } from '@inkeep/openknowledge-core/public-api';
+import {
+  type BrainSettingAccess,
+  brainSettingsAnswer,
+  publicApiContract,
+  readableBrainSettings,
+} from '@inkeep/openknowledge-core/public-api';
 import type { BrainSettingsList, SettingsService } from '@inkeep/openknowledge-core/settings';
 import { implement, type ORPCErrorConstructorMap } from '@orpc/server';
 import type { BrainActionAccess } from '../brain-action-authority.ts';
@@ -10,8 +15,8 @@ import { operationError } from './operations.ts';
 export type BrainSettingsService = SettingsService<BrainSettingsList>;
 
 export interface BrainSettingsReading {
-  readonly service: BrainSettingsService;
-  readonly canChange: boolean;
+  readonly service: Pick<BrainSettingsService, 'read'>;
+  readonly access: BrainSettingAccess;
 }
 
 export interface BrainSettingsHost<Context> {
@@ -29,8 +34,8 @@ type BrainSettingsUpdateErrors = ORPCErrorConstructorMap<
 export function brainSettingsHandlers<Context>(host: BrainSettingsHost<Context>) {
   return {
     get: async ({ context }: { context: Context }) => {
-      const { service, canChange } = await host.read(context);
-      return service.read({ canChange });
+      const { service, access } = await host.read(context);
+      return brainSettingsAnswer(await service.read({ canChange: true }), access);
     },
     update: async ({
       input,
@@ -49,10 +54,9 @@ export function brainSettingsHandlers<Context>(host: BrainSettingsHost<Context>)
         });
       switch (outcome.kind) {
         case 'stored':
-          await host.afterStored?.(context);
-          return outcome.answer;
         case 'unchanged':
-          return outcome.answer;
+          if (outcome.kind === 'stored') await host.afterStored?.(context);
+          return readableBrainSettings(outcome.answer, { kind: 'admitted' });
         case 'invalid':
           throw errors.BAD_REQUEST({
             message: 'Input validation failed',
@@ -60,8 +64,13 @@ export function brainSettingsHandlers<Context>(host: BrainSettingsHost<Context>)
               issues: outcome.issues.map(({ path, message }) => ({ path: [...path], message })),
             },
           });
-        case 'unreadable':
-          throw errors.SETTINGS_UNREADABLE({ message: outcome.unreadable.message });
+        case 'unreadable': {
+          const { message, file, line, column } = outcome.unreadable;
+          throw errors.SETTINGS_UNREADABLE({
+            message,
+            data: { location: { file, line, column }, reasons: ['settings_unreadable'] },
+          });
+        }
       }
     },
   };

@@ -77,8 +77,7 @@ export interface LocalGitFenceOptions {
 }
 
 export interface FolderPauseObservation {
-  readonly hold: FolderSyncHold;
-  readonly clearsByItself: boolean;
+  readonly hold: FolderSyncHold & { readonly clearsByItself: boolean };
 }
 
 export interface BranchSwitchExpectation {
@@ -485,6 +484,7 @@ export class LocalGitFence {
   #lockUnreadable = false;
   #pausedKey: string | undefined;
   #stateKey = '';
+  #settling = false;
   #repositories: readonly MarkedRepository[] = [];
   #checkedOut: ReadonlyMap<string, string | null> = new Map();
   #accepted: string | undefined;
@@ -537,7 +537,7 @@ export class LocalGitFence {
         reasons,
       );
       this.#markSettled(now);
-      return { kind: 'busy', reasons: pauseReasonLabels(reasons) };
+      return this.#publish({ kind: 'busy', reasons: pauseReasonLabels(reasons) });
     }
     const decided = decideBranchLock(this.#lock, observation, { now, settleMs: this.#settleMs });
     const decision: BranchLockDecision =
@@ -550,9 +550,17 @@ export class LocalGitFence {
     this.#apply(decision, observation);
     const settled = this.#markSettled(now);
     const observed = this.#observationOf(decision, observation);
-    return observed.kind === 'steady' && !settled
-      ? { kind: 'busy', reasons: [GIT_SETTLING_FENCE] }
-      : observed;
+    return this.#publish(
+      observed.kind === 'steady' && !settled
+        ? { kind: 'busy', reasons: [GIT_SETTLING_FENCE] }
+        : observed,
+    );
+  }
+
+  #publish(observed: GitFenceObservation): GitFenceObservation {
+    this.#settling = observed.kind === 'busy' && observed.reasons.includes(GIT_SETTLING_FENCE);
+    this.#tellListenersOfChange();
+    return observed;
   }
 
   #markSettled(now: number): boolean {
@@ -592,8 +600,8 @@ export class LocalGitFence {
       hold: {
         pause: this.#primaryPause(this.#reasons),
         description: describeGitFence(observed.reasons),
+        clearsByItself: gitFenceClearsByItself(observed.reasons),
       },
-      clearsByItself: gitFenceClearsByItself(observed.reasons),
     };
   }
 
@@ -672,6 +680,7 @@ export class LocalGitFence {
     }
     this.#lockUnreadable = false;
     this.#apply({ kind: 'sync', next: result.next, events: [] }, observation);
+    this.#tellListenersOfChange();
     log.info({ outcome: 'branch-lock-switched' }, 'Folder sync switched to the checked-out branch');
     return { kind: 'switched', lock: this.#lock };
   }
@@ -769,7 +778,15 @@ export class LocalGitFence {
     this.#lock = decision.next;
     this.#reasons = reasons;
     if (!this.#lockUnreadable) this.#persist(serialized);
-    const stateKey = `${serialized}|${labels.join('|')}|${JSON.stringify([...this.#checkedOut])}`;
+  }
+
+  #tellListenersOfChange(): void {
+    const stateKey = [
+      JSON.stringify(this.#lock),
+      pauseReasonLabels(this.#reasons).join('|'),
+      JSON.stringify([...this.#checkedOut]),
+      this.#settling ? GIT_SETTLING_FENCE : '',
+    ].join('|');
     if (stateKey === this.#stateKey) return;
     this.#stateKey = stateKey;
     const state = this.state();
@@ -944,7 +961,7 @@ export function folderBranchCheck(
   return {
     now() {
       const paused = fence.pausedFolder();
-      return paused === undefined || paused.clearsByItself ? undefined : paused.hold;
+      return paused === undefined || paused.hold.clearsByItself ? undefined : paused.hold;
     },
     heldNow() {
       return fence.pausedFolder()?.hold;
@@ -954,7 +971,7 @@ export function folderBranchCheck(
       for (;;) {
         const paused = fence.pausedFolder();
         if (paused === undefined) return undefined;
-        if (!paused.clearsByItself || Date.now() >= deadline) return paused.hold;
+        if (!paused.hold.clearsByItself || Date.now() >= deadline) return paused.hold;
         await sleep(pollMs);
       }
     },

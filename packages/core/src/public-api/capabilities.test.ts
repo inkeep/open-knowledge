@@ -2,17 +2,20 @@ import { describe, expect, test } from 'vitest';
 import * as z from 'zod';
 import { BrainRoleSchema } from './brain-permissions.ts';
 import {
+  AccountSettingCapabilitiesSchema,
   BRAIN_ACTIONS,
   BrainCapabilitiesSchema,
   type BrainCapabilityAction,
   type BrainCapabilityInputs,
   BrainMemberCapabilitiesSchema,
   BrainRefusalReasonsSchema,
+  BrainSettingCapabilitiesSchema,
   blockedOnlyBy,
   brainActionLimitReached,
   brainActionReasons,
   brainCapabilities,
   brainPermissionReasons,
+  brainSettingCapabilities,
   DOCUMENT_ACTIONS,
   DocumentCapabilitiesSchema,
   type DocumentCapabilityInputs,
@@ -883,10 +886,37 @@ describe('why a refused file action was refused', () => {
   );
 });
 
+describe('brain setting changes', () => {
+  test.each([
+    ['editor', false, []],
+    ['viewer', false, [ROLE]],
+    ['editor', true, [READ_ONLY]],
+    ['viewer', true, [ROLE, READ_ONLY]],
+  ] as const)('a %s in a workspace with read-only %s', (role, workspaceReadOnly, reasons) => {
+    expect(
+      brainSettingCapabilities({ kind: 'role', role, workspaceReadOnly, settingBlocked: false }),
+    ).toEqual({
+      change: { allowed: reasons.length === 0, reasons },
+    });
+  });
+  test.each([
+    [false, false, []],
+    [true, false, ['git_operation_in_progress']],
+    [false, true, ['settings_unreadable']],
+    [true, true, ['git_operation_in_progress', 'settings_unreadable']],
+  ] as const)('Git held %s, setting blocked %s', (gitHeld, settingBlocked, reasons) => {
+    expect(brainSettingCapabilities({ kind: 'local', gitHeld, settingBlocked })).toEqual({
+      change: { allowed: reasons.length === 0, reasons },
+    });
+  });
+});
+
 describe('public action objects', () => {
   test.each([
     ['workspace', WorkspaceCapabilitiesSchema],
     ['brain', BrainCapabilitiesSchema],
+    ['brain setting', BrainSettingCapabilitiesSchema],
+    ['account setting', AccountSettingCapabilitiesSchema],
     ['document', DocumentCapabilitiesSchema],
     ['workspace member', WorkspaceMemberCapabilitiesSchema],
     ['brain member', BrainMemberCapabilitiesSchema],
@@ -902,6 +932,12 @@ describe('public action objects', () => {
     },
   );
 
+  test('an action with no refusal reasons describes the action alone', () => {
+    const schema = AccountSettingCapabilitiesSchema;
+    expect(schema.shape.change.description).toBe('Whether you can set or reset this setting now.');
+    expect(schema.description).not.toContain('Reasons:');
+  });
+
   test('each action describes only its own refusal reasons', () => {
     const reasons = (schema: z.ZodType) => JSON.stringify(z.toJSONSchema(schema, { io: 'output' }));
     expect(reasons(BrainCapabilitiesSchema.shape.edit)).not.toContain('storage_limit_reached');
@@ -915,6 +951,8 @@ describe('public action objects', () => {
   test.each([
     ['workspace', WorkspaceCapabilitiesSchema],
     ['brain', BrainCapabilitiesSchema],
+    ['brain setting', BrainSettingCapabilitiesSchema],
+    ['account setting', AccountSettingCapabilitiesSchema],
     ['document', DocumentCapabilitiesSchema],
     ['workspace member', WorkspaceMemberCapabilitiesSchema],
     ['brain member', BrainMemberCapabilitiesSchema],
@@ -928,6 +966,11 @@ describe('public action objects', () => {
           )
         : [],
     );
+    if (_name === 'account setting') {
+      expect(named).toEqual([]);
+      expect(JSON.stringify(json)).not.toContain('Reasons:');
+      return;
+    }
     expect(named.length).toBeGreaterThan(0);
     for (const reason of new Set(named)) expect(json.description).toContain(`\`${reason}\`:`);
   });

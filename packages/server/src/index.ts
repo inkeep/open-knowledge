@@ -152,6 +152,7 @@ export {
 export {
   type BrainSettingsFileStore,
   brainSettingsFileStore,
+  type RemovedSettingsSections,
   type SettingsFileStore,
   settingsFileStore,
   type ThisComputersSettingsFileStore,

@@ -88,6 +88,7 @@ const REFUSAL_REASON_ERROR_NAMES = {
   seat_billing_unavailable: 'billing-unavailable',
   seat_payment_failed: 'seat-billing-refused',
   session_before_deactivation: 'auth-failed',
+  git_operation_in_progress: 'git-operation-in-progress',
   settings_unreadable: 'settings-unreadable',
   sharing_conflict: 'conflict',
   sql_size: 'search-too-broad',

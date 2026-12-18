@@ -2,6 +2,7 @@ import * as z from 'zod';
 import { ACCOUNT_NAME_MAX_LENGTH } from '../../../account-name.ts';
 import { WORKSPACE_DELETION_BRAIN_LIMIT } from '../../../public-api-values.ts';
 import { InvitationIdSchema } from '../../../resource-ids.ts';
+import { SettingsFileProblemSchema } from '../../../settings/wire.ts';
 import { RequiredBrainPermissionSchema } from '../../brain-permissions.ts';
 import { BrainReferenceSchema } from '../../brain-reference.ts';
 import { responseEnum } from '../../response-enum.ts';
@@ -30,6 +31,14 @@ const INVITATION_LIMITS = [
 ] as const;
 
 export const SEAT_REFUSALS = ['payment_failed', 'billing_blocked'] as const;
+
+const SettingsFileLocationSchema = z
+  .object({
+    file: SettingsFileProblemSchema.shape.file,
+    line: SettingsFileProblemSchema.shape.line,
+    column: SettingsFileProblemSchema.shape.column,
+  })
+  .meta({ id: 'SettingsFileLocation', description: 'Where to fix the local settings file.' });
 
 export const CONTROL_PLANE_CAUSES = {
   CARD_REFUSED: defineCause('CARD_REFUSED', {
@@ -354,8 +363,9 @@ export const CONTROL_PLANE_CAUSES = {
   SETTINGS_UNREADABLE: defineCause('SETTINGS_UNREADABLE', {
     status: 409,
     retryable: false,
-    summary:
-      'The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists.',
+    capability: true,
+    data: { location: SettingsFileLocationSchema.optional() },
+    summary: 'The saved settings or theme could not be read, so nothing changed.',
     legacyReason: 'settings_unreadable',
   }),
   ACCOUNT_ACTIVE: defineCause('ACCOUNT_ACTIVE', {

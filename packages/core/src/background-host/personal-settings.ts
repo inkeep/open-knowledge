@@ -18,6 +18,7 @@ import {
   type DeviceSettingsList,
   type SETTINGS,
 } from '../settings/list.ts';
+import { readCloudAccountRows } from '../settings/public-readings.ts';
 import { settingsAnswerFromStore } from '../settings/service.ts';
 import { readSettingsAnswer, type SettingsReading } from '../settings/wire.ts';
 import {
@@ -42,8 +43,15 @@ export interface AccountSettingsReading extends SettingsReading<AccountSettingsL
   readonly savedThemesInUse?: readonly LocalSettingsThemeResource[];
 }
 
-export function readAccountSettingsAnswer(answer: unknown): AccountSettingsReading {
-  const reading = readSettingsAnswer(ACCOUNT_SETTINGS, answer);
+export function readAccountSettingsAnswer(answer: unknown): AccountSettingsReading | undefined {
+  const reading = readCloudAccountRows(ACCOUNT_SETTINGS, answer);
+  return reading === undefined ? undefined : withSavedThemes(reading, answer);
+}
+
+function withSavedThemes(
+  reading: SettingsReading<AccountSettingsList>,
+  answer: unknown,
+): AccountSettingsReading {
   const inUse =
     typeof answer === 'object' && answer !== null && 'savedThemesInUse' in answer
       ? answer.savedThemesInUse
@@ -78,7 +86,7 @@ export type AccountSettingsCopy = z.infer<typeof AccountSettingsCopySchema>;
 
 export type AccountSettingsCopyRead =
   | { readonly kind: 'absent' }
-  | { readonly kind: 'unusable' }
+  | { readonly kind: 'unusable'; readonly accountId?: string }
   | {
       readonly kind: 'copy';
       readonly accountId: string;
@@ -95,11 +103,13 @@ function decodedCopy(text: string): AccountSettingsCopyRead {
   }
   const copy = AccountSettingsCopySchema.safeParse(parsed);
   if (!copy.success) return { kind: 'unusable' };
+  const reading = readAccountSettingsAnswer(copy.data.answer);
+  if (reading === undefined) return { kind: 'unusable', accountId: copy.data.accountId };
   return {
     kind: 'copy',
     accountId: copy.data.accountId,
     readAt: copy.data.readAt,
-    reading: readAccountSettingsAnswer(copy.data.answer),
+    reading,
   };
 }
 

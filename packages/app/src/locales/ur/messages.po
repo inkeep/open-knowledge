@@ -3467,6 +3467,9 @@ msgstr "ٹائپ کرتے وقت املا جانچیں"
 msgid "Check that you opened the complete link from the invitation email. If it still does not open, ask the person who invited you to send a new one."
 msgstr "یقینی بنائیں کہ آپ نے دعوتی ای میل کا پورا لنک کھولا ہے۔ اگر پھر بھی نہ کھلے تو جس نے آپ کو دعوت دی ہے اس سے نئی دعوت بھیجنے کو کہیں۔"
 
+msgid "Check the Git operation or branch in this folder."
+msgstr "اس فولڈر میں Git کی کارروائی یا برانچ چیک کریں۔"
+
 msgid "Check the latest message before saving your changes again."
 msgstr "اپنی تبدیلیاں دوبارہ محفوظ کرنے سے پہلے تازہ ترین پیغام دیکھیں۔"
 
@@ -6765,6 +6768,9 @@ msgstr "باقی لنکس کو دستی طور پر درست کریں۔"
 
 msgid "Fix the repository's ownership or mark it safe in Git after checking that you trust it."
 msgstr "ریپوزٹری کی ملکیت درست کریں یا اس پر اعتماد کی تصدیق کے بعد Git میں اسے محفوظ قرار دیں۔"
+
+msgid "Fix the settings file before making this change."
+msgstr "یہ تبدیلی کرنے سے پہلے ترتیبات کی فائل درست کریں۔"
 
 msgid "Fixed folder in content root"
 msgstr "مواد کی جڑ میں مقررہ فولڈر"

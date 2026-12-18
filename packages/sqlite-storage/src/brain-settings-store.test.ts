@@ -46,6 +46,7 @@ test("a change is kept in the brain's database, where a store opened later over 
       set: { 'validation.links': 'off', 'content.attachmentFolderPath': './' },
       reset: ['later.setting'],
     }),
+    ['validation.links', 'content.attachmentFolderPath'],
   );
   db.close();
   const reopened = openNodeSqliteDb(path);

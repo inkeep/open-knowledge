@@ -27,6 +27,26 @@ const SCHEME: SavedThemeScheme = {
   ) as SavedThemeScheme['palette'],
 };
 
+function cloudSettings(
+  answer:
+    | {
+        settings: Record<string, { value: unknown; source: string }>;
+        savedThemesInUse: readonly unknown[];
+      }
+    | Response,
+) {
+  if (answer instanceof Response) return answer;
+  return Response.json({
+    settings: Object.fromEntries(
+      Object.entries(answer.settings).map(([name, { value, source }]) => [
+        name,
+        { value, source, capabilities: { change: { allowed: true, reasons: [] } } },
+      ]),
+    ),
+    savedThemesInUse: answer.savedThemesInUse,
+  });
+}
+
 function clientOn(host: 'web' | 'desktop' = 'web') {
   const endpoint = createLocalEndpointStandIn();
   const address = endpoint.serve();
@@ -71,8 +91,12 @@ function clientOn(host: 'web' | 'desktop' = 'web') {
       ? createDesktopPersonalSettingsClient(transport.fetch, transport.fetch)
       : personalSettingsClient(connections, ACCOUNT, () => {});
   if (client === null) throw new Error('The signed-in web client must exist.');
-  endpoint.answerCloud('me.settings.get', endpoint.personalSettings.read);
-  endpoint.answerCloud('me.settings.update', endpoint.personalSettings.change);
+  endpoint.answerCloud('me.settings.get', async () =>
+    cloudSettings(await endpoint.personalSettings.read()),
+  );
+  endpoint.answerCloud('me.settings.update', async (request) =>
+    cloudSettings(await endpoint.personalSettings.change(request)),
+  );
   endpoint.answerCloud('me.settings.themes.list', endpoint.personalThemes.inTheCloud.list);
   endpoint.answerCloud('me.settings.themes.create', endpoint.personalThemes.inTheCloud.create);
   endpoint.answerCloud('me.settings.themes.replace', endpoint.personalThemes.inTheCloud.update);
@@ -126,10 +150,10 @@ test('a web read without a connection holds a value this build does not know as 
   const unknownLanguage = { value: 'de', source: 'chosen', canChange: true, changeBlocked: null };
   endpoint.answerCloud('me.settings.get', async () => {
     const answer = await endpoint.personalSettings.read();
-    return {
+    return cloudSettings({
       ...answer,
-      settings: { ...answer.settings, 'appearance.language': unknownLanguage },
-    };
+      settings: { ...answer.settings, 'appearance.language': { source: 'chosen', value: 'de' } },
+    });
   });
   const answer = await client.read();
   offline(true);
@@ -178,7 +202,7 @@ test('a web read started before a change and answered after it leaves the change
     const answer = await endpoint.personalSettings.read();
     arrived.resolve();
     await released.promise;
-    return answer;
+    return cloudSettings(answer);
   });
   const late = client.read();
   await arrived.promise;
@@ -545,7 +569,7 @@ test.each(['web', 'desktop'] as const)(
       },
       createdAt: host === 'web' ? '2026-11-21T08:30:00.000Z' : null,
     };
-    const answer = { settings: (await endpoint.personalSettings.read()).settings };
+    const answer = { settings: {} };
     const read = () =>
       Response.json({
         ...answer,
@@ -589,7 +613,7 @@ test.each(['web', 'desktop'] as const)(
     const list = () => Response.json({ items: [dim], unusable: [], nextCursor: null });
     endpoint.answerLocal('me.settings.themes.list', list);
     endpoint.answerCloud('me.settings.themes.list', list);
-    const answer = { settings: (await endpoint.personalSettings.read()).settings };
+    const answer = { settings: {} };
     const read = () => Response.json({ ...answer, savedThemesInUse: [dim] });
     endpoint.answerLocal('me.settings.get', read);
     endpoint.answerCloud('me.settings.get', read);

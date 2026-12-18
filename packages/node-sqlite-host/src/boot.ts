@@ -67,7 +67,7 @@ import { SlideSourceApi } from '@inkeep/openknowledge-sqlite-storage/slides/sour
 import type { BrainOpenGate } from './brain-open-gate.ts';
 import { createBrowserApi } from './browser-api.ts';
 import { type CloseStepObserver, createCloseSteps } from './close-steps.ts';
-import { settingsBehindPageRule } from './folder-brain-settings.ts';
+import { localBrainSettings } from './folder-brain-settings.ts';
 import { linkReadWarmer, startLinkUpkeep } from './link-upkeep.ts';
 import { listenNodeBrain } from './listener.ts';
 import { localOriginRules } from './local-admission.ts';
@@ -289,12 +289,11 @@ export async function composeNodeBrain(
       (admitApiOrigin === undefined
         ? undefined
         : {
-            ...settingsBehindPageRule(
+            ...localBrainSettings(
               createSettingsService({
                 settings: BRAIN_SETTINGS,
                 store: createBrainSettingsStore({ db, brainId }),
               }),
-              admitApiOrigin,
             ),
             afterStored: () => runtime?.cc1Broadcaster.signal('settings'),
           });

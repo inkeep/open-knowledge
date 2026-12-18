@@ -82,7 +82,7 @@ function useNamedRead<N extends SettingName>(name: N) {
     canChange:
       health.availability === 'ready' &&
       served?.changeBlocked == null &&
-      (entry?.canChange ?? unrecognized?.canChange ?? false),
+      served?.canChange === true,
     readHeld: () =>
       namedSettingEntry(queries.getQueryData<SettingsSnapshot>(place.options.queryKey), name),
   };

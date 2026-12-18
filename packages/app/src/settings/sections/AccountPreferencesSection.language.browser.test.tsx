@@ -1,3 +1,4 @@
+import { accountSettingsRows } from '@inkeep/openknowledge-core/public-api';
 import { screen, waitFor, within } from '@testing-library/react';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { shownNotices } from '@/components/ui/base-toast.test-helper';
@@ -167,8 +168,12 @@ test('a language this version does not recognize puts the system language in eff
   settings.fake.replaceEveryAnswer('me.settings.get', {
     ...answer,
     settings: {
-      ...answer.settings,
-      'appearance.language': { value: 'de', source: 'chosen', canChange: true },
+      ...accountSettingsRows(answer),
+      'appearance.language': {
+        value: 'de',
+        source: 'chosen',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
     },
   });
   await settings.refresh();

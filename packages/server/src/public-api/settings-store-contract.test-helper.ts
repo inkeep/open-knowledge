@@ -1,7 +1,9 @@
-import type {
-  SettingsStore,
-  StoredSettingsChange,
-  StoredValues,
+import {
+  type DatabaseSettingsStore,
+  namedStoredValues,
+  type SettingsStore,
+  type StoredSettingsChange,
+  type StoredValues,
 } from '@inkeep/openknowledge-core/settings';
 import { describe, expect, test } from 'vitest';
 
@@ -22,7 +24,8 @@ const FOLDER = 'content.attachmentFolderPath';
 const NOT_UNDERSTOOD = 'later.setting';
 
 function storing(store: SettingsStore, change: StoredSettingsChange) {
-  return store.apply([...Object.keys(change.set), ...change.reset], () => change);
+  const names = [...Object.keys(change.set), ...change.reset];
+  return store.apply(names, () => change, names);
 }
 
 async function withStore(
@@ -54,10 +57,14 @@ export const SETTINGS_STORE_CHECKS: readonly SettingsStoreCheck[] = [
     run: (open) =>
       withStore(open, { [LINKS]: 'loud', [NOT_UNDERSTOOD]: { kept: true } }, async (store) => {
         const decided: StoredValues[] = [];
-        await store.apply([LINKS, FOLDER], (stored) => {
-          decided.push(stored);
-          return undefined;
-        });
+        await store.apply(
+          [LINKS, FOLDER],
+          (stored) => {
+            decided.push(stored);
+            return undefined;
+          },
+          [LINKS, FOLDER, NOT_UNDERSTOOD],
+        );
         expect(decided).toEqual([{ [LINKS]: 'loud' }]);
       }),
   },
@@ -69,6 +76,7 @@ export const SETTINGS_STORE_CHECKS: readonly SettingsStoreCheck[] = [
         expect(await storing(store, { set: { [LINKS]: 'on', [FOLDER]: './' }, reset: [] })).toEqual(
           {
             kind: 'stored',
+            stored: { kind: 'stored', values: { [LINKS]: 'on', [FOLDER]: './' } },
           },
         );
         expect(await store.load([LINKS, FOLDER])).toEqual({
@@ -107,8 +115,9 @@ export const SETTINGS_STORE_CHECKS: readonly SettingsStoreCheck[] = [
     name: 'answers unchanged, and keeps what is stored, when the decision is to store nothing',
     run: (open) =>
       withStore(open, { [LINKS]: 'off', [NOT_UNDERSTOOD]: { kept: true } }, async (store) => {
-        expect(await store.apply([LINKS, FOLDER], () => undefined)).toEqual({
+        expect(await store.apply([LINKS, FOLDER], () => undefined, [LINKS, FOLDER])).toEqual({
           kind: 'unchanged',
+          stored: { kind: 'stored', values: { [LINKS]: 'off' } },
         });
         expect(await store.load([LINKS, FOLDER, NOT_UNDERSTOOD])).toEqual({
           kind: 'stored',
@@ -125,6 +134,26 @@ export const SETTINGS_STORE_CHECKS: readonly SettingsStoreCheck[] = [
           kind: 'stored',
           values: { [LINKS]: 'off' },
         });
+      }),
+  },
+  {
+    name: 'returns the requested snapshot of each decision, including untouched values, even after another write',
+    run: (open) =>
+      withStore(open, { [FOLDER]: './kept', [NOT_UNDERSTOOD]: 7 }, async (store) => {
+        const snapshot = [LINKS, FOLDER];
+        const saved = await store.apply(
+          [LINKS],
+          (values) => {
+            expect(values).toEqual({});
+            return { set: { [LINKS]: 'off' }, reset: [] };
+          },
+          snapshot,
+        );
+        const same = await store.apply([LINKS], () => undefined, snapshot);
+        await storing(store, { set: { [LINKS]: 'on' }, reset: [FOLDER] });
+        const stored = { kind: 'stored', values: { [LINKS]: 'off', [FOLDER]: './kept' } };
+        expect(saved).toEqual({ kind: 'stored', stored });
+        expect(same).toEqual({ kind: 'unchanged', stored });
       }),
   },
   {
@@ -148,30 +177,20 @@ export function describeSettingsStoreContract(label: string, open: OpenSettingsS
   });
 }
 
-export function memorySettingsStore(stored: StoredValues): SettingsStore {
-  let values: StoredValues = { ...stored };
+export function memorySettingsStore(stored: StoredValues): DatabaseSettingsStore {
+  let values = { ...stored };
+  const read = (names: readonly string[]) => ({
+    kind: 'stored' as const,
+    values: namedStoredValues(values, names),
+  });
   return {
-    async load(names) {
-      return {
-        kind: 'stored',
-        values: Object.fromEntries(
-          names.filter((name) => Object.hasOwn(values, name)).map((name) => [name, values[name]]),
-        ),
-      };
-    },
-    async apply(names, decide) {
-      const toStore = decide(
-        Object.fromEntries(
-          names.filter((name) => Object.hasOwn(values, name)).map((name) => [name, values[name]]),
-        ),
-      );
-      if (toStore === undefined) return { kind: 'unchanged' };
-      values = Object.fromEntries(
-        Object.entries({ ...values, ...toStore.set }).filter(
-          ([name]) => !toStore.reset.includes(name),
-        ),
-      );
-      return { kind: 'stored' };
+    load: async (names) => read(names),
+    async apply(names, decide, snapshot) {
+      const change = decide(namedStoredValues(values, names));
+      if (change === undefined) return { kind: 'unchanged', stored: read(snapshot) };
+      values = { ...values, ...change.set };
+      for (const name of change.reset) delete values[name];
+      return { kind: 'stored', stored: read(snapshot) };
     },
   };
 }

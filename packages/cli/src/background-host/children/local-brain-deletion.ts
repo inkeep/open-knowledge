@@ -8,7 +8,6 @@ import {
   TRASH_BRAIN_FOLDER_ASK,
   TrashBrainFolderAnswerSchema,
 } from '@inkeep/openknowledge-core/server';
-import type { AppliedSettingsChange } from '@inkeep/openknowledge-core/settings';
 import type {
   BrainDeleteRefusal,
   BrainDeleteRequest,
@@ -25,6 +24,7 @@ import {
   recordedBrainConversion,
   removeLocalBrain,
 } from '@inkeep/openknowledge-local-brain';
+import type { RemovedSettingsSections } from '@inkeep/openknowledge-server';
 import { BRAIN_CHECK_BOUND_MS, type BrainCheckOutcome } from '../../brain-checks/ask.ts';
 import type { FolderCheckAnswer, FolderPlace } from '../../brain-checks/questions.ts';
 import type { BrainHoldOff, BrainServerTargetSpec, BrainSupervisor } from './supervisor.ts';
@@ -48,7 +48,7 @@ export interface LocalBrainDeletionOptions {
     signal: AbortSignal,
   ) => Promise<BrainCheckOutcome<FolderCheckAnswer>>;
   readonly holdChecksDuring: <T>(work: () => Promise<T>) => Promise<T>;
-  readonly forgetSettings: (brainId: DeviceBrainId) => Promise<AppliedSettingsChange>;
+  readonly forgetSettings: (brainId: DeviceBrainId) => Promise<RemovedSettingsSections>;
   readonly listChanged: () => void;
   readonly logger: {
     info(fields: LocalBrainDeletionEvent, message: string): void;

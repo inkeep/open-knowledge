@@ -1597,7 +1597,7 @@ test('the folder host serves its MCP only at /brain-mcp, names itself under the 
   const response = await probe(BRAIN_MCP_PATH);
   await response.body?.cancel();
   expect(response.ok).toBe(true);
-  expect(response.headers.get('openknowledge-brain-contract')).toBe('1');
+  expect(response.headers.get('openknowledge-brain-contract')).toBe('2');
   expect(response.headers.get('openknowledge-brain-id')).toBe(brainId);
   expect(response.headers.get('ok-project-contract')).toBeNull();
   expect(response.headers.get('ok-project-id')).toBeNull();

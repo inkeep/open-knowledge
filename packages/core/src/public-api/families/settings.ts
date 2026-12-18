@@ -1,14 +1,20 @@
 import { openapi } from '@orpc/openapi';
 import * as z from 'zod';
-import { BRAIN_SETTINGS } from '../../settings/list.ts';
+import type { SettingEntry } from '../../settings/entry.ts';
+import { BRAIN_SETTINGS, type BrainSettingsList } from '../../settings/list.ts';
 import {
-  settingsAnswerFilledIn,
-  settingsAnswerSchema,
+  answerSchema,
+  SETTING_SOURCES,
+  SettingsFileProblemSchema,
   settingsChangeSchema,
+  UnreadableSettingsSchema,
 } from '../../settings/wire.ts';
+import { BrainSettingCapabilitiesSchema } from '../capabilities.ts';
 import { procedure } from '../define.ts';
 import { causes } from '../errors/causes/index.ts';
 import { brainRelationAction } from '../permission.ts';
+import { responseEnum } from '../response-enum.ts';
+import { carryingMeta } from '../schema-meta.ts';
 import { BrainApiIdSchema, brainBase, readErrors } from './shared.ts';
 
 const settingsWriteErrors = {
@@ -16,10 +22,85 @@ const settingsWriteErrors = {
   ...causes('GIT_OPERATION_IN_PROGRESS', 'SETTINGS_UNREADABLE'),
 } as const;
 
-export const BrainSettingsAnswerSchema = settingsAnswerSchema(BRAIN_SETTINGS).meta({
-  id: 'BrainSettings',
-  description: 'Current settings supported by the server, including any changes from this request.',
+const BRAIN_SETTING_SOURCES = [...SETTING_SOURCES, 'unreadable'] as const;
+
+const BrainSettingSourceSchema = responseEnum(BRAIN_SETTING_SOURCES, {
+  description:
+    '`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.',
 });
+
+function brainRow<E extends SettingEntry>(entry: E) {
+  return z
+    .strictObject({
+      value: answerSchema(entry),
+      source: BrainSettingSourceSchema,
+      capabilities: BrainSettingCapabilitiesSchema,
+      problem: SettingsFileProblemSchema.optional().meta({
+        'x-openknowledge-omitted-when': 'not_applicable',
+        description:
+          'Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.',
+      }),
+    })
+    .describe(entry.description)
+    .optional()
+    .meta({ 'x-openknowledge-omitted-when': 'not_supported' });
+}
+
+const rows = Object.fromEntries(BRAIN_SETTINGS.map((entry) => [entry.name, brainRow(entry)])) as {
+  [E in BrainSettingsList[number] as E['name']]: ReturnType<typeof brainRow<E>>;
+};
+
+export const BrainSettingsAnswerSchema = z
+  .strictObject({
+    settings: z.strictObject(rows).describe('Current values for supported settings.'),
+    unreadable: UnreadableSettingsSchema.optional().meta({
+      'x-openknowledge-omitted-when': 'not_applicable',
+      description:
+        'Local folder brains only. When the entire file cannot be read, every setting uses its default with `source: "unreadable"` and cannot be changed. Successful updates omit this field.',
+    }),
+  })
+  .superRefine(({ settings, unreadable }, context) => {
+    for (const [name, row] of Object.entries(settings)) {
+      if (row === undefined) continue;
+      const blockedByFile = row.capabilities.change.reasons.includes('settings_unreadable');
+      if (unreadable !== undefined) {
+        if (row.source !== 'unreadable' || row.problem !== undefined || !blockedByFile) {
+          context.addIssue({
+            code: 'custom',
+            path: ['settings', name],
+            message:
+              'An unreadable file requires source "unreadable", reason "settings_unreadable" and no group problem.',
+          });
+        }
+        continue;
+      }
+      if (row.source === 'unreadable') {
+        context.addIssue({
+          code: 'custom',
+          path: ['settings', name, 'source'],
+          message: 'Source "unreadable" requires a file error in unreadable.',
+        });
+      }
+      if (blockedByFile !== (row.problem !== undefined)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['settings', name, 'problem'],
+          message: 'Only a setting blocked by "settings_unreadable" must carry a group problem.',
+        });
+      }
+    }
+  })
+  .meta({
+    id: 'BrainSettings',
+    description: 'Current brain settings, including any updates from this request.',
+  });
+
+const UpdatedBrainSettingsAnswerSchema = carryingMeta(
+  BrainSettingsAnswerSchema,
+  BrainSettingsAnswerSchema.refine((answer) => answer.unreadable === undefined, {
+    message: 'A successful settings update must omit unreadable.',
+  }),
+);
 
 export const BrainSettingsChangeSchema = settingsChangeSchema(BRAIN_SETTINGS);
 
@@ -30,7 +111,7 @@ export const getBrainSettings = procedure(
     operationId: 'brains_settings_get',
     summary: "Get a brain's settings",
     description:
-      'Returns each brain setting’s active value, `source`, and `canChange` flag. If saved settings are unreadable, returns defaults with `unreadable` set.',
+      'Returns the active values in `settings`. Check `capabilities.change` before editing and `source` before copying saved choices. For a local folder, `problem` identifies a blocked group and `unreadable` identifies a file that cannot be read.',
   },
   {
     credentials: 'api-client',
@@ -40,10 +121,9 @@ export const getBrainSettings = procedure(
     },
     stability: 'stable',
     effect: 'read',
-    earlierAnswer: settingsAnswerFilledIn,
     mcp: {
       summary:
-        "Get a brain's settings: each setting's value, whether it was chosen or is the default, and whether you may change it",
+        "Get a brain's active settings, where each value comes from and whether you can change it",
     },
   },
 )
@@ -58,7 +138,7 @@ export const updateBrainSettings = procedure(
     operationId: 'brains_settings_update',
     summary: "Set or reset a brain's settings",
     description:
-      'Sets or resets brain settings atomically and returns the updated settings. Omitted settings keep their values; the last update wins.',
+      'Applies all changes together. A successful update returns the committed settings and omits `unreadable`. Omitted settings keep their values. The last change to each setting wins. If you lose the response, read before repeating the update.',
   },
   {
     credentials: 'api-client',
@@ -68,11 +148,10 @@ export const updateBrainSettings = procedure(
     },
     stability: 'stable',
     effect: 'update',
-    earlierAnswer: settingsAnswerFilledIn,
     idempotent: true,
     mcp: {
       summary:
-        "Set or reset a brain's settings by name; all of it applies or none, and the last change wins for each setting",
+        "Set or reset a brain's settings together by name. The last change wins for each setting",
     },
   },
 )
@@ -89,4 +168,4 @@ export const updateBrainSettings = procedure(
   )
   .errors(settingsWriteErrors)
   .input(BrainSettingsChangeSchema.extend({ brainId: BrainApiIdSchema }))
-  .output(BrainSettingsAnswerSchema);
+  .output(UpdatedBrainSettingsAnswerSchema);

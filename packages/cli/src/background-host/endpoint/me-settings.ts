@@ -22,6 +22,7 @@ import {
   type SettingsChangeIssue,
   savedThemeIdsInUse,
   settingsChangeSchema,
+  type UnreadableSettings,
 } from '@inkeep/openknowledge-core/settings';
 import {
   type LocalSettingsThemeResource,
@@ -49,7 +50,7 @@ export type MySettingsRead =
 export type MySettingsChanged =
   | { readonly kind: 'settings'; readonly settings: LocalMySettings }
   | { readonly kind: 'invalid'; readonly issues: readonly SettingsChangeIssue[] }
-  | { readonly kind: 'unreadable'; readonly message: string }
+  | { readonly kind: 'unreadable'; readonly unreadable: UnreadableSettings }
   | { readonly kind: 'state'; readonly state: LocalEndpointState }
   | {
       readonly kind: 'cloud-answer';
@@ -261,7 +262,7 @@ export function createThisComputersSettings(options: {
         case 'invalid':
           return { kind: 'invalid', issues: outcome.issues };
         case 'unreadable':
-          return { kind: 'unreadable', message: outcome.unreadable.message };
+          return outcome;
       }
     },
     listThemes: async (page) => {

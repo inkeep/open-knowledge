@@ -5,6 +5,7 @@ import { BrainOperationError } from './brain-operation-error.ts';
 export interface FolderSyncHold {
   readonly pause: FolderSyncPause;
   readonly description: string;
+  readonly clearsByItself?: boolean;
 }
 
 export interface FolderBranchCheck {

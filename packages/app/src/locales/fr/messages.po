@@ -3467,6 +3467,9 @@ msgstr "Vérifier l'orthographe pendant la saisie"
 msgid "Check that you opened the complete link from the invitation email. If it still does not open, ask the person who invited you to send a new one."
 msgstr "Vérifiez que vous avez ouvert le lien complet de l’e-mail d’invitation. S’il ne s’ouvre toujours pas, demandez à la personne qui vous a invité de vous en envoyer une nouvelle."
 
+msgid "Check the Git operation or branch in this folder."
+msgstr "Vérifiez l’opération ou la branche Git dans ce dossier."
+
 msgid "Check the latest message before saving your changes again."
 msgstr "Vérifiez le dernier message avant de réenregistrer vos modifications."
 
@@ -6765,6 +6768,9 @@ msgstr "Corrigez manuellement les liens restants."
 
 msgid "Fix the repository's ownership or mark it safe in Git after checking that you trust it."
 msgstr "Corrigez le propriétaire du dépôt ou marquez-le comme sûr dans Git après avoir vérifié que vous lui faites confiance."
+
+msgid "Fix the settings file before making this change."
+msgstr "Corrigez le fichier de paramètres avant d’effectuer cette modification."
 
 msgid "Fixed folder in content root"
 msgstr "Dossier fixe dans la racine du contenu"

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
@@ -30,11 +30,24 @@ const UNREADABLE: UnreadableSettings = {
   column: 3,
 };
 
+const unreadableRows = {
+  'validation.links': {
+    value: 'on',
+    source: 'unreadable',
+    capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+  },
+  'content.attachmentFolderPath': {
+    value: './{{filename}}.assets',
+    source: 'unreadable',
+    capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+  },
+};
+
 function serving(store: SettingsStore, role: 'editor' | 'viewer' = 'editor') {
   const service = createSettingsService({ settings: BRAIN_SETTINGS, store });
   const afterStored = vi.fn<() => void>();
   const host: BrainSettingsHost<BrainSettingsFamilyContext> = {
-    read: async () => ({ service, canChange: role === 'editor' }),
+    read: async () => ({ service, access: { kind: 'role', role, workspaceReadOnly: false } }),
     change: async () => {
       if (role === 'viewer')
         throw new ORPCError('FORBIDDEN', {
@@ -87,14 +100,12 @@ describe("a brain's settings at its server", () => {
           'validation.links': {
             value: 'off',
             source: 'chosen',
-            canChange: true,
-            changeBlocked: null,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
           'content.attachmentFolderPath': {
             value: './{{filename}}.assets',
             source: 'unusable',
-            canChange: true,
-            changeBlocked: null,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
         },
       },
@@ -109,15 +120,17 @@ describe("a brain's settings at its server", () => {
     const store = brainSettingsFileStore(folder);
     await mkdir(dirname(store.path), { recursive: true });
     await writeFile(store.path, '# My settings\nvalidation: false\n');
-    expect(await serving(store).read()).toMatchObject({
+    const read = await serving(store).read();
+    expect(read.body).not.toHaveProperty('unreadable');
+    expect(read).toMatchObject({
       status: 200,
       body: {
         settings: {
           'validation.links': {
             value: 'on',
             source: 'unusable',
-            canChange: true,
-            changeBlocked: { file: store.path, line: 2, column: 1 },
+            capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+            problem: { file: store.path, line: 2, column: 1 },
           },
         },
       },
@@ -143,15 +156,64 @@ describe("a brain's settings at its server", () => {
     });
     expect(changed.status).toBe(200);
     expect(changed.body.settings).toEqual({
-      'validation.links': { value: 'off', source: 'chosen', canChange: true, changeBlocked: null },
+      'validation.links': {
+        value: 'off',
+        source: 'chosen',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
       'content.attachmentFolderPath': {
         value: './{{filename}}.assets',
         source: 'default',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       },
     });
     expect((await brain.read()).body.settings).toEqual(changed.body.settings);
+    expect(brain.afterStored).toHaveBeenCalledTimes(1);
+  });
+
+  test('a change answers its commit even when an outside edit breaks the file before the reply', async ({
+    onTestFinished,
+  }) => {
+    const folder = await mkdtemp(join(tmpdir(), 'brain-settings-'));
+    onTestFinished(() => rm(folder, { recursive: true, force: true }));
+    const store = brainSettingsFileStore(folder);
+    const broken = 'validation:\n  links: on\n  links: off\n';
+    let committed: string | undefined;
+    const brain = serving({
+      load: store.load,
+      async apply(...args) {
+        const applied = await store.apply(...args);
+        if (applied.kind === 'stored') {
+          committed = await readFile(store.path, 'utf8');
+          await writeFile(store.path, broken);
+        }
+        return applied;
+      },
+    });
+    const change = { set: { 'validation.links': 'off' } };
+    const saved = await brain.change(change);
+    expect(committed).toContain('links: off');
+    expect(await readFile(store.path, 'utf8')).toBe(broken);
+    expect(saved).toMatchObject({
+      status: 200,
+      body: { settings: { 'validation.links': { value: 'off', source: 'chosen' } } },
+    });
+    expect(saved.body).not.toHaveProperty('unreadable');
+    const location = { file: store.path, line: 3, column: 3 };
+    expect(await brain.read()).toEqual({
+      status: 200,
+      body: {
+        unreadable: { ...location, message: expect.stringContaining(store.path) },
+        settings: unreadableRows,
+      },
+    });
+    const refused = await brain.change(change);
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({
+      code: 'SETTINGS_UNREADABLE',
+      data: { location, reasons: ['settings_unreadable'] },
+    });
+    expect(await readFile(store.path, 'utf8')).toBe(broken);
     expect(brain.afterStored).toHaveBeenCalledTimes(1);
   });
 
@@ -165,8 +227,7 @@ describe("a brain's settings at its server", () => {
     expect(changed.body.settings['validation.links']).toEqual({
       value: 'off',
       source: 'chosen',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
     expect(brain.afterStored).not.toHaveBeenCalled();
   });
@@ -189,8 +250,7 @@ describe("a brain's settings at its server", () => {
     expect((await brain.read()).body.settings['validation.links']).toEqual({
       value: 'on',
       source: 'chosen',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
     expect(brain.afterStored).not.toHaveBeenCalled();
   });
@@ -198,8 +258,14 @@ describe("a brain's settings at its server", () => {
   test('a caller who may view and not change sees no entry it may change, and its change is refused and changes nothing', async () => {
     const brain = serving(storeOf({ 'validation.links': 'off' }), 'viewer');
     const read = await brain.read();
-    expect(read.body.settings['validation.links'].canChange).toBe(false);
-    expect(read.body.settings['content.attachmentFolderPath'].canChange).toBe(false);
+    expect(read.body.settings['validation.links'].capabilities.change).toEqual({
+      allowed: false,
+      reasons: ['insufficient_role'],
+    });
+    expect(read.body.settings['content.attachmentFolderPath'].capabilities.change).toEqual({
+      allowed: false,
+      reasons: ['insufficient_role'],
+    });
     expect((await brain.change({ set: { 'validation.links': 'on' } })).status).toBe(403);
     expect((await brain.read()).body.settings['validation.links'].value).toBe('off');
     expect(brain.afterStored).not.toHaveBeenCalled();
@@ -213,20 +279,7 @@ describe("a brain's settings at its server", () => {
     expect(await brain.read()).toEqual({
       status: 200,
       body: {
-        settings: {
-          'validation.links': {
-            value: 'on',
-            source: 'default',
-            canChange: false,
-            changeBlocked: null,
-          },
-          'content.attachmentFolderPath': {
-            value: './{{filename}}.assets',
-            source: 'default',
-            canChange: false,
-            changeBlocked: null,
-          },
-        },
+        settings: unreadableRows,
         unreadable: UNREADABLE,
       },
     });
@@ -235,6 +288,10 @@ describe("a brain's settings at its server", () => {
     expect(refused.body).toMatchObject({
       code: 'SETTINGS_UNREADABLE',
       message: UNREADABLE.message,
+      data: {
+        location: { file: UNREADABLE.file, line: 3, column: 3 },
+        reasons: ['settings_unreadable'],
+      },
     });
     expect(refused.body).not.toHaveProperty('data.reason');
     expect(brain.afterStored).not.toHaveBeenCalled();

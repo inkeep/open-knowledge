@@ -42,6 +42,10 @@ export const REASON_COPY = {
           : msg`You can view this brain but not change it. Ask a brain Owner or Editor for edit access.`;
     }
   },
+  git_operation_in_progress: (): MessageDescriptor =>
+    msg`Check the Git operation or branch in this folder.`,
+  settings_unreadable: (): MessageDescriptor =>
+    msg`Fix the settings file before making this change.`,
   document_share_only: (): MessageDescriptor =>
     msg`A file shared with you can only be viewed. A brain Owner can give you a role on its brain to edit, comment or share.`,
   company_domain_required: (): MessageDescriptor =>

@@ -157,6 +157,7 @@ export {
   type BrainMemberCapabilityFacts,
   type BrainMemberCapabilityList,
   type BrainMemberChangeDenial,
+  type BrainSettingAccess,
   blockedOnlyBy,
   brainActionLimitReached,
   brainActionPermission,
@@ -736,6 +737,11 @@ export {
   SearchRefusedError,
 } from './public-api/search-refused.ts';
 export { publicApiAnswerEndsSession } from './public-api/session-answer.ts';
+export {
+  accountSettingsRows,
+  brainSettingsAnswer,
+  readableBrainSettings,
+} from './public-api/setting-answers.ts';
 export {
   EmailDomainSchema,
   emailDomainSchema,

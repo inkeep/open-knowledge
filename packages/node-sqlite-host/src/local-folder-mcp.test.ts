@@ -89,7 +89,7 @@ test('the folder host serves the brain tools from its own runtime, and writes re
   });
   const [entry] = discoverLocalBrains({ stateRoot });
   expect(entry).toMatchObject({ kind: 'imported', projectRoot: folder });
-  expect(probe.headers.get('openknowledge-brain-contract')).toBe('1');
+  expect(probe.headers.get('openknowledge-brain-contract')).toBe('2');
   expect(probe.headers.get('openknowledge-brain-id')).toBe(
     entry?.kind === 'imported' ? entry.projectId : '',
   );

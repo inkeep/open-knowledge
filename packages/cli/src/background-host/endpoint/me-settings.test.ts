@@ -326,7 +326,11 @@ describe('your settings on this computer, with nobody signed in and no Cloud par
     expect(change.json).toMatchObject({
       code: 'SETTINGS_UNREADABLE',
     });
-    expect(change.json).not.toHaveProperty('data');
+    expect(change.json).toEqual({
+      code: 'SETTINGS_UNREADABLE',
+      message: read.unreadable?.message,
+      data: { location: { file: settingsPath, line: 3, column: 1 } },
+    });
     expect(readFileSync(settingsPath, 'utf8')).toBe(broken);
   });
 
@@ -418,20 +422,17 @@ test('startup reads device values from the file alongside the account copy and r
           'appearance.theme': {
             value: 'dark',
             source: 'chosen',
-            canChange: true,
-            changeBlocked: null,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
           'spelling.checkWhileTyping': {
             value: true,
             source: 'chosen',
-            canChange: true,
-            changeBlocked: null,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
           'spelling.languages': {
             value: ['de'],
             source: 'chosen',
-            canChange: true,
-            changeBlocked: null,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
         },
       },
@@ -598,8 +599,7 @@ describe('the start-up read with a copy of an account’s settings', () => {
             'appearance.theme': {
               value: 'dark',
               source: 'chosen',
-              canChange: true,
-              changeBlocked: null,
+              capabilities: { change: { allowed: true, reasons: [] } },
             },
           },
         },

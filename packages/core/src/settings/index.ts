@@ -41,10 +41,16 @@ export {
   type WindowsTerminalShell,
   type WindowsTerminalShellChoice,
 } from './list.ts';
+export { readBrainSettingsAnswer, readCloudAccountRows } from './public-readings.ts';
 export {
   type AppliedSettingsChange,
   createSettingsReader,
   createSettingsService,
+  type DatabaseSettingsAnswer,
+  type DatabaseSettingsService,
+  type DatabaseSettingsStore,
+  namedStoredValues,
+  type ReadStoredSettings,
   type SettingsAccess,
   type SettingsChangeDecision,
   type SettingsChangeIssue,

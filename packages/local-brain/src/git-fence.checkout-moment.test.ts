@@ -255,6 +255,36 @@ describe('the settle period on Git state', () => {
     expect(fence.observe()).toEqual(steady);
   });
 
+  test('a reader that reads again on each change sees the hold end once the period after a return to the locked branch is over', async () => {
+    let now = Date.now() + 60_000;
+    const fence = new LocalGitFence(folder, { now: () => now });
+    const check = folderBranchCheck(fence);
+    expect(fence.observe().kind).toBe('steady');
+    git('checkout', '-q', 'other');
+    expect(fence.observe().kind).toBe('busy');
+
+    let changed = false;
+    fence.onChange(() => {
+      changed = true;
+    });
+    const heldOnEachRead: boolean[] = [];
+    const observeThenReadIfChanged = (): void => {
+      fence.observe();
+      if (!changed) return;
+      changed = false;
+      heldOnEachRead.push(check.heldNow() !== undefined);
+    };
+
+    git('checkout', '-q', 'main');
+    observeThenReadIfChanged();
+    expect(check.heldNow()).toBeDefined();
+    now += BRANCH_SETTLE_MS;
+    observeThenReadIfChanged();
+
+    expect(check.heldNow()).toBeUndefined();
+    expect(heldOnEachRead.at(-1)).toBe(false);
+  });
+
   test('a settled pass run right after a commit waits out the period and takes the edit in', async () => {
     const active = await open();
     await synced(active);
@@ -405,7 +435,7 @@ describe('a folder writer’s wait on Git', () => {
       {
         pausedFolder: () => {
           const paused = fence.pausedFolder();
-          if (paused?.clearsByItself === true && !heldByLock) {
+          if (paused?.hold.clearsByItself === true && !heldByLock) {
             heldByLock = true;
             unlinkSync(lock);
           }

@@ -1,10 +1,16 @@
-import { listPublicApiProcedures, publicApiContract } from '@inkeep/openknowledge-core/public-api';
+import {
+  accountSettingsRows,
+  listPublicApiProcedures,
+  publicApiContract,
+} from '@inkeep/openknowledge-core/public-api';
 import {
   ACCOUNT_SETTINGS,
+  type AccountSettingsList,
   createSettingsService,
-  type SettingsStore,
+  type DatabaseSettingsAnswer,
+  type DatabaseSettingsStore,
   type StoredValues,
-  settingsAnswerSchema,
+  savedThemeIdsInUse,
 } from '@inkeep/openknowledge-core/settings';
 import { publicApiErrorEnvelope } from '@inkeep/openknowledge-server/public-api-handler';
 import { memorySettingsStore } from '../../../../server/src/public-api/settings-store-contract.test-helper.ts';
@@ -23,55 +29,29 @@ const ACCOUNT_SETTINGS_READ = routeOf('me_settings_get');
 
 const ACCOUNT_SETTINGS_CHANGE = routeOf('me_settings_update');
 
-const ANSWER = settingsAnswerSchema(ACCOUNT_SETTINGS);
-
 export interface AccountSettingsInTheCloud {
-  readonly store: SettingsStore;
+  readonly store: DatabaseSettingsStore;
   isRead(call: Pick<CloudCall, 'method' | 'target'>): boolean;
   isChange(call: Pick<CloudCall, 'method' | 'target'>): boolean;
   answer(call: CloudCall, reply: CloudReply): Promise<void>;
 }
 
-function unreadableStore(file: string): SettingsStore {
-  const unreadable = {
-    kind: 'unreadable',
-    unreadable: {
-      message: `The stored settings ${file} cannot be read`,
-      file,
-      line: null,
-      column: null,
-    },
-  } as const;
-  return { load: async () => unreadable, apply: async () => unreadable };
-}
-
-const COLOUR_THEME_SETTINGS = ['appearance.colorThemeLight', 'appearance.colorThemeDark'];
-
 export function accountSettingsInTheCloud(
-  stored: StoredValues | { readonly unreadable: string } = {},
+  stored: StoredValues = {},
   themes?: SavedThemesInTheCloud,
 ): AccountSettingsInTheCloud {
-  const store =
-    'unreadable' in stored && typeof stored.unreadable === 'string'
-      ? unreadableStore(stored.unreadable)
-      : memorySettingsStore(stored);
+  const store = memorySettingsStore(stored);
   const service = createSettingsService({ settings: ACCOUNT_SETTINGS, store });
   const isRead = (call: Pick<CloudCall, 'method' | 'target'>) =>
     call.method === ACCOUNT_SETTINGS_READ.method && call.target === ACCOUNT_SETTINGS_READ.path;
   const isChange = (call: Pick<CloudCall, 'method' | 'target'>) =>
     call.method === ACCOUNT_SETTINGS_CHANGE.method && call.target === ACCOUNT_SETTINGS_CHANGE.path;
-  const answered = (answer: unknown): string => {
-    const parsed = ANSWER.parse(answer);
-    if (themes === undefined) return JSON.stringify(parsed);
-    const named = new Set<string>();
-    for (const name of COLOUR_THEME_SETTINGS) {
-      const value = (parsed.settings as Record<string, { readonly value?: unknown } | undefined>)[
-        name
-      ]?.value;
-      if (typeof value === 'string' && value.startsWith('saved-')) named.add(value);
-    }
-    return JSON.stringify({ ...parsed, savedThemesInUse: themes.records([...named]) });
-  };
+  const answered = (answer: DatabaseSettingsAnswer<AccountSettingsList>): string =>
+    JSON.stringify({
+      settings: accountSettingsRows(answer),
+      savedThemesInUse:
+        themes === undefined ? [] : themes.records(savedThemeIdsInUse(answer.settings)),
+    });
   return {
     store,
     isRead,
@@ -108,10 +88,6 @@ export function accountSettingsInTheCloud(
             refused.headers,
           );
           return;
-        }
-        case 'unreadable': {
-          const refused = publicApiErrorEnvelope('SETTINGS_UNREADABLE', outcome.unreadable.message);
-          reply.send(refused.status, refused.body, refused.headers);
         }
       }
     },

@@ -10,8 +10,10 @@ import {
 } from '@inkeep/openknowledge-core/server';
 import type {
   AppliedSettingsChange,
+  ReadStoredSettings,
   SettingsChangeDecision,
   SettingsStore,
+  UnreadableStoredSettings,
 } from '@inkeep/openknowledge-core/settings';
 import {
   CST,
@@ -29,11 +31,15 @@ export interface SettingsFileStore extends SettingsStore {
   readonly path: string;
 }
 
+export type RemovedSettingsSections =
+  | { readonly kind: 'stored' | 'unchanged' }
+  | UnreadableStoredSettings;
+
 export interface ThisComputersSettingsFileStore extends SettingsFileStore {
   removeSections(
     parentPath: readonly string[],
     select: (key: string) => boolean,
-  ): Promise<AppliedSettingsChange>;
+  ): Promise<RemovedSettingsSections>;
 }
 
 export type BrainSettingsFileStore = SettingsFileStore;
@@ -240,11 +246,18 @@ async function applyToFile(
   sectionPath: readonly string[],
   names: readonly string[],
   decide: SettingsChangeDecision,
+  snapshot: readonly string[],
   state: ReturnType<typeof inspectBrainSettingsPath>,
 ): Promise<AppliedSettingsChange> {
   const { path } = file;
   if (typeof state !== 'string') return state;
-  if (state === 'missing' && decide({}) === undefined) return { kind: 'unchanged' };
+  if (state === 'missing' && decide({}) === undefined)
+    return { kind: 'unchanged', stored: { kind: 'stored', values: {} } };
+  const readSnapshot = (text: string | undefined): ReadStoredSettings => {
+    const result = file.parse(text, snapshot, sectionPath);
+    if (result.kind === 'unreadable') throw new Error(result.unreadable.message);
+    return result;
+  };
   const directory = dirname(path);
   await tracedMkdir(directory, { recursive: true, mode: cloudStateDirectoryMode(directory) });
   return withFileLock(`${path}.lock`, async () => {
@@ -252,7 +265,7 @@ async function applyToFile(
     if (stored.kind === 'unreadable') return stored;
     if (changeRefusal !== undefined) return changeRefusal;
     const toStore = decide(stored.values, stored.misplaced);
-    if (toStore === undefined) return { kind: 'unchanged' };
+    if (toStore === undefined) return { kind: 'unchanged', stored: readSnapshot(text) };
     const document: Document = parseDocument(text ?? '', { keepSourceTokens: true });
     if (!isMap(document.contents)) document.contents = document.createNode({});
     for (const [name, value] of Object.entries(toStore.set))
@@ -263,11 +276,13 @@ async function applyToFile(
       if (name.includes('.')) removeNamed(document, sectionPath, [name]);
     }
     const changedPaths = changed.map((name) => [...sectionPath, ...name.split('.')]);
-    await atomicWriteFile(path, stringifySettingsPatch(document, sectionPath, changedPaths), {
+    const next = stringifySettingsPatch(document, sectionPath, changedPaths);
+    const accepted = readSnapshot(next);
+    await atomicWriteFile(path, next, {
       fs: tracedAtomicFs,
       sweepStaleTmps: false,
     });
-    return { kind: 'stored' };
+    return { kind: 'stored', stored: accepted };
   });
 }
 
@@ -276,7 +291,7 @@ async function removeFileSections(
   parentPath: readonly string[],
   select: (key: string) => boolean,
   state: ReturnType<typeof inspectBrainSettingsPath>,
-): Promise<AppliedSettingsChange> {
+): Promise<RemovedSettingsSections> {
   if (typeof state !== 'string') return state;
   if (state === 'missing') return { kind: 'unchanged' };
   return withFileLock(`${file.path}.lock`, async () => {
@@ -316,7 +331,8 @@ function createFileStore(
   return {
     path: file.path,
     load: (names) => file.load(names, sectionPath),
-    apply: (names, decide) => applyToFile(file, sectionPath, names, decide, inspect()),
+    apply: (names, decide, snapshot) =>
+      applyToFile(file, sectionPath, names, decide, snapshot, inspect()),
   };
 }
 

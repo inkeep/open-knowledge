@@ -1077,7 +1077,7 @@ export class LocalFileSync {
   #refuseWhileGitPauses(pass: LocalFileSyncPass, action: string | undefined): void {
     if (pass.fenced === undefined) return;
     const paused = this.#options.gitFence?.pausedFolder();
-    if (paused !== undefined && !paused.clearsByItself)
+    if (paused !== undefined && !paused.hold.clearsByItself)
       throw new FolderSyncPausedError(action ?? 'This action', paused.hold);
     throw new LocalFilesUnsettledError(
       'git-operation',

@@ -1,8 +1,4 @@
-import type {
-  AppliedSettingsChange,
-  SettingsStore,
-  StoredValues,
-} from '@inkeep/openknowledge-core/settings';
+import type { DatabaseSettingsStore, StoredValues } from '@inkeep/openknowledge-core/settings';
 import {
   assertBrainMutationAuthority,
   type BrainActionAuthority,
@@ -31,7 +27,9 @@ function valuesOf({ rows }: BrainQueryResult<SettingRow>, names: readonly string
   );
 }
 
-export function createBrainSettingsStore(options: BrainSettingsStoreOptions): SettingsStore {
+export function createBrainSettingsStore(
+  options: BrainSettingsStoreOptions,
+): DatabaseSettingsStore {
   const { db, brainId, authority } = options;
   return {
     async load(names) {
@@ -40,10 +38,16 @@ export function createBrainSettingsStore(options: BrainSettingsStoreOptions): Se
         values: valuesOf(await db.query<SettingRow>(SELECT_SETTINGS, [brainId]), names),
       };
     },
-    apply(names, decide) {
-      return db.transaction<AppliedSettingsChange>((tx) => {
-        const toStore = decide(valuesOf(tx.query<SettingRow>(SELECT_SETTINGS, [brainId]), names));
-        if (toStore === undefined) return { kind: 'unchanged' };
+    apply(names, decide, snapshot) {
+      return db.transaction((tx) => {
+        const read = () => tx.query<SettingRow>(SELECT_SETTINGS, [brainId]);
+        const current = read();
+        const toStore = decide(valuesOf(current, names));
+        if (toStore === undefined)
+          return {
+            kind: 'unchanged',
+            stored: { kind: 'stored', values: valuesOf(current, snapshot) },
+          };
         assertBrainMutationAuthority(authority);
         for (const [name, value] of Object.entries(toStore.set))
           tx.query(
@@ -52,7 +56,7 @@ export function createBrainSettingsStore(options: BrainSettingsStoreOptions): Se
           );
         for (const name of toStore.reset)
           tx.query('DELETE FROM brain_settings WHERE brain_id = ? AND name = ?', [brainId, name]);
-        return { kind: 'stored' };
+        return { kind: 'stored', stored: { kind: 'stored', values: valuesOf(read(), snapshot) } };
       });
     },
   };

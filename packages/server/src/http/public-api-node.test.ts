@@ -278,7 +278,10 @@ describe('createPublicApiNodeHandler route labels', () => {
           settings: createBrainSettingsPublicApi({
             ...project,
             settings: {
-              read: async () => ({ service: brainSettings, canChange: false }),
+              read: async () => ({
+                service: brainSettings,
+                access: { kind: 'local', gitHeld: false },
+              }),
               change: async () => brainSettings,
             },
           }),

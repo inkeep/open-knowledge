@@ -208,7 +208,7 @@ function signedIn({
               'emails.subscribedToMarketing': {
                 value: subscribed,
                 source: subscribed ? 'chosen' : 'default',
-                canChange: true,
+                capabilities: { change: { allowed: true, reasons: [] } },
               },
             },
           })),
@@ -811,7 +811,11 @@ describe('SetupWorkspaceApp', () => {
       await userEvent.click(screen.getByText('Email me product updates and tips'));
       settings.resolve({
         settings: {
-          'emails.subscribedToMarketing': { value: true, source: 'chosen', canChange: true },
+          'emails.subscribedToMarketing': {
+            value: true,
+            source: 'chosen',
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
         },
       });
       await waitFor(() => expect(newsletter()).toBeNull());

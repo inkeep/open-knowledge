@@ -215,8 +215,15 @@ test('while the folder is on another branch, attachment upload and delete and a 
     data: { committed: false },
   });
 
+  const held = await fetch(`${host.url}/v1/brains/local/settings`, {
+    headers: { 'openknowledge-connection-type': 'cli' },
+  });
+  expect(held.status).toBe(200);
+  const decision = (await held.json()).settings[FOLDER_SETTING].capabilities.change;
+  expect(decision).toEqual({ allowed: false, reasons: ['git_operation_in_progress'] });
   const changed = await changeSettings(host, './elsewhere');
   expect(changed.status).toBe(409);
+  expect((await changed.clone().json()).code.toLowerCase()).toBe(decision.reasons[0]);
   expect(await changed.json()).toMatchObject({
     code: 'GIT_OPERATION_IN_PROGRESS',
     message: `Folder sync is paused. Changing the brain settings ${PAUSED}`,

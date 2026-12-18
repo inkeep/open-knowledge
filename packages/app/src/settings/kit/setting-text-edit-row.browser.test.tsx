@@ -81,15 +81,19 @@ test('a text setting under a scalar group shows the repair without an edit or re
       [FOLDER]: {
         value: './{{filename}}.assets',
         source: 'unusable',
-        canChange: true,
-        changeBlocked: {
+        capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+        problem: {
           file: 'config.yml',
           line: 2,
           column: 1,
           message: 'The content group holds a value',
         },
       },
-      'validation.links': { value: 'on', source: 'default', canChange: true },
+      'validation.links': {
+        value: 'on',
+        source: 'default',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
     },
   });
   act(() => invalidateChannelResources(['settings']));

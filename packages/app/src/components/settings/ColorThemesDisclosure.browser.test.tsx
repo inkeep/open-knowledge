@@ -1,7 +1,7 @@
 import type { SavedThemeScheme } from '@inkeep/openknowledge-core';
 import { screen, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { DEFAULT_CUSTOM_SCHEME } from '@/lib/color-themes';
 import {
   openPersonalSettingsPage,
@@ -21,12 +21,12 @@ test.each(PERSONAL_PAGE_HOSTS)(
     const h = await openPersonalSettingsPage(host, { 'appearance.language': 'en' }, true, {
       themes: THEMES,
     });
-    const trigger = await screen.findByRole('button', { name: 'Change color themes' });
-    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    const trigger = page.getByRole('button', { name: 'Change color themes', exact: true });
+    await expect.element(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('group', { name: 'Color theme' })).toBeNull();
     expect(
       screen.getByRole('radiogroup', { name: 'Theme' }).getBoundingClientRect().bottom,
-    ).toBeLessThanOrEqual(trigger.getBoundingClientRect().top);
+    ).toBeLessThanOrEqual(trigger.element().getBoundingClientRect().top);
     await h.user.click(trigger);
     const grid = await screen.findByRole('group', { name: 'Color theme' });
     expect(within(grid).getByRole('group', { name: 'Dracula' })).toBeVisible();
@@ -206,7 +206,7 @@ test.each(PERSONAL_PAGE_HOSTS)(
     expect(await screen.findByText('Ocean', { selector: 'dd' })).toBeVisible();
     expect(screen.getByText('Dracula', { selector: 'dd' })).toBeVisible();
     expect(document.documentElement.getAttribute('data-color-theme')).toBe('saved-ocean');
-    h.setRead((answer) => answer);
+    if (host === 'desktop') h.setRead((answer) => answer);
     await h.refresh();
     expect(await screen.findByRole('button', { name: 'Change color themes' })).toBeVisible();
   },
