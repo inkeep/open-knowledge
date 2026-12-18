@@ -6,6 +6,7 @@ test.each([
   ['/', '/'],
   ['', '/'],
   ['/acme-team', '/:workspace'],
+  ['/ab', '/:reserved'],
   ['/acme-team/', '/:workspace'],
   ['/acme-team/~/settings/members', '/:workspace/~/settings'],
   ['/acme-team/~/trash', '/:workspace/~'],
@@ -52,6 +53,7 @@ test.each([
   ['/offline-sw.js', '/offline-sw.js'],
 ])('names %j as the route %j', (pathname, route) => {
   expect(cloudPageRoute(pathname)).toBe(route);
+  expect(cloudPageRoute(route)).toBe(route);
 });
 
 test('every /v1 route in the public API is labelled by a leading part of its template, at least its root word, with :id for each placeholder it keeps, even when an id looks like a word', () => {

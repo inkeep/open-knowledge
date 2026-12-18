@@ -3,6 +3,7 @@ import type { RootOptions } from 'react-dom/client';
 import { isExpectedDocumentRefusal } from './editor/document-refusals';
 import { isChunkLoadError } from './lib/chunk-load-error';
 import { scrubBreadcrumb, scrubEvent } from './sentry-scrub';
+import { previewTelemetry } from './telemetry-debug';
 
 const tracesSampleRate = Number(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE?.trim() || '0.1');
 
@@ -18,7 +19,7 @@ function afterLoad(run: () => void): void {
   else window.addEventListener('load', () => setTimeout(run), { once: true });
 }
 
-Sentry.init({
+const client = Sentry.init({
   dsn: import.meta.env.VITE_SENTRY_DSN?.trim(),
   environment: import.meta.env.VITE_SENTRY_ENVIRONMENT,
   release: import.meta.env.VITE_SENTRY_RELEASE,
@@ -48,6 +49,13 @@ Sentry.addEventProcessor((event) => {
   if (event.type !== 'transaction') return event;
   return reportingEnabled ? scrubEvent(event) : null;
 });
+if (import.meta.env.DEV) {
+  client?.on('beforeEnvelope', ([, items]) => {
+    for (const [{ type }, payload] of items) {
+      if (type === 'event' || type === 'transaction') previewTelemetry('sentry', payload);
+    }
+  });
+}
 if (tracesSampleRate > 0) {
   afterLoad(() => {
     void import('./sentry-page-load').then(

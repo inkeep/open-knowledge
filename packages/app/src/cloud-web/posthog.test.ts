@@ -1,5 +1,5 @@
 import type { CaptureResult, PostHog, PostHogConfig } from 'posthog-js';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 
 const posthog = {
   init: vi.fn(),
@@ -91,6 +91,31 @@ test('uses the SDK host default when only a project token is configured', async 
   await setPostHogAccount('account-1');
   expect(configuration).not.toHaveProperty('api_host');
 });
+
+test.each([
+  { dev: true, debug: 'true', previews: 1 },
+  { dev: true, debug: undefined, previews: 0 },
+  { dev: true, debug: 'false', previews: 0 },
+  { dev: false, debug: 'true', previews: 0 },
+])(
+  'previews only accepted, scrubbed events with dev=$dev and debug=$debug',
+  async ({ dev, debug, previews }) => {
+    vi.stubEnv('DEV', dev);
+    vi.stubEnv('VITE_TELEMETRY_DEBUG', debug);
+    const preview = vi.spyOn(console, 'dir').mockImplementation(() => {});
+    onTestFinished(() => preview.mockRestore());
+    const { setPostHogAccount } = await import('./posthog');
+    await setPostHogAccount('account-1');
+    const event = pageview('account-1');
+    event.properties.$current_url =
+      'https://app.example/acme-team/strategy/~/private.md?token=secret';
+    expect(configuration?.before_send?.(pageview('another-account'))).toBeNull();
+    const sent = configuration?.before_send?.(event);
+    expect(sent?.properties.$current_url).toBe('https://app.example/:workspace/:brain/~');
+    expect(preview).toHaveBeenCalledTimes(previews);
+    if (previews) expect(preview).toHaveBeenCalledWith({ posthog: sent });
+  },
+);
 
 test('blocks captures after the account session ends', async () => {
   const { setPostHogAccount } = await import('./posthog');

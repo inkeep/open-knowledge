@@ -1,4 +1,10 @@
-import { telemetryUrlRoute } from '@inkeep/openknowledge-core/cloud-page-route';
+import {
+  BROWSER_TRACE_ATTRIBUTES,
+  browserTraceAttribute,
+  browserTraceEventName,
+  browserTraceSpanName,
+} from '@inkeep/openknowledge-core/browser-trace';
+import type { Attributes } from '@opentelemetry/api';
 import { ExportResultCode } from '@opentelemetry/core';
 import { type Instrumentation, registerInstrumentations } from '@opentelemetry/instrumentation';
 import { FetchInstrumentation } from '@opentelemetry/instrumentation-fetch';
@@ -15,6 +21,7 @@ import {
 } from '@opentelemetry/sdk-trace-web';
 import { pathOnThisComputer } from '@/cloud-web/this-computer-paths';
 import { APP_CONNECTION_TYPE } from '@/lib/client-version';
+import { previewTelemetry, telemetryDebugEnabled } from './telemetry-debug';
 import { frontendTelemetryResource } from './telemetry-resource';
 
 const parentSampler = new ParentBasedSampler({ root: new AlwaysOnSampler() });
@@ -27,47 +34,37 @@ let instrumentations: Instrumentation[] = [];
 // precedent #project-scope-as-one-unit app-wide: one tracer provider per page
 let activeProvider: WebTracerProvider | null = null;
 
-const CONFIRMATION_VALUE = /((?:^|[?&])confirmation=)[^&#\s]*/g;
-
-function withoutConfirmation<Value>(value: Value): Value;
-function withoutConfirmation(value: unknown): unknown {
-  if (typeof value === 'string') return value.replace(CONFIRMATION_VALUE, '$1REDACTED');
-  if (Array.isArray(value)) return value.map((entry) => withoutConfirmation(entry));
-  return value;
-}
-
-function attributesWithoutConfirmation<Attributes extends object>(attributes: Attributes) {
-  const safe: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(attributes)) {
-    if (key === 'target_xpath' || key === 'doc.name') continue;
-    if (key === 'http.url' || key === 'url.full') {
-      if (typeof value === 'string') {
-        const route = telemetryUrlRoute(value, window.location.origin);
-        if (route !== undefined) safe[key] = route;
-      }
-    } else safe[key] = withoutConfirmation(value);
+function scrubAttributes(item: { attributes?: Attributes; droppedAttributesCount?: number }) {
+  const attributes: Attributes = {};
+  let droppedAttributesCount = item.droppedAttributesCount ?? 0;
+  for (const [key, value] of Object.entries(item.attributes ?? {})) {
+    const allowed = browserTraceAttribute(
+      BROWSER_TRACE_ATTRIBUTES.get(key),
+      value,
+      window.location.origin,
+    );
+    if (allowed === undefined) droppedAttributesCount++;
+    else attributes[key] = allowed;
   }
-  return safe;
+  return { attributes, droppedAttributesCount };
 }
 
-function spanWithoutConfirmation(span: ReadableSpan): ReadableSpan {
-  return Object.create(span, {
-    name: { value: withoutConfirmation(span.name) },
-    attributes: { value: attributesWithoutConfirmation(span.attributes) },
-    links: {
-      value: span.links.map((link) => ({
-        ...link,
-        attributes: link.attributes && attributesWithoutConfirmation(link.attributes),
-      })),
-    },
-    events: {
-      value: span.events.map((event) => ({
-        ...event,
-        name: withoutConfirmation(event.name),
-        attributes: event.attributes && attributesWithoutConfirmation(event.attributes),
-      })),
-    },
+function scrubSpan(span: ReadableSpan): ReadableSpan {
+  const scrubbed = previewTelemetry('otel', {
+    name: browserTraceSpanName(span.name),
+    ...scrubAttributes(span),
+    status: { code: span.status.code },
+    events: span.events.map((event) => ({
+      ...event,
+      name: browserTraceEventName(event.name),
+      ...scrubAttributes(event),
+    })),
+    links: span.links.map((link) => ({
+      ...link,
+      ...scrubAttributes(link),
+    })),
   });
+  return Object.create(span, Object.getOwnPropertyDescriptors(scrubbed));
 }
 
 function browserTraceExporter(url: string): SpanExporter {
@@ -77,10 +74,12 @@ function browserTraceExporter(url: string): SpanExporter {
   let generation = 0;
   let keepaliveBytes = 0;
   async function send(spans: ReadableSpan[]) {
-    if (closed || !recordingEnabled || performance.now() < availableAt) {
+    if (closed || !recordingEnabled) throw new Error('Trace export paused');
+    if (performance.now() < availableAt) {
+      if (telemetryDebugEnabled()) spans.forEach(scrubSpan);
       throw new Error('Trace export paused');
     }
-    const body = JsonTraceSerializer.serializeRequest(spans.map(spanWithoutConfirmation));
+    const body = JsonTraceSerializer.serializeRequest(spans.map(scrubSpan));
     if (!body) throw new Error('Could not serialize trace batch');
     const keepalive =
       document.visibilityState === 'hidden' && keepaliveBytes + body.byteLength <= 65_536;

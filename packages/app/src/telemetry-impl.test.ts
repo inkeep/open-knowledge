@@ -66,14 +66,14 @@ test('Cloud traces record only while the account is signed in', async () => {
     if (!fetchInstrumentation || !interactionInstrumentation)
       throw new Error('Signing in did not initialize telemetry');
     const heldTracer = trace.getTracer('openknowledge-app');
-    const signedIn = heldTracer.startSpan('signed-in');
+    const signedIn = heldTracer.startSpan('ok.signed-in');
     expect(signedIn.isRecording()).toBe(true);
     signedIn.end();
     await provider.forceFlush();
-    expect(exported).toEqual(['signed-in']);
-    heldTracer.startSpan('ended-as-the-page-hides').end();
+    expect(exported).toEqual(['ok.signed-in']);
+    heldTracer.startSpan('ok.ended-as-the-page-hides').end();
     await flushSpans();
-    expect(exported).toEqual(['signed-in', 'ended-as-the-page-hides']);
+    expect(exported).toEqual(['ok.signed-in', 'ok.ended-as-the-page-hides']);
     expect(fetchInstrumentation.enable).toHaveBeenCalledTimes(1);
     expect(interactionInstrumentation.enable).toHaveBeenCalledTimes(1);
     setRecordingEnabled(true);
@@ -99,11 +99,11 @@ test('Cloud traces record only while the account is signed in', async () => {
     fetchInstrumentation.enable.mockClear();
     interactionInstrumentation.enable.mockClear();
     setRecordingEnabled(true);
-    const resumed = heldTracer.startSpan('signed-in-again');
+    const resumed = heldTracer.startSpan('ok.signed-in-again');
     expect(resumed.isRecording()).toBe(true);
     resumed.end();
     await provider.forceFlush();
-    expect(exported).toEqual(['signed-in', 'ended-as-the-page-hides', 'signed-in-again']);
+    expect(exported).toEqual(['ok.signed-in', 'ok.ended-as-the-page-hides', 'ok.signed-in-again']);
     window.location.pathname = '/this-device/3f2504e0-4f89-41d3-9a0c-0305e82c3301/';
     const onThisComputer = heldTracer.startSpan('on-this-computer');
     expect(onThisComputer.isRecording()).toBe(false);
@@ -122,9 +122,9 @@ test('Cloud traces record only while the account is signed in', async () => {
         keepalive: false,
       }),
     );
-    for (let i = 0; i < 51; i++) heldTracer.startSpan('page-hide').end();
+    for (let i = 0; i < 51; i++) heldTracer.startSpan('ok.page-hide').end();
     await flushSpans();
-    expect(exported.filter((name) => name === 'page-hide')).toHaveLength(51);
+    expect(exported.filter((name) => name === 'ok.page-hide')).toHaveLength(51);
     send.mockClear();
     const blocked = () => {
       send.mockRejectedValueOnce(new Error('unreachable'));
@@ -138,9 +138,19 @@ test('Cloud traces record only while the account is signed in', async () => {
     const delayed = batch();
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     send.mockClear();
+    vi.stubEnv('DEV', true);
+    vi.stubEnv('VITE_TELEMETRY_DEBUG', 'true');
+    const preview = vi.spyOn(console, 'dir').mockImplementation(() => {});
     blocked();
     await expect(batch()).rejects.toEqual([new Error('unreachable')]);
-    await expect(batch()).rejects.toEqual([new Error('Trace export paused')]);
+    heldTracer
+      .startSpan('ok.paused', { attributes: { 'doc.name': 'private.md', elapsed_ms: 5 } })
+      .end();
+    await expect(flushSpans()).rejects.toEqual([new Error('Trace export paused')]);
+    expect(preview).toHaveBeenCalledWith({
+      otel: expect.objectContaining({ name: 'ok.paused', attributes: { elapsed_ms: 5 } }),
+    });
+    vi.unstubAllEnvs();
     now.mockReturnValue(3849);
     await expect(batch()).rejects.toEqual([new Error('Trace export paused')]);
     expect(send).toHaveBeenCalledTimes(1);
@@ -179,6 +189,7 @@ test('Cloud traces record only while the account is signed in', async () => {
     context.disable();
     propagation.disable();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.doUnmock('@opentelemetry/instrumentation-fetch');
     vi.doUnmock('@opentelemetry/instrumentation-user-interaction');

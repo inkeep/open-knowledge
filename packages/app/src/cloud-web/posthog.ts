@@ -1,4 +1,5 @@
 import type { PostHog } from 'posthog-js/dist/module.no-external';
+import { previewTelemetry } from '@/telemetry-debug';
 import { withoutPagePaths } from './analytics-event';
 import { pathOnThisComputer } from './this-computer-paths';
 
@@ -73,7 +74,7 @@ export async function setPostHogAccount(accountId: string | null): Promise<void>
       !captureHeld() &&
       signedInAccountId !== null &&
       event.properties.distinct_id === signedInAccountId
-        ? withoutPagePaths(event, window.location.origin)
+        ? previewTelemetry('posthog', withoutPagePaths(event, window.location.origin))
         : null,
     loaded: (client) => {
       client.reset();

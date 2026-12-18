@@ -13,6 +13,7 @@ import * as bridgeApplyDiffSubpath from '@inkeep/openknowledge-core/bridge/apply
 import * as bridgeComposeSubpath from '@inkeep/openknowledge-core/bridge/compose';
 import * as bridgeDocBoundarySpaceSubpath from '@inkeep/openknowledge-core/bridge/doc-boundary-space';
 import * as bridgeHashUtilSubpath from '@inkeep/openknowledge-core/bridge/hash-util';
+import * as browserTraceSubpath from '@inkeep/openknowledge-core/browser-trace';
 import * as bugReportConsentSubpath from '@inkeep/openknowledge-core/bug-report-consent';
 import * as bugReportRecorderSubpath from '@inkeep/openknowledge-core/bug-report-recorder';
 import * as bugReportSidecarNoteContentSubpath from '@inkeep/openknowledge-core/bug-report-sidecar/note-content';
@@ -264,6 +265,7 @@ const MODULE_SUBPATHS: Record<string, object> = {
   './cloud-account-deletion': cloudAccountDeletionSubpath,
   './cloud-desktop-link': cloudDesktopLinkSubpath,
   './cloud-brain-url': cloudBrainUrlSubpath,
+  './browser-trace': browserTraceSubpath,
   './cloud-page-route': cloudPageRouteSubpath,
   './case-fold': caseFoldSubpath,
   './cloud-request-headers': cloudRequestHeadersSubpath,
