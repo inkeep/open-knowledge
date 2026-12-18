@@ -193,14 +193,15 @@ afterEach(() => {
 });
 
 describe('sent-message actions', () => {
-  test('a sent message offers Copy and Edit; an agent reply offers neither', () => {
+  test('a sent message offers Copy and Edit; an agent reply offers only Copy', () => {
     mountWith([
       userMessage(),
-      { kind: 'message', role: 'agent', text: 'here you go', messageId: 'a-0' },
+      { kind: 'message', role: 'agent', text: 'here you go', messageId: 'a-0', turn: 1 },
     ]);
     expect(screen.getAllByTestId('agent-thread-user-message-actions')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Copy message' })).toBeDefined();
     expect(screen.getByTestId('agent-thread-user-message-edit')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Copy reply' })).toBeDefined();
   });
 
   test('Copy puts the message text on the clipboard and acknowledges it', async () => {
@@ -372,7 +373,7 @@ describe('discoverability of the newest turn', () => {
   test('the last sent message keeps its actions on screen; earlier ones wait for a hover', () => {
     mountWith([
       userMessage({ text: 'first', messageId: 'user-0' }),
-      { kind: 'message', role: 'agent', text: 'reply', messageId: 'a-0' },
+      { kind: 'message', role: 'agent', text: 'reply', messageId: 'a-0', turn: 1 },
       userMessage({ text: 'second', messageId: 'user-1' }),
     ]);
     const rows = screen.getAllByTestId('agent-thread-user-message-actions');

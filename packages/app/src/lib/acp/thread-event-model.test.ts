@@ -128,6 +128,68 @@ describe('buildThreadRenderModel', () => {
     expect(model.turnActive).toBe(true);
   });
 
+  test('agent replies record the turn they arrived in, and a message sent mid-turn does not start a new one', () => {
+    const says = (text: string, ts: number) =>
+      ev({
+        kind: 'session_update',
+        ts,
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } as never,
+      });
+    const model = buildThreadRenderModel(
+      [
+        ev({ kind: 'user_message', content: 'first', ts: 1 }),
+        ev({ kind: 'turn_started', ts: 2 }),
+        says('A', 3),
+        ev({ kind: 'turn_ended', stopReason: 'end_turn', ts: 4 }),
+        ev({ kind: 'user_message', content: 'second', ts: 5 }),
+        ev({ kind: 'turn_started', ts: 6 }),
+        says('B', 7),
+        ev({ kind: 'user_message', content: 'steer', ts: 8 }),
+        says('C', 9),
+      ],
+      null,
+    );
+    const turns = model.items.flatMap((item) =>
+      item.kind === 'message' && item.role === 'agent' ? [[item.text, item.turn] as const] : [],
+    );
+    const [, firstTurn] = turns[0] ?? [];
+    const [, secondTurn] = turns[1] ?? [];
+    expect(turns.map(([text]) => text)).toEqual(['A', 'B', 'C']);
+    expect(secondTurn).not.toBe(firstTurn);
+    expect(turns[2]?.[1]).toBe(secondTurn);
+    expect(model.openTurn).toBe(secondTurn);
+  });
+
+  test('a resent prompt starts a new turn even though it adds no message row', () => {
+    const says = (text: string, ts: number) =>
+      ev({
+        kind: 'session_update',
+        ts,
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } as never,
+      });
+    const model = buildThreadRenderModel(
+      [
+        ev({ kind: 'user_message', content: 'go', ts: 1 }),
+        ev({ kind: 'turn_started', ts: 2 }),
+        says('A', 3),
+        ev({ kind: 'turn_ended', stopReason: 'end_turn', ts: 4 }),
+        ev({ kind: 'user_message', content: 'go', resendOfSeq: 0, ts: 5 }),
+        ev({ kind: 'turn_started', ts: 6 }),
+        says('B', 7),
+        ev({ kind: 'turn_ended', stopReason: 'end_turn', ts: 8 }),
+      ],
+      null,
+    );
+    const agentTurns = model.items.flatMap((item) =>
+      item.kind === 'message' && item.role === 'agent' ? [item.turn] : [],
+    );
+    expect(
+      model.items.filter((item) => item.kind === 'message' && item.role === 'user'),
+    ).toHaveLength(1);
+    expect(new Set(agentTurns).size).toBe(2);
+    expect(model.openTurn).toBeUndefined();
+  });
+
   test('a tool call between chunks starts a new message block (chronological transcript)', () => {
     const chunk = (ts: number, text: string): ThreadEvent =>
       ev({
@@ -1318,13 +1380,13 @@ describe('threadHasUserMessage', () => {
     expect(threadHasUserMessage({ items: [] })).toBe(false);
     expect(
       threadHasUserMessage({
-        items: [{ kind: 'message', role: 'agent', text: 'hello', messageId: 'a1' }],
+        items: [{ kind: 'message', role: 'agent', text: 'hello', messageId: 'a1', turn: 1 }],
       }),
     ).toBe(false);
     expect(
       threadHasUserMessage({
         items: [
-          { kind: 'message', role: 'agent', text: 'hello', messageId: 'a1' },
+          { kind: 'message', role: 'agent', text: 'hello', messageId: 'a1', turn: 1 },
           { kind: 'message', role: 'user', text: 'hi', messageId: 'u1' },
         ],
       }),

@@ -4248,6 +4248,9 @@ msgstr "حوالہ کاپی کریں"
 msgid "Copy relative path"
 msgstr "نسبتی راستہ نقل کریں"
 
+msgid "Copy reply"
+msgstr "جواب نقل کریں"
+
 msgid "Copy selected file or folder"
 msgstr "منتخب فائل یا فولڈر نقل کریں"
 

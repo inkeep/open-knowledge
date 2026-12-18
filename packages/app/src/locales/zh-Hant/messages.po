@@ -4248,6 +4248,9 @@ msgstr "複製編號"
 msgid "Copy relative path"
 msgstr "複製相對路徑"
 
+msgid "Copy reply"
+msgstr "複製回覆"
+
 msgid "Copy selected file or folder"
 msgstr "複製選取的檔案或資料夾"
 

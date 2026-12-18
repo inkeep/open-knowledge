@@ -40,6 +40,7 @@ describe('transcriptItemId', () => {
       role: 'agent',
       messageId: 'default',
       text: 'Hel',
+      turn: 1,
     };
     const rowId = transcriptItemId(message, 3);
     expect(transcriptItemId({ ...message, text: 'Hello' }, 3)).toBe(rowId);

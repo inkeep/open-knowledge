@@ -4248,6 +4248,9 @@ msgstr "Copier la référence"
 msgid "Copy relative path"
 msgstr "Copier le chemin relatif"
 
+msgid "Copy reply"
+msgstr "Copier la réponse"
+
 msgid "Copy selected file or folder"
 msgstr "Copier le fichier ou dossier sélectionné"
 

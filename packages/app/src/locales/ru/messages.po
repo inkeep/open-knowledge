@@ -4250,6 +4250,9 @@ msgstr "Скопировать номер отчёта"
 msgid "Copy relative path"
 msgstr "Копировать относительный путь"
 
+msgid "Copy reply"
+msgstr "Копировать ответ"
+
 msgid "Copy selected file or folder"
 msgstr "Копировать выбранный файл или папку"
 
