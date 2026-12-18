@@ -95,6 +95,22 @@ const ROOT_PROBE_INFO: Info = {
   lineShift: 0,
 };
 
+function compactBlockChildren(children: RootContent[]): RootContent[] {
+  const compact = children.slice();
+  const pending = [compact];
+  for (let nodes = pending.pop(); nodes !== undefined; nodes = pending.pop()) {
+    for (let index = 0; index < nodes.length; index++) {
+      const node = nodes[index];
+      if (!('children' in node)) continue;
+      const copy = { ...node };
+      copy.children = node.children.slice();
+      nodes[index] = copy;
+      pending.push(copy.children);
+    }
+  }
+  return compact;
+}
+
 function memoizeBlock(children: RootContent[]): MemoizedBlock {
   const probe = defaultHandlers.root(
     { type: 'root', children },
@@ -102,7 +118,7 @@ function memoizeBlock(children: RootContent[]): MemoizedBlock {
     ROOT_CONTAINER_PROBE,
     ROOT_PROBE_INFO,
   );
-  return { children, flow: probe === 'flow' };
+  return { children: compactBlockChildren(children), flow: probe === 'flow' };
 }
 
 export function assembleMemoizedRoot(

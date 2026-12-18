@@ -415,6 +415,48 @@ describe('map-driven splice with incremental reparse', () => {
     }
   }
 
+  test('two body keys share one positioned tree across heading edits', () => {
+    const memo = createEditorMdastMemo();
+    const outcomes: string[] = [];
+    const tail = '\n\nOne **bold** word\n\nTwo\n\nThree';
+    let body = `# Title${tail}`;
+    for (const title of ['# TitleX', '# TitleXY']) {
+      const edited = title + tail;
+      const splice = computeMapDrivenBodySplice(body, mdManager.parse(edited), mdManager, {
+        memo,
+        reparse: { accept: () => true, onOutcome: (outcome) => outcomes.push(outcome) },
+      });
+      expect.assert(splice);
+      body = body.slice(0, splice.spliceStart) + splice.newSlice + body.slice(splice.spliceEnd);
+      expect(body).toBe(edited);
+      expect(memo.entry).toStrictEqual(parsed(edited));
+      expect(memo.serialized).toStrictEqual(parsed(`${edited}\n`));
+      expect(memo.entry?.children).toBe(memo.serialized?.children);
+    }
+    expect(outcomes).toEqual(['incremental', 'incremental']);
+  });
+
+  test('equal block bounds keep separate trees when list item positions differ', () => {
+    const memo = createEditorMdastMemo();
+    const body = '# Title\n\n01. a\n2. b\n  lazy\n3. c';
+    const edited = body.replace('Title', 'TitleX');
+    const serialized = '# TitleX\n\n1. a\n2. b\n   lazy\n3. c\n';
+    const splice = computeMapDrivenBodySplice(body, mdManager.parse(edited), mdManager, {
+      memo,
+      reparse: { accept: () => true },
+    });
+    expect.assert(splice);
+    expect(body.slice(0, splice.spliceStart) + splice.newSlice + body.slice(splice.spliceEnd)).toBe(
+      edited,
+    );
+    expect(memo.entry).toStrictEqual(parsed(edited));
+    expect(memo.serialized).toStrictEqual(parsed(serialized));
+    expect(memo.entry?.children.map((node) => node.position)).toEqual(
+      memo.serialized?.children.map((node) => node.position),
+    );
+    expect(memo.entry?.children).not.toBe(memo.serialized?.children);
+  });
+
   test('a rejected incremental splice is recomputed from full parses', () => {
     const doc = 'one\n\ntwo\n\nthree\n';
     const memo = createEditorMdastMemo();
