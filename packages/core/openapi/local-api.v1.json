@@ -2898,6 +2898,78 @@
         "required": ["message", "file", "line", "column"],
         "description": "A settings file error and its location."
       },
+      "SettingsFileLocation": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "File containing the error."
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1-based line number, or `null` if unknown."
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1-based column number, or `null` if unknown."
+          }
+        },
+        "required": ["file", "line", "column"],
+        "description": "Where to fix the local settings file."
+      },
+      "SettingsUnreadable": {
+        "title": "SettingsUnreadable",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "SETTINGS_UNREADABLE",
+            "description": "`SETTINGS_UNREADABLE` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "location": {
+                "$ref": "#/components/schemas/SettingsFileLocation"
+              },
+              "reasons": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
+              }
+            },
+            "description": "Error details for `SETTINGS_UNREADABLE`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The saved settings or theme could not be read, so nothing changed. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
       "LocalStartAtLogin": {
         "type": "object",
         "properties": {
@@ -6739,23 +6811,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["SETTINGS_UNREADABLE"],
-                          "x-enumDescriptions": {
-                            "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                  "$ref": "#/components/schemas/SettingsUnreadable"
                 },
                 {
                   "allOf": [
@@ -15110,16 +15166,18 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "enum": ["NAME_TAKEN", "SETTINGS_UNREADABLE"],
+                              "enum": ["NAME_TAKEN"],
                               "x-enumDescriptions": {
-                                "NAME_TAKEN": "Another item already has that name. Choose a different name. Retrying the same request does not help.",
-                                "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists. Retrying the same request does not help."
+                                "NAME_TAKEN": "Another item already has that name. Choose a different name. Retrying the same request does not help."
                               }
                             }
                           }
                         }
                       ],
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/SettingsUnreadable"
                     },
                     {
                       "allOf": [

@@ -52,8 +52,7 @@ describe('defaultReadLanguage', () => {
             'appearance.language': {
               value: 'fr',
               source: 'chosen',
-              canChange: true,
-              changeBlocked: null,
+              capabilities: { change: { allowed: true, reasons: [] } },
             },
           },
         },

@@ -388,6 +388,11 @@ export const REFUSAL_CAUSES = {
     meaning:
       'Ask an Admin to check membership and sharing limits. If workspace membership and permissions disagree, contact support@openknowledge.com. Retry the invitation once the issue is resolved.',
   }),
+  git_operation_in_progress: refusalCause('git_operation_in_progress', {
+    id: 'GitOperationInProgress',
+    description: 'Git is updating the folder or its branch has changed.',
+    meaning: REASONS.git_operation_in_progress.carriedBy.brainSetting,
+  }),
   settings_unreadable: refusalCause('settings_unreadable', {
     id: 'SettingsUnreadable',
     description: 'OpenKnowledge could not read the saved settings.',

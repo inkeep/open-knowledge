@@ -32,14 +32,22 @@ function storeHolding(initial: StoredSettings) {
         ...(misplaced.length === 0 ? {} : { misplaced }),
       };
     },
-    async apply(names, decide) {
+    async apply(names, decide, snapshot) {
       if (held.kind === 'unreadable') return held;
       const misplaced = misplacedOf(names);
+      const capture = (stored: Extract<StoredSettings, { kind: 'stored' }>) => {
+        const stray = misplacedOf(snapshot);
+        return {
+          kind: 'stored' as const,
+          values: asked(stored.values, snapshot),
+          ...(stray.length === 0 ? {} : { misplaced: stray }),
+        };
+      };
       const toStore =
         misplaced.length === 0
           ? decide(asked(held.values, names))
           : decide(asked(held.values, names), misplaced);
-      if (toStore === undefined) return { kind: 'unchanged' };
+      if (toStore === undefined) return { kind: 'unchanged', stored: capture(held) };
       told.push(toStore);
       const named = [...Object.keys(toStore.set), ...toStore.reset];
       const stray = (held.misplaced ?? []).filter((name) => !named.includes(name));
@@ -52,7 +60,7 @@ function storeHolding(initial: StoredSettings) {
         ),
         ...(stray.length === 0 ? {} : { misplaced: stray }),
       };
-      return { kind: 'stored' };
+      return { kind: 'stored', stored: capture(held) };
     },
   };
   return { store, held: () => held, told: () => told };

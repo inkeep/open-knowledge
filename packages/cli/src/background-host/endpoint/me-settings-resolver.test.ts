@@ -123,7 +123,7 @@ describe('what goes up from this computer at a sign-in', () => {
     expect(settingsToSendUp(account(everyDefault(true)), here(withoutWordWrap))).toEqual({});
   });
 
-  test('nothing goes up from a settings file here that cannot be parsed, nor to an account whose stored settings cannot be read', () => {
+  test('nothing goes up from a settings file here that cannot be parsed, nor to an account whose settings cannot be changed', () => {
     expect(settingsToSendUp(account(everyDefault(true)), here(everyDefault(false)))).toEqual({});
     expect(
       settingsToSendUp(

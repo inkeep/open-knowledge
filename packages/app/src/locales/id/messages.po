@@ -3467,6 +3467,9 @@ msgstr "Periksa ejaan saat mengetik"
 msgid "Check that you opened the complete link from the invitation email. If it still does not open, ask the person who invited you to send a new one."
 msgstr "Pastikan Anda membuka tautan lengkap dari email undangan. Jika masih tidak terbuka, minta orang yang mengundang Anda untuk mengirim undangan baru."
 
+msgid "Check the Git operation or branch in this folder."
+msgstr "Periksa operasi atau cabang Git di folder ini."
+
 msgid "Check the latest message before saving your changes again."
 msgstr "Periksa pesan terbaru sebelum menyimpan perubahan Anda lagi."
 
@@ -6765,6 +6768,9 @@ msgstr "Perbaiki tautan yang tersisa secara manual."
 
 msgid "Fix the repository's ownership or mark it safe in Git after checking that you trust it."
 msgstr "Perbaiki kepemilikan repositori atau tandai sebagai aman di Git setelah memastikan Anda memercayainya."
+
+msgid "Fix the settings file before making this change."
+msgstr "Perbaiki file pengaturan sebelum melakukan perubahan ini."
 
 msgid "Fixed folder in content root"
 msgstr "Folder tetap di akar konten"

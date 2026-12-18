@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { brainSettingsCopyPath } from '@inkeep/openknowledge-core/brain-discovery';
 import type { FolderSyncHold } from '@inkeep/openknowledge-server';
+import { brainSettingsHandlers } from '@inkeep/openknowledge-server/brain-public-api';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { folderBrainSettings } from './folder-brain-settings.ts';
 
@@ -32,6 +33,7 @@ const OFF_BRANCH: FolderSyncHold = {
 const CHECKING_OUT: FolderSyncHold = {
   pause: { kind: 'busy', path: '', lockedBranch: 'main', checkedOutBranch: 'main' },
   description: 'Git is changing files in this folder',
+  clearsByItself: true,
 };
 
 let root: string;
@@ -71,6 +73,71 @@ test('a read while Git is checking out a branch comes from the saved copy', asyn
   await writeFile(settingsFile(), ON_OTHER);
   const service = folderBrainSettings(folder, lockedFolder({ short: CHECKING_OUT }));
   expect(await service.value(SETTING)).toBe('./media');
+});
+
+test.each([false, true])(
+  'a settings GET keeps the value and edit decision together when a Git hold changes from %s',
+  async (held) => {
+    await writeFile(settingsFile(), ON_OTHER);
+    const state: FolderState = held ? { long: OFF_BRANCH } : {};
+    const branch = lockedFolder(state);
+    const { host } = folderBrainSettings(folder, branch);
+    const { get } = brainSettingsHandlers(host);
+    const context = {
+      request: new Request('http://localhost/v1/brains/local/settings'),
+      actor: {},
+    };
+    const live = {
+      value: './other-media',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    };
+    const saved = {
+      value: './media',
+      capabilities: { change: { allowed: false, reasons: ['git_operation_in_progress'] } },
+    };
+    const crossing = get({ context });
+    if (held) delete state.long;
+    else state.long = OFF_BRANCH;
+    expect((await crossing).settings[SETTING]).toMatchObject(held ? saved : live);
+    expect((await get({ context })).settings[SETTING]).toMatchObject(held ? live : saved);
+  },
+);
+
+test('a settings GET while Git is checking out a branch reads the saved copy and keeps the setting editable', async () => {
+  await writeFile(settingsFile(), ON_OTHER);
+  const { host } = folderBrainSettings(folder, lockedFolder({ short: CHECKING_OUT }));
+  const { get } = brainSettingsHandlers(host);
+  const answer = await get({
+    context: { request: new Request('http://localhost/v1/brains/local/settings'), actor: {} },
+  });
+  expect(answer.settings[SETTING]).toMatchObject({
+    value: './media',
+    capabilities: { change: { allowed: true, reasons: [] } },
+  });
+});
+
+test('a settings GET keeps a lasting hold blocked even if the hold clears immediately after the read check', async () => {
+  await writeFile(settingsFile(), ON_OTHER);
+  let held: FolderSyncHold | undefined = OFF_BRANCH;
+  const branch = {
+    heldNow: () => {
+      const current = held;
+      held = undefined;
+      return current;
+    },
+    now: () => held,
+    settled: async () => held,
+    written: () => undefined,
+  };
+  const { host } = folderBrainSettings(folder, branch);
+  const { get } = brainSettingsHandlers(host);
+  const answer = await get({
+    context: { request: new Request('http://localhost/v1/brains/local/settings'), actor: {} },
+  });
+  expect(answer.settings[SETTING]).toMatchObject({
+    value: './media',
+    capabilities: { change: { allowed: false, reasons: ['git_operation_in_progress'] } },
+  });
 });
 
 test('a settings change refused when the folder leaves its branch after the entry check leaves the file as it is', async () => {

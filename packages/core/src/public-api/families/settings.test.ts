@@ -2,6 +2,7 @@ import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { describe, expect, test } from 'vitest';
 import { storedSettingsFromText } from '../../settings/brain-file.ts';
 import { BRAIN_SETTINGS } from '../../settings/list.ts';
+import { readBrainSettingsAnswer } from '../../settings/public-readings.ts';
 import {
   createSettingsReader,
   createSettingsService,
@@ -9,10 +10,14 @@ import {
   type StoredSettings,
 } from '../../settings/service.ts';
 import { publicApiContract } from '../contract.ts';
+import { brainSettingsAnswer } from '../setting-answers.ts';
 
 const { get, update } = publicApiContract.brains.settings;
 const BRAIN = '00000000-0000-4000-8000-000000000000';
 const FILE = '/brains/notes/.openknowledge/config.yml';
+const fileProblem = { file: FILE, message: 'Invalid YAML', line: 3, column: 3 };
+const blocked = { change: { allowed: false, reasons: ['settings_unreadable'] } };
+const fallback = { value: 'on', source: 'unreadable', capabilities: blocked };
 
 function accepted(schema: StandardSchemaV1 | undefined, value: unknown): boolean {
   if (schema === undefined) throw new Error('the operation declares no schema');
@@ -22,7 +27,10 @@ function accepted(schema: StandardSchemaV1 | undefined, value: unknown): boolean
 }
 
 function staticStore(stored: StoredSettings): SettingsStore {
-  return { load: async () => stored, apply: async () => ({ kind: 'stored' }) };
+  return {
+    load: async () => stored,
+    apply: async () => (stored.kind === 'unreadable' ? stored : { kind: 'unchanged', stored }),
+  };
 }
 
 describe("a brain's settings on the wire", () => {
@@ -116,10 +124,86 @@ describe("a brain's settings on the wire", () => {
         },
       },
     ],
-  ])('the answer for %s is a valid answer of the read and of the change', async (_case, stored) => {
-    const service = createSettingsService({ settings: BRAIN_SETTINGS, store: staticStore(stored) });
-    const answer = JSON.parse(JSON.stringify(await service.read({ canChange: true })));
-    expect(accepted(get['~orpc'].outputSchemas?.[0], answer)).toBe(true);
-    expect(accepted(update['~orpc'].outputSchemas?.[0], answer)).toBe(true);
+  ])(
+    'the answer for %s validates for GET and only readable values validate for PATCH',
+    async (_case, stored) => {
+      const service = createSettingsService({
+        settings: BRAIN_SETTINGS,
+        store: staticStore(stored),
+      });
+      const answer = brainSettingsAnswer(await service.read({ canChange: true }), {
+        kind: 'local',
+        gitHeld: false,
+      });
+      expect(accepted(get['~orpc'].outputSchemas?.[0], answer)).toBe(true);
+      expect(accepted(update['~orpc'].outputSchemas?.[0], answer)).toBe(stored.kind === 'stored');
+      const warnings = [{ code: 'capacity_near_full', detail: 'Storage is nearly full.' }];
+      expect(accepted(update['~orpc'].outputSchemas?.[0], { ...answer, warnings })).toBe(
+        stored.kind === 'stored',
+      );
+    },
+  );
+
+  test('the client keeps one file diagnostic and projects read-only values for supported rows', () => {
+    const answer = {
+      settings: { 'validation.links': fallback, 'future.setting': {} },
+      unreadable: { ...fileProblem, detail: 'New diagnostic field' },
+    };
+    expect(readBrainSettingsAnswer(BRAIN_SETTINGS, answer)).toEqual({
+      settings: {
+        'validation.links': {
+          value: 'on',
+          source: 'default',
+          canChange: false,
+          changeBlocked: null,
+        },
+      },
+      unreadable: fileProblem,
+    });
+  });
+
+  test.each([
+    ['a fallback without a file error', undefined, { ...fallback, problem: fileProblem }],
+    ['a saved source for an unreadable file', fileProblem, { ...fallback, source: 'chosen' }],
+    ['both a group and a file error', fileProblem, { ...fallback, problem: fileProblem }],
+    [
+      'a missing file reason',
+      fileProblem,
+      {
+        ...fallback,
+        capabilities: { change: { allowed: false, reasons: ['git_operation_in_progress'] } },
+      },
+    ],
+  ])('GET and the client reject %s', (_case, unreadable, row) => {
+    const answer = { settings: { 'validation.links': row }, unreadable };
+    expect(accepted(get['~orpc'].outputSchemas?.[0], answer)).toBe(false);
+    expect(readBrainSettingsAnswer(BRAIN_SETTINGS, answer)).toBeUndefined();
+  });
+
+  test('a blocked setting needs its own problem and an editable setting has none', () => {
+    const problem = { file: FILE, message: 'Fix the alias', line: 2, column: 1 };
+    const row = { value: 'off', source: 'chosen' };
+    const accepts = (allowed: boolean, location: typeof problem | undefined) => {
+      const answer = {
+        settings: {
+          'validation.links': {
+            ...row,
+            capabilities: { change: { allowed, reasons: allowed ? [] : ['settings_unreadable'] } },
+            problem: location,
+          },
+        },
+      };
+      const acceptedByGet = accepted(get['~orpc'].outputSchemas?.[0], answer);
+      const warnings = [{ code: 'capacity_near_full', detail: 'Storage is nearly full.' }];
+      expect(accepted(update['~orpc'].outputSchemas?.[0], { ...answer, warnings })).toBe(
+        acceptedByGet,
+      );
+      expect(readBrainSettingsAnswer(BRAIN_SETTINGS, answer) !== undefined).toBe(acceptedByGet);
+      return acceptedByGet;
+    };
+    expect(accepts(true, undefined)).toBe(true);
+    expect(accepts(false, problem)).toBe(true);
+    expect(accepts(true, problem)).toBe(false);
+    expect(accepts(false, undefined)).toBe(false);
   });
 });

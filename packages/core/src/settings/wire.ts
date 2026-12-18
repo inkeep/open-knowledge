@@ -35,7 +35,7 @@ export const SETTINGS_UNREADABLE_REFUSAL = {
   reasons: { settings_unreadable: SETTINGS_UNREADABLE_CHANGE_DESCRIPTION },
 } as const;
 
-const SettingsFileProblemSchema = z
+export const SettingsFileProblemSchema = z
   .strictObject({
     message: z.string().meta({
       description:
@@ -78,19 +78,25 @@ const ReceivedFileProblemSchema = SettingsFileProblemSchema.extend({
   column: placeKnownOrNull,
 });
 
-export interface SettingReading<Value> {
+export interface SettingReading<Value, Source extends SettingSource = SettingSource> {
   readonly value: Value;
-  readonly source: SettingSource;
+  readonly source: Source;
   readonly canChange: boolean;
   readonly changeBlocked: z.infer<typeof ChangeBlockedSchema>;
 }
 
-export type SettingsReadings<L extends SettingsList> = {
-  readonly [E in L[number] as E['name']]: SettingReading<z.output<E['schema']>>;
+export type SettingsReadings<
+  L extends SettingsList,
+  Source extends SettingSource = SettingSource,
+> = {
+  readonly [E in L[number] as E['name']]: SettingReading<z.output<E['schema']>, Source>;
 };
 
-export interface SettingsAnswer<L extends SettingsList> {
-  readonly settings: SettingsReadings<L>;
+export interface SettingsAnswer<
+  L extends SettingsList,
+  Source extends SettingSource = SettingSource,
+> {
+  readonly settings: SettingsReadings<L, Source>;
   readonly unreadable?: UnreadableSettings;
 }
 
@@ -99,7 +105,7 @@ type AnswerSchema<E extends SettingEntry> =
 
 const VALUE_IN_EFFECT = { description: 'Active value for this setting.' } as const;
 
-function answerSchema<E extends SettingEntry>(entry: E): AnswerSchema<E> {
+export function answerSchema<E extends SettingEntry>(entry: E): AnswerSchema<E> {
   return (entry.answer?.(VALUE_IN_EFFECT) ?? entry.schema.meta(VALUE_IN_EFFECT)) as AnswerSchema<E>;
 }
 

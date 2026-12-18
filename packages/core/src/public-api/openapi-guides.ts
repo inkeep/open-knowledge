@@ -163,7 +163,7 @@ export const GUIDES = {
           '- `NOT_FOUND` names what is missing in `data.resource`, such as `brain`, `document`, `asset`, `version`, `folder`, `workspace`, `invitation`, `member` or `import`.',
           `- An HTTP-kind code also carries \`data.type\`: \`urn:openknowledge:error:\` followed by the most specific name from the [error list](${ERROR_PAGES_URL}) the answer supports, such as \`document-not-found\` for a missing document. A cause code carries no \`data.type\`.`,
           '- `data.reason` appears only where released apps read it: `client-outdated` on a `409 CONFLICT`, and `upgrade_required` on `UPGRADE_REQUIRED`.',
-          '- `data.reasons` appears only when an action that a resource reports in `capabilities` was refused. It is the action’s full `reasons` list, the same as `capabilities.<action>.reasons`, and its first entry is the code in lowercase.',
+          '- `data.reasons` appears only when an action that a resource reports in `capabilities` was refused. It is the action’s full `reasons` list, the same as `capabilities.<action>.reasons`, and its first entry is the code in lowercase. The local server refuses settings reads and writes from an unapproved origin with `403 INVALID_ORIGIN` before routing. A Git hold can block a folder settings write with `409 GIT_OPERATION_IN_PROGRESS`. Both refusals omit `data.reasons`.',
           '- `message` describes the error in English for developers. Use `code` to choose a message for users.',
           '- Handle a code your client does not recognize by its HTTP status, and retry it only if the response includes `Retry-After`.',
         ].join('\n'),
@@ -203,7 +203,7 @@ export const GUIDES = {
         '### Other errors',
         [
           '- **Wrong account.** See [Accounts and brains](#tag/accounts-and-brains) for `PRINCIPAL_MISMATCH`.',
-          '- **Unreadable settings.** If the server cannot read the stored account settings, it returns `SETTINGS_UNREADABLE`. Retrying won’t help. Unreadable themes appear under `unusable` with reason `invalid`. Reading one returns `409`.',
+          '- **Unreadable settings.** When `409 SETTINGS_UNREADABLE` carries `data.location`, fix the settings file there. Unreadable Cloud themes appear under `unusable` with reason `invalid`. Reading one returns `409` without `data.location`. Contact support@openknowledge.com for help with the theme.',
           '- **Invalid agent headers.** An invalid session ID, session name or connection type returns `AGENT_HEADER_INVALID`. Check `data.field` for the header name and the message for the cause. [Request headers](#tag/request-headers) lists every header.',
         ].join('\n'),
         '### File transfer',
@@ -359,7 +359,7 @@ export const GUIDES = {
         'See `/v1/local/openapi.json` for local-only operations.',
         '### Local errors',
         [
-          '- A settings or brain configuration request can return `409` if `.openknowledge/config.yml` is invalid. Check the error message for the key or YAML line and column.',
+          '- For `409 SETTINGS_UNREADABLE` on a local settings change, fix the file at `data.location` when it is given. A brain read reports a blocked group in the affected setting’s `problem` and a whole-file error in `unreadable`.',
           '- A `503` can mean the server couldn’t read or write the configuration file. Check the message for the file name and error code.',
           '- `499 CLIENT_CLOSED_REQUEST` means the client closed the connection.',
         ].join('\n'),

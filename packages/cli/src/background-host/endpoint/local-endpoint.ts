@@ -54,6 +54,7 @@ import {
   type LocalEndpointValue,
   makeLocalEndpointCertificate,
 } from '@inkeep/openknowledge-core/server';
+import type { UnreadableSettings } from '@inkeep/openknowledge-core/settings';
 import type {
   BrainDeleteRefusal,
   BrainDeleteRequest,
@@ -837,8 +838,16 @@ async function answerMySettingsRead(
   else answerJson(response, read.settings);
 }
 
-function answerSettingsUnreadable(response: EndpointResponse, message: string): void {
-  answerEnvelope(response, publicApiErrorEnvelope('SETTINGS_UNREADABLE', message));
+function answerSettingsUnreadable(
+  response: EndpointResponse,
+  { message, file, line, column }: UnreadableSettings,
+): void {
+  answerEnvelope(
+    response,
+    publicApiErrorEnvelope('SETTINGS_UNREADABLE', message, undefined, {
+      location: { file, line, column },
+    }),
+  );
 }
 
 function answerMySettingsChanged(
@@ -854,7 +863,7 @@ function answerMySettingsChanged(
       answerInvalidChange(response, changed.issues);
       return;
     case 'unreadable':
-      answerSettingsUnreadable(response, changed.message);
+      answerSettingsUnreadable(response, changed.unreadable);
       return;
     case 'state':
       answerOwnState(response, changed.state, event);
@@ -1008,7 +1017,7 @@ async function answerDeviceSettingsChange(
       answerInvalidChange(response, outcome.issues);
       return;
     case 'unreadable':
-      answerSettingsUnreadable(response, outcome.unreadable.message);
+      answerSettingsUnreadable(response, outcome.unreadable);
       return;
     default:
       outcome satisfies never;

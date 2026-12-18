@@ -75,6 +75,7 @@ export type CapabilityReasonsLeaveOutTheUnavailableKind = Expect<
   Equal<
     CapabilityReason,
     | ReasonOf<'brain'>
+    | ReasonOf<'brainSetting'>
     | ReasonOf<'document'>
     | ReasonOf<'brainRefusal'>
     | ReasonOf<'workspace'>

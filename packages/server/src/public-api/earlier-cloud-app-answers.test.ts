@@ -168,34 +168,19 @@ describe('brain replies for Cloud desktop builds at or before 0.90.0-cloud.29240
     ]);
   });
 
-  test('every setting leaves out a null changeBlocked', async () => {
-    const answer = await answerTo(RELEASED_CLOUD_DESKTOP, 'brains_settings_get', {
-      settings: {
-        'validation.links': {
-          value: 'off',
-          source: 'chosen',
-          canChange: true,
-          changeBlocked: null,
-        },
-        'content.attachmentFolderPath': {
-          value: './{{filename}}.assets',
-          source: 'default',
-          canChange: true,
-          changeBlocked: null,
-        },
-      },
-    });
-    expect(answer).toStrictEqual({
-      settings: {
-        'validation.links': { value: 'off', source: 'chosen', canChange: true },
-        'content.attachmentFolderPath': {
-          value: './{{filename}}.assets',
-          source: 'default',
-          canChange: true,
-        },
-      },
-    });
-  });
+  test.each(['me_settings_get', 'me_settings_update'] as const)(
+    '%s omits a null saved theme author',
+    async (operation) => {
+      const answer = await answerTo(RELEASED_CLOUD_DESKTOP, operation, {
+        settings: {},
+        savedThemesInUse: [{ scheme: { name: 'Ocean', author: null } }],
+      });
+      expect(answer).toStrictEqual({
+        settings: {},
+        savedThemesInUse: [{ scheme: { name: 'Ocean' } }],
+      });
+    },
+  );
 
   test('a restore that recorded no summary leaves summary out', async () => {
     expect(

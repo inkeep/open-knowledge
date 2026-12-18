@@ -3,6 +3,7 @@ import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'nod
 import { join } from 'node:path';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { attachNodeBrain, startNodeBrain } from '@inkeep/openknowledge-node-sqlite-host';
+import { BRAIN_MCP_CONTRACT } from '@inkeep/openknowledge-server/brain-mcp';
 
 export async function serveBrain(
   directory: string,
@@ -55,7 +56,7 @@ export async function serveBrain(
       }
       response
         .writeHead(readinessStatus, {
-          'openknowledge-brain-contract': '1',
+          'openknowledge-brain-contract': BRAIN_MCP_CONTRACT,
           'openknowledge-brain-id': brainId,
         })
         .end();
@@ -96,7 +97,7 @@ export async function serveBrain(
         respond = () =>
           response
             .writeHead(readinessStatus ?? 503, {
-              'openknowledge-brain-contract': '1',
+              'openknowledge-brain-contract': BRAIN_MCP_CONTRACT,
               'openknowledge-brain-id': brainId,
             })
             .end();

@@ -22,11 +22,8 @@ import type {
   SaveFileResult,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { parseCloudBrainId, parseCloudServer } from '@inkeep/openknowledge-core/names';
-import {
-  BRAIN_SETTINGS,
-  createSettingsService,
-  type SettingsStore,
-} from '@inkeep/openknowledge-core/settings';
+import { brainSettingsAnswer } from '@inkeep/openknowledge-core/public-api';
+import { BRAIN_SETTINGS, createSettingsReader } from '@inkeep/openknowledge-core/settings';
 import { _resetAppliedWindowView, noteAppliedReport } from '@/lib/applied-window-report';
 import { _resetAssetUploadStatus } from '@/lib/asset-upload-status';
 import { setBrowserBrainEntryAccess } from '@/lib/brain-capabilities';
@@ -113,11 +110,6 @@ function forgetAssetLinks(): void {
   });
 }
 
-const NO_BRAIN_SETTINGS: SettingsStore = {
-  load: async () => ({ kind: 'stored', values: {}, misplaced: [] }),
-  apply: async () => ({ kind: 'unchanged' }),
-};
-
 export function answerAsAnEmptyCloudBrain(
   endpoint: LocalEndpointStandIn,
   assetLinkFor: (path: string) => string = (path) => `${DESKTOP_CLOUD_ASSET_LINKS}${path}`,
@@ -128,9 +120,15 @@ export function answerAsAnEmptyCloudBrain(
     etag: null,
     hostAliases: {},
   }));
-  endpoint.answerCloud('brains.settings.get', () =>
-    createSettingsService({ settings: BRAIN_SETTINGS, store: NO_BRAIN_SETTINGS }).read({
-      canChange: true,
+  const settings = createSettingsReader({
+    settings: BRAIN_SETTINGS,
+    source: { load: async () => ({ kind: 'stored', values: {} }) },
+  });
+  endpoint.answerCloud('brains.settings.get', async () =>
+    brainSettingsAnswer(await settings.read({ canChange: true }), {
+      kind: 'role',
+      role: 'editor',
+      workspaceReadOnly: false,
     }),
   );
   endpoint.answerCloud('brains.files.list', () => ({

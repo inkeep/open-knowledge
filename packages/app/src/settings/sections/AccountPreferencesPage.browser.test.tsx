@@ -1,6 +1,8 @@
+import { accountSettingsRows } from '@inkeep/openknowledge-core/public-api';
 import type { AccountSettingsList, SettingsReadings } from '@inkeep/openknowledge-core/settings';
 import { screen, within } from '@testing-library/react';
 import { expect, onTestFinished, test, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { toast } from '@/lib/toast';
 import {
   openPersonalSettingsPage,
@@ -27,7 +29,7 @@ test.each(PERSONAL_PAGE_HOSTS)(
   '%s shows the four personal settings and changes only the picked setting',
   async (host) => {
     const h = await openPersonalSettingsPage(host, VALUES);
-    await expect.element(await screen.findByRole('radio', { name: 'Claro' })).toBeChecked();
+    await expect.element(page.getByRole('radio', { name: 'Claro', exact: true })).toBeChecked();
     await expect
       .element(await screen.findByRole('combobox', { name: 'Idioma' }))
       .toMatchTextContent('español');
@@ -38,8 +40,7 @@ test.each(PERSONAL_PAGE_HOSTS)(
       .element(await screen.findByRole('switch', { name: 'Pestañas de vista previa' }))
       .toBeChecked();
     await expect.element(await screen.findByText('Se sincroniza con tu cuenta.')).toBeVisible();
-    const page = screen.getByRole('main');
-    const sections = within(page).getAllByRole('region');
+    const sections = within(screen.getByRole('main')).getAllByRole('region');
     expect(sections).toHaveLength(3);
     expect(sections[1]).toHaveAccessibleName('Idioma');
     expect(sections[2]).toHaveAccessibleName('Editor');
@@ -93,13 +94,27 @@ test.each(PERSONAL_PAGE_HOSTS)(
     await expect
       .element(await screen.findByRole('combobox', { name: 'Idioma' }))
       .toMatchTextContent('español');
-    h.setRead((answer) => ({
-      ...answer,
-      settings: {
-        ...answer.settings,
-        'appearance.language': { ...answer.settings['appearance.language'], canChange: false },
-      },
-    }));
+    if (host === 'Cloud web') {
+      const answer = await h.fake.accountSettings();
+      const settings = accountSettingsRows(answer);
+      h.fake.replaceEveryAnswer('me.settings.get', {
+        savedThemesInUse: [],
+        settings: {
+          ...settings,
+          'appearance.language': {
+            ...settings['appearance.language'],
+            capabilities: { change: { allowed: false, reasons: ['future_reason'] } },
+          },
+        },
+      });
+    } else
+      h.setRead((answer) => ({
+        ...answer,
+        settings: {
+          ...answer.settings,
+          'appearance.language': { ...answer.settings['appearance.language'], canChange: false },
+        },
+      }));
     await h.refresh();
     await expect
       .element(await screen.findByRole('group', { name: 'Idioma' }))
@@ -160,7 +175,7 @@ test.each(PERSONAL_PAGE_HOSTS)(
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByRole('switch')).toHaveAccessibleName("Follow the agent's edits");
-    h.setRead((answer) => answer);
+    if (host === 'desktop') h.setRead((answer) => answer);
     await h.refresh();
     await expect.element(await screen.findByRole('radio', { name: 'Dark' })).toBeChecked();
     await expect.element(await screen.findByRole('combobox', { name: 'Language' })).toBeVisible();

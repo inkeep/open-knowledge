@@ -28,9 +28,9 @@ export function personalSettingsStandIn(
         unreadable === undefined
           ? store.load(names)
           : Promise.resolve({ kind: 'unreadable', unreadable }),
-      apply: (names, decide) =>
+      apply: (names, decide, snapshot) =>
         unreadable === undefined
-          ? store.apply(names, decide)
+          ? store.apply(names, decide, snapshot)
           : Promise.resolve({ kind: 'unreadable', unreadable }),
     },
   });
@@ -66,7 +66,7 @@ export function personalSettingsStandIn(
       return new Response(error.body, { status: error.status, headers: error.headers });
     },
     set: async (set: StoredValues) => {
-      await store.apply(Object.keys(set), () => ({ set, reset: [] }));
+      await store.apply(Object.keys(set), () => ({ set, reset: [] }), Object.keys(set));
     },
     setUnreadable: (next: UnreadableSettings | undefined) => {
       unreadable = next;

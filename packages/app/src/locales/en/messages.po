@@ -3467,6 +3467,9 @@ msgstr "Check spelling while typing"
 msgid "Check that you opened the complete link from the invitation email. If it still does not open, ask the person who invited you to send a new one."
 msgstr "Check that you opened the complete link from the invitation email. If it still does not open, ask the person who invited you to send a new one."
 
+msgid "Check the Git operation or branch in this folder."
+msgstr "Check the Git operation or branch in this folder."
+
 msgid "Check the latest message before saving your changes again."
 msgstr "Check the latest message before saving your changes again."
 
@@ -6765,6 +6768,9 @@ msgstr "Fix the remaining links by hand."
 
 msgid "Fix the repository's ownership or mark it safe in Git after checking that you trust it."
 msgstr "Fix the repository's ownership or mark it safe in Git after checking that you trust it."
+
+msgid "Fix the settings file before making this change."
+msgstr "Fix the settings file before making this change."
 
 msgid "Fixed folder in content root"
 msgstr "Fixed folder in content root"

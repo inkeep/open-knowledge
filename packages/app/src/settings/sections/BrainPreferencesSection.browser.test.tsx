@@ -737,10 +737,13 @@ const BLOCKED_BY_THE_FILE = {
 };
 
 function servedWithUnrecognizedLevel(canChange: boolean, level: object = {}) {
+  const capabilities = {
+    change: { allowed: canChange, reasons: canChange ? [] : ['insufficient_role'] },
+  };
   return {
     settings: {
-      [LINKS]: { value: 'errors-only', source: 'chosen', canChange, ...level },
-      [FOLDER_PATH]: { value: './{{filename}}.assets', source: 'default', canChange },
+      [LINKS]: { value: 'errors-only', source: 'chosen', capabilities, ...level },
+      [FOLDER_PATH]: { value: './{{filename}}.assets', source: 'default', capabilities },
     },
   };
 }
@@ -813,8 +816,8 @@ describe('A saved level this version does not recognize', () => {
     {
       reason: 'the settings file blocks changing the level',
       served: servedWithUnrecognizedLevel(false, {
-        canChange: true,
-        changeBlocked: BLOCKED_BY_THE_FILE,
+        capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+        problem: BLOCKED_BY_THE_FILE,
       }),
     },
   ])('leaves the row out when $reason', async ({ served }) => {
@@ -1125,15 +1128,19 @@ describe('A settings file that cannot be read', () => {
         [LINKS]: {
           value: 'off',
           source: 'chosen',
-          canChange: true,
-          changeBlocked: {
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          problem: {
             message: 'The validation group is an alias',
             file: SETTINGS_FILE,
             line: 4,
             column: 1,
           },
         },
-        [FOLDER_PATH]: { value: './{{filename}}.assets', source: 'default', canChange: true },
+        [FOLDER_PATH]: {
+          value: './{{filename}}.assets',
+          source: 'default',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
       },
     });
     act(() => invalidateChannelResources(['settings']));
@@ -1153,15 +1160,19 @@ describe('A settings file that cannot be read', () => {
         [LINKS]: {
           value: 'on',
           source: 'unusable',
-          canChange: true,
-          changeBlocked: {
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          problem: {
             message: 'The validation group holds a value',
             file: SETTINGS_FILE,
             line: 2,
             column: 1,
           },
         },
-        [FOLDER_PATH]: { value: './{{filename}}.assets', source: 'default', canChange: true },
+        [FOLDER_PATH]: {
+          value: './{{filename}}.assets',
+          source: 'default',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
       },
     });
     h.fake.failNext('brains.settings.update', { status: 409, code: 'SETTINGS_UNREADABLE' });
@@ -1238,12 +1249,16 @@ describe('Attachment folder rows', () => {
   function blockFolderOnNextSave(h: SettingsSectionHarness) {
     h.fake.replaceEveryAnswer('brains.settings.get', {
       settings: {
-        [LINKS]: { value: 'on', source: 'default', canChange: true },
+        [LINKS]: {
+          value: 'on',
+          source: 'default',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
         [FOLDER_PATH]: {
           value: './assets',
           source: 'chosen',
-          canChange: true,
-          changeBlocked: {
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          problem: {
             file: SETTINGS_FILE,
             line: 3,
             column: 1,

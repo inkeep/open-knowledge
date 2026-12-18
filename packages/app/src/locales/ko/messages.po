@@ -3467,6 +3467,9 @@ msgstr "입력하는 동안 맞춤법 검사"
 msgid "Check that you opened the complete link from the invitation email. If it still does not open, ask the person who invited you to send a new one."
 msgstr "초대 이메일의 전체 링크를 열었는지 확인하세요. 그래도 열리지 않으면 초대한 사람에게 새 초대를 보내 달라고 요청하세요."
 
+msgid "Check the Git operation or branch in this folder."
+msgstr "이 폴더의 Git 작업 또는 브랜치를 확인하세요."
+
 msgid "Check the latest message before saving your changes again."
 msgstr "변경 사항을 다시 저장하기 전에 최신 메시지를 확인하세요."
 
@@ -6765,6 +6768,9 @@ msgstr "남은 링크를 직접 수정하세요."
 
 msgid "Fix the repository's ownership or mark it safe in Git after checking that you trust it."
 msgstr "저장소의 소유권을 수정하거나 신뢰할 수 있는지 확인한 후 Git에서 안전한 저장소로 표시하세요."
+
+msgid "Fix the settings file before making this change."
+msgstr "변경하기 전에 설정 파일을 수정하세요."
 
 msgid "Fixed folder in content root"
 msgstr "콘텐츠 루트의 고정 폴더"

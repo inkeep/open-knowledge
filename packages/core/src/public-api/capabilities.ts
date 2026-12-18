@@ -3,6 +3,7 @@ import { WORKSPACE_ROLES } from '../public-api-values.ts';
 import {
   BRAIN_ACTION_REGISTRY,
   BRAIN_REFUSAL_ONLY_ACTIONS,
+  editBrain,
   UNREPORTED_BRAIN_PERMISSIONS,
 } from './brain/actions.ts';
 import type { AnyBrainActionEntry, BrainBlockingRule, BrainRule } from './brain/define.ts';
@@ -191,6 +192,43 @@ export function brainActionReasons(
   return inReasonOrder(
     new Set(actions.flatMap((action) => gateReasons(inputs, BRAIN_ACTION_GATES[action]))),
   );
+}
+
+const changeSetting = { change: 'Whether you can set or reset this setting now.' };
+
+export const BrainSettingCapabilitiesSchema = capabilityObjectSchema({
+  id: 'BrainSetting',
+  subject: 'with this setting',
+  actions: changeSetting,
+  reasonsFor: () => reasonsCarriedBy('brainSetting'),
+  reasons: reasonMeanings('brainSetting'),
+});
+
+export const AccountSettingCapabilitiesSchema = capabilityObjectSchema({
+  id: 'AccountSetting',
+  subject: 'with this setting',
+  actions: changeSetting,
+  reasonsFor: () => [],
+  reasons: {},
+});
+
+export type BrainSettingAccess =
+  | { readonly kind: 'role'; readonly role: BrainRole; readonly workspaceReadOnly: boolean }
+  | { readonly kind: 'local'; readonly gitHeld: boolean }
+  | { readonly kind: 'admitted' };
+
+export function brainSettingCapabilities(
+  facts: BrainSettingAccess & { readonly settingBlocked: boolean },
+) {
+  const blocked = new Set<ReasonOf<'brainSetting'> | KnownBrainCapabilityReason>();
+  if (facts.kind === 'role') {
+    for (const reason of brainActionReasons(facts, [editBrain.name])) blocked.add(reason);
+  } else if (facts.kind === 'local' && facts.gitHeld) {
+    blocked.add('git_operation_in_progress');
+  }
+  if (facts.settingBlocked) blocked.add('settings_unreadable');
+  const reasons = inReasonOrder(blocked);
+  return { change: { allowed: reasons.length === 0, reasons } };
 }
 
 function isReportedBrainPermission(

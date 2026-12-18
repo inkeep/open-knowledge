@@ -29,7 +29,7 @@ import {
 import { publishAccountSettings } from '@/lib/account-settings-publications';
 import { APP_CONNECTION_TYPE } from '@/lib/client-version';
 import { type PageRequest, walkEveryPage } from '../page-walk';
-import { decodeSettingsResponse } from '../settings-reads';
+import { decodeAccountSettingsResponse, decodeSettingsResponse } from '../settings-reads';
 import type { Clients, CloudFetch } from './clients';
 
 export class ThemeListIncomplete extends Error {
@@ -97,10 +97,20 @@ export class PersonalSettingsSignedOut extends Error {
 const READ = 'me.settings.get';
 const CHANGE = 'me.settings.update';
 
-function decode(procedure: string, answer: unknown): PersonalSettingsReading {
-  const reading = decodeSettingsResponse(ACCOUNT_SETTINGS, answer, procedure);
+function decode(
+  host: 'web' | 'desktop',
+  procedure: string,
+  answer: unknown,
+): PersonalSettingsReading {
+  const reading =
+    host === 'web'
+      ? decodeAccountSettingsResponse(answer, procedure)
+      : decodeSettingsResponse(ACCOUNT_SETTINGS, answer, procedure);
   const mark = CloudUnreachableSchema.safeParse(
-    typeof answer === 'object' && answer !== null && 'cloudUnreachable' in answer
+    host === 'desktop' &&
+      typeof answer === 'object' &&
+      answer !== null &&
+      'cloudUnreachable' in answer
       ? answer.cloudUnreachable
       : undefined,
   );
@@ -174,9 +184,9 @@ export function createDesktopPersonalSettingsClient(
   const closingPage = connect(closingPageSend);
   return {
     host: 'desktop',
-    read: async (signal) => decode(READ, await api.get(undefined, { signal })),
+    read: async (signal) => decode('desktop', READ, await api.get(undefined, { signal })),
     change: async (change, closing) =>
-      decode(CHANGE, await (closing ? closingPage : api).update(change)),
+      decode('desktop', CHANGE, await (closing ? closingPage : api).update(change)),
     listThemes: (signal) =>
       readEveryThemePage(
         async (input) =>
@@ -235,7 +245,7 @@ export function personalSettingsClient(
     read: async (signal) => {
       const number = ++startedReads;
       try {
-        const reading = decode(READ, await api.me.settings.get(undefined, { signal }));
+        const reading = decode('web', READ, await api.me.settings.get(undefined, { signal }));
         if (number > rememberAfter) {
           remember(reading);
           rememberAfter = number;
@@ -257,6 +267,7 @@ export function personalSettingsClient(
     change: async (change, closing) => {
       const before = held;
       const reading = decode(
+        'web',
         CHANGE,
         await recognizeCloudSignOut((closing ? closingPage : api).me.settings.update(change)),
       );

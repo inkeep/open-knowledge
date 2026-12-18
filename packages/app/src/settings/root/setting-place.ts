@@ -1,11 +1,10 @@
 import { accountKey } from '@inkeep/openknowledge-core/names';
-import {
-  type AccountSettingsList,
-  BRAIN_SETTINGS,
-  type BrainSettingsList,
-  type DeviceBrainSettingsList,
-  type DeviceSettingsList,
-  type SettingsChange,
+import type {
+  AccountSettingsList,
+  BrainSettingsList,
+  DeviceBrainSettingsList,
+  DeviceSettingsList,
+  SettingsChange,
 } from '@inkeep/openknowledge-core/settings';
 import { hashKey, type QueryClient } from '@tanstack/react-query';
 import { publishAccountSettings } from '@/lib/account-settings-publications';
@@ -16,7 +15,7 @@ import {
 } from '@/lib/data/clients/personal-settings-client';
 import { SIGNED_IN_SESSION_KEY } from '@/lib/data/query-roots';
 import { readAgain } from '@/lib/data/read-again';
-import { decodeSettingsResponse } from '@/lib/data/settings-reads';
+import { decodeBrainSettingsResponse } from '@/lib/data/settings-reads';
 import {
   classifySettingsChangeFailure,
   type SettingsCommit,
@@ -132,8 +131,7 @@ async function connectBrain(place: BrainSettingsPlace, closingPage: boolean) {
   return {
     read: () => readBrainSettings(connection),
     change: async (request: SettingsChange<BrainSettingsList>) =>
-      decodeSettingsResponse(
-        BRAIN_SETTINGS,
+      decodeBrainSettingsResponse(
         await connection.api.brains.settings.update({ ...request, brainId: connection.brainId }),
         'brains.settings.update',
       ),

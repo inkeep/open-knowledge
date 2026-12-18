@@ -11,6 +11,7 @@ import {
   updateServerLockPort,
 } from '@inkeep/openknowledge-server';
 import { listFederatedBrains } from '@inkeep/openknowledge-server/brain-forwarding';
+import { BRAIN_MCP_CONTRACT } from '@inkeep/openknowledge-server/brain-mcp';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { writeSyncedFolderRegistry } from '../../brain/synced-folder-registry.test-helper.ts';
 import { createFederatedLocalBrains } from './federated-brains.ts';
@@ -565,6 +566,10 @@ test('a complete Cloud catalog remains on the synchronous listing path', async (
 });
 
 describe('local brain errors', () => {
+  function brainHeaders(id: string) {
+    return { 'openknowledge-brain-contract': BRAIN_MCP_CONTRACT, 'openknowledge-brain-id': id };
+  }
+
   test('foreground readiness retries a matching temporary 503 before accepting the host', async () => {
     const brainId = '12345678-1234-4234-8234-123456789012';
     let requests = 0;
@@ -572,7 +577,7 @@ describe('local brain errors', () => {
       requests++;
       return new Response('{}', {
         status: requests === 1 ? 503 : 200,
-        headers: { 'openknowledge-brain-contract': '1', 'openknowledge-brain-id': brainId },
+        headers: brainHeaders(brainId),
       });
     }) as typeof fetch;
     expect(await probeBrainHost(send, 'http://127.0.0.1:1234/mcp', brainId)).toBe('ready');
@@ -584,7 +589,7 @@ describe('local brain errors', () => {
     const answer = (id: string) =>
       (async () =>
         new Response('{}', {
-          headers: { 'openknowledge-brain-contract': '1', 'openknowledge-brain-id': id },
+          headers: brainHeaders(id),
         })) as typeof fetch;
     expect(await probeBrainHost(answer(brainId), 'http://127.0.0.1:1234/brain-mcp', brainId)).toBe(
       'ready',
@@ -605,24 +610,23 @@ describe('local brain errors', () => {
     );
   });
 
-  test('a host from before the openknowledge- header names, answering ok-brain-contract and ok-brain-id, is ready for its own brain and another brain for any other', async () => {
-    const brainId = '12345678-1234-4234-8234-123456789012';
-    const earlierNamed = (id: string) =>
-      (async () =>
-        new Response('{}', {
-          headers: { 'ok-brain-contract': '1', 'ok-brain-id': id },
-        })) as typeof fetch;
-    expect(
-      await probeBrainHost(earlierNamed(brainId), 'http://127.0.0.1:1234/brain-mcp', brainId),
-    ).toBe('ready');
-    expect(
-      await probeBrainHost(
-        earlierNamed('22345678-1234-4234-8234-123456789012'),
-        'http://127.0.0.1:1234/brain-mcp',
-        brainId,
-      ),
-    ).toBe('other-project');
-  });
+  test.each(['openknowledge', 'ok'])(
+    'contract 1 under %s-brain-contract is outdated for this brain and still identifies another brain',
+    async (prefix) => {
+      const brainId = '12345678-1234-4234-8234-123456789012';
+      const probe = (id: string) =>
+        probeBrainHost(
+          async () =>
+            new Response('{}', {
+              headers: { [`${prefix}-brain-contract`]: '1', [`${prefix}-brain-id`]: id },
+            }),
+          'http://127.0.0.1:1234/brain-mcp',
+          brainId,
+        );
+      expect(await probe(brainId)).toBe('outdated');
+      expect(await probe('22345678-1234-4234-8234-123456789012')).toBe('other-project');
+    },
+  );
 
   test('a refused host logs brain readiness without its secret-bearing endpoint', async () => {
     const brainId = '22345678-1234-4234-8234-123456789012';
@@ -644,10 +648,7 @@ describe('local brain errors', () => {
       startFolder: async () => 'http://127.0.0.1:1234/private?token=secret-value',
       fetch: (async () =>
         new Response('{}', {
-          headers: {
-            'openknowledge-brain-contract': '1',
-            'openknowledge-brain-id': 'different-project',
-          },
+          headers: brainHeaders('different-project'),
         })) as typeof fetch,
       keepalive: false,
       log: (message) => logs.push(message),
@@ -696,10 +697,7 @@ describe('local brain errors', () => {
       fetch: async (_request, init) =>
         init
           ? new Response('{}', {
-              headers: {
-                'openknowledge-brain-contract': '1',
-                'openknowledge-brain-id': 'notes-id',
-              },
+              headers: brainHeaders('notes-id'),
             })
           : new Response(
               JSON.stringify({
@@ -761,7 +759,7 @@ describe('local brain errors', () => {
       fetch: async (request, init) => {
         if (init)
           return new Response('{}', {
-            headers: { 'openknowledge-brain-contract': '1', 'openknowledge-brain-id': 'notes-id' },
+            headers: brainHeaders('notes-id'),
           });
         if (!(request instanceof Request)) throw new Error('Expected a forwarded request');
         if (new URL(request.url).port === '10001') {
@@ -775,7 +773,7 @@ describe('local brain errors', () => {
           }
         }
         return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [] } }), {
-          headers: { 'openknowledge-brain-contract': '1', 'openknowledge-brain-id': 'notes-id' },
+          headers: brainHeaders('notes-id'),
         });
       },
     });
@@ -857,7 +855,7 @@ describe('local brain errors', () => {
             return answer();
           if (init)
             return new Response('{}', {
-              headers: { 'openknowledge-brain-contract': '1', 'openknowledge-brain-id': brainId },
+              headers: brainHeaders(brainId),
             });
           return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [] } }));
         },
@@ -902,7 +900,7 @@ describe('local brain errors', () => {
       capabilities: ['http', 'v1-brain-families'],
     });
     updateServerLockPort(lockDir, port, base);
-    const named = { 'openknowledge-brain-contract': '1', 'openknowledge-brain-id': brainId };
+    const named = brainHeaders(brainId);
     const sent: string[] = [];
     const brains = createLocalBrains({
       keepalive: false,
@@ -985,7 +983,7 @@ describe('local brain errors', () => {
           const body = init?.body ?? (request instanceof Request ? await request.text() : '{}');
           methods.push(JSON.parse(String(body)).method);
           return new Response('{}', {
-            headers: { 'openknowledge-brain-contract': '1', 'openknowledge-brain-id': 'notes-id' },
+            headers: brainHeaders('notes-id'),
           });
         },
       });
@@ -1041,7 +1039,7 @@ describe('local brain errors', () => {
           const body = init?.body ?? (request instanceof Request ? await request.text() : '{}');
           methods.push(JSON.parse(String(body)).method);
           return new Response('{}', {
-            headers: { 'openknowledge-brain-contract': '1', 'openknowledge-brain-id': 'notes-id' },
+            headers: brainHeaders('notes-id'),
           });
         },
       });
@@ -1100,7 +1098,7 @@ describe('local brain errors', () => {
           if (request instanceof Request && (await request.clone().text()).includes('tools/call'))
             types.push(request.headers.get('openknowledge-connection-type'));
           return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { content: [] } }), {
-            headers: { 'openknowledge-brain-contract': '1', 'openknowledge-brain-id': 'notes-id' },
+            headers: brainHeaders('notes-id'),
           });
         },
       });

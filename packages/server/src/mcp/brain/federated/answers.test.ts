@@ -1,3 +1,4 @@
+import { publicApiContract } from '@inkeep/openknowledge-core/public-api';
 import { describe, expect, test } from 'vitest';
 import { fillRelayedBrainAnswer } from './answers.ts';
 
@@ -21,17 +22,24 @@ describe('a tool result relayed from an earlier local server', () => {
     );
   });
 
-  test('settings entries get a null changeBlocked', () => {
-    const result = fillRelayedBrainAnswer(
-      'settings',
-      relayed({
-        settings: { 'validation.links': { value: 'warn', source: 'default', canChange: true } },
-      }),
-      { op: { kind: 'get' } },
-    );
-    expect(result.structuredContent).toMatchObject({
-      settings: { 'validation.links': { changeBlocked: null } },
+  test('a brain with an unreadable file keeps the same settings in both relay channels', async () => {
+    const answer = {
+      settings: {
+        'validation.links': {
+          value: 'on',
+          source: 'unreadable',
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+        },
+      },
+      unreadable: { file: 'config.yml', line: 2, column: 1, message: 'Invalid YAML' },
+    };
+    const result = fillRelayedBrainAnswer('settings', relayed(answer), { op: { kind: 'get' } });
+    const schema = publicApiContract.brains.settings.get['~orpc'].outputSchemas?.[0];
+    expect(await schema?.['~standard'].validate(result.structuredContent)).toEqual({
+      value: answer,
     });
+    expect(result.structuredContent).toEqual(answer);
+    expect(result.content).toEqual([{ type: 'text', text: JSON.stringify(answer) }]);
   });
 
   test('device settings relayed while the bundled tool list is advertised get a null changeBlocked', () => {

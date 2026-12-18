@@ -1,6 +1,7 @@
 import { fnv1aDigest } from '@inkeep/openknowledge-core/bridge/hash-util';
 import {
   type CauseCode,
+  type CauseData,
   capacityWarningOf,
   causeError,
   causeOf,
@@ -136,7 +137,9 @@ export interface PublicApiResponseInit {
   readonly headers?: HeadersInit;
 }
 
-export type PublicApiErrorData = Readonly<Record<string, string | boolean | readonly string[]>>;
+export type PublicApiErrorData =
+  | Readonly<Record<string, string | boolean | readonly string[]>>
+  | NonNullable<CauseData<'SETTINGS_UNREADABLE'>>;
 
 export interface PublicApiErrorEnvelope {
   readonly status: number;

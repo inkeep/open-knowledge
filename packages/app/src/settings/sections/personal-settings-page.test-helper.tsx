@@ -91,8 +91,6 @@ export async function openPersonalSettingsPage(
     if (options.holdRead) releaseRead = fake.hold('me.settings.get').release;
     if (options.holdThemes) releaseThemes = fake.hold('me.settings.themes.list').release;
     if (options.themeListFailure) fake.failEvery('me.settings.themes.list', { status: 503 });
-    const original = fake.accountSettings;
-    fake.accountSettings = async () => read(await original());
   }
   const fake =
     host === 'Cloud web'
@@ -205,6 +203,8 @@ export async function openPersonalSettingsPage(
       else refused = true;
     },
     setRead: (next: typeof read) => {
+      if (desktop === undefined)
+        throw new Error('setRead changes the desktop read only; Cloud web serves the fake answer');
       read = next;
     },
     async refresh() {

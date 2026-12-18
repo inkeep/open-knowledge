@@ -25,9 +25,10 @@ function actionDescription<Action extends string>(
 ): string {
   const text = options.actions[action];
   const sentence = `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-  return options.firstReasonOnly === true
+  const reasons = options.reasonsFor(action);
+  return options.firstReasonOnly === true || reasons.length === 0
     ? sentence
-    : `${sentence} Reasons: ${codeList(options.reasonsFor(action))}.`;
+    : `${sentence} Reasons: ${codeList(reasons)}.`;
 }
 
 const ALLOWED_DESCRIPTION =
@@ -92,9 +93,11 @@ export function capabilityObjectShape<const Action extends string>(
 export function capabilityObjectMeta<Action extends string>(
   options: CapabilityObjectOptions<Action>,
 ) {
+  const reasons = knownValues(options.reasons);
+  const description = `What you can do ${options.subject}; ignore unknown actions.`;
   return {
     id: `${options.id}Capabilities`,
-    description: `What you can do ${options.subject}; ignore unknown actions. Reasons: ${knownValues(options.reasons)}`,
+    description: reasons ? `${description} Reasons: ${reasons}` : description,
   };
 }
 

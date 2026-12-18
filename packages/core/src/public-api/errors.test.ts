@@ -614,6 +614,20 @@ function listedCauseError(code: string, data?: unknown): ORPCError<string, unkno
 }
 
 describe('classifyPublicApiError for a cause code', () => {
+  it('keeps SETTINGS_UNREADABLE when the file location has an additional field', () => {
+    const location = { file: '.openknowledge/config.yml', line: 3, column: 2 };
+    const error = listedCauseError('SETTINGS_UNREADABLE', {
+      location: { ...location, endColumn: 7 },
+      reasons: ['settings_unreadable'],
+    });
+    expect(classifyPublicApiError(error)).toMatchObject({
+      status: 409,
+      defined: true,
+      cause: 'SETTINGS_UNREADABLE',
+      data: { location, reason: 'settings_unreadable', reasons: ['settings_unreadable'] },
+    });
+  });
+
   it.each([
     ['INSUFFICIENT_ROLE', 403, false],
     ['DOCUMENT_SHARE_ONLY', 403, false],

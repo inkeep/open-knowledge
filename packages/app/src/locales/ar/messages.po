@@ -3467,6 +3467,9 @@ msgstr "التدقيق الإملائي أثناء الكتابة"
 msgid "Check that you opened the complete link from the invitation email. If it still does not open, ask the person who invited you to send a new one."
 msgstr "تأكد من أنك فتحت الرابط الكامل من رسالة الدعوة. إذا لم يُفتح بعد ذلك، فاطلب من الشخص الذي دعاك أن يرسل دعوة جديدة."
 
+msgid "Check the Git operation or branch in this folder."
+msgstr "تحقق من عملية Git أو الفرع في هذا المجلد."
+
 msgid "Check the latest message before saving your changes again."
 msgstr "راجع أحدث رسالة قبل حفظ تغييراتك مجددًا."
 
@@ -6765,6 +6768,9 @@ msgstr "أصلح الروابط المتبقية يدويًا."
 
 msgid "Fix the repository's ownership or mark it safe in Git after checking that you trust it."
 msgstr "أصلح ملكية المستودع أو علّمه كآمن في Git بعد التأكد من أنك تثق به."
+
+msgid "Fix the settings file before making this change."
+msgstr "أصلح ملف الإعدادات قبل إجراء هذا التغيير."
 
 msgid "Fixed folder in content root"
 msgstr "مجلد ثابت في جذر المحتوى"

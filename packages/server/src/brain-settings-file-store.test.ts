@@ -389,7 +389,10 @@ describe('the brain settings file, as a person edits it', () => {
       unreadable: { file: store.path, line: expect.any(Number), column: expect.any(Number) },
     });
     expect(
-      await store.apply([FOLDER], () => ({ set: { [FOLDER]: './media' }, reset: [] })),
+      await store.apply([FOLDER], () => ({ set: { [FOLDER]: './media' }, reset: [] }), [
+        LINKS,
+        FOLDER,
+      ]),
     ).toMatchObject({
       kind: 'unreadable',
       unreadable: { file: store.path },
@@ -409,7 +412,10 @@ describe('the brain settings file, as a person edits it', () => {
       unreadable: read.unreadable,
     });
     expect(
-      await store.apply([LINKS, FOLDER], () => ({ set: { [LINKS]: 'off' }, reset: [] })),
+      await store.apply([LINKS, FOLDER], () => ({ set: { [LINKS]: 'off' }, reset: [] }), [
+        LINKS,
+        FOLDER,
+      ]),
     ).toEqual(read);
     expect((await stat(store.path)).isDirectory()).toBe(true);
   });

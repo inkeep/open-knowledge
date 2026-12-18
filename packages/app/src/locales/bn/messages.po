@@ -3467,6 +3467,9 @@ msgstr "টাইপ করার সময় বানান দেখুন"
 msgid "Check that you opened the complete link from the invitation email. If it still does not open, ask the person who invited you to send a new one."
 msgstr "দেখুন আপনি আমন্ত্রণ ইমেলের সম্পূর্ণ লিংকটি খুলেছেন কি না। তবুও না খুললে, যিনি আপনাকে আমন্ত্রণ জানিয়েছেন তাঁকে নতুন একটি পাঠাতে বলুন।"
 
+msgid "Check the Git operation or branch in this folder."
+msgstr "এই ফোল্ডারে Git অপারেশন বা ব্রাঞ্চ পরীক্ষা করুন।"
+
 msgid "Check the latest message before saving your changes again."
 msgstr "আপনার পরিবর্তন আবার সংরক্ষণ করার আগে সর্বশেষ বার্তাটি দেখুন।"
 
@@ -6765,6 +6768,9 @@ msgstr "বাকি লিংকগুলো নিজে ঠিক করু�
 
 msgid "Fix the repository's ownership or mark it safe in Git after checking that you trust it."
 msgstr "রিপোজিটরির মালিকানা ঠিক করুন অথবা এটি বিশ্বাসযোগ্য কি না নিশ্চিত হওয়ার পর Git-এ নিরাপদ হিসেবে চিহ্নিত করুন।"
+
+msgid "Fix the settings file before making this change."
+msgstr "এই পরিবর্তন করার আগে সেটিংস ফাইলটি ঠিক করুন।"
 
 msgid "Fixed folder in content root"
 msgstr "বিষয়বস্তুর রুটে নির্দিষ্ট ফোল্ডার"

@@ -91,14 +91,17 @@ function changeSettings(host: LocalFolderHost, body: unknown, origin?: string): 
 interface Entry {
   readonly value: unknown;
   readonly source: string;
-  readonly canChange: boolean;
-  readonly changeBlocked: unknown;
+  readonly capabilities: {
+    readonly change: { readonly allowed: boolean; readonly reasons: string[] };
+  };
 }
 
 async function entries(host: LocalFolderHost): Promise<Record<string, Entry>> {
   const read = await readSettings(host);
   expect(read.status).toBe(200);
-  return ((await read.json()) as { settings: Record<string, Entry> }).settings;
+  const answer = await read.json();
+  expect(answer).not.toHaveProperty('unreadable');
+  return answer.settings;
 }
 
 interface WriteLinkEvidence {
@@ -150,16 +153,32 @@ test('a folder brain answers one entry for each setting and changes them by name
     '# Kept by hand\nvalidation:\n  links: off\neditor:\n  wordWrap: false\n',
   );
   expect(await entries(host)).toEqual({
-    [LINKS]: { value: 'off', source: 'chosen', canChange: true, changeBlocked: null },
-    [FOLDER]: { value: DEFAULT_FOLDER, source: 'default', canChange: true, changeBlocked: null },
+    [LINKS]: {
+      value: 'off',
+      source: 'chosen',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
+    [FOLDER]: {
+      value: DEFAULT_FOLDER,
+      source: 'default',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
   });
 
   const changed = await changeSettings(host, { set: { [FOLDER]: './media' }, reset: [LINKS] });
   expect(changed.status).toBe(200);
   expect(await changed.json()).toMatchObject({
     settings: {
-      [LINKS]: { value: 'on', source: 'default', canChange: true, changeBlocked: null },
-      [FOLDER]: { value: './media', source: 'chosen', canChange: true, changeBlocked: null },
+      [LINKS]: {
+        value: 'on',
+        source: 'default',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
+      [FOLDER]: {
+        value: './media',
+        source: 'chosen',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
     },
   });
   const text = await readFile(file, 'utf8');
@@ -219,7 +238,10 @@ test('an entry says the caller may change it exactly when a change sent the same
     const changed = await changeSettings(host, { set: { [LINKS]: links } }, origin);
     observed.push({
       origin: String(origin),
-      canChange: [settings[LINKS]?.canChange, settings[FOLDER]?.canChange],
+      canChange: [
+        settings[LINKS]?.capabilities.change.allowed,
+        settings[FOLDER]?.capabilities.change.allowed,
+      ],
       status: changed.status,
       inEffect: (await entries(host))[LINKS]?.value,
     });
@@ -280,10 +302,12 @@ test('every reader on a folder brain gives the answer its settings file holds, w
   ];
   for (const [index, expected] of states.entries()) {
     await writeFile(file, expected.text);
-    const read = await entries(host);
+    const response = await readSettings(host);
+    expect(response.status).toBe(200);
+    const read = await response.json();
     const answered = {
       state: expected.state,
-      read: [read[LINKS]?.value, read[FOLDER]?.value],
+      read: [read.settings[LINKS]?.value, read.settings[FOLDER]?.value],
       written: await writeLinkEvidence(host),
       placed: await placedPath(host, `state-${index}.png`, index),
     };
@@ -315,8 +339,7 @@ test.each(['warning', 'error'])(
     expect((await entries(host))[LINKS]).toEqual({
       value: 'on',
       source: 'chosen',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
     expect(await writeLinkEvidence(host)).toEqual(LISTED_NOT_WARNED);
     expect(await readFile(file, 'utf8')).toBe(text);
@@ -339,8 +362,7 @@ test('an unusable stored value is kept as written when the other setting changes
   expect((await entries(host))[LINKS]).toEqual({
     value: 'on',
     source: 'unusable',
-    canChange: true,
-    changeBlocked: null,
+    capabilities: { change: { allowed: true, reasons: [] } },
   });
 
   expect((await changeSettings(host, { set: { [FOLDER]: './media' } })).status).toBe(200);
@@ -357,7 +379,11 @@ test('a setting written as one key reads as misplaced over the API and through t
     'validation.links: off\ncontent:\n  attachmentFolderPath: ./media\n',
   );
   expect(await entries(host)).toMatchObject({
-    [LINKS]: { value: 'on', source: 'misplaced', canChange: true, changeBlocked: null },
+    [LINKS]: {
+      value: 'on',
+      source: 'misplaced',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
     [FOLDER]: { value: './media', source: 'chosen' },
   });
   const client = await connectFetchMcpClient(`${host.url}/brain-mcp`, fetch);
@@ -379,10 +405,12 @@ test('a settings file that cannot be parsed reads as defaults that cannot be cha
   const { host, file } = await bootFolder(text);
   const read = await readSettings(host);
   expect(read.status).toBe(200);
-  expect(await read.json()).toEqual({
+  const answer = await read.json();
+  const capabilities = { change: { allowed: false, reasons: ['settings_unreadable'] } };
+  expect(answer).toEqual({
     settings: {
-      [LINKS]: { value: 'on', source: 'default', canChange: false, changeBlocked: null },
-      [FOLDER]: { value: DEFAULT_FOLDER, source: 'default', canChange: false, changeBlocked: null },
+      [LINKS]: { value: 'on', source: 'unreadable', capabilities },
+      [FOLDER]: { value: DEFAULT_FOLDER, source: 'unreadable', capabilities },
     },
     unreadable: {
       message: expect.stringContaining(file),
@@ -394,10 +422,16 @@ test('a settings file that cannot be parsed reads as defaults that cannot be cha
 
   const refused = await changeSettings(host, { set: { [LINKS]: 'off' } });
   expect(refused.status).toBe(409);
-  expect(await refused.json()).toMatchObject({
+  const refusal = await refused.json();
+  expect(refusal).toMatchObject({
     code: 'SETTINGS_UNREADABLE',
     message: expect.stringContaining(file),
+    data: {
+      location: { file, line: answer.unreadable.line, column: answer.unreadable.column },
+      reasons: ['settings_unreadable'],
+    },
   });
+  expect(refusal.code.toLowerCase()).toBe(answer.settings[LINKS].capabilities.change.reasons[0]);
   expect(await readFile(file, 'utf8')).toBe(text);
 });
 
@@ -462,7 +496,13 @@ test('a folder brain offers a settings tool whose schema tells each setting, and
   const read = await client.callTool({ name: 'settings', arguments: { op: { kind: 'get' } } });
   expect(read.isError).not.toBe(true);
   expect(read.structuredContent).toMatchObject({
-    settings: { [LINKS]: { value: 'on', source: 'default', canChange: true, changeBlocked: null } },
+    settings: {
+      [LINKS]: {
+        value: 'on',
+        source: 'default',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
+    },
   });
 
   const sent = signals.next('settings');
@@ -476,4 +516,60 @@ test('a folder brain offers a settings tool whose schema tells each setting, and
   });
   await sent;
   expect(await readFile(file, 'utf8')).toContain('links: off');
+});
+
+test('an aliased group keeps its choice and refuses only edits that touch it', async () => {
+  const text = 'shared: &shared { links: off }\nvalidation: *shared\n';
+  const { host, file } = await bootFolder(text);
+  const read = await entries(host);
+  const location = { file, line: 2, column: 1 };
+  expect(read[LINKS]).toEqual({
+    value: 'off',
+    source: 'chosen',
+    capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+    problem: { ...location, message: expect.stringContaining('validation') },
+  });
+  expect(read[FOLDER].capabilities.change).toEqual({ allowed: true, reasons: [] });
+  const refused = await changeSettings(host, { reset: [LINKS], set: { [FOLDER]: './no' } });
+  expect(refused.status).toBe(409);
+  const refusal = await refused.json();
+  expect(refusal.code.toLowerCase()).toBe(read[LINKS].capabilities.change.reasons[0]);
+  expect(refusal.data).toEqual({ location, reasons: ['settings_unreadable'] });
+  expect(await readFile(file, 'utf8')).toBe(text);
+  const changed = await changeSettings(host, { set: { [FOLDER]: './media' } });
+  expect(changed.status).toBe(200);
+  const saved = await changed.json();
+  expect(saved).not.toHaveProperty('unreadable');
+  expect(saved).toMatchObject({
+    settings: { [LINKS]: read[LINKS], [FOLDER]: { value: './media', source: 'chosen' } },
+  });
+  expect(await entries(host)).toEqual(saved.settings);
+});
+
+test('the folder listener refuses settings reads and changes from an unapproved origin', async () => {
+  const { host } = await bootFolder('');
+  const url = `${host.url}/v1/brains/local/settings`;
+  const headers = { 'openknowledge-connection-type': 'cli' };
+  const read = await fetch(url, { headers });
+  expect(read.status).toBe(200);
+  const answer = await read.json();
+  expect(answer).not.toHaveProperty('unreadable');
+  expect(answer).toMatchObject({
+    settings: { 'validation.links': { capabilities: { change: { allowed: true, reasons: [] } } } },
+  });
+  const denied = { ...headers, origin: 'https://example.com' };
+  const blocked = await fetch(url, { headers: denied });
+  expect(blocked.status).toBe(403);
+  const error = await blocked.json();
+  expect(error.code).toBe('INVALID_ORIGIN');
+  expect(error).not.toHaveProperty('data.reasons');
+  const refused = await fetch(url, {
+    method: 'PATCH',
+    headers: { ...denied, 'content-type': 'application/json' },
+    body: JSON.stringify({ reset: ['validation.links'] }),
+  });
+  expect(refused.status).toBe(403);
+  const refusal = await refused.json();
+  expect(refusal.code).toBe('INVALID_ORIGIN');
+  expect(refusal).not.toHaveProperty('data.reasons');
 });

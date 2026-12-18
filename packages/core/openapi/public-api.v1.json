@@ -30,7 +30,7 @@
     },
     {
       "name": "Errors and limits",
-      "description": "Every `/v1` error uses the same JSON format, file transfers and downloads included. The only answers without it are a `405` for an unsupported method, and on a collaboration connection a `426` for a request that is not a WebSocket upgrade and a `431` for a connection request too large to hold, which are plain text, plus a `416` for an unsatisfiable range and an error answer to `HEAD`, which have no body.\n\n```json\n{\n  \"code\": \"PLAN_LIMIT\",\n  \"message\": \"This workspace has reached its plan limit of 3 brains. Ask a workspace owner to upgrade the plan.\",\n  \"data\": { \"limit\": \"brainCount\", \"maximum\": 3, \"reasons\": [\"plan_limit\"] }\n}\n```\n\n- `code` names the cause, such as `PLAN_LIMIT` or `WORKSPACE_READ_ONLY`. Each code always has the same HTTP status and `data` fields, shown in the responses of every operation that lists it. Its kebab-case name, such as `plan-limit`, is its entry in the [error list](https://openknowledge.com/docs/errors) and the code the CLI and MCP tools report.\n- When no more specific code applies, `code` names the HTTP error: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `PRECONDITION_FAILED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `UNPROCESSABLE_CONTENT`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE` or `GATEWAY_TIMEOUT`. A `BAD_REQUEST` for input that does not match the schema lists the problems in `data.issues`.\n- `NOT_FOUND` names what is missing in `data.resource`, such as `brain`, `document`, `asset`, `version`, `folder`, `workspace`, `invitation`, `member` or `import`.\n- An HTTP-kind code also carries `data.type`: `urn:openknowledge:error:` followed by the most specific name from the [error list](https://openknowledge.com/docs/errors) the answer supports, such as `document-not-found` for a missing document. A cause code carries no `data.type`.\n- `data.reason` appears only where released apps read it: `client-outdated` on a `409 CONFLICT`, and `upgrade_required` on `UPGRADE_REQUIRED`.\n- `data.reasons` appears only when an action that a resource reports in `capabilities` was refused. It is the action’s full `reasons` list, the same as `capabilities.<action>.reasons`, and its first entry is the code in lowercase.\n- `message` describes the error in English for developers. Use `code` to choose a message for users.\n- Handle a code your client does not recognize by its HTTP status, and retry it only if the response includes `Retry-After`.\n\nUse the `x-request-id` response header to find a request in your logs or report a `500 INTERNAL_SERVER_ERROR`. The server generates an ID unless you supply one. Use 1 to 128 letters, digits, `.`, `_` or `-`.\n\n### Access errors\n\n- **`401`** Use an account access token issued for `/v1`. A token issued for `/mcp` cannot access `/v1`. If `WWW-Authenticate` includes `error=\"invalid_token\"`, retry with a new `/v1` token.\n- **`403`** Cloud rejects brain requests when `Origin` differs from the web app’s origin, even with a valid access token. `INSUFFICIENT_ROLE` names the permission the operation needs in `data.permission`.\n- **`404`** The brain may be missing, suspended or inaccessible to your account.\n- **`BRAIN_ACTION_STALE` or `BRAIN_ACTION_SUPERSEDED`** Your access could not be confirmed (`503`) or changed while the request ran (`403`). Retry a read after `Retry-After`. Before [retrying an edit](#tag/retries-and-removals), check your access and read the document to see whether the edit succeeded.\n- **Access lost during a request** The server closes open streams. A write may still succeed even if you receive `503` or `504`.\n- **Deactivated accounts** Access tokens return `401`. Reactivate your account in the web app.\n\n### What to retry\n\nRetry an error only when the response includes `Retry-After`, and wait for its delay first. Every error that can succeed unchanged after a known delay sends it, and an error that is only sometimes temporary sends it only when it is. If `data.committed` is true, some or all of the change took effect: check what changed and do not repeat the request.\n\n| Response | Meaning | What to do |\n| --- | --- | --- |\n| `429` with `Retry-After` | You reached a [rate limit](#tag/rate-limits) or upload limit (`TOO_MANY_REQUESTS`), or the brain is busy (`BRAIN_BUSY`). | Wait for the specified delay before retrying. |\n| `429` without `Retry-After` | A collaboration connection reached the open connection limit. | Connect again after another connection to the brain closes. |\n| `429` with `data.agentHolds` | You reached your limit for open uploads in this brain. `agentHolds` counts your active uploads with `agentHold` enabled, including those created with `descriptors`. | Discard an unused upload in this brain or wait for a hold to expire. |\n| `503` | The request may succeed later. | Check whether a write succeeded before retrying. Retry only after `Retry-After`. |\n| `504 GATEWAY_TIMEOUT` or `WRITE_OUTCOME_UNKNOWN` | A read timed out, or the server could not confirm a write. | Check the current state before retrying a write. |\n| `507` | The workspace or brain is out of storage (`STORAGE_LIMIT_REACHED`, `STORAGE_FULL` or `STORAGE_QUOTA_EXCEEDED`). | Free up space. |\n| `409 CONFLICT` with `data.reason` `client-outdated` | Your app is too old to make changes. This error keeps the `CONFLICT` code. | Update to at least `data.minAppVersion`, also given in `openknowledge-min-app-version`. |\n\n`Retry-After` gives a delay in seconds or an HTTP date. Before repeating a write, check [Retries and removals](#tag/retries-and-removals).\n\n### Request limits\n\nRequests over the size limit return `413 PAYLOAD_TOO_LARGE`.\n\n| Request body | Maximum size |\n| --- | --- |\n| Brain operation | 1 MiB |\n| Upload operation | 16 KiB |\n| Management operation | 16 KiB |\n| Add brain members, remove a workspace member or change a brain’s audience | 256 KiB |\n| Submit a bug report | 2 MiB |\n| Publish a page | 4 MiB |\n\n- **Timeouts.** To allow time for a `504`, set your client timeout above 15 seconds for brain reads such as document searches and above 35 seconds for management reads such as page build status. If you use one timeout, choose the longer one.\n- **Content type.** Use `application/json` or a `+json` type such as `application/merge-patch+json`. Other types return `415 UNSUPPORTED_MEDIA_TYPE`. File transfers send raw bytes as `application/octet-stream`; see below.\n\n### Other errors\n\n- **Wrong account.** See [Accounts and brains](#tag/accounts-and-brains) for `PRINCIPAL_MISMATCH`.\n- **Unreadable settings.** If the server cannot read the stored account settings, it returns `SETTINGS_UNREADABLE`. Retrying won’t help. Unreadable themes appear under `unusable` with reason `invalid`. Reading one returns `409`.\n- **Invalid agent headers.** An invalid session ID, session name or connection type returns `AGENT_HEADER_INVALID`. Check `data.field` for the header name and the message for the cause. [Request headers](#tag/request-headers) lists every header.\n\n### File transfer\n\nFile transfers have their own request limits. Their errors follow the rules above.\n\n- **Request bodies.** Send JSON as `application/json` and raw bytes as `application/octet-stream`. Avoid `multipart/form-data`.\n- **File types.** The API determines the type from the contents or, for empty files, the filename. Uploads that belong in a document, such as Markdown, code, configuration, text or diagrams, return `415` if you try to store them as files.\n- **Version checks.** A failed replacement condition returns the current version in the `ETag` header. A completed upload reports the version it stored as `result.storedEtag`, which stays the same after someone replaces the file, while `result.asset.etag` is the file’s current version. A create answer of kind `existing_asset` gives the file’s current version as `asset.etag`; a create repeated with your own `idempotencyKey` replays that first answer unchanged. Send a tag as `ifMatch` to replace only the version it names.\n- **Account mismatch.** If `openknowledge-expected-principal-id` differs from the authenticated account, the server returns `409` `PRINCIPAL_MISMATCH` with the `openknowledge-auth-error` header.\n\n### File downloads\n\nDownloads by path, asset ID or version return the file or a redirect. `HEAD` returns the status `GET` would, with headers and no body.\n\n| Status | Cloud | Local server |\n| --- | --- | --- |\n| `400` | `BAD_REQUEST` for invalid `disposition` (`data.issues`), or if `openknowledge-asset-delivery` differs from `bytes` or an asset download by path has a malformed `etag`. `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. `data.field` names the header or `etag`. | `BAD_REQUEST` for invalid `disposition` (`data.issues`), or `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. |\n| `401` | Missing or invalid credentials | Never returned |\n| `403` | Standard access error | `OUTSIDE_BRAIN` for a path outside the open folder or inside a nested brain. [Local server](#tag/local-server) access checks use their own codes. |\n| `404` | `NOT_FOUND` with `data.resource` `asset` for a missing file or version, `brain` for a missing or inaccessible brain. | Same as cloud. |\n| `405` | | Unsupported method, as plain text. See `Allow: GET, HEAD`. |\n| `409` | `ASSET_NOT_READY` includes the upload’s `data.state`, with `Retry-After` while it is `uploading`. | Never returned |\n| `412` | Direct downloads return `PRECONDITION_FAILED`. The redirect skips `If-Match`, but the signed URL checks it and returns plain text on mismatch. | Only `*` matches an existing file. |\n| `416` | No body. See `Content-Range: bytes */<size>`. | Same as cloud. |\n| `500` | `INTERNAL_SERVER_ERROR` | `INTERNAL_SERVER_ERROR` if the file cannot be read. |\n| `503` | `STORAGE_ERROR` with `Retry-After` if the file cannot be read. `ASSET_LINK_UNAVAILABLE` with `Retry-After` if the signing service cannot issue a temporary download link. | `SERVICE_UNAVAILABLE` if the server is shutting down. |\n\nOnly direct downloads check `Range`. Local servers always send the file directly. In the cloud, direct downloads require `openknowledge-asset-delivery: bytes` unless the path points to a text file stored as a document."
+      "description": "Every `/v1` error uses the same JSON format, file transfers and downloads included. The only answers without it are a `405` for an unsupported method, and on a collaboration connection a `426` for a request that is not a WebSocket upgrade and a `431` for a connection request too large to hold, which are plain text, plus a `416` for an unsatisfiable range and an error answer to `HEAD`, which have no body.\n\n```json\n{\n  \"code\": \"PLAN_LIMIT\",\n  \"message\": \"This workspace has reached its plan limit of 3 brains. Ask a workspace owner to upgrade the plan.\",\n  \"data\": { \"limit\": \"brainCount\", \"maximum\": 3, \"reasons\": [\"plan_limit\"] }\n}\n```\n\n- `code` names the cause, such as `PLAN_LIMIT` or `WORKSPACE_READ_ONLY`. Each code always has the same HTTP status and `data` fields, shown in the responses of every operation that lists it. Its kebab-case name, such as `plan-limit`, is its entry in the [error list](https://openknowledge.com/docs/errors) and the code the CLI and MCP tools report.\n- When no more specific code applies, `code` names the HTTP error: `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `PRECONDITION_FAILED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `UNPROCESSABLE_CONTENT`, `TOO_MANY_REQUESTS`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE` or `GATEWAY_TIMEOUT`. A `BAD_REQUEST` for input that does not match the schema lists the problems in `data.issues`.\n- `NOT_FOUND` names what is missing in `data.resource`, such as `brain`, `document`, `asset`, `version`, `folder`, `workspace`, `invitation`, `member` or `import`.\n- An HTTP-kind code also carries `data.type`: `urn:openknowledge:error:` followed by the most specific name from the [error list](https://openknowledge.com/docs/errors) the answer supports, such as `document-not-found` for a missing document. A cause code carries no `data.type`.\n- `data.reason` appears only where released apps read it: `client-outdated` on a `409 CONFLICT`, and `upgrade_required` on `UPGRADE_REQUIRED`.\n- `data.reasons` appears only when an action that a resource reports in `capabilities` was refused. It is the action’s full `reasons` list, the same as `capabilities.<action>.reasons`, and its first entry is the code in lowercase. The local server refuses settings reads and writes from an unapproved origin with `403 INVALID_ORIGIN` before routing. A Git hold can block a folder settings write with `409 GIT_OPERATION_IN_PROGRESS`. Both refusals omit `data.reasons`.\n- `message` describes the error in English for developers. Use `code` to choose a message for users.\n- Handle a code your client does not recognize by its HTTP status, and retry it only if the response includes `Retry-After`.\n\nUse the `x-request-id` response header to find a request in your logs or report a `500 INTERNAL_SERVER_ERROR`. The server generates an ID unless you supply one. Use 1 to 128 letters, digits, `.`, `_` or `-`.\n\n### Access errors\n\n- **`401`** Use an account access token issued for `/v1`. A token issued for `/mcp` cannot access `/v1`. If `WWW-Authenticate` includes `error=\"invalid_token\"`, retry with a new `/v1` token.\n- **`403`** Cloud rejects brain requests when `Origin` differs from the web app’s origin, even with a valid access token. `INSUFFICIENT_ROLE` names the permission the operation needs in `data.permission`.\n- **`404`** The brain may be missing, suspended or inaccessible to your account.\n- **`BRAIN_ACTION_STALE` or `BRAIN_ACTION_SUPERSEDED`** Your access could not be confirmed (`503`) or changed while the request ran (`403`). Retry a read after `Retry-After`. Before [retrying an edit](#tag/retries-and-removals), check your access and read the document to see whether the edit succeeded.\n- **Access lost during a request** The server closes open streams. A write may still succeed even if you receive `503` or `504`.\n- **Deactivated accounts** Access tokens return `401`. Reactivate your account in the web app.\n\n### What to retry\n\nRetry an error only when the response includes `Retry-After`, and wait for its delay first. Every error that can succeed unchanged after a known delay sends it, and an error that is only sometimes temporary sends it only when it is. If `data.committed` is true, some or all of the change took effect: check what changed and do not repeat the request.\n\n| Response | Meaning | What to do |\n| --- | --- | --- |\n| `429` with `Retry-After` | You reached a [rate limit](#tag/rate-limits) or upload limit (`TOO_MANY_REQUESTS`), or the brain is busy (`BRAIN_BUSY`). | Wait for the specified delay before retrying. |\n| `429` without `Retry-After` | A collaboration connection reached the open connection limit. | Connect again after another connection to the brain closes. |\n| `429` with `data.agentHolds` | You reached your limit for open uploads in this brain. `agentHolds` counts your active uploads with `agentHold` enabled, including those created with `descriptors`. | Discard an unused upload in this brain or wait for a hold to expire. |\n| `503` | The request may succeed later. | Check whether a write succeeded before retrying. Retry only after `Retry-After`. |\n| `504 GATEWAY_TIMEOUT` or `WRITE_OUTCOME_UNKNOWN` | A read timed out, or the server could not confirm a write. | Check the current state before retrying a write. |\n| `507` | The workspace or brain is out of storage (`STORAGE_LIMIT_REACHED`, `STORAGE_FULL` or `STORAGE_QUOTA_EXCEEDED`). | Free up space. |\n| `409 CONFLICT` with `data.reason` `client-outdated` | Your app is too old to make changes. This error keeps the `CONFLICT` code. | Update to at least `data.minAppVersion`, also given in `openknowledge-min-app-version`. |\n\n`Retry-After` gives a delay in seconds or an HTTP date. Before repeating a write, check [Retries and removals](#tag/retries-and-removals).\n\n### Request limits\n\nRequests over the size limit return `413 PAYLOAD_TOO_LARGE`.\n\n| Request body | Maximum size |\n| --- | --- |\n| Brain operation | 1 MiB |\n| Upload operation | 16 KiB |\n| Management operation | 16 KiB |\n| Add brain members, remove a workspace member or change a brain’s audience | 256 KiB |\n| Submit a bug report | 2 MiB |\n| Publish a page | 4 MiB |\n\n- **Timeouts.** To allow time for a `504`, set your client timeout above 15 seconds for brain reads such as document searches and above 35 seconds for management reads such as page build status. If you use one timeout, choose the longer one.\n- **Content type.** Use `application/json` or a `+json` type such as `application/merge-patch+json`. Other types return `415 UNSUPPORTED_MEDIA_TYPE`. File transfers send raw bytes as `application/octet-stream`; see below.\n\n### Other errors\n\n- **Wrong account.** See [Accounts and brains](#tag/accounts-and-brains) for `PRINCIPAL_MISMATCH`.\n- **Unreadable settings.** When `409 SETTINGS_UNREADABLE` carries `data.location`, fix the settings file there. Unreadable Cloud themes appear under `unusable` with reason `invalid`. Reading one returns `409` without `data.location`. Contact support@openknowledge.com for help with the theme.\n- **Invalid agent headers.** An invalid session ID, session name or connection type returns `AGENT_HEADER_INVALID`. Check `data.field` for the header name and the message for the cause. [Request headers](#tag/request-headers) lists every header.\n\n### File transfer\n\nFile transfers have their own request limits. Their errors follow the rules above.\n\n- **Request bodies.** Send JSON as `application/json` and raw bytes as `application/octet-stream`. Avoid `multipart/form-data`.\n- **File types.** The API determines the type from the contents or, for empty files, the filename. Uploads that belong in a document, such as Markdown, code, configuration, text or diagrams, return `415` if you try to store them as files.\n- **Version checks.** A failed replacement condition returns the current version in the `ETag` header. A completed upload reports the version it stored as `result.storedEtag`, which stays the same after someone replaces the file, while `result.asset.etag` is the file’s current version. A create answer of kind `existing_asset` gives the file’s current version as `asset.etag`; a create repeated with your own `idempotencyKey` replays that first answer unchanged. Send a tag as `ifMatch` to replace only the version it names.\n- **Account mismatch.** If `openknowledge-expected-principal-id` differs from the authenticated account, the server returns `409` `PRINCIPAL_MISMATCH` with the `openknowledge-auth-error` header.\n\n### File downloads\n\nDownloads by path, asset ID or version return the file or a redirect. `HEAD` returns the status `GET` would, with headers and no body.\n\n| Status | Cloud | Local server |\n| --- | --- | --- |\n| `400` | `BAD_REQUEST` for invalid `disposition` (`data.issues`), or if `openknowledge-asset-delivery` differs from `bytes` or an asset download by path has a malformed `etag`. `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. `data.field` names the header or `etag`. | `BAD_REQUEST` for invalid `disposition` (`data.issues`), or `AGENT_HEADER_INVALID` if `openknowledge-connection-type` is not a listed value. |\n| `401` | Missing or invalid credentials | Never returned |\n| `403` | Standard access error | `OUTSIDE_BRAIN` for a path outside the open folder or inside a nested brain. [Local server](#tag/local-server) access checks use their own codes. |\n| `404` | `NOT_FOUND` with `data.resource` `asset` for a missing file or version, `brain` for a missing or inaccessible brain. | Same as cloud. |\n| `405` | | Unsupported method, as plain text. See `Allow: GET, HEAD`. |\n| `409` | `ASSET_NOT_READY` includes the upload’s `data.state`, with `Retry-After` while it is `uploading`. | Never returned |\n| `412` | Direct downloads return `PRECONDITION_FAILED`. The redirect skips `If-Match`, but the signed URL checks it and returns plain text on mismatch. | Only `*` matches an existing file. |\n| `416` | No body. See `Content-Range: bytes */<size>`. | Same as cloud. |\n| `500` | `INTERNAL_SERVER_ERROR` | `INTERNAL_SERVER_ERROR` if the file cannot be read. |\n| `503` | `STORAGE_ERROR` with `Retry-After` if the file cannot be read. `ASSET_LINK_UNAVAILABLE` with `Retry-After` if the signing service cannot issue a temporary download link. | `SERVICE_UNAVAILABLE` if the server is shutting down. |\n\nOnly direct downloads check `Range`. Local servers always send the file directly. In the cloud, direct downloads require `openknowledge-asset-delivery: bytes` unless the path points to a text file stored as a document."
     },
     {
       "name": "Rate limits",
@@ -54,7 +54,7 @@
     },
     {
       "name": "Local server",
-      "description": "Run `openknowledge start` or open the desktop app to start a local server for one brain. Use `local` as the `brainId`. You don’t need an access token.\n\nYou can create and edit documents in a local folder through `/v1`. On success, “Create a document” (`brains_documents_create`) returns `201` and “Write document source” (`brains_documents_content_write`) returns `200`.\n\n### Local limitations\n\n- Account and workspace management require the cloud.\n- You can upload, read and download files and browse the skill registry. Local servers do not support skill management or skill imports, asset versions, upload usage, or listing or refreshing uploads. Version downloads return `404`.\n\n### How its uploads differ\n\n[Create, send, complete](#tag/uploading-files) works as it does in Cloud, with these differences:\n\n- **Size.** A file can be at most 20 MiB and is sent as one part.\n- **Refused options.** A `folder_sync` target, `descriptors` and `requestId` answer `BAD_REQUEST`.\n- **Documents.** An editable Markdown or text file returns a `result` of kind `document`. Other uploads, including oversized Markdown, are stored as assets.\n- **Names that differ only by letter case.** A `new` target reuses the stored file when its bytes match, and otherwise takes a numbered name. Only `naming` `exact` answers `ASSET_NAME_REFUSED`, with `data.nameReason` `case_clash`.\n- **Not indexed yet.** Completing can answer `CONCURRENT_OPERATION` while the server still indexes the stored file. Wait for `Retry-After`, then complete the same upload again. Until then a part, an end and a delete answer the same and change nothing. A create whose destination already holds the same bytes can also answer `CONCURRENT_OPERATION` until the server indexes that version. Wait for `Retry-After`, then repeat the create.\n- **Sessions end with the server.** Uploads are kept in memory. After a restart, an upload’s ID answers `404` and its `idempotencyKey` starts a new upload. A retry does not replay an `existing_asset` answer: the server checks the folder again.\n- **Expiry.** An upload that has not completed expires after 24 hours without progress, or 30 minutes with `agentHold`. There is no limit on its total age.\n- **Attribution.** An upload is recorded as a folder change by the local account. Agent headers sent with it are not recorded.\n- **Part errors.** If the local server blocks a part upload because of where the request came from, it returns `403` with the [standard JSON error body](#tag/errors-and-limits).\n\n### Connecting to the local server\n\nConnect from the same machine using a loopback address such as `localhost` or `127.0.0.1`. The server refuses forwarding headers such as `X-Forwarded-For`.\n\nThe local server accepts only its own HTTP origin (same host and port) and the OpenKnowledge desktop app’s origin. Requests from other sites can return `403` even without an `Origin` header.\n\nUse `local` in the path. If you also send `openknowledge-brain-id` as a header or query parameter, use the brain’s actual ID. A nonempty value that names a different brain returns `421 BRAIN_MISMATCH`.\n\nSee `/v1/local/openapi.json` for local-only operations.\n\n### Local errors\n\n- A settings or brain configuration request can return `409` if `.openknowledge/config.yml` is invalid. Check the error message for the key or YAML line and column.\n- A `503` can mean the server couldn’t read or write the configuration file. Check the message for the file name and error code.\n- `499 CLIENT_CLOSED_REQUEST` means the client closed the connection.\n\nEverything else follows [Errors and limits](#tag/errors-and-limits)."
+      "description": "Run `openknowledge start` or open the desktop app to start a local server for one brain. Use `local` as the `brainId`. You don’t need an access token.\n\nYou can create and edit documents in a local folder through `/v1`. On success, “Create a document” (`brains_documents_create`) returns `201` and “Write document source” (`brains_documents_content_write`) returns `200`.\n\n### Local limitations\n\n- Account and workspace management require the cloud.\n- You can upload, read and download files and browse the skill registry. Local servers do not support skill management or skill imports, asset versions, upload usage, or listing or refreshing uploads. Version downloads return `404`.\n\n### How its uploads differ\n\n[Create, send, complete](#tag/uploading-files) works as it does in Cloud, with these differences:\n\n- **Size.** A file can be at most 20 MiB and is sent as one part.\n- **Refused options.** A `folder_sync` target, `descriptors` and `requestId` answer `BAD_REQUEST`.\n- **Documents.** An editable Markdown or text file returns a `result` of kind `document`. Other uploads, including oversized Markdown, are stored as assets.\n- **Names that differ only by letter case.** A `new` target reuses the stored file when its bytes match, and otherwise takes a numbered name. Only `naming` `exact` answers `ASSET_NAME_REFUSED`, with `data.nameReason` `case_clash`.\n- **Not indexed yet.** Completing can answer `CONCURRENT_OPERATION` while the server still indexes the stored file. Wait for `Retry-After`, then complete the same upload again. Until then a part, an end and a delete answer the same and change nothing. A create whose destination already holds the same bytes can also answer `CONCURRENT_OPERATION` until the server indexes that version. Wait for `Retry-After`, then repeat the create.\n- **Sessions end with the server.** Uploads are kept in memory. After a restart, an upload’s ID answers `404` and its `idempotencyKey` starts a new upload. A retry does not replay an `existing_asset` answer: the server checks the folder again.\n- **Expiry.** An upload that has not completed expires after 24 hours without progress, or 30 minutes with `agentHold`. There is no limit on its total age.\n- **Attribution.** An upload is recorded as a folder change by the local account. Agent headers sent with it are not recorded.\n- **Part errors.** If the local server blocks a part upload because of where the request came from, it returns `403` with the [standard JSON error body](#tag/errors-and-limits).\n\n### Connecting to the local server\n\nConnect from the same machine using a loopback address such as `localhost` or `127.0.0.1`. The server refuses forwarding headers such as `X-Forwarded-For`.\n\nThe local server accepts only its own HTTP origin (same host and port) and the OpenKnowledge desktop app’s origin. Requests from other sites can return `403` even without an `Origin` header.\n\nUse `local` in the path. If you also send `openknowledge-brain-id` as a header or query parameter, use the brain’s actual ID. A nonempty value that names a different brain returns `421 BRAIN_MISMATCH`.\n\nSee `/v1/local/openapi.json` for local-only operations.\n\n### Local errors\n\n- For `409 SETTINGS_UNREADABLE` on a local settings change, fix the file at `data.location` when it is given. A brain read reports a blocked group in the affected setting’s `problem` and a whole-file error in `unreadable`.\n- A `503` can mean the server couldn’t read or write the configuration file. Check the message for the file name and error code.\n- `499 CLIENT_CLOSED_REQUEST` means the client closed the connection.\n\nEverything else follows [Errors and limits](#tag/errors-and-limits)."
     },
     {
       "name": "Retries and removals",
@@ -2898,25 +2898,15 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
+                    "description": "`default` means nothing saved, `chosen` a saved choice and `unusable` an invalid choice using the default. Other sources may appear.",
+                    "x-extensible-enum": ["default", "chosen", "unusable"],
+                    "examples": ["default", "chosen", "unusable"]
                   },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                  "capabilities": {
+                    "$ref": "#/components/schemas/AccountSettingCapabilities"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Interface theme. Choose `light` or `dark`. The default, `system`, follows the operating system."
               },
               "appearance.language": {
@@ -2963,25 +2953,15 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
+                    "description": "`default` means nothing saved, `chosen` a saved choice and `unusable` an invalid choice using the default. Other sources may appear.",
+                    "x-extensible-enum": ["default", "chosen", "unusable"],
+                    "examples": ["default", "chosen", "unusable"]
                   },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                  "capabilities": {
+                    "$ref": "#/components/schemas/AccountSettingCapabilities"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Interface language code. The default, `system`, follows browser or operating system preferences. Changing this setting leaves documents unchanged."
               },
               "appearance.colorThemeLight": {
@@ -2995,25 +2975,15 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
+                    "description": "`default` means nothing saved, `chosen` a saved choice and `unusable` an invalid choice using the default. Other sources may appear.",
+                    "x-extensible-enum": ["default", "chosen", "unusable"],
+                    "examples": ["default", "chosen", "unusable"]
                   },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                  "capabilities": {
+                    "$ref": "#/components/schemas/AccountSettingCapabilities"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Light mode palette ID. Use `default` or the ID of a built-in palette or saved theme. IDs accept 1 to 32 lowercase letters, digits or hyphens. Unknown IDs display the default palette."
               },
               "appearance.colorThemeDark": {
@@ -3027,25 +2997,15 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
+                    "description": "`default` means nothing saved, `chosen` a saved choice and `unusable` an invalid choice using the default. Other sources may appear.",
+                    "x-extensible-enum": ["default", "chosen", "unusable"],
+                    "examples": ["default", "chosen", "unusable"]
                   },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                  "capabilities": {
+                    "$ref": "#/components/schemas/AccountSettingCapabilities"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Dark mode palette ID. Use `default` or the ID of a built-in palette or saved theme. IDs accept 1 to 32 lowercase letters, digits or hyphens. Unknown IDs display the default palette."
               },
               "editor.wordWrap": {
@@ -3058,25 +3018,15 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
+                    "description": "`default` means nothing saved, `chosen` a saved choice and `unusable` an invalid choice using the default. Other sources may appear.",
+                    "x-extensible-enum": ["default", "chosen", "unusable"],
+                    "examples": ["default", "chosen", "unusable"]
                   },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                  "capabilities": {
+                    "$ref": "#/components/schemas/AccountSettingCapabilities"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether the source editor soft-wraps long lines."
               },
               "editor.previewTabs": {
@@ -3089,25 +3039,15 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
+                    "description": "`default` means nothing saved, `chosen` a saved choice and `unusable` an invalid choice using the default. Other sources may appear.",
+                    "x-extensible-enum": ["default", "chosen", "unusable"],
+                    "examples": ["default", "chosen", "unusable"]
                   },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                  "capabilities": {
+                    "$ref": "#/components/schemas/AccountSettingCapabilities"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether single clicks in the Files and Skills sidebars reuse a preview tab."
               },
               "agents.newChats": {
@@ -3166,25 +3106,15 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
+                    "description": "`default` means nothing saved, `chosen` a saved choice and `unusable` an invalid choice using the default. Other sources may appear.",
+                    "x-extensible-enum": ["default", "chosen", "unusable"],
+                    "examples": ["default", "chosen", "unusable"]
                   },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                  "capabilities": {
+                    "$ref": "#/components/schemas/AccountSettingCapabilities"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Defaults for new chats with each agent: ACP `configOptions` and `mode`, and `contextWindow: largest` for the model’s largest context. Omit a setting or use `null` for the agent’s default. Saving never changes the agent’s own settings files."
               },
               "emails.subscribedToMarketing": {
@@ -3197,34 +3127,19 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
+                    "description": "`default` means nothing saved, `chosen` a saved choice and `unusable` an invalid choice using the default. Other sources may appear.",
+                    "x-extensible-enum": ["default", "chosen", "unusable"],
+                    "examples": ["default", "chosen", "unusable"]
                   },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                  "capabilities": {
+                    "$ref": "#/components/schemas/AccountSettingCapabilities"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether you signed up for marketing emails in OpenKnowledge. Unsubscribing by email leaves this value unchanged. Editing it does not change your mailing list subscription."
               }
             },
-            "description": "Settings supported by this endpoint, keyed by name. Unsupported settings are omitted."
-          },
-          "unreadable": {
-            "x-openknowledge-omitted-when": "not_applicable",
-            "description": "Present when the server cannot read the settings, for example because the file contains invalid YAML. All settings use their defaults and remain read-only until you fix the file.",
-            "$ref": "#/components/schemas/SettingsFileProblem"
+            "description": "Current values for supported account settings."
           },
           "savedThemesInUse": {
             "type": "array",
@@ -3237,46 +3152,36 @@
         "required": ["settings", "savedThemesInUse"],
         "description": "Current account settings, including any updates from this request."
       },
-      "SettingsFileProblem": {
+      "AccountSettingCapabilities": {
         "type": "object",
         "properties": {
-          "message": {
-            "type": "string",
-            "description": "Diagnostic message in English. Use `file`, `line` and `column` to show the error location."
-          },
-          "file": {
-            "type": "string",
-            "description": "File containing the error."
-          },
-          "line": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "1-based line number, or `null` if unknown."
-          },
-          "column": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "1-based column number, or `null` if unknown."
+          "change": {
+            "description": "Whether you can set or reset this setting now.",
+            "$ref": "#/components/schemas/CapabilityDecision"
           }
         },
-        "required": ["message", "file", "line", "column"],
-        "description": "A settings file error and its location."
+        "required": ["change"],
+        "additionalProperties": {},
+        "description": "What you can do with this setting; ignore unknown actions."
+      },
+      "CapabilityDecision": {
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "description": "`false` exactly when `reasons` is not empty. The action is checked again when you take it."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Why you cannot take the action now, the one about your access first. Empty when `allowed` is `true`."
+          }
+        },
+        "required": ["allowed", "reasons"],
+        "description": "Whether you can take an action, and why not."
       },
       "SettingsTheme": {
         "type": "object",
@@ -3567,6 +3472,43 @@
         "additionalProperties": false,
         "description": "New custom theme. Its ID is generated from the saved name."
       },
+      "SettingsFileLocation": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "File containing the error."
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1-based line number, or `null` if unknown."
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1-based column number, or `null` if unknown."
+          }
+        },
+        "required": ["file", "line", "column"],
+        "description": "Where to fix the local settings file."
+      },
       "AccountLimit": {
         "title": "AccountLimit",
         "type": "object",
@@ -3599,6 +3541,41 @@
         },
         "required": ["code", "message", "data"],
         "description": "You reached an account limit. Delete an item before adding another. `limit` names the resource and `maximum` the allowed count. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "SettingsUnreadable": {
+        "title": "SettingsUnreadable",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "SETTINGS_UNREADABLE",
+            "description": "`SETTINGS_UNREADABLE` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "location": {
+                "$ref": "#/components/schemas/SettingsFileLocation"
+              },
+              "reasons": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
+              }
+            },
+            "description": "Error details for `SETTINGS_UNREADABLE`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The saved settings or theme could not be read, so nothing changed. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "DeletedSettingsTheme": {
@@ -4036,25 +4013,6 @@
         ],
         "additionalProperties": {},
         "description": "What you can do in the workspace; ignore unknown actions. Reasons: `insufficient_role`: ask an owner. `company_domain_required`: unapproved email domain. `team_workspace_required`: use a team workspace. `billing_not_configured`: no billing. `workspace_read_only`: until an owner subscribes. `membership_pending`: retry shortly. `plan_limit`: upgrade or delete brains."
-      },
-      "CapabilityDecision": {
-        "type": "object",
-        "properties": {
-          "allowed": {
-            "type": "boolean",
-            "description": "`false` exactly when `reasons` is not empty. The action is checked again when you take it."
-          },
-          "reasons": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "description": "Why you cannot take the action now, the one about your access first. Empty when `allowed` is `true`."
-          }
-        },
-        "required": ["allowed", "reasons"],
-        "description": "Whether you can take an action, and why not."
       },
       "WorkspaceUsage": {
         "type": "object",
@@ -7220,25 +7178,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/BrainSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether editors highlight broken internal links. Write responses include `brokenLinks` regardless of this setting."
               },
               "content.attachmentFolderPath": {
@@ -7251,38 +7210,92 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/BrainSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Where to save files added to a document: `./` its folder, `./folder` a subfolder, `/` the content root, `/folder` or `folder` a folder under the root. `{{filename}}`, at most once per folder name, inserts the document name without extension."
               }
             },
-            "description": "Settings supported by this endpoint, keyed by name. Unsupported settings are omitted."
+            "description": "Current values for supported settings."
           },
           "unreadable": {
             "x-openknowledge-omitted-when": "not_applicable",
-            "description": "Present when the server cannot read the settings, for example because the file contains invalid YAML. All settings use their defaults and remain read-only until you fix the file.",
+            "description": "Local folder brains only. When the entire file cannot be read, every setting uses its default with `source: \"unreadable\"` and cannot be changed. Successful updates omit this field.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           }
         },
         "required": ["settings"],
-        "description": "Current settings supported by the server, including any changes from this request."
+        "description": "Current brain settings, including any updates from this request."
+      },
+      "BrainSettingCapabilities": {
+        "type": "object",
+        "properties": {
+          "change": {
+            "description": "Whether you can set or reset this setting now. Reasons: `insufficient_role`, `workspace_read_only`, `git_operation_in_progress`, `settings_unreadable`.",
+            "$ref": "#/components/schemas/CapabilityDecision"
+          }
+        },
+        "required": ["change"],
+        "additionalProperties": {},
+        "description": "What you can do with this setting; ignore unknown actions. Reasons: `insufficient_role`: ask a brain owner. `workspace_read_only`: until an owner subscribes. `git_operation_in_progress`: finish the Git operation or align branches. `settings_unreadable`: see `problem` or `unreadable`."
+      },
+      "SettingsFileProblem": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Diagnostic message in English. Use `file`, `line` and `column` to show the error location."
+          },
+          "file": {
+            "type": "string",
+            "description": "File containing the error."
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1-based line number, or `null` if unknown."
+          },
+          "column": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1-based column number, or `null` if unknown."
+          }
+        },
+        "required": ["message", "file", "line", "column"],
+        "description": "A settings file error and its location."
       },
       "GitOperationInProgress": {
         "title": "GitOperationInProgress",
@@ -23763,16 +23776,18 @@
                       "type": "object",
                       "properties": {
                         "code": {
-                          "enum": ["PRINCIPAL_MISMATCH", "SETTINGS_UNREADABLE"],
+                          "enum": ["PRINCIPAL_MISMATCH"],
                           "x-enumDescriptions": {
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
-                            "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists. Retrying the same request does not help."
+                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                           }
                         }
                       }
                     }
                   ],
                   "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/SettingsUnreadable"
                 },
                 {
                   "allOf": [
@@ -32327,7 +32342,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictOrPrincipalMismatchOrSettingsUnreadable"
+            "$ref": "#/components/responses/ConflictOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -32715,17 +32730,19 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "enum": ["NAME_TAKEN", "PRINCIPAL_MISMATCH", "SETTINGS_UNREADABLE"],
+                              "enum": ["NAME_TAKEN", "PRINCIPAL_MISMATCH"],
                               "x-enumDescriptions": {
                                 "NAME_TAKEN": "Another item already has that name. Choose a different name. Retrying the same request does not help.",
-                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
-                                "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists. Retrying the same request does not help."
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
                             }
                           }
                         }
                       ],
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/SettingsUnreadable"
                     },
                     {
                       "allOf": [
@@ -32909,16 +32926,18 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "enum": ["PRINCIPAL_MISMATCH", "SETTINGS_UNREADABLE"],
+                              "enum": ["PRINCIPAL_MISMATCH"],
                               "x-enumDescriptions": {
-                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
-                                "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists. Retrying the same request does not help."
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
                             }
                           }
                         }
                       ],
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/SettingsUnreadable"
                     },
                     {
                       "allOf": [
@@ -43273,7 +43292,7 @@
       "get": {
         "operationId": "brains_settings_get",
         "summary": "Get a brain's settings",
-        "description": "Returns each brain setting’s active value, `source`, and `canChange` flag. If saved settings are unreadable, returns defaults with `unreadable` set.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
+        "description": "Returns the active values in `settings`. Check `capabilities.change` before editing and `source` before copying saved choices. For a local folder, `problem` identifies a blocked group and `unreadable` identifies a file that cannot be read.\n\n### Required permissions\n\nCloud requests require `can_view` on the brain. Local requests need no credentials.",
         "tags": ["settings"],
         "parameters": [
           {
@@ -43378,14 +43397,14 @@
             "text": "Cloud requests require `can_view` on the brain. Local requests need no credentials."
           },
           "mcp": {
-            "summary": "Get a brain's settings: each setting's value, whether it was chosen or is the default, and whether you may change it"
+            "summary": "Get a brain's active settings, where each value comes from and whether you can change it"
           }
         }
       },
       "patch": {
         "operationId": "brains_settings_update",
         "summary": "Set or reset a brain's settings",
-        "description": "Sets or resets brain settings atomically and returns the updated settings. Omitted settings keep their values; the last update wins.\n\n### Required permissions\n\nCloud requests require `can_edit` on the brain. Local requests need no credentials.",
+        "description": "Applies all changes together. A successful update returns the committed settings and omits `unreadable`. Omitted settings keep their values. The last change to each setting wins. If you lose the response, read before repeating the update.\n\n### Required permissions\n\nCloud requests require `can_edit` on the brain. Local requests need no credentials.",
         "tags": ["settings"],
         "parameters": [
           {
@@ -43483,16 +43502,18 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "enum": ["PRINCIPAL_MISMATCH", "SETTINGS_UNREADABLE"],
+                              "enum": ["PRINCIPAL_MISMATCH"],
                               "x-enumDescriptions": {
-                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
-                                "SETTINGS_UNREADABLE": "The saved settings could not be read, so nothing changed. Contact support@openknowledge.com if this persists. Retrying the same request does not help."
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
                             }
                           }
                         }
                       ],
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/SettingsUnreadable"
                     },
                     {
                       "$ref": "#/components/schemas/WorkspaceReadOnly"
@@ -43658,7 +43679,7 @@
           },
           "idempotent": true,
           "mcp": {
-            "summary": "Set or reset a brain's settings by name; all of it applies or none, and the last change wins for each setting"
+            "summary": "Set or reset a brain's settings together by name. The last change wins for each setting"
           }
         }
       }

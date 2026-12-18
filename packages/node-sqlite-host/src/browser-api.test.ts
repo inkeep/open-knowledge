@@ -15,7 +15,7 @@ import { expect, test } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import * as Y from 'yjs';
 import { bootNodeBrain, startNodeBrain } from './boot.ts';
-import { attachNodeBrain } from './listener.ts';
+import { attachNodeBrain, listenNodeBrain } from './listener.ts';
 import { localTokenResolver } from './token-resolver.ts';
 
 function localMcpFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -811,4 +811,44 @@ test('the brain HTTP surface exposes no approval decision routes', async () => {
     await host.close();
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('the SQLite listener refuses settings reads and changes from an unapproved origin', async ({
+  onTestFinished,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), 'sqlite-settings-'));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const brain = await startNodeBrain({
+    diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
+    databasePath: join(directory, 'project.sqlite'),
+    brainId,
+    localPrincipal: principal,
+  });
+  onTestFinished(() => brain.close());
+  const host = await listenNodeBrain(brain);
+  onTestFinished(() => host.close());
+  const url = `${host.url}/v1/brains/local/settings`;
+  const headers = { 'openknowledge-connection-type': 'cli' };
+  const read = await fetch(url, { headers });
+  expect(read.status).toBe(200);
+  const answer = await read.json();
+  expect(answer).not.toHaveProperty('unreadable');
+  expect(answer).toMatchObject({
+    settings: { 'validation.links': { capabilities: { change: { allowed: true, reasons: [] } } } },
+  });
+  const denied = { ...headers, origin: 'https://example.com' };
+  const blocked = await fetch(url, { headers: denied });
+  expect(blocked.status).toBe(403);
+  const error = await blocked.json();
+  expect(error.code).toBe('INVALID_ORIGIN');
+  expect(error).not.toHaveProperty('data.reasons');
+  const refused = await fetch(url, {
+    method: 'PATCH',
+    headers: { ...denied, 'content-type': 'application/json' },
+    body: JSON.stringify({ reset: ['validation.links'] }),
+  });
+  expect(refused.status).toBe(403);
+  const refusal = await refused.json();
+  expect(refusal.code).toBe('INVALID_ORIGIN');
+  expect(refusal).not.toHaveProperty('data.reasons');
 });

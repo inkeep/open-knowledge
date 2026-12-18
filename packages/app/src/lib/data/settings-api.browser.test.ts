@@ -70,6 +70,47 @@ async function failureOf(call: Promise<unknown>) {
 }
 
 describe('the settings API fake', () => {
+  test.for([
+    { role: 'viewer', status: 403, reason: 'insufficient_role' },
+    { role: 'editor', status: 409, reason: 'workspace_read_only' },
+  ] as const)(
+    'the brain settings refusal for $role matches the change capability',
+    async ({ role, status, reason }) => {
+      install({
+        workspaces: [
+          {
+            ...ACME_AND_BETA.workspaces[0],
+            ...(role === 'editor'
+              ? { access: { state: 'read_only', readOnlyAt: '2026-10-01T00:00:00.000Z' } }
+              : {}),
+          },
+        ],
+        brains: [{ ...ACME_AND_BETA.brains[0], role }],
+      });
+      const api = accountApi().brains.settings;
+      const read = await api.get({ brainId: BRAIN_ID });
+      expect(read).not.toHaveProperty('unreadable');
+      expect(read).toMatchObject({
+        settings: {
+          'validation.links': { capabilities: { change: { allowed: false, reasons: [reason] } } },
+        },
+      });
+      const response = await publicApiFetch('account', 'no-store')(
+        `${window.location.origin}/v1/brains/${BRAIN_ID}/settings`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ set: { 'validation.links': 'off' } }),
+        },
+      );
+      expect(response.status).toBe(status);
+      expect(await response.json()).toMatchObject({
+        code: reason.toUpperCase(),
+        data: { reasons: [reason] },
+      });
+    },
+  );
+
   test('personal settings changes preserve unnamed values and reset named values without a revision', async () => {
     const fake = install({ settings: { 'appearance.theme': 'dark' } });
     const api = accountApi();
@@ -77,8 +118,7 @@ describe('the settings API fake', () => {
     expect(first.settings['appearance.theme']).toEqual({
       value: 'dark',
       source: 'chosen',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
     await fake.changeAccountSettings({ 'editor.wordWrap': false });
     const changed = await api.me.settings.update({
@@ -89,15 +129,17 @@ describe('the settings API fake', () => {
       'appearance.theme': {
         value: 'system',
         source: 'default',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       },
-      'editor.wordWrap': { value: false, source: 'chosen', canChange: true, changeBlocked: null },
+      'editor.wordWrap': {
+        value: false,
+        source: 'chosen',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
       'editor.previewTabs': {
         value: false,
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       },
     });
   });

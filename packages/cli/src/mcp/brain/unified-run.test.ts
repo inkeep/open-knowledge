@@ -22,12 +22,13 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup().catch(() => undefined);
 });
 
-test('an explicit port attaches only to a server that proves the brain contract', async () => {
+async function startPortFolder(settings = '') {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-port-')));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const folder = join(root, 'notes');
   await mkdir(join(folder, '.openknowledge'), { recursive: true });
-  await writeFile(join(folder, '.openknowledge/config.yml'), '');
+  const config = join(folder, '.openknowledge/config.yml');
+  await writeFile(config, settings);
   await writeFile(join(folder, 'hello.md'), '# Hello\n');
   const host = await startLocalFolderHost({
     diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
@@ -38,18 +39,78 @@ test('an explicit port attaches only to a server that proves the brain contract'
     skillsHome: join(root, 'home'),
   });
   cleanups.push(() => host.close());
+  await host.opening;
+  return { port: host.port, config };
+}
 
-  const brains = await fixedPortBrains(host.port, fetch, async () => 'notes');
+async function portClient(port: number, send: typeof fetch) {
+  const brains = await fixedPortBrains(port, send, async () => 'notes');
+  cleanups.push(() => brains.close());
   const serve = await loadFederatedMcpFetch('0.0.0');
   const client = await connectFetchMcpClient('https://port.invalid/mcp', async (url, init) => {
     const request = new Request(String(url), init as RequestInit);
     return serve(request, await request.clone().json(), brains);
   });
   cleanups.push(() => client.close());
+  return client;
+}
+
+test('an explicit port attaches only to a server that proves the brain contract', async () => {
+  const { port } = await startPortFolder();
+  const client = await portClient(port, fetch);
   const listed = await client.callTool({ name: 'brains', arguments: {} });
   expect(JSON.stringify(listed.structuredContent)).toContain('this-device/notes');
   const read = await client.callTool({ name: 'exec', arguments: { command: 'cat hello.md' } });
   expect(JSON.stringify(read.structuredContent)).toContain('# Hello');
+}, 120_000);
+
+test('a fixed-port settings update refuses contract 1 before writing and reads back a compatible update', async () => {
+  const original = 'validation:\n  links: on\n';
+  const { port, config } = await startPortFolder(original);
+  const update = async (send: typeof fetch) => {
+    const client = await portClient(port, send);
+    const { tools } = await client.listTools();
+    expect(tools.find((tool) => tool.name === 'settings')?.outputSchema).toBeDefined();
+    const result = await client.callTool({
+      name: 'settings',
+      arguments: { op: { kind: 'update', set: { 'validation.links': 'off' } } },
+    });
+    return { client, result };
+  };
+  const seenProbes: Array<{ ok: boolean; contract: string | null }> = [];
+  const legacy: typeof fetch = async (input, init) => {
+    const response = await fetch(input, init);
+    seenProbes.push({
+      ok: response.ok,
+      contract: response.headers.get('openknowledge-brain-contract'),
+    });
+    const headers = new Headers(response.headers);
+    headers.set('openknowledge-brain-contract', '1');
+    return new Response(response.body, { status: response.status, headers });
+  };
+  const refused = await update(legacy).catch((error: unknown) => error);
+  expect.soft(seenProbes).toEqual([
+    { ok: true, contract: '2' },
+    { ok: true, contract: '2' },
+  ]);
+  expect.soft(refused).toBeInstanceOf(McpLaunchError);
+  expect.soft(String(refused)).toContain('older OpenKnowledge');
+  expect(await readFile(config, 'utf8')).toBe(original);
+
+  const { client, result } = await update(fetch);
+  const expected = {
+    settings: {
+      'validation.links': {
+        value: 'off',
+        source: 'chosen',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
+    },
+  };
+  expect(result.structuredContent).toMatchObject(expected);
+  expect(await readFile(config, 'utf8')).toContain('links: off');
+  const read = await client.callTool({ name: 'settings', arguments: { op: { kind: 'get' } } });
+  expect(read.structuredContent).toMatchObject(expected);
 }, 120_000);
 
 test('an explicit port on an older server fails before any MCP stream opens', async () => {

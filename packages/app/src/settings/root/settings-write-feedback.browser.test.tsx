@@ -3,7 +3,9 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { expect, onTestFinished, test, vi } from 'vitest';
+import { createDesktopClients } from '@/lib/data/clients/desktop-clients';
 import { clients } from '@/lib/data/clients/installed-clients';
+import { createLocalEndpointStandIn } from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
 import { personalSettingsClient } from '@/lib/data/clients/personal-settings-client';
 import { createQueryClient, refreshReads } from '@/lib/data/query-client';
 import { installSettingsApi, SETTINGS_API_ACCOUNT } from '@/lib/data/settings-api.test-helper';
@@ -65,14 +67,23 @@ function useBrainProbe(place: SettingsWritePlace) {
   };
 }
 
-async function mountSettings(kind: 'personal' | 'brain', place: SettingsWritePlace = NOTICE) {
+async function mountSettings(
+  kind: 'personal' | 'brain',
+  place: SettingsWritePlace = NOTICE,
+  fileBacked = false,
+) {
   const fake = installSettingsApi({
     settings: { 'appearance.theme': 'light' },
     brainSettings: { local: { stored: { 'validation.links': 'on' } } },
   });
   onTestFinished(() => fake.uninstall());
   const queries = createQueryClient();
-  const client = personalSettingsClient(clients(), ACCOUNT, () => {});
+  const endpoint = fileBacked && kind === 'personal' ? createLocalEndpointStandIn() : undefined;
+  await endpoint?.personalSettings.set({ 'appearance.theme': 'light' });
+  const connections = endpoint
+    ? createDesktopClients({ cloudServer: ACCOUNT.server, ...endpoint.inputs })
+    : clients();
+  const client = personalSettingsClient(connections, ACCOUNT, () => {});
   if (client === null) throw new Error('The web client needs its signed-in account');
   const personal = { person: ACCOUNT, client };
   const brain = fakeSettingsPlace(BRAIN);
@@ -104,6 +115,28 @@ async function mountSettings(kind: 'personal' | 'brain', place: SettingsWritePla
     result,
     saved,
     published,
+    answerRead(answer: unknown) {
+      if (endpoint) endpoint.answerLocal('me.settings.get', () => Response.json(answer));
+      else fake.replaceEveryAnswer(isPersonal ? 'me.settings.get' : 'brains.settings.get', answer);
+    },
+    loseChange() {
+      if (endpoint)
+        endpoint.answerLocal('me.settings.update', () => {
+          throw new TypeError('Lost response');
+        });
+      else
+        fake.failNext(isPersonal ? 'me.settings.update' : 'brains.settings.update', {
+          answer: 'none',
+          applied: false,
+        });
+    },
+    updates: () =>
+      endpoint
+        ? endpoint.requests.filter(({ method }) => method === 'PATCH').length
+        : fake.requests.filter(
+            ({ operation }) =>
+              operation === (isPersonal ? 'me.settings.update' : 'brains.settings.update'),
+          ).length,
     get: isPersonal ? 'me.settings.get' : 'brains.settings.get',
     update: isPersonal ? 'me.settings.update' : 'brains.settings.update',
     submit: async (intent: 'set' | 'reset') => {
@@ -127,18 +160,17 @@ for (const kind of ['personal', 'brain'] as const) {
   ] as const)(
     `${kind} leaves an unanswered %s unconfirmed when the named setting is %s`,
     async (intent, condition) => {
-      const { fake, get, update, submit, saved, result } = await mountSettings(kind);
-      const name = kind === 'personal' ? 'appearance.theme' : 'validation.links';
-      const value = kind === 'personal' ? 'system' : 'on';
-      const answer =
+      const { answerRead, loseChange, submit, saved, result } = await mountSettings(
+        kind,
+        NOTICE,
+        condition === 'unreadable',
+      );
+      answerRead(
         condition === 'omitted'
-          ? { settings: {} }
-          : {
-              settings: { [name]: { source: 'default', value, canChange: false } },
-              unreadable: { file: 'settings.yml', message: 'Cannot read settings' },
-            };
-      fake.replaceEveryAnswer(get, answer);
-      fake.failNext(update, { answer: 'none', applied: false });
+          ? emptySettings(kind)
+          : unchangeableAnswer(kind, 'an unreadable file'),
+      );
+      loseChange();
       await submit(intent);
       expect(result.current.status).toBe('unconfirmed');
       expect(saved()).toEqual([]);
@@ -158,7 +190,7 @@ for (const kind of ['personal', 'brain'] as const) {
     });
     expect(result.current.entry).toEqual(before);
     expect(heard).toHaveBeenCalled();
-    fake.replaceEveryAnswer(get, { settings: {} });
+    fake.replaceEveryAnswer(get, emptySettings(kind));
     await act(async () => {
       await queries.refetchQueries({ queryKey: key, exact: true });
     });
@@ -181,34 +213,53 @@ for (const kind of ['personal', 'brain'] as const) {
 
 type Unchangeable = 'a group that blocks changes' | 'an unreadable file';
 
+function emptySettings(kind: 'personal' | 'brain') {
+  return kind === 'personal' ? { settings: {}, savedThemesInUse: [] } : { settings: {} };
+}
+
 function unchangeableAnswer(kind: 'personal' | 'brain', cause: Unchangeable) {
-  const name = kind === 'personal' ? 'appearance.theme' : 'validation.links';
-  if (cause === 'an unreadable file')
-    return {
-      settings: {
-        [name]: {
-          value: kind === 'personal' ? 'system' : 'on',
-          source: 'default',
-          canChange: false,
+  const personal = kind === 'personal';
+  const name = personal ? 'appearance.theme' : 'validation.links';
+  const file = 'settings.yml';
+  if (cause === 'an unreadable file') {
+    const problem = { file, message: 'Cannot read settings', line: null, column: null };
+    return personal
+      ? {
+          settings: {
+            [name]: { value: 'system', source: 'default', canChange: false, changeBlocked: null },
+          },
+          unreadable: problem,
+          savedThemesInUse: [],
+        }
+      : {
+          settings: {
+            [name]: {
+              value: 'on',
+              source: 'unreadable',
+              capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+            },
+          },
+          unreadable: problem,
+        };
+  }
+  const problem = { message: 'The settings group is an alias', file, line: 2, column: 1 };
+  return personal
+    ? {
+        settings: {
+          [name]: { value: 'light', source: 'chosen', canChange: true, changeBlocked: problem },
         },
-      },
-      unreadable: { file: 'settings.yml', message: 'Cannot read settings' },
-    };
-  return {
-    settings: {
-      [name]: {
-        value: kind === 'personal' ? 'light' : 'on',
-        source: 'chosen',
-        canChange: true,
-        changeBlocked: {
-          message: 'The settings group is an alias',
-          file: 'settings.yml',
-          line: 2,
-          column: 1,
+        savedThemesInUse: [],
+      }
+    : {
+        settings: {
+          [name]: {
+            value: 'on',
+            source: 'chosen',
+            capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+            problem,
+          },
         },
-      },
-    },
-  };
+      };
 }
 
 function errorNotices(calls: readonly [Notice][]) {
@@ -219,15 +270,21 @@ function errorNotices(calls: readonly [Notice][]) {
 
 for (const kind of ['personal', 'brain'] as const) {
   test(`${kind} treats a setting under a group that blocks changes as not changeable, sends nothing and says each change was not saved`, async () => {
-    const { fake, queries, key, get, update, result, published } = await mountSettings(kind);
+    const { answerRead, updates, queries, key, result, published } = await mountSettings(
+      kind,
+      NOTICE,
+      true,
+    );
     expect(result.current.canChange).toBe(true);
-    fake.replaceEveryAnswer(get, unchangeableAnswer(kind, 'a group that blocks changes'));
+    answerRead(unchangeableAnswer(kind, 'a group that blocks changes'));
     await act(async () => {
       await queries.refetchQueries({ queryKey: key, exact: true });
     });
-    await vi.waitFor(() => expect(result.current.answeredEntry?.changeBlocked).toBeDefined());
-    expect(result.current.answeredEntry?.canChange).toBe(true);
-    const before = fake.requests.length;
+    await vi.waitFor(() =>
+      expect(result.current.answeredEntry?.changeBlocked).toMatchObject({ file: 'settings.yml' }),
+    );
+    expect(result.current.answeredEntry?.canChange).toBe(kind === 'personal');
+    const before = updates();
     let taken: boolean[] = [];
     act(() => {
       taken = [result.current.change('set'), result.current.change('reset')];
@@ -239,7 +296,7 @@ for (const kind of ['personal', 'brain'] as const) {
       taken,
       status: result.current.status,
       notices: errorNotices(published.mock.calls),
-      updates: fake.requests.slice(before).filter(({ operation }) => operation === update).length,
+      updates: updates() - before,
     }).toEqual({
       canChange: false,
       taken: [true, true],
@@ -261,16 +318,17 @@ for (const kind of ['personal', 'brain'] as const) {
     `${kind} reports a change it can't make under %s through %s as not saved, and sends nothing`,
     async (cause, reporter) => {
       const place = reporter === 'its notice' ? NOTICE : FEATURE;
-      const { fake, queries, key, get, update, result, published } = await mountSettings(
+      const { answerRead, updates, queries, key, result, published } = await mountSettings(
         kind,
         place,
+        true,
       );
-      fake.replaceEveryAnswer(get, unchangeableAnswer(kind, cause));
+      answerRead(unchangeableAnswer(kind, cause));
       await act(async () => {
         await queries.refetchQueries({ queryKey: key, exact: true });
       });
       await vi.waitFor(() => expect(result.current.canChange).toBe(false));
-      const before = fake.requests.length;
+      const before = updates();
       const onFailed = vi.fn<(error: SettingsWriteError) => void>();
       let taken = false;
       act(() => {
@@ -286,7 +344,7 @@ for (const kind of ['personal', 'brain'] as const) {
           error.failure.kind !== 'unanswered',
         status: result.current.status,
         notices: errorNotices(published.mock.calls),
-        updates: fake.requests.slice(before).filter(({ operation }) => operation === update).length,
+        updates: updates() - before,
       }).toEqual({
         taken: true,
         failure: true,

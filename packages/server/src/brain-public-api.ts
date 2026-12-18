@@ -24,7 +24,7 @@ export {
   type BrainBootstrapReader,
   createBrainBootstrapPublicApi,
 } from './public-api/bootstrap.ts';
-export { guardDeclaredBrainAction, mayEditBrain } from './public-api/brain-action-guard.ts';
+export { brainSettingAccess, guardDeclaredBrainAction } from './public-api/brain-action-guard.ts';
 export {
   BRAIN_CREDENTIAL_REQUIRED_MESSAGE,
   type BrainPublicAuthorization,

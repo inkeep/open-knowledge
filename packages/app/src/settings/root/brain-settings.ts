@@ -1,11 +1,10 @@
 import { brainKey, type CloudBrainId } from '@inkeep/openknowledge-core/names';
-import { BRAIN_SETTINGS } from '@inkeep/openknowledge-core/settings';
 import { type QueryKey, queryOptions } from '@tanstack/react-query';
 import type { DeviceBrainRef } from '@/lib/data/clients/clients';
 import { channelReadPolicy } from '@/lib/data/query-client';
 import { DEVICE_ROOT } from '@/lib/data/query-roots';
 import { readKey } from '@/lib/data/settings-keys';
-import { decodeSettingsResponse } from '@/lib/data/settings-reads';
+import { decodeBrainSettingsResponse } from '@/lib/data/settings-reads';
 import type { SettingsSnapshot } from './setting-place';
 import {
   type BrainConnection,
@@ -28,7 +27,7 @@ export async function readBrainSettings(connection: BrainConnection, signal?: Ab
     { brainId: connection.brainId },
     { signal },
   );
-  return decodeSettingsResponse(BRAIN_SETTINGS, answer, 'brains.settings.get');
+  return decodeBrainSettingsResponse(answer, 'brains.settings.get');
 }
 
 export function brainSettingsReadOptions(place: BrainSettingsPlace | null) {

@@ -3467,6 +3467,9 @@ msgstr "輸入時檢查拼字"
 msgid "Check that you opened the complete link from the invitation email. If it still does not open, ask the person who invited you to send a new one."
 msgstr "請確認你開啟的是邀請郵件中的完整連結。如果仍無法開啟，請邀請你的人重新寄送一份。"
 
+msgid "Check the Git operation or branch in this folder."
+msgstr "請檢查這個資料夾的 Git 操作或分支。"
+
 msgid "Check the latest message before saving your changes again."
 msgstr "再次儲存變更前，請先查看最新訊息。"
 
@@ -6765,6 +6768,9 @@ msgstr "請手動修正其餘連結。"
 
 msgid "Fix the repository's ownership or mark it safe in Git after checking that you trust it."
 msgstr "修正儲存庫的擁有權，或在確認信任該儲存庫後，在 Git 中將其標記為安全。"
+
+msgid "Fix the settings file before making this change."
+msgstr "請先修正設定檔，再進行這項變更。"
 
 msgid "Fixed folder in content root"
 msgstr "內容根目錄中的固定資料夾"

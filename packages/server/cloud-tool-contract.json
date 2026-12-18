@@ -925,59 +925,46 @@
                 "properties": {
                   "agents.newChats": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "additionalProperties": {
@@ -1043,67 +1030,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.colorThemeDark": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "pattern": "^[a-z0-9-]{1,32}$",
@@ -1113,67 +1086,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.colorThemeLight": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "pattern": "^[a-z0-9-]{1,32}$",
@@ -1183,67 +1142,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.language": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "examples": [
@@ -1286,67 +1231,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.theme": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "examples": [
@@ -1365,67 +1296,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "editor.previewTabs": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "type": "boolean"
@@ -1434,67 +1351,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "editor.wordWrap": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "type": "boolean"
@@ -1503,67 +1406,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "emails.subscribedToMarketing": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "type": "boolean"
@@ -1572,56 +1461,13 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "type": "object"
-              },
-              "unreadable": {
-                "properties": {
-                  "column": {
-                    "anyOf": [
-                      {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "file": {
-                    "type": "string"
-                  },
-                  "line": {
-                    "anyOf": [
-                      {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "message": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "message",
-                  "file",
-                  "line",
-                  "column"
-                ],
-                "type": "object",
-                "x-openknowledge-omitted-when": "not_applicable"
               }
             },
             "required": [
@@ -1804,59 +1650,46 @@
                 "properties": {
                   "agents.newChats": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "additionalProperties": {
@@ -1922,67 +1755,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.colorThemeDark": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "pattern": "^[a-z0-9-]{1,32}$",
@@ -1992,67 +1811,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.colorThemeLight": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "pattern": "^[a-z0-9-]{1,32}$",
@@ -2062,67 +1867,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.language": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "examples": [
@@ -2165,67 +1956,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "appearance.theme": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "examples": [
@@ -2244,67 +2021,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "editor.previewTabs": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "type": "boolean"
@@ -2313,67 +2076,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "editor.wordWrap": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "type": "boolean"
@@ -2382,67 +2131,53 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "emails.subscribedToMarketing": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable"
+                        ]
                       },
                       "value": {
                         "type": "boolean"
@@ -2451,56 +2186,13 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   }
                 },
                 "type": "object"
-              },
-              "unreadable": {
-                "properties": {
-                  "column": {
-                    "anyOf": [
-                      {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "file": {
-                    "type": "string"
-                  },
-                  "line": {
-                    "anyOf": [
-                      {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "message": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "message",
-                  "file",
-                  "line",
-                  "column"
-                ],
-                "type": "object",
-                "x-openknowledge-omitted-when": "not_applicable"
               }
             },
             "required": [
@@ -3884,59 +3576,46 @@
               "properties": {
                 "agents.newChats": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "additionalProperties": {
@@ -4002,67 +3681,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.colorThemeDark": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "pattern": "^[a-z0-9-]{1,32}$",
@@ -4072,67 +3737,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.colorThemeLight": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "pattern": "^[a-z0-9-]{1,32}$",
@@ -4142,67 +3793,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.language": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "examples": [
@@ -4245,67 +3882,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.theme": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "examples": [
@@ -4324,67 +3947,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "editor.previewTabs": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "type": "boolean"
@@ -4393,67 +4002,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "editor.wordWrap": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "type": "boolean"
@@ -4462,67 +4057,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "emails.subscribedToMarketing": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "type": "boolean"
@@ -4531,56 +4112,13 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "type": "object"
-            },
-            "unreadable": {
-              "properties": {
-                "column": {
-                  "anyOf": [
-                    {
-                      "exclusiveMinimum": 0,
-                      "maximum": 9007199254740991,
-                      "type": "integer"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "file": {
-                  "type": "string"
-                },
-                "line": {
-                  "anyOf": [
-                    {
-                      "exclusiveMinimum": 0,
-                      "maximum": 9007199254740991,
-                      "type": "integer"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "message": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "message",
-                "file",
-                "line",
-                "column"
-              ],
-              "type": "object",
-              "x-openknowledge-omitted-when": "not_applicable"
             }
           },
           "required": [
@@ -4763,59 +4301,46 @@
               "properties": {
                 "agents.newChats": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "additionalProperties": {
@@ -4881,67 +4406,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.colorThemeDark": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "pattern": "^[a-z0-9-]{1,32}$",
@@ -4951,67 +4462,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.colorThemeLight": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "pattern": "^[a-z0-9-]{1,32}$",
@@ -5021,67 +4518,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.language": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "examples": [
@@ -5124,67 +4607,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "appearance.theme": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "examples": [
@@ -5203,67 +4672,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "editor.previewTabs": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "type": "boolean"
@@ -5272,67 +4727,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "editor.wordWrap": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "type": "boolean"
@@ -5341,67 +4782,53 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 },
                 "emails.subscribedToMarketing": {
                   "properties": {
-                    "canChange": {
-                      "type": "boolean"
-                    },
-                    "changeBlocked": {
-                      "anyOf": [
-                        {
+                    "capabilities": {
+                      "additionalProperties": true,
+                      "properties": {
+                        "change": {
                           "properties": {
-                            "column": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
+                            "allowed": {
+                              "type": "boolean"
                             },
-                            "file": {
-                              "type": "string"
-                            },
-                            "line": {
-                              "anyOf": [
-                                {
-                                  "exclusiveMinimum": 0,
-                                  "maximum": 9007199254740991,
-                                  "type": "integer"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "message": {
-                              "type": "string"
+                            "reasons": {
+                              "items": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
-                            "message",
-                            "file",
-                            "line",
-                            "column"
+                            "allowed",
+                            "reasons"
                           ],
                           "type": "object"
-                        },
-                        {
-                          "type": "null"
                         }
-                      ]
+                      },
+                      "required": [
+                        "change"
+                      ],
+                      "type": "object"
                     },
                     "source": {
-                      "type": "string"
+                      "examples": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "default",
+                        "chosen",
+                        "unusable"
+                      ]
                     },
                     "value": {
                       "type": "boolean"
@@ -5410,56 +4837,13 @@
                   "required": [
                     "value",
                     "source",
-                    "canChange",
-                    "changeBlocked"
+                    "capabilities"
                   ],
                   "type": "object",
                   "x-openknowledge-omitted-when": "not_supported"
                 }
               },
               "type": "object"
-            },
-            "unreadable": {
-              "properties": {
-                "column": {
-                  "anyOf": [
-                    {
-                      "exclusiveMinimum": 0,
-                      "maximum": 9007199254740991,
-                      "type": "integer"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "file": {
-                  "type": "string"
-                },
-                "line": {
-                  "anyOf": [
-                    {
-                      "exclusiveMinimum": 0,
-                      "maximum": 9007199254740991,
-                      "type": "integer"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "message": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "message",
-                "file",
-                "line",
-                "column"
-              ],
-              "type": "object",
-              "x-openknowledge-omitted-when": "not_applicable"
             }
           },
           "required": [
@@ -33817,59 +33201,92 @@
                 "properties": {
                   "content.attachmentFolderPath": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
+                      },
+                      "problem": {
+                        "properties": {
+                          "column": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "file": {
+                            "type": "string"
+                          },
+                          "line": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message",
+                          "file",
+                          "line",
+                          "column"
+                        ],
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_applicable"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable",
+                          "misplaced",
+                          "unreadable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable",
+                          "misplaced",
+                          "unreadable"
+                        ]
                       },
                       "value": {
                         "type": "string"
@@ -33878,67 +33295,99 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "validation.links": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
+                      },
+                      "problem": {
+                        "properties": {
+                          "column": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "file": {
+                            "type": "string"
+                          },
+                          "line": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message",
+                          "file",
+                          "line",
+                          "column"
+                        ],
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_applicable"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable",
+                          "misplaced",
+                          "unreadable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable",
+                          "misplaced",
+                          "unreadable"
+                        ]
                       },
                       "value": {
                         "examples": [
@@ -33955,8 +33404,7 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
@@ -34018,59 +33466,92 @@
                 "properties": {
                   "content.attachmentFolderPath": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
+                      },
+                      "problem": {
+                        "properties": {
+                          "column": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "file": {
+                            "type": "string"
+                          },
+                          "line": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message",
+                          "file",
+                          "line",
+                          "column"
+                        ],
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_applicable"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable",
+                          "misplaced",
+                          "unreadable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable",
+                          "misplaced",
+                          "unreadable"
+                        ]
                       },
                       "value": {
                         "type": "string"
@@ -34079,67 +33560,99 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"
                   },
                   "validation.links": {
                     "properties": {
-                      "canChange": {
-                        "type": "boolean"
-                      },
-                      "changeBlocked": {
-                        "anyOf": [
-                          {
+                      "capabilities": {
+                        "additionalProperties": true,
+                        "properties": {
+                          "change": {
                             "properties": {
-                              "column": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
+                              "allowed": {
+                                "type": "boolean"
                               },
-                              "file": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "anyOf": [
-                                  {
-                                    "exclusiveMinimum": 0,
-                                    "maximum": 9007199254740991,
-                                    "type": "integer"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "message": {
-                                "type": "string"
+                              "reasons": {
+                                "items": {
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
-                              "message",
-                              "file",
-                              "line",
-                              "column"
+                              "allowed",
+                              "reasons"
                             ],
                             "type": "object"
-                          },
-                          {
-                            "type": "null"
                           }
-                        ]
+                        },
+                        "required": [
+                          "change"
+                        ],
+                        "type": "object"
+                      },
+                      "problem": {
+                        "properties": {
+                          "column": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "file": {
+                            "type": "string"
+                          },
+                          "line": {
+                            "anyOf": [
+                              {
+                                "exclusiveMinimum": 0,
+                                "maximum": 9007199254740991,
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "message",
+                          "file",
+                          "line",
+                          "column"
+                        ],
+                        "type": "object",
+                        "x-openknowledge-omitted-when": "not_applicable"
                       },
                       "source": {
-                        "type": "string"
+                        "examples": [
+                          "default",
+                          "chosen",
+                          "unusable",
+                          "misplaced",
+                          "unreadable"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "default",
+                          "chosen",
+                          "unusable",
+                          "misplaced",
+                          "unreadable"
+                        ]
                       },
                       "value": {
                         "examples": [
@@ -34156,8 +33669,7 @@
                     "required": [
                       "value",
                       "source",
-                      "canChange",
-                      "changeBlocked"
+                      "capabilities"
                     ],
                     "type": "object",
                     "x-openknowledge-omitted-when": "not_supported"

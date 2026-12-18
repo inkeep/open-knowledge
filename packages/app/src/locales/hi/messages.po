@@ -3467,6 +3467,9 @@ msgstr "टाइप करते समय वर्तनी जाँचे�
 msgid "Check that you opened the complete link from the invitation email. If it still does not open, ask the person who invited you to send a new one."
 msgstr "जाँचें कि आपने आमंत्रण ईमेल का पूरा लिंक खोला है। अगर फिर भी नहीं खुलता, तो जिसने आपको आमंत्रित किया है उनसे नया आमंत्रण भेजने को कहें।"
 
+msgid "Check the Git operation or branch in this folder."
+msgstr "इस फ़ोल्डर में Git कार्रवाई या ब्रांच की जाँच करें।"
+
 msgid "Check the latest message before saving your changes again."
 msgstr "अपने बदलाव फिर से सहेजने से पहले नवीनतम संदेश देखें।"
 
@@ -6765,6 +6768,9 @@ msgstr "बाकी लिंक मैन्युअल रूप से ठ�
 
 msgid "Fix the repository's ownership or mark it safe in Git after checking that you trust it."
 msgstr "रिपॉज़िटरी का स्वामित्व ठीक करें या उस पर भरोसा होने की पुष्टि करने के बाद Git में उसे सुरक्षित चिह्नित करें।"
+
+msgid "Fix the settings file before making this change."
+msgstr "यह बदलाव करने से पहले सेटिंग फ़ाइल ठीक करें।"
 
 msgid "Fixed folder in content root"
 msgstr "सामग्री रूट में निश्चित फ़ोल्डर"

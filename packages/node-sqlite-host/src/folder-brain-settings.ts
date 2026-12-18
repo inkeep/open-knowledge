@@ -5,12 +5,15 @@ import {
 import { settingsFile } from '@inkeep/openknowledge-core/server';
 import {
   BRAIN_SETTINGS,
+  type BrainSettingsList,
+  createSettingsReader,
   createSettingsService,
+  type SettingsReader,
+  type SettingsReaderOptions,
   type SettingsSource,
   type SettingsStore,
 } from '@inkeep/openknowledge-core/settings';
 import {
-  type AdmitPageOrigin,
   assertFolderWritable,
   type BrainSettingsFamilyContext,
   type BrainSettingsHost,
@@ -41,20 +44,20 @@ function savedCopy(brainDir: string): SettingsSource {
   };
 }
 
-function lockedToBranch(
-  store: SettingsStore,
-  copy: SettingsSource,
-  folder: LockedSettingsFolder,
-): SettingsStore {
+function lockedToBranch(store: SettingsStore, folder: LockedSettingsFolder): SettingsStore {
   return {
-    load: (names) => (folder.heldNow() === undefined ? store : copy).load(names),
-    async apply(names, decide) {
+    load: store.load,
+    async apply(names, decide, snapshot) {
       await assertFolderWritable(folder, SETTINGS_ACTION);
-      const applied = await store.apply(names, (stored, misplaced) => {
-        const hold = folder.heldNow();
-        if (hold !== undefined) throw new FolderSyncPausedError(SETTINGS_ACTION, hold);
-        return decide(stored, misplaced);
-      });
+      const applied = await store.apply(
+        names,
+        (stored, misplaced) => {
+          const hold = folder.heldNow();
+          if (hold !== undefined) throw new FolderSyncPausedError(SETTINGS_ACTION, hold);
+          return decide(stored, misplaced);
+        },
+        snapshot,
+      );
       folder.written();
       return applied;
     },
@@ -63,13 +66,11 @@ function lockedToBranch(
 
 export function folderBrainSettings(
   brainDir: string,
-  folder?: LockedSettingsFolder,
-): BrainSettingsService {
+  folder: LockedSettingsFolder,
+): BrainSettingsService & { readonly host: BrainSettingsHost<BrainSettingsFamilyContext> } {
   const log = getLogger('brain-settings');
-  const store = brainSettingsFileStore(brainDir);
-  return createSettingsService({
+  const options = {
     settings: BRAIN_SETTINGS,
-    store: folder === undefined ? store : lockedToBranch(store, savedCopy(brainDir), folder),
     onUnusable: (setting) =>
       log.warn(
         { setting },
@@ -80,22 +81,35 @@ export function folderBrainSettings(
         { code, file, line, column },
         'A brain settings file cannot be read, so every brain setting holds its default',
       ),
-  });
+  } satisfies Omit<SettingsReaderOptions<BrainSettingsList>, 'source'>;
+  const store = lockedToBranch(brainSettingsFileStore(brainDir), folder);
+  const copy = savedCopy(brainDir);
+  const live = createSettingsService({ ...options, store });
+  const saved = createSettingsReader({ ...options, source: copy });
+  return {
+    ...createSettingsReader({
+      ...options,
+      source: { load: (names) => (folder.heldNow() === undefined ? store : copy).load(names) },
+    }),
+    change: live.change,
+    host: localBrainSettings(live, { branch: folder, saved }),
+  };
 }
 
-export function settingsBehindPageRule(
+export function localBrainSettings(
   service: BrainSettingsService,
-  admitOrigin: AdmitPageOrigin,
+  folder?: { branch: FolderBranchCheck; saved: SettingsReader<BrainSettingsList> },
 ): BrainSettingsHost<BrainSettingsFamilyContext> {
   return {
-    read: async ({ request }) => ({
-      service,
-      canChange: admitOrigin(
-        request.headers.get('origin') ?? undefined,
-        'PATCH',
-        new URL(request.url).host,
-      ).admitted,
-    }),
+    read: async () => {
+      if (folder === undefined) return { service, access: { kind: 'local', gitHeld: false } };
+      const hold = folder.branch.heldNow();
+      if (hold === undefined) return { service, access: { kind: 'local', gitHeld: false } };
+      return {
+        service: folder.saved,
+        access: { kind: 'local', gitHeld: hold.clearsByItself !== true },
+      };
+    },
     change: async () => service,
   };
 }

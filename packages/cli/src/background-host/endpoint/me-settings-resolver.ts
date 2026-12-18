@@ -106,7 +106,7 @@ interface AccountState {
   attempt: 'none' | 'reached' | 'failed';
   inDoubt: boolean;
   pass: Promise<boolean> | undefined;
-  refresh: Promise<void> | undefined;
+  refresh: Promise<boolean> | undefined;
 }
 
 type CloudOutcome =
@@ -238,13 +238,10 @@ function successBodyOf(outcome: CloudOutcome): Readonly<Record<string, unknown>>
     : undefined;
 }
 
-function settingsAnswerOf(outcome: CloudOutcome): Readonly<Record<string, unknown>> | undefined {
+function settingsAnswerOf(outcome: CloudOutcome) {
   const answer = successBodyOf(outcome);
-  if (answer === undefined) return undefined;
-  const { settings } = answer;
-  return typeof settings === 'object' && settings !== null && !Array.isArray(settings)
-    ? answer
-    : undefined;
+  const reading = readAccountSettingsAnswer(answer);
+  return reading === undefined ? undefined : { raw: answer, reading };
 }
 
 function createdAtOf(record: unknown): string | null {
@@ -459,7 +456,6 @@ function settingsToRemoveFromThisComputer(
   thisComputer: SettingsReading<AccountSettingsList>['settings'],
   accountThemeIds: ReadonlyMap<string, string> = new Map(),
 ): AccountSettingName[] {
-  if (account.unreadable !== undefined) return [];
   return ACCOUNT_SETTINGS.filter((entry) => {
     const here = thisComputer[entry.name];
     if (account.settings[entry.name] === undefined || here?.source !== 'chosen') return false;
@@ -538,6 +534,12 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
       ? copy
       : undefined;
 
+  const sameAccountUnusableCopy = (copy: AccountSettingsCopyRead, accountId: string): boolean =>
+    copy.kind === 'unusable' && copy.accountId === accountId;
+
+  const sameAccountCopy = (copy: AccountSettingsCopyRead, accountId: string): boolean =>
+    (copy.kind === 'copy' || copy.kind === 'unusable') && copy.accountId === accountId;
+
   const copyOf = async (accountId: string): Promise<UsableCopy | undefined> =>
     usableCopy(await readAccountSettingsCopy(paths), { kind: 'account', accountId });
 
@@ -573,7 +575,9 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
         current.kind === 'unreadable' ||
         copy.kind === 'absent' ||
         (current.kind === 'account' &&
-          (copy.kind === 'unusable' || copy.accountId === current.accountId));
+          (copy.kind === 'copy'
+            ? copy.accountId === current.accountId
+            : copy.accountId === undefined || copy.accountId === current.accountId));
       if (!keep) await rm(copyPath, { force: true }).catch(notCopied);
       await announceInLock();
     });
@@ -705,24 +709,26 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
     return promise;
   };
 
-  const runRefresh = async (held: AccountState): Promise<void> => {
+  const runRefresh = async (held: AccountState): Promise<boolean> => {
     try {
-      if (stopped || cloud.simulatedOffline) return;
-      if ((await copyOf(held.accountId)) === undefined) return;
+      if (stopped || cloud.simulatedOffline) return false;
+      const existing = await readAccountSettingsCopy(paths);
+      if (!sameAccountCopy(existing, held.accountId)) return false;
       const outcome = await callCloud(held.accountId, READ_SETTINGS);
       const answer = settingsAnswerOf(outcome);
-      if (answer !== undefined) await writeCopy(held.accountId, answer);
-      else if (
+      if (answer !== undefined) return await writeCopy(held.accountId, answer.raw);
+      if (
         outcome.kind !== 'another-account' &&
         (outcome.kind !== 'state' || outcome.state !== 'signed_out')
       )
         await recordUnreached(held, unreadReason(outcome));
+      return false;
     } finally {
       held.inDoubt = false;
     }
   };
 
-  const refreshFor = (held: AccountState): Promise<void> => {
+  const refreshFor = (held: AccountState): Promise<boolean> => {
     held.refresh ??= enqueue(() => runRefresh(held)).finally(() => {
       held.refresh = undefined;
     });
@@ -855,13 +861,11 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
     const thisComputersReading = await thisComputers.readForSignIn();
     if (thisComputersReading.unreadable !== undefined) notSettingsRead();
     const thisComputer = thisComputersReading.settings;
-    let reading = readAccountSettingsAnswer(account);
+    let reading = account.reading;
     const accountThemeIds = new Map<string, string>();
     const confirmedLocalThemes: LocalSettingsThemeResource[] = [];
     const localThemes =
-      reading.unreadable === undefined && thisComputersReading.unreadable === undefined
-        ? await everyThemeOnThisComputer()
-        : [];
+      thisComputersReading.unreadable === undefined ? await everyThemeOnThisComputer() : [];
     if (localThemes.length > 0) {
       const accountThemes = await everyThemeOfTheAccount(held.accountId);
       if (accountThemes === undefined) return false;
@@ -925,7 +929,7 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
         if (afterThemes.kind !== 'another-account') unread(unreadReason(afterThemes));
         return false;
       }
-      reading = readAccountSettingsAnswer(account);
+      reading = account.reading;
     }
 
     const toSet = settingsToSendUp(reading, thisComputer, accountThemeIds);
@@ -944,20 +948,20 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
       if (!readAgain) return writeCopy(held.accountId, answer);
       const latest = await callCloud(held.accountId, READ_SETTINGS);
       const latestAnswer = settingsAnswerOf(latest);
-      if (latestAnswer !== undefined) return writeCopy(held.accountId, latestAnswer);
+      if (latestAnswer !== undefined) return writeCopy(held.accountId, latestAnswer.raw);
       if (latest.kind !== 'another-account') unread(unreadReason(latest));
       return false;
     };
-    if (Object.keys(toSet).length === 0) return finish(account);
+    if (Object.keys(toSet).length === 0) return finish(account.raw);
     if (!(await stillCurrent(held.accountId))) return false;
     const sent = await callCloud(held.accountId, changeSettings({ set: toSet }));
     const answer = settingsAnswerOf(sent);
-    if (answer !== undefined) return finish(answer, toRemove, confirmedLocalThemes.length > 0);
+    if (answer !== undefined) return finish(answer.raw, toRemove, confirmedLocalThemes.length > 0);
     if (sent.kind === 'another-account') return false;
     if (sent.kind === 'answered' && sent.status >= 400 && sent.status <= 499) {
       refused(sent.status);
       return finish(
-        account,
+        account.raw,
         toRemove.filter((name) => !Object.hasOwn(toSet, name)),
       );
     }
@@ -1004,9 +1008,18 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
           ? UNREACHABLE
           : { kind: 'settings', settings: copyAnswer(copy.reading, { readAt: copy.readAt }) };
       if (copy === undefined) {
-        if (found.kind === 'copy') await forgetCopyUnlessCurrent();
+        if (
+          found.kind === 'copy' ||
+          (found.kind === 'unusable' &&
+            found.accountId !== undefined &&
+            found.accountId !== held.accountId)
+        )
+          await Promise.race([forgetCopyUnlessCurrent(), answerBy.expired]);
         if (stopped || cloud.simulatedOffline) return UNREACHABLE;
-        await Promise.race([passFor(held), answerBy.expired]);
+        const sync = sameAccountUnusableCopy(found, held.accountId)
+          ? refreshFor(held)
+          : passFor(held);
+        await Promise.race([sync, answerBy.expired]);
         return await answerNow(false);
       }
       if (refresh !== undefined) {
@@ -1082,10 +1095,10 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
       void refreshFor(held);
       return OUTCOME_UNKNOWN;
     }
-    await writeCopy(held.accountId, answer);
+    await writeCopy(held.accountId, answer.raw);
     return {
       kind: 'settings',
-      settings: copyAnswer(readAccountSettingsAnswer(answer), undefined),
+      settings: copyAnswer(answer.reading, undefined),
     };
   };
 
@@ -1141,9 +1154,15 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
     held: AccountState,
     sendBy: ArmedDeadline,
   ): Promise<{ readonly passed: true } | { readonly passed: false; readonly current: Who }> => {
-    const copy = await Promise.race([underCopyLock(() => copyOf(held.accountId)), sendBy.expired]);
-    const passed =
-      copy === undefined ? await Promise.race([passFor(held), sendBy.expired]) : copy !== 'expired';
+    const found = await Promise.race([
+      underCopyLock(() => readAccountSettingsCopy(paths)),
+      sendBy.expired,
+    ]);
+    if (found === 'expired') return { passed: false, current: await who() };
+    if (usableCopy(found, { kind: 'account', accountId: held.accountId }) !== undefined)
+      return { passed: true };
+    const sync = sameAccountUnusableCopy(found, held.accountId) ? refreshFor(held) : passFor(held);
+    const passed = await Promise.race([sync, sendBy.expired]);
     return passed === true ? { passed: true } : { passed: false, current: await who() };
   };
 
@@ -1265,7 +1284,8 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
     const current = await who();
     if (current.kind !== 'account') return;
     const held = stateFor(current.accountId);
-    if ((await copyOf(current.accountId)) !== undefined) await refreshFor(held);
+    const existing = await readAccountSettingsCopy(paths);
+    if (sameAccountCopy(existing, current.accountId)) await refreshFor(held);
     else if (firstRead) await passFor(held);
   };
 

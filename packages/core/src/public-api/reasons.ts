@@ -5,6 +5,7 @@ import {
 
 export type ReasonCarrier =
   | 'brain'
+  | 'brainSetting'
   | 'document'
   | 'brainRefusal'
   | 'workspace'
@@ -54,6 +55,7 @@ export const REASONS = {
   insufficient_role: {
     carriedBy: {
       brain: BRAIN_ROLE_LACKS_IT,
+      brainSetting: BRAIN_ROLE_LACKS_IT,
       document: BRAIN_ROLE_LACKS_IT,
       brainRefusal: BRAIN_ROLE_LACKS_IT,
       workspace: 'ask an owner.',
@@ -98,6 +100,7 @@ export const REASONS = {
   workspace_read_only: {
     carriedBy: {
       brain: WORKSPACE_READ_ONLY_UNTIL_SUBSCRIBED,
+      brainSetting: WORKSPACE_READ_ONLY_UNTIL_SUBSCRIBED,
       document: WORKSPACE_READ_ONLY_UNTIL_SUBSCRIBED,
       brainRefusal: WORKSPACE_READ_ONLY_UNTIL_SUBSCRIBED,
       workspace: WORKSPACE_READ_ONLY_UNTIL_SUBSCRIBED,
@@ -198,7 +201,14 @@ export const REASONS = {
   switch_after_trial: { carriedBy: {}, refusal: { details: ['retryAt'], retryable: true } },
   trial_ended: { carriedBy: {}, refusal: lasting },
   administrator_required: { carriedBy: {}, refusal: lasting },
-  settings_unreadable: { carriedBy: {}, refusal: lasting },
+  git_operation_in_progress: {
+    carriedBy: { brainSetting: 'finish the Git operation or align branches.' },
+    refusal: lasting,
+  },
+  settings_unreadable: {
+    carriedBy: { brainSetting: 'see `problem` or `unreadable`.' },
+    refusal: lasting,
+  },
   icon_off: { carriedBy: {}, refusal: lasting },
   system_refused: { carriedBy: {}, refusal: lasting },
   account_active: { carriedBy: {}, refusal: lasting },
