@@ -10,11 +10,11 @@ icon: LuCpu
 
 <McpInstall editor="LM Studio" />
 
-After the entry is added, open LM Studio's **Program** tab and enable the `openknowledge` server (LM Studio spawns a process per MCP server on save). The model you chat with must support tool use — see [Pick a tool-capable model](#pick-a-tool-capable-model).
+Enable `openknowledge` in LM Studio's **Program** tab. [Choose a model that supports tools](#pick-a-tool-capable-model).
 
 OpenKnowledge Beta registers as `openknowledge-beta` instead; see [Beta uses its own entry](/docs/reference/what-openknowledge-writes#beta-uses-its-own-entry).
 
-Connecting LM Studio from the desktop app writes the OpenKnowledge server into LM Studio's `mcp.json`. LM Studio follows Cursor's `mcp.json` notation, so the entry lands under a top-level `mcpServers` map. To add it by hand, open LM Studio's **Program** tab, choose **Install → Edit mcp.json**, add this entry, and save:
+For manual setup, open **Program > Install > Edit mcp.json**. Add the server and save the file.
 
 ```json
 {
@@ -30,29 +30,25 @@ Connecting LM Studio from the desktop app writes the OpenKnowledge server into L
 If the file already has other servers, add only the `openknowledge` entry inside `mcpServers`. If LM Studio can't find `openknowledge`, use the full path that `which openknowledge` prints (`where openknowledge` on Windows).
 
 <Callout type="info">
-  **The config is user-global — one registration serves every brain.** LM Studio has no
-  project-local MCP config. For `exec`, `search` and other ordinary brain operations, pass `brain` as the short name or `scope/name` from `brains`. Omit it only for the `pinned` brain. [Deleting a brain](/docs/reference/mcp) requires an explicit `brain`. [Device settings](/docs/reference/mcp#brain-settings) take none.
+  This connection works across the account. Use the name or `scope/name` from `brains` to select a brain. Only a pinned brain lets you omit the name.
+
+  [Deleting a brain](/docs/reference/mcp) always requires its name. [Device settings](/docs/reference/mcp#brain-settings) take none.
+
 </Callout>
 
 ## Pick a tool-capable model
 
-MCP tools only work when the chat model can call functions, and small local models vary a lot in how reliably they do. For the best results, load a model with strong tool-use / function-calling support and enough context to hold OK's tool descriptions. If the model answers in prose instead of calling `exec` / `search`, it either doesn't support tools or the server isn't enabled — check both before assuming OpenKnowledge is misconfigured.
+Choose a model that supports function calls and has enough context for the tool descriptions. If the model answers without using a tool, check that the server is enabled.
 
-## Two surfaces: chat and agent mode
+## Chat and agent mode [#two-surfaces-chat-and-agent-mode]
 
-LM Studio has a chat and an agent mode, and what OpenKnowledge gives you differs between them.
-
-The MCP server is app-wide, so one entry connects both and the tools are there either way. **Agent Skills exist only in agent mode.** In chat you get the tools on their own. In agent mode you also get whatever skills are installed; [Skills](#skills) below lists the folders LM Studio reads them from.
-
-If you plan to have a model read and write a knowledge base rather than answer one-off questions, use agent mode.
+Both modes can use MCP tools. Switch to agent mode to use installed skills.
 
 ## Skills
 
-Agent mode reads your skills from `~/.lmstudio/skills`. They show up under **Bionic Skills** in LM Studio's skills settings, available across all projects.
-
-For a brain, LM Studio reads `.agents/skills` in the brain's working directory rather than a `.lmstudio/` folder. That is the folder OpenKnowledge puts every brain skill in, creating it if it is missing, so LM Studio finds a brain's skills there. LM Studio does not create the folder itself.
-
-LM Studio can also read other tools' skill folders (`~/.claude/skills`, `~/.agents/skills`, `~/.cursor/skills` and more), listed under **Use skills found in other apps**. Those are off by default, and turning one on imports everything in that folder, not just OpenKnowledge's skills.
+- LM Studio lists skills in `~/.lmstudio/skills` under **Bionic Skills**.
+- In a brain folder, LM Studio reads `.agents/skills`, where OpenKnowledge saves brain skills.
+- **Use skills found in other apps** imports an entire folder when you enable it. Review its contents first.
 
 ## Verify
 

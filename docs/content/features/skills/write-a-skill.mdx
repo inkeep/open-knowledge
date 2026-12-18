@@ -3,12 +3,12 @@ title: Write a skill
 description: Turn a task you repeat into instructions your AI tools can follow.
 ---
 
-A useful first skill captures something you already explain often: how to summarize a meeting, review a draft, or organize research.
+This example turns a meeting transcript into decisions and action items.
 
 <Image src="/images/skills-studio/skill-editor.png" alt="A meeting-notes skill in the editor, with its name and description in Properties and numbered instructions below." width={1600} height={1370} />
 
 <Callout type="info">
-**Pro tip.** If you would rather have an agent do the writing, add **openknowledge-write-skill** first: open **Explore skills** in Skills Studio and choose the **OpenKnowledge** filter. Then skip to [Have an agent write it](#have-an-agent-write-it).
+You can also [ask an agent to write the skill](#have-an-agent-write-it).
 </Callout>
 
 ## Write it yourself
@@ -21,7 +21,6 @@ A useful first skill captures something you already explain often: how to summar
 
 Expand **Skills Studio** at the bottom of the file sidebar. Hover its header and click **New skill**. A new brain skill is saved in `.agents/skills` and opens in the editor.
 
-
 </Step>
 
 <Step>
@@ -30,7 +29,7 @@ Expand **Skills Studio** at the bottom of the file sidebar. Hover its header and
 
 Give it a short name such as `meeting-notes`. Use lowercase letters, numbers, and hyphens.
 
-The **description** tells your AI when to reach for the skill. Be specific about the situation:
+In **description**, explain when to use the skill.
 
 > Use when I paste a meeting transcript. Capture decisions, action items, and the person responsible for each one.
 
@@ -40,7 +39,7 @@ The **description** tells your AI when to reach for the skill. Be specific about
 
 ### Write the instructions
 
-Explain the task as you would to a teammate. Copy this in and change it to match your own folders and conventions:
+Adapt these instructions to match the folders in your brain.
 
 ```markdown
 ---
@@ -58,7 +57,7 @@ description: Use when I paste a meeting transcript. Capture decisions, action it
 Keep the summary under ten lines. Quote a decision only when the wording matters.
 ```
 
-The name and description are the skill's properties; everything below them is what your AI reads. Changes save as you work.
+The name and description appear as properties. The instructions go below them. Changes save as you work.
 
 </Step>
 
@@ -66,7 +65,9 @@ The name and description are the skill's properties; everything below them is wh
 
 ### Try it
 
-Ask an AI tool connected to the brain to use the skill by name, or give it a task matching the description, such as a meeting transcript. Codex, Cursor, GitHub Copilot, OpenCode and Pi also read `.agents/skills` from the brain's folder on disk. Claude Code reads only `.claude/skills`; reach it over MCP, or [link the skill into its folder](./symlink-skills.mdx).
+Ask a connected AI tool to use `meeting-notes` on a transcript.
+
+Codex, Cursor, GitHub Copilot, OpenCode and Pi also read `.agents/skills` on disk. For Claude Code, connect over MCP or [link the skill into its folder](./symlink-skills.mdx).
 
 Refine the instructions after seeing the result. There is no separate publish step.
 
@@ -92,8 +93,6 @@ Open **Explore skills** in Skills Studio, choose the **OpenKnowledge** filter, o
 
 ### Ask for the skill you want
 
-Give your AI the task in plain language:
-
 > Write a skill that turns my meeting transcripts into decisions and action items, with each person linked to their page in `people/`.
 
 </Step>
@@ -102,7 +101,7 @@ Give your AI the task in plain language:
 
 ### Or turn a session you already had into a skill
 
-The most useful skills come out of work you just did. At the end of a session, ask:
+At the end of a session, ask your agent to save the steps you took.
 
 > We just worked out how to review a draft for this brain. Turn what we did into a skill so you do it the same way next time.
 
@@ -112,7 +111,7 @@ The most useful skills come out of work you just did. At the end of a session, a
 
 ### Review it
 
-It appears in the dock and opens in the editor like any other skill. Tighten the description, then try it as in [Try it](#try-it).
+Open the new skill in Skills Studio. Review the description and [try it](#try-it).
 
 </Step>
 
@@ -120,9 +119,9 @@ It appears in the dock and opens in the editor like any other skill. Tighten the
 
 ## Edit an existing skill
 
-Skills you already have show up in Skills Studio on their own. There is nothing to import: OpenKnowledge reads the skills folders of your AI tools and lists what it finds, alongside the skills you wrote here.
+Skills Studio lists skills it finds in your AI tools' folders.
 
 - Click a skill to open it. Changes save to the skill's own folder.
-- Ask an agent instead: "The `meeting-notes` skill keeps missing action items. Fix its instructions."
-- A plugin skill is read-only; **Edit a copy** gives you an editable version.
+- To ask an agent for help, describe the problem. For example, "The `meeting-notes` skill keeps missing action items. Fix its instructions."
+- For a read-only plugin skill, choose **Edit a copy**.
 - An edited import in a brain shows **Modified**. When you choose **Update**, confirm whether to keep your changes or replace them with the source version. See [Keep it up to date](./find-and-install.mdx#keep-it-up-to-date).

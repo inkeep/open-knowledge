@@ -20,9 +20,9 @@ A client that asks for scopes other than `openid`, `profile`, `email` and `offli
 No reachable brain is named `example-brain`. Call `brains` for the names you can use.
 ```
 
-The error code is [`unknown-brain`](/docs/errors#unknown-brain). The name you passed as `brain` does not match any brain your account can open. Ask your AI tool to call the `brains` tool, then use a `name` or `qualifiedName` (`scope/name`) from its list. If the one you want is missing, check that you signed in with the right account and that someone added you to it.
+For [`unknown-brain`](/docs/errors#unknown-brain), ask your AI tool to call `brains`. Use a `name` or `qualifiedName` from the result. If the brain is missing, check your account and access.
 
-[`ambiguous-brain`](/docs/errors#ambiguous-brain) means two brains share that name. Use the `qualifiedName` instead.
+For [`ambiguous-brain`](/docs/errors#ambiguous-brain), two or more names match. Use `qualifiedName`, such as `acme/handbook`.
 
 ## Permission refused
 
@@ -30,25 +30,28 @@ The error code is [`unknown-brain`](/docs/errors#unknown-brain). The name you pa
 This action needs edit access. Ask a brain Owner or Editor to grant it.
 ```
 
-The error code is [`brain-action-permission`](/docs/errors#brain-action-permission). Your role in that brain does not allow the change; for example, a Viewer cannot edit files. Nothing was changed. The message names the access you need (view, comment, edit or share). Ask an Owner or Editor of the brain to give it to you.
+For [`brain-action-permission`](/docs/errors#brain-action-permission), check the access named in the error. Ask a brain Owner or Editor for that access.
 
-If the message is "Only a brain Owner can do this.", the change is one only an Owner can make, such as managing Owners. Ask an Owner of the brain.
-
-If the workspace is read-only because its trial or subscription ended, a workspace Owner can subscribe in **Billing**.
+- If the action requires an Owner, ask the Owner to make the change.
+- If a trial or subscription ended, a workspace Owner can subscribe in **Billing**.
 
 ## Version conflict when writing
 
-For [`overwrite-unread`](/docs/errors#overwrite-unread), pass the `version` from the earlier read in `base`, keyed by path, such as `{ "notes/plan.md": "<id>.<n>" }`. This lets OpenKnowledge merge later edits. A read in the same `exec` command takes precedence over `base` and can authorize replacing newer edits. After an append, reread the file in that command before replacing it.
+For [`overwrite-unread`](/docs/errors#overwrite-unread), pass the earlier read's `version` in `base`, keyed by path. For example, use `{ "notes/plan.md": "<id>.<n>" }`.
 
-Other conflict codes:
+A read inside the same `exec` command takes precedence over `base` and can replace newer edits. After appending, reread the file before replacing it.
 
-- [`brain-changed`](/docs/errors#brain-changed): someone else changed the file while the command ran. Run it again.
-- [`base-unreadable`](/docs/errors#base-unreadable): the `base` version passed could not be read. Read the file again and use its current `version`.
-- `duplicateOf` in the result: the connection just ran this exact command, so it did not run again. Pass `rerun: true` only if you meant to apply it twice.
+| Result | Next step |
+| --- | --- |
+| [`brain-changed`](/docs/errors#brain-changed) | Another edit arrived during the command. Run it again. |
+| [`base-unreadable`](/docs/errors#base-unreadable) | Read the file again and use its current `version`. |
+| `duplicateOf` | The command already ran. Use `rerun: true` only if you want to apply it twice. |
 
 ## Busy or unavailable
 
-For [`brain-busy`](/docs/errors#brain-busy), retry shortly if the response says nothing ran; otherwise check the folder or destination first. For [`api-unavailable`](/docs/errors#api-unavailable), [`rate-limited`](/docs/errors#rate-limited) or other errors, follow the retry advice. If a change may have gone through, check the current state before trying again.
+Check whether the change went through before retrying. If [`brain-busy`](/docs/errors#brain-busy) says nothing ran, retry shortly.
+
+For [`api-unavailable`](/docs/errors#api-unavailable) or [`rate-limited`](/docs/errors#rate-limited), follow the suggested retry delay.
 
 ## After updating from an older app
 
@@ -59,7 +62,7 @@ If an upload appeared to fail, check whether the brain already exists in the wor
 - **In the desktop app:** choose **Help > Report a bug…** (`Cmd+Shift+D` or `Ctrl+Shift+D`), or run **Report a bug** from the command palette. The report goes to the OpenKnowledge team.
 - **By email:** write to [support@openknowledge.com](mailto:support@openknowledge.com).
 
-Say which AI tool you used, what you asked it to do, and the error code and message it showed. [Errors](/docs/errors) lists common error codes. If you call the MCP server yourself, include the `x-request-id` header from the response: OpenKnowledge uses it to find the call in its records.
+Include the AI tool, what you asked it to do and the [error code](/docs/errors) and message. If you called MCP directly, include the response's `x-request-id` so the team can find the call.
 
 ## Earlier error names
 

@@ -16,19 +16,17 @@ From a terminal, without the desktop app, register the MCP server with:
 copilot mcp add openknowledge -- openknowledge mcp
 ```
 
-Connecting GitHub Copilot CLI from the desktop app writes the MCP server to `~/.copilot/mcp-config.json`, or to `$COPILOT_HOME/mcp-config.json` when `COPILOT_HOME` is set. That machine-wide file is the one OpenKnowledge manages for Copilot, so it is where the entry goes. Copilot also reads a project `.mcp.json`, and a project-level definition of the same server takes precedence over the global one.
-
-If the Copilot config directory does not exist yet, launch Copilot CLI once, then connect it again from **Settings → This Mac → Agent connections** (the group is **This PC** on Windows and **This computer** on Linux).
+The desktop app updates `~/.copilot/mcp-config.json` or `$COPILOT_HOME/mcp-config.json` if set. If the folder is missing, start Copilot CLI once, then reconnect it in **Agent connections**.
 
 OpenKnowledge Beta registers as `openknowledge-beta` instead; see [Beta uses its own entry](/docs/reference/what-openknowledge-writes#beta-uses-its-own-entry).
 
 ## Folder trust
 
-The machine-wide entry in `~/.copilot/mcp-config.json`, or in `$COPILOT_HOME/mcp-config.json` when `COPILOT_HOME` is set, is not affected by folder trust.
+Your user configuration applies in every folder. In a trusted folder, a server with the same name in the project's `.mcp.json` takes precedence.
 
-The project `.mcp.json` is a different path. Copilot loads project-level MCP servers only after you confirm folder trust on first launch, and skips them silently in untrusted folders, including under `copilot -p`, which cannot show the trust prompt.
+Run `copilot` interactively to review the trust prompt. Trust for one session loads the project settings for that session. [Remembering the folder](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/configure-copilot-cli) makes the decision permanent.
 
-When you launch `copilot` in a folder for the first time it asks whether you trust it. Trusting it for the current session is enough to load the project `.mcp.json`; choosing to remember the folder makes the grant permanent, as does adding it to Copilot's trusted directories. See GitHub's [Configuring Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/configure-copilot-cli) docs for the trusted-directories setting.
+By default, `copilot -p` skips project servers in untrusted folders without prompting.
 
 <Callout type="warn">
   Folder trust is not scoped to MCP: a trusted folder lets Copilot read, modify, and execute files in and below it, and loads that repository's hooks. A knowledge base you cloned can carry a `.mcp.json` someone else wrote. Read it before trusting it.

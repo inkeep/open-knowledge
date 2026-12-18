@@ -10,13 +10,11 @@ icon: custom/Hermes
 
 <McpInstall editor="Hermes">
 
-After the entry is added, restart Hermes (or run `/reload-mcp` in-session) so it picks up the entry. Hermes auto-discovers MCP tools at startup and updates its tool list at runtime.
+Restart Hermes or run `/reload-mcp`.
 
 </McpInstall>
 
-Connecting Hermes from the desktop app writes the OpenKnowledge server into `~/.hermes/config.yaml` under `mcp_servers`. Hermes keeps its whole config (models, tool filters, other MCP servers) in that one YAML file, so OK edits only its own `openknowledge` entry and leaves the rest — your comments included — in place.
-
-To add the entry by hand, put it in the same place:
+The desktop app adds an entry under `mcp_servers` in `~/.hermes/config.yaml`. For manual setup, add the same entry.
 
 ```yaml
 mcp_servers:
@@ -29,9 +27,7 @@ If Hermes can't find `openknowledge`, set `command` to the full path that `which
 
 OpenKnowledge Beta registers as `openknowledge-beta` instead; see [Beta uses its own entry](/docs/reference/what-openknowledge-writes#beta-uses-its-own-entry).
 
-<Callout type="info">
-  Hermes is detected by the presence of `~/.hermes/`. If the desktop app doesn't offer Hermes, launch Hermes once so it creates its home directory, then choose **Connect** for Hermes in **Settings → This Mac → Agent connections** (the group is **This PC** on Windows and **This computer** on Linux).
-</Callout>
+If Hermes is missing in **Agent connections**, launch it once to create `~/.hermes/`, then choose **Connect**.
 
 ## Set up a knowledge base
 
@@ -52,7 +48,7 @@ Start Hermes in the brain and ask it to exercise the server:
 
 If the MCP tools don’t appear, restart Hermes or run `/reload-mcp`.
 
-For the complete tool surface, see the [MCP reference](/docs/reference/mcp).
+See the [MCP reference](/docs/reference/mcp).
 
 ## Troubleshooting
 

@@ -1,25 +1,31 @@
 ---
 title: Skills OpenKnowledge ships
-description: What each built-in skill does, and where to add or remove it.
+description: Help an AI tool find a brain or write a skill.
 ---
 
-OpenKnowledge ships skills that teach an AI how to work with OpenKnowledge itself. Installing them into your AI tools is optional and requires your choice. In-app agent threads served by `openknowledge start` receive the `openknowledge` skill automatically, as described below.
-
-| Skill | Use it to | Where |
-| --- | --- | --- |
-| `openknowledge` | Help an AI find available brains and read, search and change them through OpenKnowledge. | **Settings → This Mac → Agent connections**, and `openknowledge start` in-app chats |
-| `openknowledge-write-skill` | Have an AI draft and install a new skill. | **Explore skills**, optional |
+| Skill | What it does |
+| --- | --- |
+| `openknowledge` | Helps an AI tool find, search and edit a brain. |
+| `openknowledge-write-skill` | Helps an AI tool draft and install a skill. |
 
 ## The openknowledge skill [#the-discovery-skill]
 
-In the desktop app, open **Settings → This Mac → Agent connections** and choose **Connect** or **Manage** for an AI tool to find its `openknowledge` skill checkbox. The device group is **This PC** on Windows and **This computer** on Linux. Ticking it adds the skill to that agent's skills folder for your user account; unticking it removes it again and touches nothing you wrote: a copy you edited, or one another OpenKnowledge app installed, stays. The desktop app also offers it at first launch. The skill names the terminal command of the app that installed it.<PublicOnly> Without the desktop app, install it from [inkeep/openknowledge-plugins](https://github.com/inkeep/openknowledge-plugins); for Claude Code, use the [plugin marketplace](./reference.mdx#plugin-marketplace).</PublicOnly>
+To install the discovery skill for your account on this computer, open the desktop app.
 
-OpenKnowledge does not install or update a copy of the skill inside a brain. If a brain holds an `openknowledge` folder, or an `open-knowledge` folder an earlier version wrote, Skills Studio shows it read-only; open it and click **Remove** to delete it, as [OpenKnowledge's own skill](./cloud-brains.mdx#openknowledges-own-skill) describes.
+1. Open **Settings** and find **This Mac** on macOS, **This PC** on Windows or **This computer** on Linux.
+2. Open **Agent connections**. Choose **Connect** or **Manage** for your AI tool.
+3. Select the `openknowledge` skill checkbox.
+
+Clear the checkbox to remove the skill. The app leaves copies you edited or another app installed. To remove a copy stored in a brain, see [OpenKnowledge's own skill](./cloud-brains.mdx#openknowledges-own-skill).
+
+<PublicOnly>Without the desktop app, install the skill from [inkeep/openknowledge-plugins](https://github.com/inkeep/openknowledge-plugins) or use the [Claude Code plugin marketplace](./reference.mdx#plugin-marketplace).</PublicOnly>
 
 ## The authoring skill
 
-`openknowledge-write-skill` is optional: you can write skills without it. To give your agents OpenKnowledge's own authoring guide, open **Explore skills** in Skills Studio, choose the **OpenKnowledge** filter, open `openknowledge-write-skill`, and choose **Add to brain**, or **Add to Global** in the desktop app. From then on it updates like any skill you added from Explore.
+To [draft a skill with an agent](./write-a-skill.mdx#have-an-agent-write-it), open **Explore skills** in Skills Studio. Choose the **OpenKnowledge** filter and open `openknowledge-write-skill`.
+
+Choose **Add to brain** to share it in this brain. In the desktop app, **Add to Global** makes it available across this computer.
 
 ## In-app chats [#brain-scope]
 
-In a folder brain served by `openknowledge start`, agents started inside OpenKnowledge receive the `openknowledge` skill on the first non-command message of each new in-app agent session, naming the command serving the brain. This uses a [runtime copy under `openknowledge start` in the CLI tab](../../reference/what-openknowledge-writes.mdx#ok-install-cli) and leaves editor skill folders unchanged. Gemini receives the skill text inline; other agents receive a path to read it.
+In a folder brain served by `openknowledge start`, new in-app chats receive the discovery skill with your first non-command message. Gemini gets the text directly. Other agents get a path to the [local copy](../../reference/what-openknowledge-writes.mdx#while-a-brain-is-open). This leaves the AI tools' own skill folders unchanged.

@@ -2,17 +2,10 @@
 title: Entity vault (GBrain-compatible) workflow
 sidebarTitle: Entity vault (GBrain)
 icon: LuBoxes
-description: "A personal memory for the people, companies, and meetings in your world. Each one gets its own page that an AI keeps up to date as you learn more, and you can correct anything by hand. Works with Garry Tan's gbrain if you use it, but doesn't need it."
+description: Keep a page for each person or company and link updates to dated meeting notes.
 ---
 
-An **Entity vault (GBrain-compatible Markdown)** is a Markdown brain organized around typed dossiers: people, companies, meetings, concepts, originals, and media. Each person, company, and concept dossier has two zones:
-
-1. **Compiled truth** — the current synthesis, rewritten as evidence changes.
-2. **Timeline** — append-only evidence bullets, dated and attributable.
-
-Meetings, originals, and media stay raw records.
-
-OpenKnowledge edits that Markdown. Garry Tan's [`gbrain`](https://github.com/garrytan/gbrain), if you install it, can import/sync the same vault and add its DB-backed retrieval, graph extraction, embedding, and automation. OK does **not** replace `gbrain`; it gives GBrain-style Markdown brains a human cockpit for review, correction, attribution, and Git-visible edits.
+An entity vault is a brain organized around people, companies and concepts. Give each one a page with a current summary and a dated timeline. Keep the original meeting notes separate and link back to them.
 
 ```html preview
 <div style="padding:18px">
@@ -45,21 +38,15 @@ if(!matchMedia("(prefers-reduced-motion:reduce)").matches){setInterval(function(
 </script>
 ```
 
-Founders and investors get a second brain over **people, companies, meetings, and concepts** — a network that's queryable, not just a pile of source documents. Agents maintain the dossiers while you keep final editorial control, so wrong claims get corrected by hand rather than trusted blindly. If you already run `gbrain`, this is a visual editor layer over the Markdown it indexes; if you don't yet, the GBrain-compatible Markdown shape is portable, so adopting that engine later is never a migration.
-
 ## The division of labor
 
-| Layer | OpenKnowledge | Garry Tan's `gbrain` |
-| --- | --- | --- |
-| Markdown files | Creates, edits, and reviews Markdown | Imports/syncs as source material |
-| Human correction | WYSIWYG/source editor, activity attribution, version history | Sees corrections after import/sync |
-| Agent writes | OK MCP tools (`exec`, `properties`, `links`, `search`) | GBrain MCP/skills if you choose to run them separately |
-| Search/retrieval | OK brain search and graph tooling | PGLite/Postgres, embeddings, hybrid retrieval, graph/index automation |
-| Interop contract | Plain Markdown + Git | `gbrain import` / `gbrain sync --repo` |
+Ask an agent to update summaries after a meeting. Review the changes in OpenKnowledge and correct any mistakes. Add new evidence to the timeline without rewriting earlier entries.
+
+If you use [Garry Tan's `gbrain`](https://github.com/garrytan/gbrain), it can index the same Markdown files. The workflow also works without it.
 
 ## Markdown shape
 
-A person dossier uses this GBrain-compatible shape.
+Here's a person page that `gbrain` can read.
 
 ```markdown
 ---
@@ -80,28 +67,20 @@ economics; go-to-market is still developing.
 
 ## Timeline
 
-- **2026-05-12** | [[meetings/2026-05-12-jane-founder-coffee|coffee meeting]] | @mike — Jane described Jane Co's agent-runtime observability wedge. Confidence: direct note.
+- **2026-05-12** | [[meetings/2026-05-12-jane-founder-coffee|coffee meeting]] | @mike — Jane described Jane Co's work on monitoring agent runtimes. Confidence: direct note.
 - **2026-05-13** | agent enrichment | @agent — Public GitHub profile confirms prior OSS profiler work. Confidence: external profile.
 ```
 
-Compatibility details:
-
-- Use document frontmatter `title:` and `type:`.
-- Prefer path-qualified wikilinks where identity matters: `[[people/jane-founder|Jane Founder]]`, `[[companies/jane-co|Jane Co]]`.
-- Keep the compiled-truth section rewritable.
-- Separate compiled truth from the timeline with a `--- timeline ---` sentinel line.
-- Keep timeline entries append-only and dated: `- **YYYY-MM-DD** | source | @author — event. Confidence: ...`.
+Keep `title` and `type` in the frontmatter. Use full paths in wiki links to distinguish people with similar names. The `--- timeline ---` line separates the editable summary from the dated entries.
 
 ## Get meetings in from a recorder
 
-OpenKnowledge does not record meetings. Bring any recorder that speaks MCP, and each meeting lands in `meetings/` as markdown, ready for the loop below. Ask for them on demand, or have them sync automatically.
+[Import transcripts](./meeting-ingestion.mdx) into `meetings/` or write notes by hand.
 
-See [Ingest meetings](./meeting-ingestion.mdx) for recorder requirements, the `source` and `source_meeting_id` addressing rule, and the scheduled and event-driven options.
-
-## Worked loop: meeting → dossiers → human correction
+## Update a page after a meeting [#worked-loop-meeting-dossiers-human-correction]
 
 1. Create `meetings/2026-05-12-jane-founder-coffee.md`.
-2. Write raw notes with path-qualified links:
+2. Link the people, companies and topics mentioned in your notes.
 
 ```markdown
 ---
@@ -121,7 +100,7 @@ Introduced by [[people/alex-seed-investor|Alex Seed Investor]].
 Quote: "the agent runtime is the new kernel."
 ```
 
-3. Ask your MCP-capable agent:
+3. Send this prompt to your agent.
 
 ```txt
 From meetings/2026-05-12-jane-founder-coffee.md, create or update the
@@ -133,14 +112,12 @@ links. Preserve existing timeline entries and append a bullet in this format.
 - **YYYY-MM-DD** | meeting link | @author — evidence. Confidence: ...
 ```
 
-4. Review the agent edits in OK. If the agent inferred something wrong, correct it in the editor.
+4. Compare the updated summary with the meeting notes. Correct any unsupported claims.
 5. If you use Git, commit the Markdown changes.
-
-The core value is the correction loop: the durable memory is not hidden in a model context window or database row. It is a file you can inspect, edit, diff, and roll back.
 
 ## Interop with Garry Tan's `gbrain`
 
-If you also run `gbrain`, point it at the same Markdown vault after OK has written the files:
+Replace `~/your-ok-vault` with your folder. Run the import once, then create embeddings. After later commits, run the sync command.
 
 ```bash
 gbrain import ~/your-ok-vault --no-embed
@@ -148,29 +125,13 @@ gbrain embed --stale
 gbrain sync --repo ~/your-ok-vault
 ```
 
-Recommended operating model:
-
-- Use `gbrain import ... --no-embed` for the first bulk load when you want to avoid embedding during the scan.
-- Run `gbrain embed --stale` after import or after any no-embed sync.
-- Commit OK changes, then run `gbrain sync --repo ~/your-ok-vault` for incremental refresh.
-- Keep OK as the place where humans inspect/correct the Markdown.
-- Keep `gbrain` as the engine that indexes, searches, extracts graph/timeline data, and runs its own automation.
-
-No file collision is required: OK writes Markdown; `gbrain` reads/imports/syncs that Markdown into its own configured storage.
+If you skipped embeddings during sync, run `gbrain embed --stale` again.
 
 ## Cadence
 
-| Cadence | What |
-| --- | --- |
-| After each meeting | Drop raw notes into `meetings/<date>-<slug>.md`; link mentioned people/companies/concepts. |
-| End of day | Ask an agent to create/update dossiers and append timeline bullets from new meetings. |
-| Weekly | Audit stale dossiers, empty timelines, and compiled truth that conflicts with recent evidence. |
-| Monthly | Ask an agent for the dead-link list from OK's `links` tool; triage new entities vs typos vs intentional placeholders. |
-| When using `gbrain` | Commit OK edits, then run `gbrain sync --repo <vault>` and `gbrain embed --stale` as needed. |
+After each meeting, update the pages you linked. Periodically check for summaries that contradict new evidence and [links to missing pages](../features/broken-links.mdx).
 
 ## Further reading
 
-- **[Garry Tan's gbrain](https://github.com/garrytan/gbrain).** Optional engine/index/automation layer for the same Markdown vault.
-- **[Karpathy LLM wiki workflow](./karpathy-llm-wiki.mdx).** Source-grounded counterpart to the entity-vault posture.
-- **[Agent activity](../features/agent-activity.mdx).** How OK attributes human and agent edits.
-- **[Claude Code](../integrations/claude-code.mdx)**, **[Cursor](../integrations/cursor.mdx)**, **[Codex](../integrations/codex.mdx).** MCP-capable agent hosts.
+- [Build a wiki around source documents](./karpathy-llm-wiki.mdx)
+- [Review agent activity](../features/agent-activity.mdx)

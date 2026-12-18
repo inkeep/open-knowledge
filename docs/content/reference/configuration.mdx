@@ -1,164 +1,184 @@
 ---
 title: Configuration
 icon: LuSettings
-description: The .openknowledge/config.yml schema and environment variables.
+description: Change settings for a brain or device, exclude files, and configure the local server.
 ---
 
-A local brain keeps its [shared settings](#brain-settings) in `.openknowledge/config.yml`. Cloud brains keep their shared settings in the cloud. Settings for this computer live in `settings.yml` in the app's home folder (`~/.openknowledge/` for Stable, `~/.openknowledge-beta/` for Beta, and `~/.openknowledge-dev/` for Dev). A `global.yml` in that folder, or a `.openknowledge/local/config.yml` in a brain's folder, is not read, and you can delete it.
+OpenKnowledge works without configuration files. Where you change a setting depends on who needs it.
 
-All settings files are optional. Defaults cover everything.
+| Scope | Where to change it |
+| --- | --- |
+| Everyone in a local brain | **Brain settings** or `.openknowledge/config.yml` in its folder |
+| Everyone in a cloud brain | **Brain settings**. OpenKnowledge stores these settings in the cloud. |
+| This computer | **Settings** or `settings.yml` in the app's home folder |
+| Your account | **Appearance and editing** in **Settings**. [These preferences follow you](/docs/features/cloud-brains#preferences-that-follow-your-account) across devices. |
 
-From v1.0.0 onward, stored brain data and existing settings choices are preserved and migrated across updates, while raw `.openknowledge/config.yml` and `settings.yml` keys are in beta during early v1 (including on Stable) and may change across 1.x releases (called out in release notes).
+Stable uses `~/.openknowledge/`. Beta uses `~/.openknowledge-beta/`, OpenKnowledge-OSS uses `~/.openknowledge-oss/` and official development builds use `~/.openknowledge-dev/`. OpenKnowledge ignores `global.yml` and `.openknowledge/local/config.yml`.
 
-You can inspect and edit config these ways:
-
-- **Brain settings**, for the [brain's own settings](#brain-settings): in the Files sidebar, or in a browser connected to a local brain with the gear, `Cmd/Ctrl+,` or the palette’s **Settings** command
-- **CLI**: `openknowledge diagnose health` lists a brain setting whose saved value can't be used or whose name is written as one key, or a brain settings file it can't read, and an `openknowledge` command run in the brain warns about the same
-
-In the desktop app, **Settings…** in the app menu on macOS, or in the **File** menu on Windows and Linux, opens Settings in a main window. In **Settings**, choose **Hotkeys** under **You** to see the keyboard shortcuts. On this computer, the desktop app's sidebar has **Home** and **Settings** under the workspace menu, as a workspace's sidebar does. **Settings** opens **Startup and background** under **This Mac** in Settings (the group is **This PC** on Windows and **This computer** on Linux), whether or not you are signed in. To open a local brain's settings from this computer's **Home**, open the brain card's menu and choose **Settings**. With the brain open, use **Brain settings** in the **Files** header. Both open **Files and links**; to rename the brain, choose **General** and edit **Name**. Changing the name does not move or rename the brain's folder on disk. In the desktop app or the hosted web app, use **Settings → Appearance and editing** to change the theme, language, light and dark color themes, word wrap and preview tabs. In the desktop app you can also change them while signed out. These preferences are separate from the configuration files below; see [Preferences that follow your account](/docs/features/cloud-brains#preferences-that-follow-your-account). To connect your AI tools, use **File → Set up OpenKnowledge integrations…**. See the [quickstart](/docs/get-started/quickstart) for first-launch setup.
-
-To delete a local brain in the desktop app, open its **Brain settings**, choose **General**, then select **Delete** in the **Danger zone**. Enter the brain's name and choose **Delete brain**. This permanently deletes the brain's history, comments and trash. [Existing backups](/docs/reference/what-openknowledge-writes) stay on this device and can still contain that data. The desktop app moves the folder to the system Trash (Recycle Bin on Windows) by default. Select **Keep the folder on this device** before confirming to keep the files where they are. Opening that folder again creates a new brain without the old history. The [CLI and local MCP gateway](/docs/reference/mcp) keep the folder by default.
-
-If the app can't find the folder, connect its drive first if it's disconnected. To delete only the brain's local data without moving any files, choose **Delete brain** on the missing-folder screen.
-
-In the desktop app, open **Settings → Diagnostics** under **This Mac** on macOS, **This PC** on Windows, or **This computer** on Linux to change local recording. The device setting is `diagnostics.record` in `settings.yml` in the app's home folder (`~/.openknowledge/` for Stable, `~/.openknowledge-beta/` for Beta) and defaults to On. The brains the app starts follow changes while they are open. A local brain started from the terminal reads `diagnostics.record` once at startup from `settings.yml` in its CLI's home folder (`~/.openknowledge/` for `openknowledge`, `~/.openknowledge-beta/` for `openknowledge-beta`) and keeps that choice. To turn recording off for it, write `record: false` under `diagnostics:` in that file before you start the brain. Earlier recordings can still be included in a report you choose to send.
-
-In the desktop app, this computer’s `settings.yml` keeps Files tree choices separately for each brain under `brains`. Change a choice in the Files menu to create the entry for that brain. To edit it by hand, keep the entire brain key as one YAML key, including any slashes, dots or percent escapes. Inside that entry, place `showHidden`, `sortOrder`, `nameOrder` and `sortReverse` under `files`. An omitted choice uses its default.
+Updates preserve your settings and data. During early v1, YAML keys can change between releases, even on Stable. Check the release notes before automating changes.
 
 ## Schema
 
-The **Scope** column says which file a setting belongs in:
-- **brain** → the brain's settings file, `.openknowledge/config.yml`, read by everyone who works in the brain; a cloud brain keeps these settings in the cloud (see [Brain settings](#brain-settings))
+A local brain's `.openknowledge/config.yml` accepts two settings. Write each key under its group.
 
-| Field | Type | Default | Scope | Description |
-| --- | --- | --- | --- | --- |
-| `content.attachmentFolderPath` | string | `"./{{filename}}.assets"` | brain | Where pasted and dropped files are stored. Start the path with `"./"` (next to the document) or `"/"` (the content root), for example `"./assets"` or `"/attachments"`. `{{filename}}` is the document name without its extension. A bare `"folder"` is read as `"/folder"`. Set it as **Location** and **Folder** under **Brain settings ▸ Files and links**; see [Attachment folder](/docs/features/assets-and-embeds#attachment-folder). |
-| `validation.links` | `"off" \| "on"` | `"on"` | brain | Whether the editors mark broken internal links: `on` (default) marks them and `off` does not. This setting doesn't affect an agent's `brokenLinks` report. A write can succeed with a missing or incomplete report. [Check the links](/docs/features/broken-links#write-responses) if the report is absent or suppressed. `warning` and `error` are also accepted, saved or sent in a change, and read as `on`. Set it as **Broken internal links** under **Brain settings ▸ Files and links**; see [Broken links](/docs/features/broken-links). |
+```yaml
+validation:
+  links: off
+content:
+  attachmentFolderPath: /attachments
+```
 
-In desktop **Settings**, choose **Plugins** under **This Mac** on macOS, **This PC** on Windows, or **This computer** on Linux to turn on [Slidev](/docs/plugins/slidev). The switch defaults to off and applies to local and cloud brains on this device.
+| Setting | Default | What it controls |
+| --- | --- | --- |
+| `validation.links` | `on` | Mark [broken internal links](/docs/features/broken-links) in the editor. Use `off` to hide them. `warning` and `error` behave like `on`. |
+| `content.attachmentFolderPath` | `./{{filename}}.assets` | Choose where pasted and dropped [attachments](/docs/features/assets-and-embeds#attachment-folder) go. |
+
+Start the folder path with `./` for a folder beside the page or `/` for the content root. A bare `assets` means `/assets`. Use `{{filename}}` for the page name without its extension.
+
+The editor's link setting doesn't affect an agent's `brokenLinks` report. A write can succeed without a complete report. [Check the links](/docs/features/broken-links#write-responses) if the report is missing.
 
 ## Brain settings
 
-`validation.links` and `content.attachmentFolderPath` are the brain's own settings. They apply to everyone who works in the brain, in the browser, the desktop app and agents' tools alike. A brain kept in a folder on a computer keeps them in its settings file; a cloud brain keeps them in the cloud. A setting the brain does not set has its default.
+In **Files**, open **Brain settings** and choose **Files and links**. Change **Broken internal links** or choose **Location** and **Folder** for attachments. Changes reach open editors without a reload. The last saved choice wins.
 
-To change one:
+Agents can use the [`settings` tool](/docs/reference/mcp#brain-settings). Programs can call `GET` and `PATCH` on `/v1/brains/{brainId}/settings`.
 
-- In the app, choose **Brain settings** in the Files sidebar, then **Files and links**. [Brain settings](/docs/features/cloud-brains#brain-settings) describes its rows.
-- In a brain kept in a folder, edit its settings file. Write each setting nested by the parts of its name, as below; a name written as one key, such as `validation.links: off`, is not read, as **A name written as one key** below describes.
+### Fix a settings warning
 
-  ```yaml
-  validation:
-    links: off
-  content:
-    attachmentFolderPath: /attachments
-  ```
+Run `openknowledge diagnose health` in the local brain or check **Files and links**. The warning names the setting or file to fix.
 
-- An agent uses the [`settings` tool](/docs/reference/mcp#brain-settings), and a program calls `GET` and `PATCH /v1/brains/{brainId}/settings`.
+| Problem | What happens | How to fix it |
+| --- | --- | --- |
+| Invalid value, such as `links: loud` | That setting uses its default. Its reported source is `unusable`. | Correct the value or reset it in the app. |
+| One key, such as `validation.links: off` | OpenKnowledge ignores it. Without a nested value, the source is `misplaced`. | Nest `links` under `validation` as in the [example](#schema). |
+| A value in place of a group, such as `validation: false` | The group's settings use defaults and become read-only. | Replace the value with a group of nested settings. |
+| A YAML alias for a group | The group is readable but can't be edited in the app. | Write out the group in full. |
+| Invalid YAML or an unreadable file | Both settings use defaults and become read-only. | Fix the reported line or permissions. For `ELOOP`, replace the symbolic link to the file or its `.openknowledge` folder. |
 
-A change reaches every editor window open on the brain without a reload, a change made by editing the file included. When two changes to one setting arrive, the later one is in effect.
+A refused change writes nothing. Fix the file, then try again. Use nested keys in [desktop settings](./what-openknowledge-writes.mdx#home-directory-and-credentials-open-knowledge) too.
 
-**A saved value that can't be used.** When the brain's settings file holds a value a setting can't use, such as `loud` for `validation.links`, or a folder path containing `..`, that setting uses its default and the other setting keeps working. The value stays in the file as written until you choose another value or put the setting back to its default. You are told where you look: the setting's row in **Files and links** shows the default with **The saved value can't be used, so the default is in effect.**, an `openknowledge` command run in the brain prints a warning on stderr that names the file and the setting, `openknowledge diagnose health` lists it as a warning, and an agent or a program reading the settings gets `unusable` as that setting's `source`. A value that a newer version of OpenKnowledge accepts and this version doesn't is handled the same way.
+### Rename or delete a local brain
 
-**A name written as one key.** When the brain's settings file writes a setting's whole name as one top-level key, such as `validation.links: off`, and not nested by the parts of its name, that key is not read and the setting uses its default. You are told where a saved value that can't be used is told: the setting's row in **Files and links** shows the default with **validation.links is written as one key, so it isn't read. Write it nested instead:** `validation: { links: <value> }`, an `openknowledge` command run in the brain prints a warning on stderr that names the file and the setting and shows the nested form, `openknowledge diagnose health` lists it as a warning, and an agent or a program reading the settings gets `misplaced` as that setting's `source`. The key stays in the file until you choose a value for that setting or put it back to its default, which removes the key and nothing else; you can also rewrite it nested yourself. A key like this beside the setting's nested form is not read either, and nothing is said about it; it goes when that setting is next chosen or reset.
+In **Brain settings**, open **General** and edit **Name**. Renaming the brain leaves its folder in place.
 
-The same rule applies to the preferences the desktop app uses while you are signed out, in `settings.yml` in the app's home folder (`~/.openknowledge/settings.yml` for Stable, `~/.openknowledge-beta/settings.yml` for Beta, `~/.openknowledge-dev/settings.yml` for Dev). If you write a setting such as `editor.wordWrap` as one top-level key, its row in **Appearance and editing** shows how to write it nested. See the [desktop settings file entry](./what-openknowledge-writes.mdx#home-directory-and-credentials-open-knowledge).
+**Deleting a local brain permanently removes its history, comments and trash.** [Existing backups](/docs/reference/what-openknowledge-writes) can still contain that data.
 
-**A value where a settings group should be.** If the file has `validation: false`, settings under `validation` use their defaults with the source `unusable`, and they can't be changed until the group is fixed: their rows in **Files and links** are view-only and say where in the file to fix it. If the group is a YAML alias, such as `validation: *shared`, those settings read the values the alias gives them, and they still can't be changed until you write the group out in full. Changes to settings outside that group can still be saved.
+1. Choose **Delete** in **Danger zone** and enter the brain name.
+2. Select **Keep the folder on this device** to leave the files in place. By default the desktop app moves them to the system Trash or Recycle Bin.
+3. Choose **Delete brain**. Reopening the folder creates a new brain without the old history.
 
-**A settings file that can't be read.** When the brain's settings file can't be read as settings, for example because it is not valid YAML, both settings use their defaults and everything else keeps working. **Files and links** shows both settings as text, under a notice that this brain's settings file can't be read, naming the file and, for YAML that doesn't parse, the line and column. `openknowledge` commands still run and print one warning that names the file and the place. A settings file that is a symbolic link, or one in a `.openknowledge` folder that is a symbolic link, is not followed and counts as a file that can't be read: the notice names it with `(ELOOP)`, and a change is refused until the link is replaced or removed.
-
-**A refused change.** The change was refused because the stored settings could not be read as a whole or because the request named a setting under a value, or an alias, stored where a group of settings should be. Nothing was written. Fix or remove what is stored at the location named in the refusal message, then send the change again. Open windows pick up the fix without a reload.
+The CLI and local MCP gateway keep the folder by default. If the app can't find the folder, reconnect its drive first. Choosing **Delete brain** on the missing-folder screen deletes local data without moving files.
 
 ## Excluded paths
 
-Cloud folder sync applies saved Git exclusion-file changes while running. These rules stop reads and uploads for affected local paths, and incoming changes to files already on this computer. They do not erase existing Cloud copies or stop one from downloading to an ignored path where no file exists yet. They are not a setting of the cloud brain: each computer's folder sync applies them, including a synced `.gitignore` on every computer that syncs the brain. Unreadable policies withhold affected content. See [Ignore rules for folder sync](/docs/features/cloud-brains#ignore-rules-for-folder-sync) for recovery, readmission and restart requirements. The stored-document and local-server limits below still apply to those surfaces.
+**Add private paths to `.gitignore` before opening a folder as a brain.** A new exclusion can't retract an upload or remove an indexed page. Search, links and agent tools can still return it.
 
-OpenKnowledge leaves a path out of search, links, and your agents' MCP tools when any of these applies:
+### What a local brain skips
 
-- **Git's ignore rules.** `.gitignore` files at the brain root and in any folder, `.git/info/exclude`, and your global `core.excludesFile`, with the same syntax and `!` negation Git uses. When OpenKnowledge can't run Git, it reads `$XDG_CONFIG_HOME/git/ignore` (by default `~/.config/git/ignore`) as your global ignore file, whatever `core.excludesFile` names. OpenKnowledge has no setting that brings back a path these rules exclude.
-- **Built-in skip folders.** OpenKnowledge normally skips these folders at any depth. A `!` pattern in `.gitignore` doesn't override a built-in exclusion. Inside [recognized skill folders](/docs/features/skills/cloud-brains), build outputs such as `dist`, `build` and `out` can sync. `node_modules` stays excluded. The list is partial: dependency, build, and tool-cache folders such as `node_modules`, `vendor`, `dist`, `build`, `out`, `output`, `coverage`, `.venv`, `venv`, `env`, `__pycache__`, `.next`, `.turbo`, `.cache`, `.tox`, `.nox`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `.hypothesis`, `.docusaurus`, `.nyc_output`, `.pnpm-store`, and `.gradle`, and the macOS folders `Library`, `Applications`, and `.Trash`.
-- **Built-in skip files.** OS files such as `.DS_Store`, `Thumbs.db`, and `desktop.ini`, macOS AppleDouble files whose names start with `._`, Office lock files whose names start with `~$`, and temp files whose names end in `.tmp`. A page whose file name starts with `._` is removed on the next sync, along with any edits made to it in OpenKnowledge, and the file stays on disk.
-- **Secret-bearing files.** `.env` and `.env.*` files, private keys such as `*.pem` and `*.key`, credential files such as `.netrc` and `.npmrc`, and folders such as `.ssh/`. The templates `.env.example`, `.env.sample`, and `.env.template` are not withheld.
+- Git rules in `.gitignore` files, `.git/info/exclude` and the global `core.excludesFile` apply. If Git can't run, OpenKnowledge reads `$XDG_CONFIG_HOME/git/ignore` or `~/.config/git/ignore`.
+- Built-in exclusions cover dependency, cache and build folders such as `node_modules`, `vendor`, `.venv`, `dist` and `.next`. In [skill folders](/docs/features/skills/cloud-brains), build outputs can sync. Dependencies such as `node_modules` stay excluded.
+- OpenKnowledge skips system and temporary files such as `.DS_Store`, `Thumbs.db`, `desktop.ini`, `~$*` and `*.tmp`.
+- Secret files include `.env`, `.env.*`, `*.pem`, `*.key`, `.netrc`, `.npmrc` and files in `.ssh/`. Templates named `.env.example`, `.env.sample` or `.env.template` can still appear.
 
-To keep a file out of OpenKnowledge, list it in `.gitignore` before OpenKnowledge first indexes it; Git also ignores it unless it is already tracked. `openknowledge preview` prints `Found <N> markdown files in <dir>` for the files in scope and names a few of them. Read surfaces and existing Cloud copies have remaining limits:
+Git's `!` rules can't override built-in exclusions. Avoid page names starting with `._`. The next sync removes those pages and their OpenKnowledge edits but leaves the files on disk.
 
-- **A page indexed before a rule matched it.** It can remain readable through `search`, `links`, other agent tools, and Cloud, and it [waits for its file](/docs/features/timeline-and-recovery#pages-waiting-for-their-files) until you remove the rule. What you type into it stays in OpenKnowledge and does not reach the file or Git until then. While it waits, restoring from the trash is refused, and **Move to cloud** leaves the page on this computer, listed with ignored documents: what you typed into it doesn't move. Remove the rule before moving to bring the page along. A page that a built-in skip file rule matches also waits, with no rule to remove, except one whose file name starts with `._`, which is removed instead.
-- **A file added under a newly excluded path while OpenKnowledge is running.** Search and agent tools can keep using the `.gitignore` rules from when the brain's server started, so a file added before restart can be indexed and remain readable as above.
+The local sidebar can show excluded folders and non-Markdown files. Even **Show hidden files** leaves out `.git`, `node_modules`, `.worktrees`, `.openknowledge`, secret files and agent folders such as `.claude` and `.agents`. Look in **Skills Studio** for skills.
 
-The file sidebar leaves out a Markdown page that `.gitignore`, Git's exclude files, or the built-in skip folders exclude, wherever the page sits. An eligible symbolic link inside the brain is listed at its own path with a link icon when visible under the current sidebar filters, and a resolved page or folder target is listed at its own path when those filters don't hide it. It can still list excluded folders, such as `dist/`, `vendor/`, and `Library/`, and excluded files that are not Markdown, such as a `debug.log` that `.gitignore` lists. Some paths stay out of the sidebar in every view, and **Show Hidden Files** does not reveal them. These always-hidden paths include:
+### After you change a rule
 
-- `.git/`, `node_modules/`, and `.worktrees/`
-- `.openknowledge/` folders, at the brain root and inside any folder
-- the AI-tool folders `.claude/`, `.cursor/`, `.codex/`, `.agents/`, `.opencode/`, and `.pi/` (their skills appear in **Skills Studio** instead)
-- built-in skip files and secret-bearing files
+Restart the local brain's server so search and agents use the new rules. Previously indexed pages can [wait for their files](/docs/features/timeline-and-recovery#pages-waiting-for-their-files). Edits stay in OpenKnowledge until you remove the rule. You can't restore those pages from Trash or move them to the cloud while they're excluded.
+
+Cloud folder sync applies saved Git exclusions while running. It blocks local reads and uploads and incoming changes to existing excluded files. A cloud copy can still download to an empty path. See [ignore rules for folder sync](/docs/features/cloud-brains#ignore-rules-for-folder-sync).
+
+## Device settings
+
+Open **Settings…** from the app menu on macOS or the **File** menu on Windows and Linux. Device settings appear under **This Mac**, **This PC** or **This computer**.
+
+- **Agent connections** manages AI tools and the [terminal command](/docs/ai-tools/cli).
+- **Plugins** lets you turn on [Slidev](/docs/plugins/slidev) for local and cloud brains. It starts off.
+- **Diagnostics** controls local recording. Recording starts on. The desktop app applies changes to running brains. A server started from a terminal reads `settings.yml` only at startup.
+
+To turn off recording for a terminal server, save this in `settings.yml` before starting it. Earlier recordings can still appear in reports you choose to send.
+
+```yaml
+diagnostics:
+  record: false
+```
+
+The **Files** menu saves choices per brain in `settings.yml` under `brains`. If editing by hand, keep the entire brain identifier as one key. Nest `showHidden`, `sortOrder`, `nameOrder` and `sortReverse` under `files` inside that entry.
 
 ## Menu bar or tray icon
 
-In builds with a menu bar app or system tray (Stable and Beta on macOS, Windows, and Linux), **Show icon in the menu bar** on macOS (**Show icon in the system tray** on Windows and Linux, or **Keep running in the background** on a Linux desktop with no tray), under **Startup and background** in **Settings**, is the device setting `background.showIcon` in that channel's `settings.yml` (`~/.openknowledge/settings.yml` for Stable, `~/.openknowledge-beta/settings.yml` for Beta). It defaults to off. To turn it on in that file, set the following value. A running background process applies a change made in the file when it differs from the value it last read. A value saved while no background process runs takes effect the next time you open the app.
+Under **Startup and background**, enable **Show icon in the menu bar** on macOS or **Show icon in the system tray** on Windows and Linux. On Linux without a tray, use **Keep running in the background**.
+
+The icon starts off. To enable it in `settings.yml`, use this setting.
 
 ```yaml
 background:
   showIcon: true
 ```
 
-On macOS 26 and later, if **Show icon in the menu bar** is on and you can't see the icon, check **System Settings → Menu Bar**.
+On macOS 26 or later, check **Menu Bar** in **System Settings** if the icon is missing.
 
 ## Start at login
 
-In **Settings → Startup and background**, choose what opens when you log in to this computer. **Off** starts nothing. **Menu bar only** on macOS or **System tray only** on Windows and Linux starts the icon without a window so folders can keep syncing. **Open the app** opens a window. The icon-only choice is available while the icon is on and the desktop has a menu bar or tray. Turning the icon off while that choice is selected also turns Start at login off.
+Choose an option in **Startup and background** or use `openknowledge start-at-login` with an argument below. Use your [edition's command](/docs/ai-tools/cli#install).
 
-The desktop app’s command reads and changes the same choice. Use `openknowledge start-at-login` on Stable, `openknowledge-beta start-at-login` on Beta, or `openknowledge-oss start-at-login` on OpenKnowledge-OSS, followed by `off`, `background`, `app` or `status`. A change reports what the system registered. On a desktop with no system tray, `background` opens the app's window at login. The app keeps the choice in `background/start-at-login.json` in its own home folder.
+| Option | Argument | What starts |
+| --- | --- | --- |
+| **Off** | `off` | Nothing |
+| **Menu bar only** or **System tray only** | `background` | Background sync without a window |
+| **Open the app** | `app` | An app window |
+
+Use `status` to check what the system registered. Turning off the icon also disables icon-only startup. On a desktop without a tray, `background` opens a window. The app saves the choice in `background/start-at-login.json` in its home folder.
 
 ## Desktop updates
 
 <PublicOnly otherwise="Internal builds do not update. Build a new copy from source with the same origins.">
 
-OpenKnowledge-OSS, the app you build from source, has no update controls and ignores `updates.mode`: rebuild from newer source and reopen the app. The rest of this section applies to official builds (Stable, Beta and official development builds).
+In an official build, open **About & updates** in device settings. **Download and install updates automatically** starts on. OpenKnowledge checks at launch and hourly. macOS and Windows install updates when you quit. Linux asks you to authorize installation.
 
-In the desktop app, open **About & updates** under **This Mac** in **Settings** (the group is **This PC** on Windows and **This computer** on Linux) to see the installed version, open its release notes or check for an update. **Download and install updates automatically** controls this device whether you are signed in or signed out.
-
-The device file is `settings.yml` in the channel's home folder (`~/.openknowledge/settings.yml` for Stable, `~/.openknowledge-beta/settings.yml` for Beta, `~/.openknowledge-dev/settings.yml` for an official development build). The default for `updates.mode` is `automatic`. To choose manual updates in that file, set the following value.
+To switch to manual updates, turn that setting off or change `settings.yml`.
 
 ```yaml
 updates:
   mode: manual
 ```
 
-If the file cannot be read, automatic updates pause until it is readable again. **Check for updates** remains available when the installed app supports it.
+**Check for updates** still works in manual mode. A download in progress finishes, and macOS can still install an update already handed to the installer. Turning updates back on checks immediately.
 
-| **Download and install updates automatically** | What happens |
-| --- | --- |
-| On (default) | OpenKnowledge checks at launch and every hour and downloads new versions in the background. On macOS and Windows it installs them when you quit; on Linux it asks you to authorize each install. |
-| Off | OpenKnowledge pauses scheduled checks, automatic downloads and new automatic install requests. You can still check for updates and act on an eligible staged update. |
+Automatic updates pause if the settings file is unreadable. Installation waits if sync can't stop safely. See [Quit postponed](../features/cloud-brains.mdx#quit-postponed).
 
-Update installation is postponed if Cloud sync cannot stop safely, and an ordinary quit then closes the app without installing. On macOS, once the update has been handed to the system installer (after you click **Update**, or during an earlier quit that did not finish), the app stays open instead. See [Quit postponed](../features/cloud-brains.mdx#quit-postponed) for recovery and retry steps.
-
-Turn it off on a machine whose software you don't control, such as a work laptop under IT policy. **Check for updates** still works while it is off; if it finds a newer version, it offers to open your app's download page instead of downloading. Turning it back on checks right away.
-
-A download already in progress when you turn it off still finishes. On macOS, a handoff already made to the system installer remains in effect.
+OpenKnowledge-OSS ignores `updates.mode`. Rebuild from newer source and reopen the app.
 
 </PublicOnly>
 
 ## Windows terminal shell
 
-In the desktop app on Windows, **Terminal shell** in **Settings → Agent connections**, under **This PC**, chooses the shell new terminal tabs start, CLI chats and an in-app agent's terminal sign-in included. It lists **Automatic** and each of **PowerShell 7**, **Windows PowerShell**, **Command Prompt** and **Git Bash** that this computer has. It lists a shell installed under Program Files, the Windows folder or your user folder, and the Git Bash of the Git that `PATH` finds on a local drive, such as a Git for Windows in `C:\Git`, because your terminals already run that Git. A Git Bash elsewhere, such as on a network share, is not listed. **Automatic** runs the first shell it finds: PowerShell 7, then Windows PowerShell, then the command prompt (`cmd.exe`). It also runs a PowerShell 7 that `PATH` finds in another folder.
+In **Agent connections** under **This PC**, choose **Terminal shell** for new tabs, CLI chats and agent sign-in. Open tabs keep their shell.
 
-The choice is the device setting `terminal.windowsShell` in this computer's `settings.yml` (`~/.openknowledge/settings.yml` for Stable, `~/.openknowledge-beta/settings.yml` for Beta, `~/.openknowledge-oss/settings.yml` for OpenKnowledge-OSS, including the default development build, `~/.openknowledge-dev/settings.yml` for an official development build). Its values are `automatic` (the default), `pwsh` (PowerShell 7), `windows_powershell`, `cmd` (Command Prompt) and `git_bash`. The app writes them in that spelling, and still reads `windows-powershell` and `git-bash` in a file an earlier release wrote, replacing them the next time the shell is set. A brain's files cannot set it, and any other value, such as a path to a program, is read as `automatic`. To choose Git Bash in that file, set the following value.
+| Choice | `terminal.windowsShell` in `settings.yml` |
+| --- | --- |
+| **Automatic** | `automatic` |
+| **PowerShell 7** | `pwsh` |
+| **Windows PowerShell** | `windows_powershell` |
+| **Command Prompt** | `cmd` |
+| **Git Bash** | `git_bash` |
 
 ```yaml
 terminal:
   windowsShell: git_bash
 ```
 
-A change applies to tabs opened after it; tabs already open keep their shell. If the chosen shell isn't found in any of those places, because it was uninstalled or is installed somewhere else, a new tab opens the shell **Automatic** finds and says so, and Settings marks the choice as not found. If the search of `PATH` for PowerShell 7 or Git gives no answer within five seconds, Settings shows a saved PowerShell 7 or Git Bash as chosen without marking it. A chosen PowerShell 7 that only `PATH` finds in another folder opens with no such notice, because **Automatic** runs that same PowerShell 7. macOS and Linux ignore the setting.
+**Automatic** tries PowerShell 7, Windows PowerShell, then Command Prompt. Unknown values and missing shells use that order too. A brain can't set your shell. macOS and Linux ignore this setting.
 
-On Windows the app's command is installed as a `.cmd` file, and Git Bash doesn't find a `.cmd` file by its name alone, so in a Git Bash tab type the command with `.cmd` on the end, such as `openknowledge.cmd` (`openknowledge-beta.cmd` in Beta). The Cursor CLI's installer leaves only a `.cmd` file and a PowerShell script (`.ps1`), and npm leaves both beside an extensionless file for each CLI it installs. With Git Bash chosen, a CLI chat can't start when its CLI has no `.exe` or extensionless file, as with the Cursor CLI, and its `.cmd` file's path has a character such as `&` or `(`, or a space together with an `@`, `[` or `]`, as under `C:\Users\Jo&Co`: the tab says "The terminal can't run this command in the configured shell." **Terminal shell** applies to every new tab, not to one CLI, so to use that CLI in chats choose **Command Prompt**, which starts it by its name. An in-app agent's terminal sign-in that runs a `.cmd` file from such a folder can't start in any shell. **Windows PowerShell**, which **Automatic** runs on a PC without PowerShell 7, is handed a CLI's `.cmd` or `.exe` file by its full path when it would otherwise pick the CLI's PowerShell script, which Windows' default script policy refuses. When that `.cmd` file's path has a character such as `&` or `(`, or a space together with an `@`, `[` or `]`, it still picks the script, so while that policy is in force it can't start a CLI chat for that CLI: the tab says "running scripts is disabled on this system." If the chat was opened with a prompt, the app still pastes that prompt at the PowerShell prompt and shows "The prompt was pasted but not submitted automatically. Review it, then press Enter to send it." Don't press Enter there, because PowerShell would run the pasted text as a command; close the tab instead. To use such a CLI in chats, choose **Command Prompt**, which starts it by its name, or **PowerShell 7** where its script policy lets the CLI's PowerShell script run.
+In Git Bash, include the `.cmd` extension for the desktop command, such as `openknowledge.cmd`. Git Bash must be installed locally.
+
+**If a chat fails to start and pastes your prompt into PowerShell, close the tab. Don't press Enter.** The shell could run your prompt as a command. If Windows blocks a script or the configured shell can't start a CLI, choose **Command Prompt** and open a new tab.
 
 ## Computers that open without asking
 
-On Windows, when a link from another app or the `openknowledge` command would open a file or folder on another computer, the desktop app asks first. Ticking **Always open files and folders from** that computer and then picking **Open file** or **Open folder** adds the computer's name to the device setting `links.trustedComputers` in this computer's `settings.yml` (`~/.openknowledge/settings.yml` for Stable, `~/.openknowledge-beta/settings.yml` for Beta, `~/.openknowledge-oss/settings.yml` for OpenKnowledge-OSS, including the default development build, `~/.openknowledge-dev/settings.yml` for an official development build). After that, files and folders on a listed computer open from links without asking. A name matches only the computer name the prompt shows after "from", so a short name, a full domain name and an IP address count as different computers. Names are compared without regard to case. A location the app can't place on a computer always asks.
-
-To be asked about a computer again, remove its name from the list. The list starts empty, and a brain's files cannot set it. macOS and Linux ignore the setting.
+On Windows, the desktop app asks before a link or CLI command opens a file on another computer. If you trust that computer, select **Always open files and folders from** and confirm. To require confirmation again, remove the name from `settings.yml`.
 
 ```yaml
 links:
@@ -166,46 +186,45 @@ links:
     - fileserver
 ```
 
+The list starts empty. Names ignore case, but a short name, full domain and IP address count separately. Unknown locations always prompt. Only the device can set this list.
+
 ## Website skill hosts
 
-Website skill imports require HTTPS and public destination addresses, on a local host as in the cloud. An import is refused when its host is a private, loopback or link-local address, or resolves to one. Finding, previewing or importing skills from a website source can also be refused by host name before any address lookup: a host name without a dot, or one ending in `.localhost`, `.local`, `.internal`, `.lan` or `.home.arpa`, is refused with `Website skill sources must be public hosts; <host> is not one.` even when it resolves to a public address. TLS certificate and hostname checks and same-origin redirect restrictions apply to every import.
+Use HTTPS and a public host for website skills. Local and cloud imports check certificates and hostnames and allow only same-origin redirects.
+
+OpenKnowledge refuses private, loopback and link-local addresses. It also rejects names without a dot and names ending in `.localhost`, `.local`, `.internal`, `.lan` or `.home.arpa`, even if they resolve to a public address.
 
 ### Environment proxies
 
-Node's environment-proxy mode is enabled by `NODE_USE_ENV_PROXY=1`, the `--use-env-proxy` Node flag, or that flag in `NODE_OPTIONS`. The packaged OpenKnowledge CLI enables this mode by default unless `NODE_USE_ENV_PROXY` is already set. An HTTPS request uses a proxy when `HTTPS_PROXY` applies (falling back to `HTTP_PROXY`) and `NO_PROXY` does not exclude the target; the lowercase equivalents are also supported.
+Website imports can't verify the destination through a proxy. If your network policy allows direct connections, add the host to `NO_PROXY`. If a chat sandbox forces a proxy, import through **Skills** in the app.
 
-Imports through such a proxy are refused, including for public hosts: that route cannot provide connection-bound public-address admission. Where network policy permits direct access, add the host to `NO_PROXY` to import from it directly. When an agent chat in the OpenKnowledge app runs its commands in a sandbox that sends every connection through its own proxy and clears `NO_PROXY`, `NO_PROXY` cannot help there: let the command run outside the agent's sandbox, or import the skill from Skills in the app.
+The packaged CLI enables Node's environment proxy mode unless `NODE_USE_ENV_PROXY` is already set. Enable it explicitly with `NODE_USE_ENV_PROXY=1` or `--use-env-proxy`, including in `NODE_OPTIONS`. HTTPS requests use `HTTPS_PROXY`, then `HTTP_PROXY`, subject to `NO_PROXY`. Lowercase names work too.
 
-Outside website skill imports, the [Agent Catalog's registry fetch](../features/editor.mdx#in-app-agents-without-a-network) and the agent archive and managed runtime downloads that follow it use these proxy variables even when this mode is off, unless `NODE_USE_ENV_PROXY` is set to a value other than `1`.
+The [Agent Catalog](../features/editor.mdx#in-app-agents-without-a-network), agent archives and managed runtime downloads also use these variables unless `NODE_USE_ENV_PROXY` has a value other than `1`.
 
 ## Environment variables
 
-Most users never set these — the schema settings above cover the common cases. These have no `config.yml` key or Settings toggle; they are environment-only.
-
-**Common:**
-
-| Variable | Sets |
+| Variable | Effect |
 | --- | --- |
-| `OK_FORCE_BROWSER` | Set to `1` so bare `openknowledge` runs the browser server instead of opening the installed desktop app. `openknowledge start` without `--mode app` runs the browser server either way, and `openknowledge start --mode app` refuses to run while it is set. |
-| `OK_FORCE_DESKTOP` | Set to `1` so bare `openknowledge` and `openknowledge start --mode app` open the installed desktop app even when output is not an interactive terminal, over SSH, or on Linux without a display. `OK_FORCE_BROWSER=1` takes precedence. |
-| `OPENKNOWLEDGE_LOG_LEVEL` | Log verbosity (`info`, `debug`, `trace`). Falls back to `LOG_LEVEL` if unset. |
+| `OK_FORCE_BROWSER` | Set to `1` to start the browser server with the bare CLI. This overrides `OK_FORCE_DESKTOP` and blocks `start --mode app`. |
+| `OK_FORCE_DESKTOP` | Set to `1` to open the installed app even over SSH, without an interactive terminal or on Linux without a display. |
+| `OPENKNOWLEDGE_LOG_LEVEL` | Choose `info`, `debug` or `trace`. Defaults to `LOG_LEVEL` if set. |
+| `OPENKNOWLEDGE_SHOWALL_MAX_ENTRIES` | Limit sidebar entries per level when scanning disk. The default is 50,000. |
+| `OPENKNOWLEDGE_BRIDGE_TOLERANCE_TELEMETRY` | Set to `1` for local Markdown conversion diagnostics. **Records document paths in plain text.** |
+| `OTEL_SDK_DISABLED` | Set to `false` for OTLP export in a standalone server, development or self-managed build. |
+| `OPENKNOWLEDGE_BUG_REPORT_INTAKE_URL` | Set the destination for bug reports and feedback images in unpackaged development or self-managed builds. |
+| `OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN` | Set the [uninstall feedback](/docs/reference/what-openknowledge-writes#what-leaves-your-machine) destination. Invalid values stop submissions. |
 
-**Advanced / operator:**
+The diagnostic file is `~/.openknowledge/folders/<hash>/.openknowledge/local/tolerance-telemetry.jsonl`. It stays out of `openknowledge diagnose bundle`.
 
-| Variable | Sets |
-| --- | --- |
-| `OPENKNOWLEDGE_SHOWALL_MAX_ENTRIES` | Max entries the sidebar's disk-walk listing returns per level before it stops and marks the list truncated (default `50000`) |
-| `OPENKNOWLEDGE_BRIDGE_TOLERANCE_TELEMETRY` | Set to `1` to record each bridge-tolerance-class fire as a JSONL line in `~/.openknowledge/folders/<hash>/.openknowledge/local/tolerance-telemetry.jsonl` (opt-in, local-only, off by default; unstable diagnostic for triaging markdown-fidelity incidents). **Records doc paths in cleartext** — the credential redaction applied to diagnostic spans and logs does not cover this file. This file is not collected by `openknowledge diagnose bundle`, so its unredacted paths never ship in a bug bundle. |
-| `OTEL_SDK_DISABLED` | Set to `false` to enable OTLP export for a standalone server or a development or self-managed build. Official desktop builds and the servers they start ignore this opt-in. This does not change the preferences of other tools. |
-| `OPENKNOWLEDGE_BUG_REPORT_INTAKE_URL` | Only for unpackaged development and self-managed builds. Official desktop builds ignore this override. Sets the intake for: reports sent from **Help → Report a bug…**, and images attached to the feedback form. Defaults to `https://openknowledge.ai`. Must be `https:` — plain `http:` is accepted only for loopback hosts (local testing). |
-| `OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN` | Official desktop builds ignore this override. Sets the origin the optional [uninstall feedback](/docs/reference/what-openknowledge-writes#what-leaves-your-machine) submission posts to (default `https://openknowledge.ai`). Must be `https:` — plain `http:` is accepted only for loopback hosts (local testing). An unusable value drops the submission rather than falling back to the default. |
+Official desktop builds ignore the OTLP opt-in and both intake overrides. The intake settings default to `https://openknowledge.ai` and require HTTPS except for loopback testing.
 
 ## Internal link previews
 
-Hovering a link to another document in your brain, written as a relative path or a wiki link, shows a preview card: its title, folder, tags, last-edited time, backlink count, and a short excerpt. In a brain kept on this computer the card is built entirely from the local index and file contents: always on, no configuration, and nothing leaves the machine.
+Hover a relative link or wiki link to see the page title, folder, tags, last edit, backlink count and excerpt. Local brains build this preview on your computer.
 
-A copied OpenKnowledge link to a page, or to a heading in one, shows a smaller card: the page's title, folder, tags and excerpt, without last-edited time or backlink count. It appears whichever brain the page is in, your own included, in the visual editor's link popover and when you hover the link in the comment thread you have selected. It needs you signed in with an account that can read that page, as a member of its brain or someone it is shared with. Without a card, the visual editor's popover shows the link's URL, and a link in a comment keeps its text and still opens.
+Copied OpenKnowledge links show a shorter preview without the last edit or backlink count. Sign in with an account that can read the page. Without access, the editor shows the URL.
 
 ## Verifying changes
 
-**Brain settings ▸ Files and links** checks a value before it saves it, and names a saved value it can't use or a setting's name written as one key, as [Brain settings](#brain-settings) describes; `openknowledge diagnose health` lists the same from the command line. After changing `.gitignore`, run `openknowledge preview` to count the files in scope; [Excluded paths](#excluded-paths) covers the cases where a file missing from its output can still appear in search, your agents' tools, and Cloud.
+Check **Files and links** or run `openknowledge diagnose health` after editing settings. After changing `.gitignore`, run `openknowledge preview` to count included Markdown files. [Previously indexed files](#excluded-paths) can still appear in search and agent tools.

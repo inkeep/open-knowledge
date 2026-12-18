@@ -1,42 +1,49 @@
 ---
 title: Themes
 icon: LuPalette
-description: Recolor the editor with built-in palettes or your own base16 schemes, one palette per light mode and one per dark, saved as portable YAML files.
+description: Choose a color palette for light and dark mode, or create your own base16 theme.
 ---
 
-Themes recolor the whole OpenKnowledge interface with a [base16](https://github.com/tinted-theming/schemes) palette. While you are signed in to OpenKnowledge, your color choices and saved themes belong to your account, in the hosted web app and in every desktop window. Signed out, the desktop app uses this computer's own choices and saved themes. See [Preferences that follow your account](/docs/features/cloud-brains#preferences-that-follow-your-account).
-
-The **Theme** cards on **Appearance and editing** in **Settings** draw System, Light and Dark in the palettes assigned to each mode and name them, in both the hosted web app and the desktop app. Choose **Change color themes** under the cards to pick palettes. The panel is a gallery of tiles: **Default**, the built-ins (Dracula, Catppuccin Frappé, Catppuccin Latte, Monokai, Gruvbox, Solarized), and your saved themes, plus a **Create new theme** tile. You can create, edit or pick a saved theme without opening a brain.
+Open **Settings**, select **Appearance and editing**, then choose **Change color themes** under the **Theme** cards. You can do this without opening a brain.
 
 ## One palette per mode
 
-Every tile carries a sun and a moon: the sun assigns that palette to light mode, the moon to dark mode. They appear when you point at the tile or move focus to it; the buttons for the modes a palette is already assigned to stay visible, and on touch screens all of them do. Clicking the tile itself assigns it to whichever mode is currently active. The light/dark switch on **Appearance and editing** decides which of the two slots is live. On **System**, your OS does, so the palette follows the OS appearance.
+Point to a palette or focus it with the keyboard. Use the sun button for light mode or the moon for dark mode. Selecting the tile itself changes the active mode's palette.
 
-A palette forces its own light or dark variant wherever it sits. Put Dracula in the light slot and switching to light mode shows Dracula's dark colors: the slot decides *when* a palette applies, and the palette decides how it looks. **Default** means no palette: the base stylesheet shows through.
+**System** follows your operating system's light or dark setting. Each palette keeps its colors in either mode. For example, assigning Dracula to light mode still gives you Dracula's dark colors.
 
-Palette colors never change your Light, Dark, or System preference. That preference controls the light/dark identity used by native window chrome and operating-system integration. The active palette also colors the window background on Windows and Linux, plus the title-bar controls on Windows.
+Choosing a palette leaves your System, Light or Dark preference unchanged.
 
 ## Create your own
 
-Click **Create new theme**, name it, and the editor opens. Two ways to fill it in:
+Select **Create new theme**, give it a name and choose how to set its colors.
 
-- **Paste a scheme.** Paste any [Tinted Theming](https://github.com/tinted-theming/schemes) base16 scheme (hundreds are published) into **Import a base16 theme**, in either the current layout (`palette:` nested) or the original chriskempson one, YAML or JSON. The pasted scheme overwrites the theme you are editing.
-- **Edit the sixteen slots by hand.** Each `base00`–`base0F` slot names its role. Edits apply live and save automatically.
+- Edit the 16 color slots, `base00` through `base0F`. Each slot describes where its color appears. Changes apply and save as you work.
+- Paste a [base16 scheme](https://github.com/tinted-theming/schemes) into **Import a base16 theme**. YAML and JSON work with both the original layout and the nested `palette:` layout. Pasting replaces the theme you're editing.
 
-OpenKnowledge adjusts some colors for contrast so text, links and icons stay readable against their backgrounds. Search highlights can look lighter or darker than the color you picked.
-
-**Copy as YAML** exports the scheme in the standard layout, so a theme you tuned here is pasteable anywhere else in the base16 ecosystem.
+OpenKnowledge adjusts some colors for contrast. Use **Copy as YAML** to export the scheme for another app.
 
 ## Theme files
 
-Saved themes are plain Tinted Theming YAML files in `~/.openknowledge/themes/` (`~/.openknowledge-beta/themes/` in OpenKnowledge Beta), one file per theme, filename as identity.
+When you sign in, [your account stores your themes](../features/cloud-brains.mdx#preferences-that-follow-your-account) across the web and desktop apps. While signed out, the desktop app uses this computer's themes.
 
-In the desktop app, the gallery lists the files in its themes folder while you are signed out. Drop a downloaded scheme file there (`.yaml` or `.yml` only) and it appears when the page next lists saved themes. A file that doesn't parse is listed with the reason rather than silently dropped, so it can always be fixed. Deleting a saved theme while signed out deletes its file, with an undo window before it's gone for good.
+To add a local theme while signed out, put a `.yaml` or `.yml` scheme in the app's folder.
 
-While you are signed in to OpenKnowledge, the gallery lists your account's saved themes, in the hosted web app and in every desktop window. Creating, editing or deleting one changes your account's copy; deleting has the same undo window. In the hosted web app there is no folder to drop files into.
+| App | Folder |
+| --- | --- |
+| OpenKnowledge | `~/.openknowledge/themes/` |
+| OpenKnowledge Beta | `~/.openknowledge-beta/themes/` |
 
-Signing in to the desktop app moves this computer's saved themes to your account. Each theme your account doesn't have is added to it, and its file is then removed from this computer's themes folder; a scheme file you dropped into the folder moves the same way. If your account already has a theme with that name, the account's theme is left as it is: this computer's file is removed when it is the same theme and stays when it differs. A file also stays when your account is full or doesn't accept the theme, or while a color theme that stayed in this computer's preferences is still set to it. No theme moves while this computer's settings file can't be read. A file that stayed moves at a later sign-in if it can then. Signing out doesn't bring a moved theme back to this computer.
+Reopen the gallery to see the theme or a message explaining what to fix. After deleting a theme, you have a short time to undo the deletion.
+
+### What happens when you sign in
+
+The desktop app moves local themes to your account. **Signing out doesn't copy them back.**
+
+- If your account already has an identical theme with the same name, the app removes the local duplicate.
+- If the names match but the colors differ, both copies stay where they are.
+- If the app can't move a theme or a local preference still needs it, the file stays on this computer. The app tries again at a later sign-in.
 
 ## Back to the default look
 
-Pick **Default** for both modes, or choose **Reset to default** in the panel.
+Choose **Reset to default** or select **Default** for both modes.

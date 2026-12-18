@@ -1,9 +1,7 @@
 ---
 title: Find and add skills
-description: Find a skill, read what it does, and add it to your brain or Global skills.
+description: Review a skill and add it to a brain or to this computer.
 ---
-
-Start with a skill someone has already written, or bring in one you keep elsewhere.
 
 ## Find one
 
@@ -13,7 +11,7 @@ Start with a skill someone has already written, or bring in one you keep elsewhe
 
 ### Open the catalog
 
-Hover the **Skills Studio** dock header and click **Explore skills**. Search [skills.sh](https://skills.sh) for a task, such as writing or research.
+Hover over the **Skills Studio** header and click **Explore skills**. Search [skills.sh](https://skills.sh) by task, such as writing or research.
 
 <Image src="/images/skills-studio/explore-skills.png" alt="The Add skill dialog with Explore selected and results for a writing search." width={1600} height={1630} />
 
@@ -23,7 +21,13 @@ Hover the **Skills Studio** dock header and click **Explore skills**. Search [sk
 
 ### Read it before you add it
 
-Open a result to see its frontmatter, its full instructions, its bundled files, and how much context it costs. If the source holds several skills, choose the one you want.
+Open a result to review the instructions, bundled files, frontmatter and context cost.
+
+<Callout type="warn">
+Skills can include scripts and permissions. Check `allowed-tools` and `hooks` as well as the scripts. OpenKnowledge keeps those settings when importing or updating a skill. It doesn't run the scripts during import.
+
+Agents working in a local or synced folder can read those permissions. In a cloud brain without a synced folder, desktop chats and terminal agents ignore both settings and use the permission mode you chose.
+</Callout>
 
 </Step>
 
@@ -31,32 +35,27 @@ Open a result to see its frontmatter, its full instructions, its bundled files, 
 
 ### Add it
 
-Choose **Add to brain** to put it in this brain's `.agents/skills`. In the desktop app, **Add to Global** puts it in `~/.agents/skills` instead, and both buttons stay available until the skill is in each. When it lands, the preview shows **Added** with **Open**.
+- Choose **Add to brain** for [agents connected over MCP](./cloud-brains.mdx#skills-that-come-with-tool-results).
+- In the desktop app, choose **Add to Global** to install the skill in `~/.agents/skills` on this computer.
 
-If a different skill already uses that name, nothing is added and the preview says so.
+When the preview shows **Added**, click **Open** to review the installed skill. If a different skill already uses the name, the preview tells you and leaves the existing skill in place.
 
 </Step>
 
 </Steps>
 
-Adding a skill saves it in the selected folder. Put it in the brain for [MCP discovery](./cloud-brains.mdx#skills-that-come-with-tool-results). Tools read Global skills separately from disk. Codex and Cursor read `~/.agents/skills` directly. For Claude Code, [link the skill](./symlink-skills.mdx) into `~/.claude/skills`.
+Codex and Cursor read global skills directly. For Claude Code, [link the skill](./symlink-skills.mdx) into `~/.claude/skills`.
 
 ## Bring one you already have
 
-In the desktop app, use the **Upload** tab. It takes a GitHub repository, a git URL, a folder, or a `.zip` / `.skill` file.
+In the desktop app, open **Upload**. Choose a GitHub repository, Git URL, folder, `.zip` or `.skill` file.
 
-Skills already in your AI tools' folders show up in the dock on their own. Open one to edit it in place; a read-only plugin skill offers **Edit a copy**.
+Skills already in your AI tools' folders appear in the dock. Open one to edit it in place. For a read-only plugin skill, choose **Edit a copy**.
 
-<Callout type="warn">
-A skill can include scripts that run on your machine. Read what it does and use sources you trust. OpenKnowledge does not run a skill's scripts during import.
+### Website imports
 
-Import and update keep the author's frontmatter as written, including keys that grant access, such as `allowed-tools` and `hooks`. Check them as you would the scripts. In a cloud brain with no synced folder on your computer, the app's chats and terminal agents ignore both keys in the brain's skills, so a skill's commands follow the permission mode you set there. A chat or terminal agent that works in a folder, synced or local, reads the keys as written.
-</Callout>
-
-Website-hosted skills must use HTTPS and public addresses: a host on a private, loopback or link-local address is refused, and a host name without a dot or ending in an internal suffix such as `.local` or `.internal` can be refused by name. Imports through an [enabled environment proxy](/docs/reference/configuration#environment-proxies) are refused even for public hosts; where network policy permits direct access, add the host to `NO_PROXY`. Where an in-app agent's sandbox sends every connection through its own proxy and has cleared `NO_PROXY`, run the command outside the sandbox or import from Skills in the app instead. See [Website skill hosts](/docs/reference/configuration#website-skill-hosts).
+Use a public HTTPS address. OpenKnowledge rejects private addresses and imports through an [environment proxy](/docs/reference/configuration#environment-proxies). If your network permits direct access, add the host to `NO_PROXY`. See [Website skill hosts](/docs/reference/configuration#website-skill-hosts).
 
 ## Keep it up to date
-
-An imported skill remembers where it came from.
 
 <Snippet file="skill-update-states.mdx" />

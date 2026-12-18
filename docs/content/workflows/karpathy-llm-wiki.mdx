@@ -1,10 +1,12 @@
 ---
 title: LLM wiki
 icon: LuBrain
-description: "Point an AI at a folder of your own notes and let it keep them organized, linked, and easy to search. The more you add, the tidier it gets instead of messier."
+description: Build a wiki from your sources and ask questions you can verify against the originals.
 ---
 
-An LLM wiki is a knowledge base of your own markdown files that an agent reads, writes, and keeps organized. You supply the raw material. The agent files it, links it, and cites it. It gets more organized the more you use it.
+Ask an agent to organize sources into linked Markdown pages. Keep the originals separate so you can check a summary or correct a claim later.
+
+This guide uses [Andrej Karpathy's LLM wiki pattern](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).
 
 ```html preview
 <div style="padding:18px">
@@ -41,46 +43,17 @@ if(!matchMedia("(prefers-reduced-motion:reduce)").matches){setInterval(function(
 </script>
 ```
 
-The difference from a folder of notes or a RAG app is who maintains it, and how it is stored:
-
-| | Note pile / RAG app | An LLM wiki |
-| --- | --- | --- |
-| Who organizes | you, eventually, never | the agent, as you go |
-| What's stored | raw clips, or an opaque vector copy | authored markdown with structure |
-| Over time | it decays | it compounds |
-| Can you read it | the notes yes, the index no | all of it, it's just files |
-
-The structure you and the agent author (folders, titles, backlinks, a one-line purpose per folder) guides the search. The agent retrieves across it with [agentic search](../reference/agentic-search.mdx) — searching, grepping, and following backlinks over your live files, no vector database — and you teach it conventions with [skills](../features/skills/index.mdx) authored in the same editor as your docs.
-
-The steps below build a source archive and show how to ask questions that cite the archived files. The pattern is Andrej Karpathy's, from [his April 2026 gist on LLM-curated wikis](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).
-
-If you're new to LLM-curated PKM, the draw is an agent that remembers your context without the vault turning into a junk drawer of unprocessed clips — notes that compound instead of rotting. If you're already practicing Karpathy's pattern in Obsidian, plain folders, or Claude projects, the question is what OpenKnowledge does differently and what carries over.
-
 ## Before you begin
 
-You need:
-
-- **The OpenKnowledge desktop app.** The desktop app (macOS 13+, Windows, Linux) is the canonical surface: WYSIWYG editor, file sidebar, agent avatars, and version timeline all live there. Install it from the [Quickstart](../get-started/quickstart.mdx).
-- **An MCP-capable agent assistant.** [Claude Code](../integrations/claude-code.mdx), [Cursor](../integrations/cursor.mdx), [Codex](../integrations/codex.mdx), [OpenCode](../integrations/opencode.mdx), or [OpenClaw](../integrations/openclaw.mdx). The OK desktop app's first-launch flow detects them and offers to wire them up.
-- **A read of the source pattern.** Andrej Karpathy's [LLM wiki gist](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) is the canonical description of what we're implementing here. It's a 10-minute read and worth doing first; this guide builds on it directly.
-
-If you're brand new to OK, run the [Quickstart](../get-started/quickstart.mdx) (≤5 minutes to first agent-driven edit) and come back here.
+Follow the [quickstart](../get-started/quickstart.mdx) to create a brain. Connect an agent such as [Claude Code](../integrations/claude-code.mdx), [Cursor](../integrations/cursor.mdx) or [Codex](../integrations/codex.mdx).
 
 ## The scenario
 
-You're evaluating a new agent framework for an upcoming architecture decision. You've collected five sources:
+You're evaluating an agent framework. What happens if two agents edit the same file at once? You want to compare the official documentation with a maintainer's reply to a public discussion.
 
-- The framework's GitHub README
-- A 12-page architecture overview from the docs site
-- A skeptical Hacker News thread
-- A paper on the underlying coordination model
-- A Twitter thread from a maintainer responding to the HN thread
+## Organize your sources [#whats-in-your-vault-after-one-afternoon]
 
-By the end of the afternoon you can ask your agent "what does the framework do when two sub-agents race on the same write?" and get an answer that cites the specific paragraph in the architecture doc, contextualized with the maintainer's clarification on Twitter, without re-reading any of the five sources yourself.
-
-That's the payoff. Below is how you get there in OpenKnowledge.
-
-## What's in your vault after one afternoon
+Save a Markdown record for each source in `external-sources/`.
 
 ```
 your-brain/
@@ -92,68 +65,37 @@ your-brain/
     └── maintainer-twitter-thread.md
 ```
 
-- **`external-sources/`.** Five Markdown source records. Preserve text verbatim and keep binary sources alongside their Markdown records. Each record carries YAML frontmatter with `type: source`, the original URL, fetch date, and author metadata when available. *Immutable* after capture. The agent reads these but never edits them. (This is Karpathy's raw-sources layer; his gist leaves the folder name open.)
+Keep the original text unchanged. Save PDFs and other files alongside their records. In each page's frontmatter, include `type: source`, the original URL, the date you retrieved it and the author if known.
 
 ## The workflow behind it
 
-Karpathy's pattern, summarized from the [gist](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f):
-
-| Element | What it is | Karpathy's filenames |
-|---|---|---|
-| **Raw sources** | Immutable collection of the actual documents (articles, papers, repo READMEs, transcripts). The LLM reads but does not modify. | left open (`raw/assets/` appears only as an example attachment path) |
-| **The wiki** | LLM-generated markdown files: summaries, entity pages, concept pages, cross-references. Single layer; the LLM owns it entirely. | left open |
-| **The log** | Append-only record of ingests, queries, lint passes: *"what happened and when."* | `log.md` |
-| **The index** | Content-oriented catalog listing every page with link, summary, optional metadata. | `index.md` |
-| **The schema** | Config document telling the LLM how the wiki is structured. | `CLAUDE.md` (Claude Code) or `AGENTS.md` (other hosts) |
-
-Two operations turn the layers into a living artifact:
-
-- **Ingest.** When a new source arrives, the LLM reads it, extracts the key information, integrates findings into existing wiki pages, updates the index, and appends to the log. *"A single source might touch 10-15 wiki pages."*
-- **Query.** When you ask a question, the LLM searches relevant pages and synthesizes an answer. *"Good answers can be filed back into the wiki as new pages. A comparison you asked for, an analysis, a connection you discovered: these are valuable and shouldn't disappear into chat history."* This is the part most people miss.
-
-Plus periodic **lint** for contradictions, stale claims, orphan pages, missing concepts, dangling cross-references, and data gaps.
-
-Karpathy's framing of why this matters:
-
-> the wiki is a persistent, compounding artifact. The cross-references are already there.
+Each time you add a source, ask the agent to update related wiki pages and link each claim to its source. If two sources disagree, keep both citations so you can review them.
 
 ## How OpenKnowledge implements this
 
-| Karpathy | OpenKnowledge |
-|---|---|
-| Raw sources (verbatim, immutable) | `external-sources/` |
-| `index.md` (static content catalog) | Browse filenames in the sidebar or with `ls` through `exec`. Write an `index.md` if you want a guide to the pages. |
-| LLM agent | [Claude Code](../integrations/claude-code.mdx), [Cursor](../integrations/cursor.mdx), [Codex](../integrations/codex.mdx), [OpenCode](../integrations/opencode.mdx), [OpenClaw](../integrations/openclaw.mdx) |
+Use [search and backlinks](../reference/agentic-search.mdx) to find related pages. You can save recurring instructions as a [skill](../features/skills/index.mdx).
 
-## Step-by-step: getting to the scenario above
+An optional `index.md` can list the pages with short descriptions. To track imports and corrections, append dated entries to `log.md`.
+
+## Build the wiki [#step-by-step-getting-to-the-scenario-above]
 
 ### 1. Open the desktop app and pick a brain folder
 
-Launch the **OpenKnowledge** desktop app. On this computer's **Home** page, choose **Open folder** to browse to your notes and confirm a brain name, or **New brain** to start from scratch.
+On this computer's **Home** page, choose **Open folder** for existing notes or **New brain** to start with an empty folder.
 
-Don't have the desktop app yet? See the [Quickstart](../get-started/quickstart.mdx).
+### 2. Check the connection [#2-confirm-your-agent-host-is-wired]
 
-### 2. Confirm your agent host is wired
+<CopyPrompt>Use the OpenKnowledge brains tool to list the local folders you can access.</CopyPrompt>
 
-If you haven’t connected your agent yet, [set up its MCP connection](../get-started/quickstart.mdx). To check the connection, ask:
-
-<CopyPrompt>list the OpenKnowledge tools available</CopyPrompt>
-
-You should see the standard reads/writes (`exec`, `search`, `links`, etc.).
+Check that the list includes your wiki folder. If it's missing, [connect your agent through the desktop app](../ai-tools/connect-mcp.mdx#from-the-openknowledge-desktop-app).
 
 ### 3. Ingest the five sources
 
-For each source, paste the URL into your agent and say:
+Give the agent a source URL it can access or attach the file. Repeat for each source.
 
-<CopyPrompt>Ingest https://github.com/example/framework into external-sources/.</CopyPrompt>
+<CopyPrompt>Save this source in external-sources/. Preserve the original text. Record the URL, retrieval date and author in the frontmatter. Set type to source. Update the relevant wiki pages and link them to this file.</CopyPrompt>
 
-The agent fetches the URL and preserves the source in `external-sources/`. Ask your agent to follow the source-record format above and save the Markdown record with OpenKnowledge's `exec` tool. For the README it writes `external-sources/framework-readme.md` with `type: source` frontmatter capturing the URL, fetch date, and any author metadata it can extract. **Never copy-paste raw URLs into chat as "sources" without ingesting.** The knowledge base is closed-loop. Every claim must cite a local doc.
-
-After saving the five source records, ask:
-
-<CopyPrompt>what's in external-sources/, summary of each</CopyPrompt>
-
-Your agent can list the filenames with `ls external-sources/` through `exec`, then read each page with `cat` to summarize it.
+Open the folder in the sidebar and check that each source has its own file.
 
 ### 4. Ask a question about the sources
 
@@ -163,28 +105,13 @@ Save useful answers as wiki pages with their source links.
 
 ## Cadence
 
-| When | Do | Composes |
-|---|---|---|
-| **As sources arrive** | Capture the source | Follow the agent from its avatar |
-| **Monthly** | *"find orphans and missing cross-references"* | `links` (orphans, dead links, backlinks) |
-
-The compounding move: end each ingest session with one synthesis query.
+When you add a source, check whether it changes an earlier answer. Periodically ask the agent to [find broken links and pages with no incoming links](../reference/core-concepts.md#the-link-graph-tools).
 
 ## Looking for entity tracking instead?
 
-This guide is the **source-grounded** posture: bring sources, the LLM curates the wiki. If what you actually want is to track *people, companies, and meetings* (who's in your network, what was said, what changes over time), the [Entity vault (GBrain-compatible) workflow guide](./entity-vault.mdx) is the better starting point. Different pattern, same OpenKnowledge editor.
+Use the [entity vault workflow](./entity-vault.mdx) to keep a page for each person, company or meeting.
 
 ## Further reading
 
-### Source pattern
-
-- **[Karpathy's LLM wiki gist](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f).** The original three-layer pattern, in his words. Read this before or alongside this guide.
-
-### OpenKnowledge internals that support this workflow
-
-- **[Agent activity](../features/agent-activity.mdx).** How every agent edit lands in the brain's history with attribution.
-- **[Claude Code](../integrations/claude-code.mdx)**, **[Cursor](../integrations/cursor.mdx)**, **[Codex](../integrations/codex.mdx)**, **[OpenCode](../integrations/opencode.mdx)**, **[OpenClaw](../integrations/openclaw.mdx).** Agent-assistant integrations.
-
-### Adjacent OK workflow
-
-- **[Entity vault (GBrain-compatible) workflow in OpenKnowledge](./entity-vault.mdx).** Entity-vault counterpart, if the source-grounded posture isn't your fit.
+- [Review an agent's changes](../features/agent-activity.mdx)
+- [Import meeting transcripts](./meeting-ingestion.mdx)

@@ -3,7 +3,7 @@ title: Share skills with your team
 description: Set up the repository your team installs skills from.
 ---
 
-Your team's skills live in one Git repository. People install the ones they want and get your later changes as an update they can review. It is a repo, so it already has reviewers, history, and permissions.
+Keep shared instructions in a Git repository. Teammates choose what to install and when to update. The repository controls who can read and review the skills.
 
 <Steps>
 
@@ -11,7 +11,7 @@ Your team's skills live in one Git repository. People install the ones they want
 
 ### Put the skills in one repository
 
-One folder per skill, each with a `SKILL.md`. Nothing else is required.
+Give each skill a folder with its own `SKILL.md` file.
 
 ```text
 team-skills/
@@ -23,9 +23,7 @@ team-skills/
     └── SKILL.md
 ```
 
-Put in what you would otherwise explain to every new person: how this team writes a design doc, what an incident timeline must contain. Leave out one person's preferences, which belong in their own global skill.
-
-Private repositories work.
+Include team conventions, such as what belongs in an incident timeline. Keep personal preferences in global skills. You can use a private repository.
 
 </Step>
 
@@ -33,20 +31,16 @@ Private repositories work.
 
 ### Write them in OpenKnowledge
 
-Open the repository itself as an OpenKnowledge brain. Each `SKILL.md` is a normal page: its frontmatter shows as properties, the instructions sit below, and it carries the same version history as any other content. Ship a change the way you ship any change: commit and push.
+Open the repository as an OpenKnowledge brain. Edit each `SKILL.md` as a page. The frontmatter appears in **Properties**. Commit and push the changes for teammates to review.
 
 <Image src="/images/skills-studio/skill-in-repo.png" alt="A SKILL.md from a skills repository open as an ordinary page, its name and description shown as properties above the instructions." width={1600} height={916} />
 
-[Write a skill](./write-a-skill.mdx) covers the authoring itself, including having an agent draft one.
+See [Write a skill](./write-a-skill.mdx) for an example.
 
 </Step>
 
 </Steps>
 
-Then send your team [Install your team's skills](./install-team-skills.mdx) with your repository name.
+## Share the repository [#what-this-is-not]
 
-## What this is not
-
-- Not a hosted store. Distribution is your repository, and permissions are its permissions.
-- Nothing is pushed onto anyone. Every add and update is a person's choice.
-- No team-wide setting. Two people can add different skills.
+Send teammates the repository name and [installation instructions](./install-team-skills.mdx). Each person installs the skills they need.

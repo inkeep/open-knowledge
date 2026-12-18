@@ -1,38 +1,35 @@
 ---
 title: Overview
-description: The rich content blocks the OpenKnowledge editor understands — callouts, media, math, mermaid diagrams, accordions, tabs, and transclusion.
+description: Add text blocks, diagrams and media to a page.
 ---
 
-Type `/` in the editor to insert a block, or write it in source mode. To see the fields a block has for its syntax and source, select it and click its properties button at the top right. Edit the body directly in the block.
+Type `/` to insert a block. Edit its contents on the page. To change its settings, select the block and click the properties button at the top right.
 
-Some blocks use Markdown syntax, such as an image or a math formula. Others use tags. For example, you can write a callout like this.
+In source mode, use Markdown or an MDX tag. For example, this tag creates a tip.
 
 ```mdx
-<Callout type="tip" title="Nice">
-  Prose or nested markdown lives in the body.
+<Callout type="tip" title="Review the draft">
+  Check the links before publishing.
 </Callout>
 ```
 
-For Callout, Math and MermaidFence, the example on their page uses the Markdown syntax: a GitHub alert such as `> [!TIP]`, `$$` lines, and a `mermaid` code fence. Accordion has a `<details>` fallback, but its example uses the tag. A prop that the Markdown syntax cannot hold needs the tag, as the page of the block says.
-
 ## Content
 
-- [Callout](/docs/reference/components/callout) — alerts and admonitions with 15 type variants
-- [Accordion](/docs/reference/components/accordion) — collapsible sections
-- [Tabs](/docs/reference/components/tabs) — grouped panel switcher (with `<Tab>` children)
-- [Math](/docs/reference/components/math) — KaTeX-rendered inline or block equations
-- [Mermaid](/docs/reference/components/mermaid-fence) diagrams use a `mermaid` code fence. Edit the diagram in the source dialog.
+| Block | Use it to |
+| --- | --- |
+| [Callout](/docs/reference/components/callout) | Highlight a tip or warning. You can also use a Markdown alert such as `> [!TIP]`. |
+| [Accordion](/docs/reference/components/accordion) | Let readers expand a section. |
+| [Tabs](/docs/reference/components/tabs) | Group alternatives in separate `<Tab>` blocks. |
+| [Math](/docs/reference/components/math) | Write inline equations or put a formula between `$$` lines. |
+| [Mermaid](/docs/reference/components/mermaid-fence) | Draw a diagram in a `mermaid` code block. |
 
 ## Media
 
-- [img](/docs/reference/components/img) — image with click-to-zoom
-- [video](/docs/reference/components/video) — video player
-- [audio](/docs/reference/components/audio) — audio player
-- [Pdf](/docs/reference/components/pdf) — embedded multi-page PDF viewer
-- [File](/docs/reference/components/file) — inline download row for arbitrary attachments
-- [Embed](/docs/reference/components/embed) — sandboxed iframe for external URLs
-- [Excalidraw](/docs/reference/components/excalidraw) — live snapshot of an `.excalidraw` board, with a full-screen viewer and a jump to its canvas editor
+- Add an [image](/docs/reference/components/img), [video](/docs/reference/components/video) or [audio player](/docs/reference/components/audio).
+- Show a [PDF](/docs/reference/components/pdf) or offer a [file download](/docs/reference/components/file).
+- [Embed a web page](/docs/reference/components/embed) in a sandboxed frame.
+- Show an [Excalidraw board](/docs/reference/components/excalidraw) and open it in the canvas editor.
 
 ## Transclusion
 
-- [Mirror](/docs/reference/components/mirror) — read-only view of a `<MirrorSource>` block from another doc
+Use [Mirror](/docs/reference/components/mirror) to show a read-only copy of a `<MirrorSource>` block from another page.

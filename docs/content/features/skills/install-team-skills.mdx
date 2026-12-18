@@ -1,9 +1,9 @@
 ---
 title: Install your team's skills
-description: Add your team's skill repository and install the skills you want, in about a minute.
+description: Choose skills from your team's repository and install them in the desktop app.
 ---
 
-Someone on your team set up a repository of skills. This page gets them into your AI tools. You need the repository name, such as `your-org/team-skills`, and the OpenKnowledge desktop app. On the web, Skills Studio adds skills only from Explore, which searches skills.sh.
+You'll need the OpenKnowledge desktop app and the repository name, such as `your-org/team-skills`. For a private repository, check that you have Git access.
 
 <Steps>
 
@@ -19,11 +19,9 @@ In OpenKnowledge, expand **Skills Studio** at the bottom of the file sidebar, th
 
 ### Add the repository
 
-In the desktop app, switch to the **Upload** tab and paste the repository name or URL. OpenKnowledge reads it and, when the source holds more than one skill, asks which one you want.
+Open **Upload**, paste the repository name or URL, and choose a skill.
 
-The desktop app saves the skill under **Global** in `~/.agents/skills` on this computer. To share it over MCP, open the skill's menu in Skills Studio and choose **Move to Brain**. Moving takes it out of `~/.agents/skills`; see [Brain or global?](./index.mdx#brain-or-global).
-
-Private repositories work here too, using the git access you already have.
+The app saves it under **Global** in `~/.agents/skills`. To make it available over MCP, choose **Move to Brain** in the skill's menu. This removes the global copy. See [Brain or global?](./index.mdx#brain-or-global).
 
 </Step>
 
@@ -31,15 +29,15 @@ Private repositories work here too, using the git access you already have.
 
 ### Repeat for each skill you want
 
-Adding the repository does not add everything in it. Import the skills that apply to your work and leave the rest. You can come back for more later.
+You can return to the repository later to install more skills.
 
 </Step>
 
 </Steps>
 
-AI tools can read Global skills directly from disk. Codex and Cursor look in `~/.agents/skills`. Claude Code needs a link in `~/.claude/skills`. Ask the tool to use the skill by name or give it a task matching the description.
+Ask your AI tool to use the skill by name. Codex and Cursor read `~/.agents/skills` directly. Claude Code needs a link in `~/.claude/skills`.
 
 ## Next
 
-- [Keep team skills current](./team-updates.mdx): choose how your teammate's later changes reach you.
-- [Link skills into a tool's folder](./symlink-skills.mdx): for a tool such as Claude Code that reads only its own skills folder.
+- [Keep team skills current](./team-updates.mdx)
+- [Link skills into a tool's folder](./symlink-skills.mdx)

@@ -1,60 +1,67 @@
 ---
 title: Broken links
 icon: LuUnlink
-description: How OpenKnowledge marks broken internal links in the editor and reports them in an agent's write results.
+description: Find missing pages and files, change editor warnings, and read link checks after an agent edits a page.
 ---
-
-OpenKnowledge checks the internal links in your brain's markdown. Findings are **non-blocking**: they surface as marks in the editor and as advisory entries in an agent's write results, and never stop a save or an agent's edit.
 
 ## Broken links
 
-Both editors mark a link whose target does not exist. The brain's `validation.links` setting, **Broken internal links** under **Brain settings ▸ Files and links ▸ Content rules** (see [Brain settings](/docs/reference/configuration#brain-settings)), decides whether they are marked: **Show** (`on`, the default) or **Don't show** (`off`). This setting does not affect an agent’s link checks (see [Write responses](#write-responses)).
+The visual and Markdown editors mark links that point to missing pages or files. You can still save the page. Check the destination, then update the link or add the missing file.
 
-A file opened on its own, in a [single-file session](/docs/features/editor#open-a-single-file), marks no broken links in either editor and has no **Broken internal links** setting. The session holds only that one file, so marking would show every link to a file beside it as broken.
+To hide the marks, open **Files and links** in **Brain settings**. Under **Content rules**, set **Broken internal links** to **Don't show**. The [configuration key](../reference/configuration.mdx#brain-settings) is `validation.links`, which defaults to `on`.
 
-A reserved `log.md` or `log.mdx`, at any depth, is left out of the broken links an agent's write gets back. A log is an append-only history: its entries reference the past and pages nobody has written yet, so those links are expected rather than repair work, and an agent told to fix broken links would otherwise rewrite the history to clear them. The write result says how many it left out (see [`brokenLinkSuppression`](#write-responses)). The raw link state stays: the Links panel, the editor's unresolved-link styling, the `links` tool's `list_dead`, and `QUERY /v1/brains/local/links/dead` all still list those links. The stem has to be lowercase, so `LOG.md` and `catalog.md` keep their findings, but the extension's case is not what decides, so `log.MD` is a reserved log too, and it is the file the link is written in that counts, not the file it points at.
+This choice doesn't change link checks for agents. A [single-file session](./editor.mdx#open-a-single-file) has no link marks or setting.
 
 ## AI agents
 
-An agent learns about broken links from write advisories. See the [MCP reference](/docs/reference/mcp) for the full tool list, and use the `links` tool's dead-link list (`op.kind` `list_dead`) to check links to pages at the end of a multi-document pass, and the `assets` of `list_forward` for a page's missing files and images, as [Link reads](/docs/reference/mcp#link-reads) describes.
+Use the [`links` tool](../reference/mcp.mdx#link-reads) after editing several pages. Choose `list_dead` to find broken page links. Check `assets` in `list_forward` for missing files and images on a page.
 
 ### Write responses
 
-An `exec` write can return link checks in `advisories`. A broken link never blocks or undoes the write.
+An `exec` write can return link checks in `advisories`. A broken link doesn't prevent the edit.
 
 ```json
-"advisories": [
-  {
-    "path": "notes/plan.md",
-    "brokenLinks": [
-      { "href": "./guides/setup", "resolvedTo": "guides/setup", "reason": "no_such_document" }
-    ]
-  }
-]
+{
+  "advisories": [
+    {
+      "path": "notes/plan.md",
+      "brokenLinks": [
+        { "href": "./guides/setup", "resolvedTo": "guides/setup", "reason": "no_such_document" }
+      ]
+    }
+  ]
+}
 ```
 
-Each returned advisory for a checked Markdown page includes `brokenLinks`. An empty array means the check found no broken links on that page unless `brokenLinkSuppression` is present. A missing advisory tells you nothing about the page’s links. If you see `exec_report_failed` or `exec_advisories_omitted`, recheck with `list_dead` for pages and `list_forward` for assets.
+| Reason | What to check |
+| --- | --- |
+| `no_such_document` | The destination page is missing. |
+| `no_such_asset` | The file or image is missing. |
+| `excluded` | A Git ignore or exclude rule matches the file or its folder. Check the rule before changing it. |
+| `unresolvable` | The destination is empty or outside the brain. `resolvedTo` is `null`. |
 
-Search for the target rather than the exact `href` text. Markdown escapes and angle brackets can be removed. A missing wiki document link such as `[[Ghost#intro|Overview]]` can come back as `[[Ghost#intro]]`. Wiki links and embeds to files report just the target, without brackets, anchor, or alias.
+Search the page for the target. The returned `href` can omit escapes, brackets or aliases. For example, `[[Ghost#intro|Overview]]` can appear as `[[Ghost#intro]]`.
 
-`reason` is `no_such_document` (the link points to a document that doesn’t exist), `no_such_asset` (a linked asset or source file missing from disk), `excluded` (the file exists on disk but a `.gitignore` or Git exclude rule keeps it out of the brain; removing the rule that matches it or its folder brings it back), or `unresolvable` (an empty href, or a relative path escaping the content root); `resolvedTo` is `null` for `unresolvable`.
+An empty `brokenLinks` array means the check found no broken links unless `brokenLinkSuppression` is present. A missing advisory doesn't confirm anything. If you see `exec_report_failed` or `exec_advisories_omitted`, check with the `links` tool.
 
-**`brokenLinkSuppression`** is set only when the write landed in a reserved log and broken links were kept out of `brokenLinks`, one of the things that makes an empty array conditional rather than a clean bill of health. Otherwise an MCP write result leaves it out, and a `/v1` edit reply sends it as `null`. When it is set:
+### Links in logs
+
+Entries in `log.md` or `log.mdx` can refer to old or future pages. Preserve the history. Don't rewrite those entries just to clear warnings.
+
+The write response omits these broken links and reports how many it skipped.
 
 ```json
-"advisories": [
-  {
-    "path": "log.md",
-    "brokenLinks": [],
-    "brokenLinkSuppression": { "reason": "reserved-log-policy", "count": 2 }
-  }
-]
+{
+  "path": "log.md",
+  "brokenLinks": [],
+  "brokenLinkSuppression": { "reason": "reserved-log-policy", "count": 2 }
+}
 ```
 
-`reason` names the policy and `count` is how many broken links it withheld. No href or path comes back, because none of them is repair work: the write landed in a reserved log, whose entries are meant to keep pointing at what has been moved or has not been written yet. Read `links` with `op.kind` `list_dead` when you want to inspect that raw state deliberately, and do not rewrite a log's history to clear it.
+This applies to links written in a log at any depth. The name must be lowercase, but the extension can vary. For example, `log.MD` qualifies and `LOG.md` doesn't. You can still inspect the links in the editor, the **Links** panel or `list_dead`.
 
 ## See also
 
-- [Editor](/docs/features/editor): source mode, WYSIWYG, and the document panel
-- [Configuration reference](/docs/reference/configuration): `config.yml` and the brain's own settings
-- [MCP reference](/docs/reference/mcp): the tools agents use to read and write your brain
+- [Write links in the editor](./editor.mdx#links)
+- [Configuration](../reference/configuration.mdx)
+- [MCP reference](../reference/mcp.mdx)

@@ -1,8 +1,11 @@
 ---
 title: Quickstart
 icon: LuZap
-description: Set up a knowledge base with OpenKnowledge in less than five minutes.
+description: Create a local brain and ask an AI agent to write your first pages.
 ---
+
+Use the desktop app or run the editor locally in a browser. To work online without installing anything, [create a cloud brain](/docs/get-started/sign-up).
+
 <Tabs groupId="ok-install" persist className="ok-flush-tabs" items={['Desktop app', 'Web app']}>
 
 <Tab>
@@ -15,16 +18,14 @@ description: Set up a knowledge base with OpenKnowledge in less than five minute
 
 ### Install the desktop app (macOS, Windows, Linux)
 
-Download the installer for your platform. On a Mac, the desktop app needs macOS 13 (Ventura) or later:
+Download the installer for your platform. On a Mac, you need Apple Silicon and macOS 13 or later.
 
 <DownloadButton />
 
-<Callout type="info" title="Opening the app on Linux">
-  Open OpenKnowledge from your desktop's app menu, or run `openknowledge` in a terminal (`openknowledge-beta` for Beta). `openknowledge` (`openknowledge-beta` for Beta) is the command-line tool. Run with no arguments in a desktop terminal, it opens the app too; over SSH or without a display, it runs `openknowledge start` in the current folder instead.
-</Callout>
+<Callout type="info" title="Linux">
+  Open the app from your desktop menu or run `openknowledge` in a desktop terminal. Over SSH or without a display, this starts a server in the current folder instead.
 
-<Callout type="info" title="Arch Linux (community package)">
-  Arch users can install [`openknowledge-bin`](https://aur.archlinux.org/packages/openknowledge-bin) from the AUR, for example with `yay -S openknowledge-bin`. It repackages our stable `.deb` and updates through pacman instead of in the app. It is maintained by the community, not by the OpenKnowledge team, and we don't test it.
+  On Arch Linux, the community maintains [`openknowledge-bin`](https://aur.archlinux.org/packages/openknowledge-bin). It updates through pacman. We don't test this package.
 </Callout>
 
 </PublicInstall>
@@ -35,16 +36,12 @@ Download the installer for your platform. On a Mac, the desktop app needs macOS 
 
 ### Create a new brain
 
-- Open the OpenKnowledge app. On first launch, a setup dialog offers to connect your AI tools to OpenKnowledge and, on macOS and Linux, to add the `openknowledge` command to your terminal<PublicOnly> (on Windows the installer adds it)</PublicOnly>. Connecting your AI tools through the MCP server starts unchecked. The `openknowledge` Skill, terminal setup and the option to keep OpenKnowledge running and start it at login are checked when offered. Choose **Learn more** on the Skill card to see which folders setup will use or skip. Setup leaves hand-installed copies alone, and unchecking the Skill removes the unchanged copies this app installed. Select the options you want, then click **Finish setup**.
-  To change these choices later, reopen setup from **File → Set up OpenKnowledge integrations…**. The Skill checkbox reflects what’s installed now. To remove the unchanged copies this app installed, uncheck it, uncheck any other option you don't want set up, and click **Finish setup**. To keep OpenKnowledge running and start it at login after first launch, use **Settings → This Mac → Startup and background** (**This PC** on Windows, **This computer** on Linux).
-- The app opens this computer's **Home** page: **This Mac** on macOS, **This PC** on Windows, or **This computer** on Linux. Choose **New brain**.
-- Type a name for your brain (for example, *Team Wiki*).
-- Optionally click **Browse** to change where the brain is saved, then click **Create**.
+1. Open the app. Choose which AI tools to connect, then click **Finish setup**. MCP connections are off by default.
+2. On this computer's **Home** page, choose **New brain**.
+3. Name it, for example `Team Wiki`. To pick a different folder, click **Browse**.
+4. Click **Create**.
 
-
-<Callout type="info">
-  Curious what the app writes to your machine — including the `PATH` changes it manages? See [What OpenKnowledge writes to your system](/docs/reference/what-openknowledge-writes).
-</Callout>
+You can change your choices later under **File > Set up OpenKnowledge integrations…**. See [what setup installs](/docs/reference/what-openknowledge-writes).
 
 </Step>
 
@@ -52,46 +49,7 @@ Download the installer for your platform. On a Mac, the desktop app needs macOS 
 
 ### Open the knowledge base in your AI agent
 
-With no documents open, you will see a screen with an input box and a button labeled **Ask** followed by an agent's name. When an in-app agent is available, that is the default, so the conversation stays inside OpenKnowledge; on a machine where none is set up yet the button falls back to a Terminal CLI, and then to an external app. Type what you want to learn about in the input box and click the button; it hands your brain to the agent with your prompt as the starter. Use the chevron beside the button to pick a different agent instead — another in-app agent, a Terminal CLI, or an external app such as Claude, Codex, or Cursor — and the pick is remembered next time. Your agent may take a few seconds to load the brain.
-
-Not sure what to write? Paste this into the input box (or use a topic of your choice):
-
-<CopyPrompt>Create a knowledge base about Large Language Models. Include an overview page and separate pages for three key concepts.</CopyPrompt>
-
-<Callout type="info">
-  If your agent asks you to approve a new MCP server, approve `openknowledge`. Cursor doesn't ask. See [Cursor → Enable the project server](/docs/integrations/cursor#enable-the-project-server).
-</Callout>
-
-</Step>
-
-<Step>
-
-### Watch your agent work
-
-An in-app agent works in OpenKnowledge's Agents panel, which opens beside the editor.
-
-You will see your agent's icon on the right of the header at the top of the window, or in its [**More actions**](/docs/features/editor#when-the-header-runs-out-of-room) menu when the header is full. In a brain, click the icon to [follow the agent](/docs/features/agent-activity#follow-an-agent) as it moves between files.
-
-If the agent icon is greyed out, your agent may not have started writing yet. Wait a few seconds and check again.
-
-</Step>
-
-<Step>
-
-### Explore the knowledge base
-
-The editor's sidebar shows every doc in your knowledge base. Each doc has:
-
-- A visual editor with a **Markdown editor** toggle
-- A frontmatter panel for properties
-
-When viewing a document, check out the right side pane for:
-- An outline of the document's structure
-- A list of incoming and outgoing links to other docs
-- A graph view of the document's links in the knowledge base
-- A [timeline](/docs/features/timeline-and-recovery) where you can compare and restore whole page versions, including edits by other contributors
-
-Right-click a file, a folder, or empty space in the sidebar to see the actions available there. You can restore deleted files from **Trash** for 30 days in a brain kept in a folder or 7 days in a cloud brain. The full feature tour is under [Features](/docs/features/editor).
+With no page open, type a prompt in the box beside **Ask**. Use the arrow next to **Ask** to choose an agent. OpenKnowledge remembers your choice.
 
 </Step>
 
@@ -101,17 +59,11 @@ Right-click a file, a folder, or empty space in the sidebar to see the actions a
 
 <Tab>
 
-The same editor, served locally and accessible in your browser — for any platform the desktop app doesn't cover (an Intel Mac, a server) or when you just prefer the terminal.
+Use the web app on an Intel Mac or if you prefer to start the editor from a terminal.
 
 <PublicOnly>
 
-<Callout type="info" title="Prerequisites — Verify Node is installed">
-Open a terminal and run:
-```
-node --version
-```
-OpenKnowledge requires Node.js 24.2 or higher. Download from [nodejs.org](https://nodejs.org/en/download/).
-</Callout>
+Run `node --version` in a terminal. If you need to install or update Node.js, [download version 24.2 or later](https://nodejs.org/en/download/).
 
 </PublicOnly>
 
@@ -122,8 +74,6 @@ OpenKnowledge requires Node.js 24.2 or higher. Download from [nodejs.org](https:
 <PublicOnly internal="local">
 
 ### Install the CLI and open the editor
-
-Install the CLI from npm, make a folder a brain, and start the editor in your browser:
 
 ```bash
 # Install the CLI globally
@@ -143,54 +93,15 @@ openknowledge start
 
 See [Set up a brain](/docs/reference/cli#set-up-a-brain) for the folders OpenKnowledge won't make a brain in.
 
-<Callout type="info">
-  Want to know exactly what these commands write to your machine — in your brain, your home directory, and your editors' configs? See [What OpenKnowledge writes to your system](/docs/reference/what-openknowledge-writes).
-</Callout>
-
 </Step>
 
 <Step>
 
 ### Open the knowledge base in your AI agent
 
-The quickest route is inside the editor: the empty state's **Ask** button (or, with a document open, the bottom **Ask AI** field) hands your prompt to an in-app agent when one is available, so you can chat without leaving OpenKnowledge. To use an external AI tool instead, <PublicOnly>connect it first: first-run setup installs the `openknowledge` skill for the AI tools it finds (without the desktop app, install it from [inkeep/openknowledge-plugins](https://github.com/inkeep/openknowledge-plugins)), and you can optionally </PublicOnly>add an MCP server that runs `openknowledge mcp`. Each AI tool's guide under Integrations, such as [Claude](/docs/integrations/claude-code) or [Codex](/docs/integrations/codex), has the details. Then open your brain in that tool, or right-click the brain in the sidebar, choose **Open with AI ▸**, and pick one.
+Use **Ask** in an empty editor or **Ask AI** at the bottom of an open page.
 
-In the agent's chat window, add the following to get started or use a topic of your choice:
-
-<CopyPrompt>Create a knowledge base about Large Language Models. Include an overview page and separate pages for three key concepts.</CopyPrompt>
-
-<Callout type="info">
-  If your agent asks you to approve a new MCP server, approve `openknowledge`. Cursor doesn't ask. See [Cursor → Enable the project server](/docs/integrations/cursor#enable-the-project-server).
-</Callout>
-
-</Step>
-
-<Step>
-
-### Watch your agent work
-
-You will see your agent's icon on the right of the header at the top of the window, or in its [**More actions**](/docs/features/editor#when-the-header-runs-out-of-room) menu when the header is full. In a brain, click the icon to [follow the agent](/docs/features/agent-activity#follow-an-agent) as it moves between files.
-
-If the agent icon is greyed out, your agent may not have started writing yet. Wait a few seconds and check again.
-
-</Step>
-
-<Step>
-
-### Explore the knowledge base
-
-The editor's sidebar shows every doc in your knowledge base. Each doc has:
-
-- A visual editor with a **Markdown editor** toggle
-- A frontmatter panel for properties
-
-When viewing a document, check out the right side pane for:
-- An outline of the document's structure
-- A list of incoming and outgoing links to other docs
-- A graph view of the document's links in the knowledge base
-- A [timeline](/docs/features/timeline-and-recovery) where you can compare and restore whole page versions, including edits by other contributors
-
-Right-click a file, a folder, or empty space in the sidebar to see the actions available there. The full feature tour is under [Features](/docs/features/editor).
+To use [Claude Code](/docs/integrations/claude-code) or [Codex](/docs/integrations/codex), follow its setup guide and start it in the brain folder.
 
 </Step>
 
@@ -200,7 +111,25 @@ Right-click a file, a folder, or empty space in the sidebar to see the actions a
 
 </Tabs>
 
+## Try a prompt
+
+Send this prompt to the agent.
+
+<CopyPrompt>Create a knowledge base about Large Language Models. Include an overview page and separate pages for three key concepts.</CopyPrompt>
+
+If the agent asks you to approve a new MCP server, approve `openknowledge`. [Cursor has a separate setup step](/docs/integrations/cursor#enable-the-project-server).
+
+### Watch your agent work
+
+Click the agent's icon in the header to [follow it between pages](/docs/features/agent-activity#follow-an-agent). If the icon is gray, wait for the agent to start writing.
+
+If the header is full, look under [**More actions**](/docs/features/editor#when-the-header-runs-out-of-room).
+
+### Explore the knowledge base
+
+Open the overview page in the sidebar. Follow a link to a concept, then edit the page. In the right pane, open the [timeline](/docs/features/timeline-and-recovery) to compare versions or restore an earlier one.
+
 ## What's next
 
-- Learn more about the editor: [Editor](/docs/features/editor)
-- Configure OpenKnowledge: [Configuration](/docs/reference/configuration)
+- [Write and edit pages](/docs/features/editor)
+- [Configure OpenKnowledge](/docs/reference/configuration)

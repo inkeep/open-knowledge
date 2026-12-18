@@ -4,7 +4,7 @@ icon: LuFolderSync
 description: Keep a brain as files on your computer, and edit them in any app.
 ---
 
-With the [desktop app](/docs/get-started/desktop-app), you can keep a brain as a folder of files on your computer. Edit them in any app, and changes sync both ways while the app's background process runs, even with the brain's window closed.
+Sync a cloud brain to your computer to edit its files in any app. The [desktop app](/docs/get-started/desktop-app) syncs changes both ways while its background process runs, even with the window closed.
 
 ## Turn it on
 
@@ -14,34 +14,49 @@ With the [desktop app](/docs/get-started/desktop-app), you can keep a brain as a
 
 ## What syncs
 
-Pages and files sync. See [Ignore rules and limits](#ignore-rules-and-limits).
+Changes to pages and files sync in both directions. [Folder sync settings](/docs/features/folder-sync#folder-sync-settings) lists the folders you can use.
 
 ## Ignore rules and limits
 
-Folder sync reads `.gitignore` files from the brain's root folder down through your synced folder and its subfolders, plus Git's exclude files, before it reads or uploads a local file. The brain's root is the folder saved with the sync setup, which is usually the synced folder itself; a folder synced inside an existing local brain uses that brain's folder. The rules apply on each computer that syncs the brain, not to the cloud brain itself. A `.gitignore` inside the folder syncs like any other file, so every computer that syncs the brain applies it. `.git/info/exclude` and your global ignore file apply only on the computer they are on.
+**Exclude private files before you put them in the folder.** Adding a rule won't remove a cloud copy or cancel an upload already sent.
 
-An excluded path:
+Folder sync checks Git ignore rules before reading or uploading local files.
 
-- isn't uploaded, and an existing file there isn't changed by edits made in the cloud
-- can still receive a cloud page or attachment that has no file on your computer yet, except when a page or attachment you already synced is renamed in the cloud into it: the file stays at its old path until the new path isn't excluded
-- keeps whatever the cloud already has: excluding a file doesn't delete it from the cloud or take back an upload already sent
+| Rule | Where it applies |
+| --- | --- |
+| `.gitignore` | The folder and its subfolders. A synced `.gitignore` applies on every computer that receives it. |
+| `.git/info/exclude` or your global ignore file | Only on that computer. |
 
-Pages and attachments added in the browser, through the API or by agents stay in the cloud brain whatever your rules say. Exclude private paths before you put that content in the folder.
+If you sync a folder inside a local brain, OpenKnowledge also checks the rules up to that brain's root. If it can't read an ignore file, it skips the affected files until you fix it.
 
-Removing a rule readmits the path, and the file's next change uploads. Saved changes to a `.gitignore` or `.git/info/exclude` apply while sync runs. Choosing a different global ignore file in your Git configuration, or creating or replacing a repository's `.git`, takes effect after the app's background process restarts. Choose **Quit OpenKnowledge** from the menu bar or system tray, then open the app again. If the icon is hidden, turn on **Show icon in the menu bar** (**Show icon in the system tray** on Windows and Linux) under **Startup and background** in Settings first. On a Linux desktop with no tray, turn off **Keep running in the background** there and quit the app instead; the process ends once nothing keeps it running and about 10 minutes have passed since it last answered a call. Wait until `openknowledge ps` shows it has stopped, then open the app again; reopening sooner reconnects to the same process, and the change doesn't apply.
+### What happens to excluded files
 
-If an ignore file can't be read, or is a folder instead of a file, folder sync holds back the files it governs and keeps syncing the rest. Restore a readable file and the held files sync again.
+- OpenKnowledge won't upload an excluded file or overwrite an existing local copy with cloud edits.
+- A new cloud file can still download to an excluded path. If someone moves a previously synced file there in the cloud, your local copy stays at its old path.
+- Remove a rule to allow the next change to upload.
 
-Folder sync holds back files over the current upload limit. It can upload them if the limit increases. Files that **Move to cloud** listed as too large stay local at their original paths for that folder connection, even if the files shrink or the limit increases. On a folder moved with an earlier version, it covers a too-large file only if that version recorded it.
+### When rules take effect
+
+Save `.gitignore` or `.git/info/exclude` to apply changes immediately. Restart the background process if you switch global ignore files or create or replace a repository's `.git` folder.
+
+Choose **Quit OpenKnowledge** from the menu bar or system tray, then reopen the app. If the icon is hidden, enable it under **Startup and background** in Settings.
+
+On Linux without a tray, turn off **Keep running in the background** and quit. Wait until `openknowledge ps` shows the process has stopped before reopening. This can take about 10 minutes after the last request.
+
+### Large files
+
+Files over the upload limit wait until they fit. Files listed as too large during **Move to cloud** stay local at their original paths for that folder connection, even if the size or limit changes.
 
 ### Limits that pause sync
 
-Folder sync checks the folder for Git repositories before it syncs, whether or not it has any. Going over a limit pauses sync in both directions:
+OpenKnowledge checks for Git repositories even in folders without one. Exceeding either limit pauses uploads and downloads.
 
-- **Too large to check:** the check reads at most 25,000 folders, 256 repositories and 128 levels of folders, and stops after two minutes. This can happen to a folder with no repositories at all. Exclude large folders that aren't skipped already, such as an export, an archive or a folder of generated files, or sync a folder with fewer subfolders. The scan skips `node_modules`. It normally skips `dist`, `build` and `out`, but these can sync inside [recognized skill folders](/docs/features/skills/cloud-brains).
-- **Too many to watch:** folder sync watches at most 512 directories and polls at most 512 paths for the Git data of the repositories in your folder. Exclude repositories you don't need to sync, or sync a folder with fewer of them. Excluding a folder with no repository in it doesn't change this count, and for a repository you approved earlier, the count drops only after you confirm the revised selection when the app asks.
+| Check | Limit | What to do |
+| --- | --- | --- |
+| Folder scan | 25,000 folders, 256 repositories, 128 levels or two minutes | Exclude large folders in `.gitignore` or sync a smaller folder. |
+| Git monitoring | 512 watched directories and 512 polled paths | Exclude repositories you don't need. Confirm the new selection if prompted. |
 
-Saved `.gitignore` changes apply while sync runs, so the check runs again without a restart, and sync resumes once it passes and no other pause remains. A pause for another reason, such as a branch change, is cleared separately.
+The scan skips `node_modules`. It also skips `dist`, `build` and `out` outside [recognized skill folders](/docs/features/skills/cloud-brains). Saving `.gitignore` starts a new check.
 
 ## Big changes wait for you
 
@@ -49,34 +64,31 @@ When 50 or more existing files are edited or deleted at once, the app holds them
 
 ## This folder couldn't be scanned
 
-Folder sync scans the cloud brain and your folder to decide what to upload and download. If that scan fails three times in a row, sync pauses in both directions and the app shows **This folder couldn't be scanned**. The status names the stage that failed and the error it got:
+After three failed scans, sync pauses in both directions. Nothing is deleted. OpenKnowledge retries automatically and resumes after a successful scan.
 
-- `cloud-refresh`: reading the brain's current state from the cloud failed, usually because of your connection or a temporary server error.
-- `folder-observation`: reading your folder or its saved sync state failed with an unexpected error.
-- `settled-plan`: comparing the folder with the cloud failed.
-- `held-links`: checking a link from the cloud that is waiting to replace a folder on your computer failed. The folder still holds files the cloud doesn't have, or pages are still moving out of it.
+Check the stage in the error message.
 
-This isn't a sign that your saved sync state is damaged, and nothing is deleted. Folder sync keeps retrying by itself: it waits 1 second after the first failure, doubles the wait each time up to once a minute, and the pause clears as soon as one scan succeeds. You don't need to turn folder sync off and on.
+| Stage | What to check |
+| --- | --- |
+| `cloud-refresh` | Check your connection or wait for the server to recover. |
+| `folder-observation` | Check that the app can read the folder and its sync records. |
+| `settled-plan` | The app couldn't compare the folder and the cloud. Check the accompanying error. |
+| `held-links` | A link is waiting to replace a folder. Check for files that haven't uploaded or pages still moving out. |
 
-If it doesn't clear, fix what the error names, such as getting back online or making the folder readable. Other pauses, such as a branch change or a missing folder, have their own causes. While one of them is active the scan doesn't retry, so clear it first.
+Resolve any other pauses first. For example, a [branch change](/docs/features/folder-sync#git-branches) prevents retries.
 
 ## Get a fresh copy from the cloud
 
-OpenKnowledge can sometimes [rebuild a folder's sync records](/docs/features/folder-sync#access-updates-and-saved-sync-state) and keep syncing. Follow these steps only if you see one of these warnings.
+Follow these steps only for **This folder needs a fresh copy from the cloud** or **This folder's sync records are damaged**.
 
-- **This folder needs a fresh copy from the cloud**: the folder’s sync records are incompatible with this version of OpenKnowledge.
-- **This folder's sync records are damaged**: the file that holds the records can't be read, for example after a disk problem.
-
-Sync stops for that folder. Nothing is uploaded or deleted. The files in the folder and the cloud brain stay as they are, and your other synced folders keep syncing. The app also keeps a backup of the sync records and shows where it is.
-
-To sync again:
+Sync stops for this folder without changing your files or the cloud copy. OpenKnowledge backs up the [sync records](/docs/features/folder-sync#access-updates-and-saved-sync-state).
 
 1. In **Brain settings > Folder sync**, click **Choose new folder**.
-2. Pick a new, empty folder somewhere other than the original folder's location. The app downloads the cloud copy there and keeps it synced.
-3. Compare the two folders, as below.
-4. Copy over the edits and new files that are missing from the new folder. They sync from there.
+2. Choose an empty folder at a different location. OpenKnowledge downloads the cloud copy there.
+3. Compare the two folders before replacing any files.
+4. Copy missing files and edits into the new folder. They'll sync from there.
 
-Without the desktop app, `openknowledge folder-sync status` shows the same message and the commands that do this.
+For terminal instructions, run `openknowledge folder-sync status`.
 
 ### Compare the two folders
 
@@ -97,17 +109,17 @@ Compare-Object (& $list $old) (& $list $new) -Property File, Hash | Sort-Object 
 
 In the PowerShell list, `<=` is a file in the original folder and `=>` is one in the new folder. A file listed with both has different contents.
 
-Only changes that reached the cloud are in the new folder. Check for these:
-
-- **Edits:** a file that differs may hold your edit, a newer edit someone made in the cloud, or both. Open it before you replace the new one.
-- **New files and uploads:** a file only in the original folder may never have reached the cloud. Files folder sync leaves out also show only there: files your `.gitignore` excludes, credentials files such as `.env`, anything in folders it always skips, such as `.git` and `node_modules`, and build folders such as `dist` and `build` outside [recognized skill folders](/docs/features/skills/cloud-brains).
-- **Renames and deletions:** a file only in the new folder may be one you renamed or deleted. Rename or delete it again in the new folder.
+| What you see | What to do |
+| --- | --- |
+| Different contents | Check both versions for edits before replacing either one. |
+| Only in the original | Check for unsynced work. Keep private and ignored files out of the new folder. |
+| Only in the new folder | If you renamed or deleted it locally, repeat that change in the new folder. |
 
 ### What to keep
 
-The app doesn't sync this brain with the original folder, or with any other folder at its location, again, so old changes are never sent by accident. Delete the original once you've copied what you need, and leave the new folder where it is: folder sync can't follow it to the original location.
+Keep the original until you've recovered all your changes. Leave the new folder where it is. This brain can't sync to the original location again.
 
-The backup is in `~/.openknowledge/backups/<brain ID>/<time>/` in your home folder (Beta: `~/.openknowledge-beta/backups/`). If you installed the app from an invitation, look under `backups/` in [that app's home folder](/docs/ai-tools/cli#install) instead. It's for support to help you recover something you can't find in either folder. Don't copy it back to make the folder sync.
+Support can use the backup in `~/.openknowledge/backups/<brain ID>/<time>/`. Beta uses `~/.openknowledge-beta/backups/`. For an invitation build, look under `backups/` in [the app's home folder](/docs/ai-tools/cli#install). Don't restore sync records yourself.
 
 ## Conflicts
 
