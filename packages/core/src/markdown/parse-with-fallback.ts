@@ -590,7 +590,7 @@ function unparsedRemainder(source: string, start: number): JSONContent {
   return rawFallbackNode(source.slice(start), start, source.length, BUDGET_EXHAUSTED);
 }
 
-function rawSourceDoc(source: string, reason: string): JSONContent {
+export function rawSourceDoc(source: string, reason: string): JSONContent {
   return { type: 'doc', content: [rawFallbackNode(source, 0, source.length, reason)] };
 }
 

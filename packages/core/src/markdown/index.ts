@@ -121,6 +121,7 @@ export type { Nodes as MdastNode } from 'mdast';
 export { markdownSourcePositions } from './block-positions.ts';
 export { splitDocumentHeadBom } from './doc-edge-blank-runs.ts';
 export { parseMarkdownReferences } from './parse-markdown-references.ts';
+export { rawSourceDoc } from './parse-with-fallback.ts';
 export { parseMarkdownToMdast } from './pipeline.ts';
 export type { ParserContextLayers };
 export { parseWithFallback };
