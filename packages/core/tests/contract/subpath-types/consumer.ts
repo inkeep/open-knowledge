@@ -453,11 +453,11 @@ export type {
   mdastToHtml,
 } from '@inkeep/openknowledge-core/markdown/mdast-to-html';
 export type {
+  inlineCodeEndScanner,
   isNonRenderingRange,
   MaskableLine,
   maskNonRenderingContextLines,
   maskNonRenderingContexts,
-  skipInlineCode,
 } from '@inkeep/openknowledge-core/markdown/non-rendering-contexts';
 export type { markdownToPlainText } from '@inkeep/openknowledge-core/markdown/plain-text';
 export type {

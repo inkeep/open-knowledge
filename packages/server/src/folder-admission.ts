@@ -221,9 +221,10 @@ function isInsideSettingsFolder(dir: string, home: string, platform: NodeJS.Plat
     return true;
   const homes = new Set([resolve(home), canonicalizeForCompare(resolve(home))]);
   return [...homes].some((base) => {
-    const below = relative(base, dir);
+    const below = platform === 'win32' ? win32.relative(base, dir) : relative(base, dir);
     if (below === '' || below.startsWith('..') || isAbsolute(below)) return false;
     const [first, second] = below.split(/[\\/]+/).map(fold);
+    if (platform === 'win32' && first === 'appdata') return true;
     if (first === undefined || !settings.has(first)) return false;
     return !(first === fold(MACOS_LIBRARY) && second !== undefined && forFiles.has(second));
   });

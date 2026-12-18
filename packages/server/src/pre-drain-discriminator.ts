@@ -126,13 +126,18 @@ const FULL_BODY_OVERWRITE_POSITIONS: ReadonlySet<AgentWritePosition> = new Set([
   'patch',
 ]);
 
+function trailingWhitespaceStart(body: string): number {
+  let end = body.length;
+  while (end > 0 && /\s/.test(body[end - 1])) end--;
+  return end;
+}
+
 export function extractComposeTargetSpan(
   body: string,
   writeKind: AgentWritePosition,
 ): BodySpan | null {
   if (writeKind !== 'append') return null;
-  const trimmedLen = body.replace(/\s+$/, '').length;
-  return { start: trimmedLen, end: body.length };
+  return { start: trailingWhitespaceStart(body), end: body.length };
 }
 
 type PreDrainOp =

@@ -5,6 +5,34 @@ import {
   extractMarkdownLinkOccurrences,
   extractWikiLinksFromMarkdown,
 } from './markdown-link-analysis.ts';
+import { mdManager } from './md-manager.ts';
+
+test('agrees with the Markdown parser on links between backtick runs', () => {
+  for (const line of [
+    'a `` [one](one.md) `[two](two.md)` [three](three.md)',
+    'a ` [one](one.md) ``[two](two.md)``` [three](three.md)``',
+    'a ``` `[one](one.md)` [two](two.md) `[three](three.md)`',
+    'a \\``[one](one.md)` [two](two.md)',
+    'a `[one](one.md)\\` [two](two.md)',
+    'a ``` \\``[one](one.md)` [two](two.md) ``[three](three.md)',
+  ]) {
+    const expected = mdManager
+      .parseToMdast(line)
+      .children.flatMap((block) => (block.type === 'paragraph' ? block.children : []))
+      .flatMap((node) => (node.type === 'link' ? [node.url] : []));
+    const links = extractMarkdownHrefOccurrencesFromMarkdown(line);
+    expect(
+      links.map((link) => link.href),
+      line,
+    ).toEqual(expected);
+  }
+});
+
+test('places a wiki link in the rendered text after a code span and a literal backtick', () => {
+  expect(extractWikiLinksFromMarkdown('``a`b`` `x [[visible]]', '', 0, 'none')).toMatchObject([
+    { target: 'visible', line: 0, column: 'a`b `x '.length },
+  ]);
+});
 
 test('keeps every reference link in page order across many paragraphs', () => {
   const paragraph = `${'[a] [b] '.repeat(500)}\n\n`;

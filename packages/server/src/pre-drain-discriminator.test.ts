@@ -416,6 +416,17 @@ describe('extractComposeTargetSpan — agent-write target', () => {
     expect(extractComposeTargetSpan(body, 'replace')).toBeNull();
     expect(extractComposeTargetSpan(body, 'patch')).toBeNull();
   });
+
+  it('includes exactly JavaScript whitespace in the append range', () => {
+    const trimmed: number[] = [];
+    const expected: number[] = [];
+    for (let code = 0; code <= 0xffff; code++) {
+      const char = String.fromCharCode(code);
+      if (extractComposeTargetSpan(char, 'append')?.start === 0) trimmed.push(code);
+      if (/\s/.test(char)) expected.push(code);
+    }
+    expect(trimmed).toEqual(expected);
+  });
 });
 
 describe('full-body-overwrite positions are structurally inert', () => {

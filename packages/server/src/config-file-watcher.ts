@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { inspectBrainSettingsPath } from '@inkeep/openknowledge-core/server';
 import { tracedMkdirSync } from './fs-traced.ts';
@@ -17,9 +17,19 @@ function configEventKind(event: 'add' | 'change' | undefined): string {
   return event === 'add' ? 'config-create' : 'config-update';
 }
 
+function readRegularFile(path: string): string {
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error('config path is not a regular file');
+    return readFileSync(fd, 'utf-8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
 function readOrNull(path: string, log: ReturnType<typeof getLogger>): string | null {
   try {
-    return readFileSync(path, 'utf-8');
+    return readRegularFile(path);
   } catch (err) {
     if (errnoCode(err) !== 'ENOENT') {
       log.warn({ err, path }, 'config file baseline read failed; treating it as absent');
@@ -43,7 +53,7 @@ export async function startConfigFileWatcher(
     if (path !== absPath || !canWatch()) return;
     let content: string;
     try {
-      content = readFileSync(path, 'utf-8');
+      content = readRegularFile(path);
     } catch (err) {
       if (event !== undefined) recordDecision?.('drop-read-failed', configEventKind(event), path);
       const code = errnoCode(err);
@@ -53,7 +63,7 @@ export async function startConfigFileWatcher(
         }
         return;
       }
-      log.warn({ err, path }, 'config file read failed; dropping event');
+      if (event !== undefined) log.warn({ err, path }, 'config file read failed; dropping event');
       return;
     }
     if (content === lastContent) return;
@@ -121,7 +131,7 @@ export async function startMultiPathConfigFileWatcher(
     if (!watchedPaths.has(path)) return;
     let content: string;
     try {
-      content = readFileSync(path, 'utf-8');
+      content = readRegularFile(path);
     } catch (err) {
       if (event !== undefined) recordDecision?.('drop-read-failed', configEventKind(event), path);
       const code = errnoCode(err);
@@ -131,7 +141,7 @@ export async function startMultiPathConfigFileWatcher(
         }
         return;
       }
-      log.warn({ err, path }, 'config file read failed; dropping event');
+      if (event !== undefined) log.warn({ err, path }, 'config file read failed; dropping event');
       return;
     }
     if (content === lastContent.get(path)) return;
@@ -145,6 +155,15 @@ export async function startMultiPathConfigFileWatcher(
   };
   const handleUnlink = (path: string): void => {
     if (!watchedPaths.has(path)) return;
+    try {
+      readRegularFile(path);
+    } catch (err) {
+      if (errnoCode(err) !== 'ENOENT') {
+        recordDecision?.('drop-read-failed', 'config-update', path);
+        log.warn({ err, path }, 'config file read failed; downstream state retained');
+        return;
+      }
+    }
     log.debug({ path }, 'config file unlinked; downstream state retained');
   };
 

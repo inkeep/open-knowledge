@@ -1199,11 +1199,11 @@ export type {
 } from './markdown/link-diagnostic.ts';
 export { markdownToHtml, mdastToHtml } from './markdown/mdast-to-html.ts';
 export {
+  inlineCodeEndScanner,
   isNonRenderingRange,
   type MaskableLine,
   maskNonRenderingContextLines,
   maskNonRenderingContexts,
-  skipInlineCode,
 } from './markdown/non-rendering-contexts.ts';
 export { isMutatingParserReservation } from './markdown/parser-reservations.ts';
 export { markdownToPlainText } from './markdown/plain-text.ts';
