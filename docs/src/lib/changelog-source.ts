@@ -9,6 +9,13 @@ export interface ChangelogPageData {
 
 export type ChangelogSource = Awaited<ReturnType<typeof getChangelogSource>>;
 
+const FIRST_TIMELINE_MAJOR = 1;
+
+function onTimeline(release: ReleaseNote): boolean {
+  const major = /^v(\d+)\./.exec(release.tag)?.[1];
+  return major !== undefined && Number(major) >= FIRST_TIMELINE_MAJOR;
+}
+
 let cachedSource: ReturnType<typeof buildChangelogSource> | undefined;
 
 export function getChangelogSource() {
@@ -30,7 +37,10 @@ export function buildChangelogSourceFiles(
         type: 'page',
         path: 'index.mdx',
         slugs: [],
-        data: { title: 'Changelog', releases: releases.slice(0, CHANGELOG_TIMELINE_LIMIT) },
+        data: {
+          title: 'Changelog',
+          releases: releases.filter(onTimeline).slice(0, CHANGELOG_TIMELINE_LIMIT),
+        },
       },
       ...releases.map((release) => ({
         type: 'page' as const,

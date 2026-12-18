@@ -7,7 +7,7 @@ import { CHANGELOG_ROUTE, metaDescription, SITE_NAME, SITE_URL } from '@/lib/sit
 export const dynamic = 'force-static';
 
 const PAGE_TITLE = 'Changelog';
-const PAGE_DESCRIPTION = `Release notes for ${SITE_NAME}.`;
+const PAGE_DESCRIPTION = `Release notes for ${SITE_NAME} v1 and later.`;
 const RSS_ROUTE = `${CHANGELOG_ROUTE}/rss.xml`;
 
 export const metadata: Metadata = {

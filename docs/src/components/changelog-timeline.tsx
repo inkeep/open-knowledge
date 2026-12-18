@@ -1,7 +1,18 @@
 import type { ReleaseNote } from '@/lib/releases';
-import { CHANGELOG_ROUTE } from '@/lib/site';
+import { CHANGELOG_ROUTE, GITHUB_URL } from '@/lib/site';
 
 export function ChangelogTimeline({ releases }: { releases: ReleaseNote[] }) {
+  if (releases.length === 0) {
+    return (
+      <p className="text-fd-muted-foreground">
+        No v1 release notes to show yet. See{' '}
+        <a href={`${GITHUB_URL}/releases`} className="underline underline-offset-4">
+          OpenKnowledge releases on GitHub
+        </a>
+        .
+      </p>
+    );
+  }
   return (
     <div className="flex flex-col">
       {releases.map((release) => (

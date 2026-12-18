@@ -1,4 +1,3 @@
-
 import { prependFrontmatter, stripFrontmatter } from '../extensions/frontmatter.ts';
 import {
   LEADING_LINE_BREAKS_RE,
