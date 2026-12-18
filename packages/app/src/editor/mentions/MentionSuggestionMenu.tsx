@@ -58,7 +58,11 @@ export function MentionSuggestionMenu({
       ) : error ? (
         <p role="status" className="px-2 py-1.5 text-sm">{t`Unable to load mentions`}</p>
       ) : null}
-      <div role="listbox" aria-label={t`Mention suggestions`} className="max-h-64 overflow-y-auto">
+      <div
+        role="listbox"
+        aria-label={t`Mention suggestions`}
+        className="subtle-scrollbar max-h-64 overflow-y-auto"
+      >
         {items.map((item, index) => {
           const { key, title, detail } = suggestionText(item);
           return (
