@@ -603,7 +603,6 @@ describe('fetchRecord', () => {
 
   test.each([
     [503, { 'retry-after': '15' }, 15_000],
-    [409, { 'retry-after': '3' }, 3_000],
     [429, { 'retry-after': '7' }, 7_000],
     [429, {}, 30_000],
   ])(
@@ -620,6 +619,18 @@ describe('fetchRecord', () => {
       expect(reached).toBe(false);
     },
   );
+
+  test('an asset still uploading answers 409 with Retry-After, which backs off only that asset', async () => {
+    const { http } = cloud(() => bare(409, { 'retry-after': '3' }));
+    let reached = false;
+
+    expect(
+      await http.fetchRecord(record('logo.png'), async () => {
+        reached = true;
+      }),
+    ).toEqual({ kind: 'transient', retryAfterMs: 3_000 });
+    expect(reached).toBe(false);
+  });
 
   test('a body cut off mid-stream is transient, and the receiver saw the cut', async () => {
     const terminated = new TypeError('terminated', {
@@ -1147,13 +1158,18 @@ describe('createUpload', () => {
         ),
       { kind: 'throttled', retryAfterMs: 1_000 },
     ],
-    ['a bare busy gate', () => bare(429), { kind: 'throttled', retryAfterMs: 30_000 }],
+    ['a bare 429 without Retry-After', () => bare(429), { kind: 'transient' }],
     [
       'a bare busy gate with Retry-After',
       () => bare(429, { 'retry-after': '7' }),
       { kind: 'throttled', retryAfterMs: 7_000 },
     ],
     ['a storage error', () => uploadRefusal(503, 'STORAGE_ERROR'), { kind: 'transient' }],
+    [
+      'a storage error with Retry-After',
+      () => uploadRefusal(503, 'STORAGE_ERROR', undefined, { 'retry-after': '6' }),
+      { kind: 'throttled', retryAfterMs: 6_000 },
+    ],
     [
       'an edit permission refusal, which holds the file as lost access',
       () => uploadRefusal(403, 'INSUFFICIENT_ROLE', { permission: 'can_edit' }),
@@ -1295,6 +1311,16 @@ describe('sendPart', () => {
       '503 a brain still being set up from an import',
       () => uploadRefusal(503, 'BRAIN_IMPORTING', undefined, { 'retry-after': '5' }),
       { kind: 'throttled', retryAfterMs: 5_000 },
+    ],
+    [
+      '503 a part write that failed, with Retry-After',
+      () => uploadRefusal(503, 'STORAGE_ERROR', undefined, { 'retry-after': '3' }),
+      { kind: 'throttled', retryAfterMs: 3_000 },
+    ],
+    [
+      "429 the caller's open-upload limit, which sends no Retry-After",
+      () => uploadRefusal(429, 'TOO_MANY_REQUESTS'),
+      { kind: 'transient' },
     ],
   ])('maps %s', async (_label, respond, expected) => {
     const { http } = cloud(respond);

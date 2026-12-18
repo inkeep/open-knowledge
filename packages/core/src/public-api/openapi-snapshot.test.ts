@@ -997,31 +997,38 @@ describe('public API OpenAPI snapshot', () => {
     'brains_skills_update',
     'brains_skills_rename',
     'brains_skills_duplicate',
-  ])('answers %s with the skill summary, which carries no files', async (operationId) => {
-    const document = await freshPublicApiDocument();
-    const operation = Object.values(document.paths ?? {})
-      .flatMap((item) => Object.values(item ?? {}) as unknown[])
-      .find(
-        (candidate): candidate is { readonly responses: Record<string, unknown> } =>
-          typeof candidate === 'object' &&
-          candidate !== null &&
-          'operationId' in candidate &&
-          candidate.operationId === operationId,
+  ])(
+    'answers %s with the skill summary on every success, which carries no files',
+    async (operationId) => {
+      const document = await freshPublicApiDocument();
+      const operation = documentOperations(document).find(
+        (candidate) => candidate.operationId === operationId,
       );
-    const success = Object.entries(operation?.responses ?? {}).find(([status]) =>
-      status.startsWith('2'),
-    )?.[1] as { readonly $ref?: string } | undefined;
-    const response = (
-      success?.$ref === undefined
-        ? success
-        : document.components?.responses?.[success.$ref.split('/').at(-1) ?? '']
-    ) as
-      | { readonly content?: Record<string, { readonly schema?: { readonly allOf?: unknown[] } }> }
-      | undefined;
-    expect(response?.content?.['application/json']?.schema?.allOf?.[0]).toEqual({
-      $ref: '#/components/schemas/BrainSkillSummary',
-    });
-  });
+      const successes = Object.entries(operation?.responses ?? {})
+        .filter(([status]) => status.startsWith('2'))
+        .map(([status, success]) => {
+          const reference = (success as { readonly $ref?: string }).$ref;
+          const response = (
+            reference === undefined
+              ? success
+              : document.components?.responses?.[reference.split('/').at(-1) ?? '']
+          ) as
+            | {
+                readonly content?: Record<
+                  string,
+                  { readonly schema?: { readonly allOf?: unknown[] } }
+                >;
+              }
+            | undefined;
+          return [status, response] as const;
+        });
+      expect(successes.length).toBeGreaterThan(0);
+      for (const [status, response] of successes)
+        expect(response?.content?.['application/json']?.schema?.allOf?.[0], status).toEqual({
+          $ref: '#/components/schemas/BrainSkillSummary',
+        });
+    },
+  );
 
   it('requires a body naming at least one change on the partial updates, and refuses unknown settings', async () => {
     const document = await freshPublicApiDocument();
