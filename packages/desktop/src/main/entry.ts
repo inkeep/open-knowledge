@@ -10,10 +10,13 @@ import {
   UNINSTALL_RESULT_ARG,
 } from './desktop-uninstall-result.ts';
 import { applyUnpackagedDevChannel } from './dev-channel.ts';
+import { restrictDiagnosticDestinations } from './diagnostic-destinations.ts';
 import { isExecutableFileSync } from './executable-file.ts';
 import { clearAmbientCapsBeforeBoot } from './linux-ambient-caps.ts';
 import { initializeLocalDesktopDev, initializeOssCheckout } from './local-dev.ts';
 import { registerPrivilegedSchemes } from './privileged-schemes.ts';
+
+restrictDiagnosticDestinations(process.env, app.isPackaged, DESKTOP_VARIANT.name);
 
 const localDevRefusal =
   (!app.isPackaged && DESKTOP_VARIANT.name === 'oss'

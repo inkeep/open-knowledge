@@ -65,6 +65,8 @@ Releases from April 2026 (CLI 0.1 and 0.2) kept a Git history folder named `.ope
 
 Each renamed variable keeps its suffix under `OPENKNOWLEDGE_`. The old names no longer configure these settings. A nonempty `OK_CHANNEL` can still trigger an MCP migration hint when no v1 brain is configured. When an earlier name is still set, the CLI's `start` and `mcp` commands print a line such as `[config] OK_LANG is no longer read. Set OPENKNOWLEDGE_LANG instead.`, and the desktop app logs the same sentence and shows a notice. Each warns only about the names it reads, as the last column shows; the other one stays silent about a name it never read.
 
+Official desktop builds ignore the bug report and uninstall feedback destination overrides under both names. The new names work in unpackaged development and self-managed desktop builds.
+
 | Earlier name | Name now | Warns when the earlier name is set |
 | --- | --- | --- |
 | `OK_BRIDGE_TOLERANCE_TELEMETRY` | `OPENKNOWLEDGE_BRIDGE_TOLERANCE_TELEMETRY` | CLI and desktop app |

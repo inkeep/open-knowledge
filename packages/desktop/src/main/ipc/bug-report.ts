@@ -968,6 +968,7 @@ export function parseTransportSafeUrl(raw: string): URL | null {
   } catch {
     return null;
   }
+  if (url.username || url.password) return null;
   if (url.protocol === 'https:') return url;
   const loopback =
     url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]';
@@ -1032,6 +1033,28 @@ interface BugReportMintResponse {
   uploadUrl: string;
   assetUrl: string;
   headers: Record<string, string>;
+}
+
+function uploadRefusal(intake: URL, mint: BugReportMintResponse) {
+  const upload = parseTransportSafeUrl(mint.uploadUrl);
+  if (!upload) return 'unsafe upload URL';
+  if (intake.origin !== DEFAULT_BUG_REPORT_INTAKE_URL) return null;
+  if (
+    upload.origin !== 'https://storage.googleapis.com' &&
+    upload.origin !== 'https://uploads.linear.app'
+  )
+    return 'untrusted storage origin';
+  const asset = parseTransportSafeUrl(mint.assetUrl);
+  if (asset?.origin !== 'https://uploads.linear.app') return 'untrusted attachment origin';
+  for (const name of Object.keys(mint.headers)) {
+    if (
+      !/^(?:content-type|cache-control|content-disposition|x-linear-upload|x-goog-[a-z0-9-]+)$/i.test(
+        name,
+      )
+    )
+      return 'unexpected signed header';
+  }
+  return null;
 }
 
 function parseMintResponse(payload: unknown): BugReportMintResponse | null {
@@ -1138,9 +1161,8 @@ async function uploadMediaAsset<Upload extends MediaAssetUpload<string>>(
     if (!mintRes.ok) return skip(`mint responded ${mintRes.status}`);
     const mint = parseMintResponse(await mintRes.json().catch(() => null));
     if (mint === null) return skip('mint response malformed');
-    if (parseTransportSafeUrl(mint.uploadUrl) === null) {
-      return skip('mint named a non-https upload URL');
-    }
+    const refusal = uploadRefusal(endpoint.url, mint);
+    if (refusal) return skip(refusal);
 
     const body = new Uint8Array(asset.bytes.byteLength);
     body.set(asset.bytes);
@@ -1267,11 +1289,12 @@ async function uploadBugReport(
         reason: 'mint-malformed',
         details: describeTransportFailure(step, stepTarget, { status: mintRes.status }),
       };
-    if (parseTransportSafeUrl(mint.uploadUrl) === null) {
+    const refusal = uploadRefusal(base, mint);
+    if (refusal) {
       return {
         ok: false,
         reason: 'upload-url-rejected',
-        cause: `rejected upload URL: ${mint.uploadUrl}`,
+        cause: refusal,
         details: describeTransportFailure(step, stepTarget, { status: mintRes.status }),
       };
     }

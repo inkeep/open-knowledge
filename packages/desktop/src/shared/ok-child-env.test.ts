@@ -99,6 +99,15 @@ describe('composeOkChildEnv PATH grant', () => {
 });
 
 describe('composeOkChildEnv', () => {
+  test('terminal commands inherit user telemetry policy, not the desktop restriction', () => {
+    const env = composeOkChildEnv(
+      { Ok_Desktop_Disable_Otlp: '1', OTEL_SDK_DISABLED: 'false' },
+      { platform: 'win32' },
+    );
+    expect(env.Ok_Desktop_Disable_Otlp).toBeUndefined();
+    expect(env.OTEL_SDK_DISABLED).toBe('false');
+  });
+
   test('keeps the dev channel away from a terminal, whose ok on PATH may predate it', () => {
     const env = composeOkChildEnv(
       { PATH: '/usr/bin', OPENKNOWLEDGE_CHANNEL: 'dev' },

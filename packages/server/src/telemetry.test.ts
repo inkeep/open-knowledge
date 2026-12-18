@@ -90,6 +90,18 @@ describe('Telemetry', () => {
       }
     });
 
+    it('keeps the packaged desktop server offline even when external tools use OTLP', () => {
+      vi.stubEnv('OK_DESKTOP_DISABLE_OTLP', '1');
+      vi.stubEnv('OTEL_SDK_DISABLED', 'false');
+      try {
+        const span = initTelemetry().tracer.startSpan('offline');
+        expect(span.isRecording()).toBe(false);
+        span.end();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
     it('returns no-op when OTEL_SDK_DISABLED=true (explicit opt-out)', () => {
       const saved = process.env.OTEL_SDK_DISABLED;
       process.env.OTEL_SDK_DISABLED = 'true';

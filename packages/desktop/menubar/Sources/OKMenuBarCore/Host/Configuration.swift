@@ -95,6 +95,11 @@ public struct Configuration {
     var environment = base
     environment["ELECTRON_RUN_AS_NODE"] = "1"
     environment["OPENKNOWLEDGE_CHANNEL"] = channel
+    if channel != "oss" {
+      environment["OK_DESKTOP_DISABLE_OTLP"] = "1"
+      environment.removeValue(forKey: "OPENKNOWLEDGE_BUG_REPORT_INTAKE_URL")
+      environment.removeValue(forKey: "OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN")
+    }
     switch adopted ?? service {
     case .device:
       environment["OK_DESKTOP_HOST_DEVICE"] = "1"

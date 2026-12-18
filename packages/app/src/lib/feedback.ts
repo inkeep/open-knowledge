@@ -111,6 +111,7 @@ export async function submitFeedback(payload: FeedbackPayload): Promise<Feedback
   try {
     const response = await fetch(FEEDBACK_ENDPOINT, {
       method: 'POST',
+      redirect: 'error',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         ...payload,

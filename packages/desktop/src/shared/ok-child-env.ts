@@ -9,6 +9,7 @@ import { DESKTOP_VARIANT, DESKTOP_VARIANTS, type DesktopVariantName } from './de
 import { windowsPathKey } from './windows-env.ts';
 
 const STRIPPED_ENV_MARKERS = [
+  'OK_DESKTOP_DISABLE_OTLP',
   'OK_ELECTRON_PROTOCOL_HOST',
   'OK_LOCK_KIND',
   'ELECTRON_RUN_AS_NODE',
@@ -121,7 +122,7 @@ export function composeOkChildEnv(
   const stripped = new Set<string>(STRIPPED_ENV_MARKERS);
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(envWithoutDevChannel(parentEnv))) {
-    if (stripped.has(key) || key.startsWith('GDK_PIXBUF_')) continue;
+    if (stripped.has(key.toUpperCase()) || key.startsWith('GDK_PIXBUF_')) continue;
     out[key] = value;
   }
   return prependOkManagedBinDirs(out, options);

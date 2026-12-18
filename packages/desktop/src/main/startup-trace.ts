@@ -1,3 +1,4 @@
+import { otlpPushEnabled } from '@inkeep/openknowledge-core/constants/product';
 import { getTracer, initTelemetry } from '@inkeep/openknowledge-server';
 import { type Context, context, propagation, type Span, trace } from '@opentelemetry/api';
 import { getLogger } from './desktop-logger.ts';
@@ -8,7 +9,7 @@ let active = false;
 
 export function beginRoot(): boolean {
   if (active) return true;
-  if (process.env.OTEL_SDK_DISABLED !== 'false') return false;
+  if (!otlpPushEnabled(process.env)) return false;
   try {
     initTelemetry();
     const span = getTracer().startSpan('ok.app-startup');

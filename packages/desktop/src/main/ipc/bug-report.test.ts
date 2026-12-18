@@ -1147,6 +1147,94 @@ function makeSendRig(
 
 const SCREENSHOT_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x07, 0x09]);
 
+describe('production report destinations', () => {
+  const trusted = {
+    uploadUrl: 'https://storage.googleapis.com/linear-upload/report',
+    assetUrl: 'https://uploads.linear.app/report',
+    headers: { 'cache-control': 'private', 'x-linear-upload': 'v1' },
+  };
+
+  test.each([
+    { uploadUrl: 'https://unrelated.invalid/report' },
+    { uploadUrl: 'https://storage.googleapis.com.invalid/report' },
+    { uploadUrl: 'https://user@storage.googleapis.com/report' },
+    { uploadUrl: 'http://localhost/report' },
+    { uploadUrl: 'https://uploads.linear.app:8080/report' },
+    { assetUrl: 'https://unrelated.invalid/report' },
+    { headers: { Host: 'unrelated.invalid' } },
+  ])('refuses an unexpected upload instruction before sending the ZIP: %o', async (change) => {
+    const { deps, zipPath } = makeSendRig(DEFAULT_BUG_REPORT_INTAKE_URL);
+    const send = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => Response.json({ ...trusted, ...change }));
+    try {
+      const result = await handleBugReportSend(deps, {
+        kind: 'send',
+        zipPath,
+        metadata: SEND_METADATA,
+      });
+      expect(result).toMatchObject({ ok: false, reason: 'send-failed' });
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(existsSync(zipPath)).toBe(true);
+    } finally {
+      send.mockRestore();
+    }
+  });
+
+  test('an untrusted screenshot destination is skipped without losing the report', async () => {
+    const { deps, zipPath } = makeSendRig(DEFAULT_BUG_REPORT_INTAKE_URL, SCREENSHOT_PNG);
+    const send = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json(trusted))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(
+        Response.json({ ...trusted, uploadUrl: 'https://other.invalid/screenshot' }),
+      )
+      .mockResolvedValue(Response.json({ reference: 'OK-1042' }));
+    try {
+      const result = await handleBugReportSend(deps, {
+        kind: 'send',
+        zipPath,
+        metadata: SEND_METADATA,
+        includeScreenshot: true,
+      });
+      expect(result).toEqual({ ok: true, reference: 'OK-1042' });
+      expect(send.mock.calls.map(([target]) => String(target))).toEqual([
+        'https://openknowledge.ai/api/bug-report',
+        trusted.uploadUrl,
+        'https://openknowledge.ai/api/bug-report',
+        'https://openknowledge.ai/api/bug-report/complete',
+      ]);
+    } finally {
+      send.mockRestore();
+    }
+  });
+
+  test('accepted storage and Linear destinations work without following redirects', async () => {
+    const { deps, zipPath } = makeSendRig(DEFAULT_BUG_REPORT_INTAKE_URL);
+    const send = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json(trusted))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(Response.json({ reference: 'OK-1042' }));
+    try {
+      const result = await handleBugReportSend(deps, {
+        kind: 'send',
+        zipPath,
+        metadata: SEND_METADATA,
+      });
+      expect(result).toEqual({ ok: true, reference: 'OK-1042' });
+      expect(send.mock.calls.map(([target, init]) => [String(target), init?.redirect])).toEqual([
+        ['https://openknowledge.ai/api/bug-report', 'manual'],
+        [trusted.uploadUrl, 'manual'],
+        ['https://openknowledge.ai/api/bug-report/complete', 'manual'],
+      ]);
+    } finally {
+      send.mockRestore();
+    }
+  });
+});
+
 describe('resolveBugReportIntakeUrl', () => {
   test('an explicit env URL always wins', () => {
     const envUrl = 'https://intake.example.test';
