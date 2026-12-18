@@ -488,6 +488,9 @@ msgstr "{chars, plural, other {字元}}"
 msgid "{client} asked for a file."
 msgstr "{client} 要求了一個檔案。"
 
+msgid "{column}: {task}"
+msgstr "{column}：{task}"
+
 msgid "{componentLabel} (empty)"
 msgstr "{componentLabel}（空的）"
 

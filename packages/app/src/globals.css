@@ -1915,6 +1915,30 @@ section[data-editor-pane-id] {
 
 /* Task lists — unified List extension emits <li data-type="taskItem"> */
 
+.ProseMirror .ok-table-checkbox ~ .ok-table-checkbox-marker {
+  display: none;
+}
+
+.ProseMirror input.ok-table-checkbox {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  border: 1.5px solid var(--muted-foreground);
+  border-radius: calc(var(--radius) * 0.4);
+  display: inline-grid;
+  vertical-align: middle;
+  place-content: center;
+}
+
+.ProseMirror input.ok-table-checkbox:checked {
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+
+.ProseMirror input.ok-table-checkbox:enabled {
+  cursor: pointer;
+}
+
 .ProseMirror li[data-type="taskItem"] > label input[type="checkbox"] {
   background: transparent;
   cursor: pointer;
@@ -1923,6 +1947,7 @@ section[data-editor-pane-id] {
     border-color 150ms;
 }
 
+.ProseMirror input.ok-table-checkbox:checked::after,
 .ProseMirror li[data-type="taskItem"] > label input[type="checkbox"]:checked::after {
   content: "";
   width: 0.55rem;
@@ -1933,6 +1958,7 @@ section[data-editor-pane-id] {
   background-color: var(--color-primary-foreground);
 }
 
+.ProseMirror input.ok-table-checkbox:focus-visible,
 .ProseMirror li[data-type="taskItem"] > label input[type="checkbox"]:focus-visible {
   outline: 2px solid var(--color-ring);
   outline-offset: 2px;

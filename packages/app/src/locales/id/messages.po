@@ -488,6 +488,9 @@ msgstr "{chars, plural, other {karakter}}"
 msgid "{client} asked for a file."
 msgstr "{client} meminta sebuah berkas."
 
+msgid "{column}: {task}"
+msgstr "{column}: {task}"
+
 msgid "{componentLabel} (empty)"
 msgstr "{componentLabel} (kosong)"
 

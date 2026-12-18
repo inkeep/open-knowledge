@@ -488,6 +488,9 @@ msgstr "{chars, plural, one {अक्षर} other {अक्षर}}"
 msgid "{client} asked for a file."
 msgstr "{client} ने एक फ़ाइल मांगी है।"
 
+msgid "{column}: {task}"
+msgstr "{column}: {task}"
+
 msgid "{componentLabel} (empty)"
 msgstr "{componentLabel} (खाली)"
 
