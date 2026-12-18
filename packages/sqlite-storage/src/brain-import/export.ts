@@ -109,24 +109,20 @@ class BatchWriter {
 
 async function liveFoldersParentFirst(db: BrainQueryable): Promise<Record<string, unknown>[]> {
   const rows = (
-    await db.query<Record<string, unknown>>(
+    await db.query<{ folder_id: string; parent_folder_id: string | null }>(
       'SELECT * FROM folders WHERE deleted_at IS NULL ORDER BY folder_id',
     )
   ).rows;
-  const byParent = new Map<string | null, Record<string, unknown>[]>();
+  const byParent = new Map<string | null, typeof rows>();
   for (const row of rows) {
-    const parent = (row.parent_folder_id as string | null) ?? null;
+    const parent = row.parent_folder_id;
     const siblings = byParent.get(parent) ?? [];
     siblings.push(row);
     byParent.set(parent, siblings);
   }
-  const ordered: Record<string, unknown>[] = [];
-  const queue = [...(byParent.get(null) ?? [])];
-  while (queue.length > 0) {
-    const next = queue.shift();
-    if (!next) break;
-    ordered.push(next);
-    queue.push(...(byParent.get(next.folder_id as string) ?? []));
+  const ordered = [...(byParent.get(null) ?? [])];
+  for (let head = 0; head < ordered.length; head++) {
+    for (const child of byParent.get(ordered[head].folder_id) ?? []) ordered.push(child);
   }
   if (ordered.length !== rows.length)
     throw new BrainImportRefusedError(

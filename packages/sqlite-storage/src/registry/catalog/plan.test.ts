@@ -163,3 +163,129 @@ test.each(['CON.md', 'aux/docs.md', 'x?.md', 'x/ /b.md', 'a//b.md', 'a.md.', 'a:
     }
   },
 );
+
+for (const parents of ['shared', 'distinct']) {
+  test.for([4_000, 8_000, 16_000])(
+    `plans %i pages in request order with ${parents} parents`,
+    async (size, { annotate }) => {
+      const createdDocs = Array.from({ length: size }, (_, i) =>
+        storedDocumentPath(`folder-${parents === 'shared' ? 0 : i}/page-${i}.md`),
+      );
+      const replica = new NamespaceReplica();
+      const deps = plannerDeps(replica, {
+        replicaDiverged: (error) => {
+          throw error;
+        },
+      });
+      const input = { ...request, createdDocs };
+      const start = performance.now();
+      const plan = planExecCatalog(deps, input);
+      await annotate(
+        `${parents} ${size} pages planned in ${(performance.now() - start).toFixed(3)} ms`,
+      );
+
+      if (!plan.ok) throw new Error(`the plan refused: ${plan.reason}`);
+      expect([...plan.docIds.keys()]).toEqual(createdDocs);
+      plan.settle();
+      expect(
+        Array.from(replica.walk())
+          .filter(({ node }) => node.kind === 'doc')
+          .map(({ path }) => path),
+      ).toEqual(createdDocs);
+    },
+  );
+}
+
+test('a page moved twice frees its intermediate spelling for a new page', () => {
+  const replica = new NamespaceReplica();
+  const deps = plannerDeps(replica, {
+    replicaDiverged: (error) => {
+      throw error;
+    },
+  });
+  const initial = planExecCatalog(deps, request);
+  if (!initial.ok) throw new Error(initial.reason);
+  initial.settle();
+  const from = storedDocumentPath('notes.md');
+  const staging = storedDocumentPath('new/Draft.md');
+  const to = storedDocumentPath('new/final.md');
+  const replacement = storedDocumentPath('new/draft.md');
+  const plan = planExecCatalog(deps, {
+    ...request,
+    renamedDocs: [
+      { from, to: staging },
+      { from: staging, to },
+    ],
+    createdDocs: [replacement],
+  });
+  if (!plan.ok) throw new Error(plan.reason);
+
+  expect([...plan.docIds.keys()]).toEqual([staging, to, replacement]);
+  expect(plan.docIds.get(to)).toEqual(initial.docIds.get(from));
+  plan.settle();
+  expect(Array.from(replica.walk(), ({ path }) => path)).toEqual(['new', to, replacement]);
+});
+
+test.each([
+  { path: 'nested/STRASSE.png', reason: 'case-clash', clashesWith: 'nested/Straße.png' },
+  { path: 'nested/Straße.png', reason: 'name-collision' },
+])('reports the first planned asset conflict at $path', ({ path, ...failure }) => {
+  const deps = plannerDeps(new NamespaceReplica(), { replicaDiverged: vi.fn() });
+  const file = { sha256: 'a'.repeat(64), ext: 'png', byteLength: 1, contentType: 'image/png' };
+  const plan = planExecCatalog(deps, {
+    ...request,
+    importedAssets: ['other/STRASSE.png', 'nested/Straße.png', path].map((name) => ({
+      ...file,
+      path: name,
+    })),
+  });
+  expect(plan).toEqual({ ok: false, subject: path, ...failure });
+});
+
+test('places moved folders parent first and preserves request order at the same depth', () => {
+  const replica = new NamespaceReplica();
+  const deps = plannerDeps(replica, {
+    replicaDiverged: (error) => {
+      throw error;
+    },
+  });
+  const initial = planExecCatalog(deps, {
+    ...request,
+    createdDocs: ['a', 'b', 'c'].map((folder) => storedDocumentPath(`${folder}/page.md`)),
+  });
+  if (!initial.ok) throw new Error(initial.reason);
+  initial.settle();
+
+  const plan = planExecCatalog(deps, {
+    ...request,
+    createdDocs: [],
+    renamedFolders: [
+      { from: 'a', to: 'parent/child' },
+      { from: 'b', to: 'peer' },
+      { from: 'c', to: 'parent' },
+    ],
+  });
+  if (!plan.ok) throw new Error(plan.reason);
+  expect(plan.settle().movedDocs).toEqual([
+    { from: 'b/page.md', to: 'peer/page.md' },
+    { from: 'c/page.md', to: 'parent/page.md' },
+    { from: 'a/page.md', to: 'parent/child/page.md' },
+  ]);
+});
+
+test('an exact occupied name takes priority over an earlier case variant', () => {
+  const replica = NamespaceReplica.fromRows(
+    ['Photo.png', 'photo.png'].map((name) => ({ name, folderId: name, parentFolderId: null })),
+    [],
+  );
+  const deps = plannerDeps(replica, { replicaDiverged: vi.fn() });
+  const path = 'photo.png';
+  expect(
+    planExecCatalog(deps, {
+      ...request,
+      importedAssets: [
+        { path, sha256: 'a'.repeat(64), ext: 'png', byteLength: 1, contentType: 'image/png' },
+      ],
+    }),
+  ).toEqual({ ok: false, subject: path, reason: 'name-collision' });
+});

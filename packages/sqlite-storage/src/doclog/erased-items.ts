@@ -2,7 +2,7 @@ import { isPrincipalId } from '@inkeep/openknowledge-core';
 import { isImportedContributorId } from '../brain-import/principals.ts';
 import type { BrainTransaction } from '../db/contract.ts';
 import type { ErasedItemKind } from '../db/schema.ts';
-import { sqlPathUnderIfRooted } from '../registry/catalog/trash.ts';
+import { sqlPathUnderIfRooted, sqlTopFolderDeletedWith } from '../registry/catalog/folder-path.ts';
 
 interface ItemRow {
   readonly brain_id: string;
@@ -35,14 +35,6 @@ const ITEMS: Readonly<Record<ErasedItemKind, { readonly row: string; readonly ev
     events: 'asset_id = ?',
   },
 };
-
-const DELETED_WITH = `WITH RECURSIVE up(folder_id, parent_folder_id, depth) AS (
-    SELECT folder_id, parent_folder_id, 0 FROM folders WHERE folder_id = $1 AND deleted_at = $2
-    UNION ALL
-    SELECT f.folder_id, f.parent_folder_id, up.depth + 1
-      FROM folders f JOIN up ON f.folder_id = up.parent_folder_id
-     WHERE f.deleted_at = $2 AND up.depth < 1024
-  ) SELECT folder_id FROM up ORDER BY depth DESC LIMIT 1`;
 
 function erasedRow(tx: BrainTransaction, kind: ErasedItemKind, id: string): ItemRow {
   const row = tx.query<ItemRow>(ITEMS[kind].row, [id]).rows[0];
@@ -86,8 +78,7 @@ function principalOnly(id: string | null | undefined): string | null {
 
 function folderDeletedWith(tx: BrainTransaction, item: ItemRow): string | undefined {
   if (item.parent_folder_id === null) return undefined;
-  return tx.query<{ folder_id: string }>(DELETED_WITH, [item.parent_folder_id, item.deleted_at])
-    .rows[0]?.folder_id;
+  return sqlTopFolderDeletedWith(tx, item.brain_id, item.parent_folder_id, item.deleted_at);
 }
 
 export interface ErasedItemRecorder {

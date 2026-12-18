@@ -589,3 +589,15 @@ test('a folder deleted for good at once also ends the entries still inside it', 
   expect(await restore(`doc:${notes}:${T0}`)).toEqual({ ok: false, reason: 'not-found' });
   expect(registry.folderGraph().map((node) => node.path)).not.toContain('trip');
 });
+
+test('restores a page under the nearest live folder above 1029 deleted folders', async () => {
+  const path = storedDocumentPath(`keep/remove/${'f/'.repeat(1028)}notes.md`);
+  await page(path);
+  await deletePage(path);
+  const entryId = await trashOnly();
+  now = T0 + 10;
+  await deleteFolder('keep/remove');
+
+  expect(await restore(entryId)).toMatchObject({ ok: true, restoredPath: 'keep/notes.md' });
+  expect(registry.list()).toEqual(['keep/notes.md']);
+});

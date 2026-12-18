@@ -157,7 +157,7 @@ export class NamespaceReplica {
     for (let i = 0; i < queue.length; i++) {
       const row = queue[i];
       replica.addFolder(row);
-      queue.push(...(rowsByParent.get(row.folderId) ?? []));
+      for (const child of rowsByParent.get(row.folderId) ?? []) queue.push(child);
     }
     if (queue.length !== folderRows.length) {
       throw new Error(
