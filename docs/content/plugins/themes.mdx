@@ -4,9 +4,9 @@ icon: LuPalette
 description: Recolor the editor with built-in palettes or your own base16 schemes, one palette per light mode and one per dark, saved as portable YAML files.
 ---
 
-Themes recolor the whole OpenKnowledge interface with a [base16](https://github.com/tinted-theming/schemes) palette. While you are signed in to OpenKnowledge Cloud, your color choices and saved themes belong to your account, in the browser and in every desktop window. Signed out, the desktop app uses this computer's own choices and saved themes. See [Preferences that follow your account](/docs/features/cloud-brains#preferences-that-follow-your-account).
+Themes recolor the whole OpenKnowledge interface with a [base16](https://github.com/tinted-theming/schemes) palette. While you are signed in to OpenKnowledge, your color choices and saved themes belong to your account, in the hosted web app and in every desktop window. Signed out, the desktop app uses this computer's own choices and saved themes. See [Preferences that follow your account](/docs/features/cloud-brains#preferences-that-follow-your-account).
 
-The **Theme** cards on **Appearance and editing** in **Settings** draw System, Light and Dark in the palettes assigned to each mode and name them, in OpenKnowledge Cloud in the browser and in a desktop window alike. Choose **Change color themes** under the cards to pick palettes. The panel is a gallery of tiles: **Default**, the built-ins (Dracula, Catppuccin Frappé, Catppuccin Latte, Monokai, Gruvbox, Solarized), and your saved themes, plus a **Create new theme** tile. You can create, edit or pick a saved theme without opening a brain.
+The **Theme** cards on **Appearance and editing** in **Settings** draw System, Light and Dark in the palettes assigned to each mode and name them, in both the hosted web app and the desktop app. Choose **Change color themes** under the cards to pick palettes. The panel is a gallery of tiles: **Default**, the built-ins (Dracula, Catppuccin Frappé, Catppuccin Latte, Monokai, Gruvbox, Solarized), and your saved themes, plus a **Create new theme** tile. You can create, edit or pick a saved theme without opening a brain.
 
 ## One palette per mode
 
@@ -29,11 +29,11 @@ OpenKnowledge adjusts some colors for contrast so text, links and icons stay rea
 
 ## Theme files
 
-Saved themes are plain Tinted Theming YAML files in `~/.openknowledge/themes/` (`~/.openknowledge-beta/themes/` in OpenKnowledge Beta, `~/.openknowledge-cloud/themes/` in the OpenKnowledge Cloud desktop app), one file per theme, filename as identity.
+Saved themes are plain Tinted Theming YAML files in `~/.openknowledge/themes/` (`~/.openknowledge-beta/themes/` in OpenKnowledge Beta), one file per theme, filename as identity.
 
 In the desktop app, the gallery lists the files in its themes folder while you are signed out. Drop a downloaded scheme file there (`.yaml` or `.yml` only) and it appears when the page next lists saved themes. A file that doesn't parse is listed with the reason rather than silently dropped, so it can always be fixed. Deleting a saved theme while signed out deletes its file, with an undo window before it's gone for good.
 
-While you are signed in to OpenKnowledge Cloud, the gallery lists your account's saved themes, in the browser and in every desktop window. Creating, editing or deleting one changes your account's copy; deleting has the same undo window. In the browser there is no folder to drop files into.
+While you are signed in to OpenKnowledge, the gallery lists your account's saved themes, in the hosted web app and in every desktop window. Creating, editing or deleting one changes your account's copy; deleting has the same undo window. In the hosted web app there is no folder to drop files into.
 
 Signing in to the desktop app moves this computer's saved themes to your account. Each theme your account doesn't have is added to it, and its file is then removed from this computer's themes folder; a scheme file you dropped into the folder moves the same way. If your account already has a theme with that name, the account's theme is left as it is: this computer's file is removed when it is the same theme and stays when it differs. A file also stays when your account is full or doesn't accept the theme, or while a color theme that stayed in this computer's preferences is still set to it. No theme moves while this computer's settings file can't be read. A file that stayed moves at a later sign-in if it can then. Signing out doesn't bring a moved theme back to this computer.
 

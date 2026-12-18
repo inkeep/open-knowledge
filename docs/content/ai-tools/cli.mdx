@@ -16,10 +16,11 @@ The command comes with the [OpenKnowledge desktop app](/docs/get-started/desktop
 | --- | --- | --- |
 | OpenKnowledge | `openknowledge` | `~/.openknowledge/bin` |
 | OpenKnowledge Beta | `openknowledge-beta` | `~/.openknowledge-beta/bin` |
-| OpenKnowledge Cloud | `openknowledge-cloud` | `~/.openknowledge-cloud/bin` |
 | OpenKnowledge-OSS | `openknowledge-oss` | `~/.openknowledge-oss/bin` |
 
-The examples use `openknowledge`. If your app installs a different command, use that name in its place.
+The examples use `openknowledge` for v1. Use the command for your app in the table above. If Stable is still on v0, see [which v1 installer to choose](/docs/get-started/desktop-app#download).
+
+**Installed from an invitation?** If your app's name isn't in the table, use its full name in lowercase with spaces replaced by hyphens. Use that command instead of `openknowledge` throughout the docs, including for sign-in, folder sync and uninstall. The app has its own account settings and local databases. Its home folder is named after the command with a leading dot, just as `openknowledge-beta` uses `~/.openknowledge-beta/`. Check the command with `--help` before you start.
 
 In a browser tab, the **?** in the **Skills Studio** header opens **Use this brain's skills from any agent**, which shows `openknowledge` whichever app you have. Type your app's command in its place.
 
@@ -80,7 +81,7 @@ openknowledge open notes/plan.md --brain example-workspace/example-brain
 | `members`, `invitations`, `share`, `shared_with_me` | Account and sharing tools, the same as on the MCP server. |
 | `skill_registry` | Searches public skills on skills.sh and GitHub before you import one. The hosted MCP server does not offer it. |
 | `update` | <PublicOnly otherwise="Internal builds do not update. Build a new copy from source with the same origins.">Ask the running app to check for an update and install it. OpenKnowledge-OSS does not update this way: rebuild from newer source and reopen the app.</PublicOnly> |
-| `uninstall` | <PublicOnly internal="uninstall">Remove the app's command links, MCP entries in your AI tools, sign-in and app data. Beta and Cloud also delete their own local brain databases. By default, uninstall keeps the app's local brain backups and the shared skills, local brains and backups in `~/.openknowledge`. **`--purge-content` deletes this edition’s local databases and backups and the shared skills.** Backups may hold your only copy of unsynced edits.</PublicOnly> |
+| `uninstall` | <PublicOnly internal="uninstall">Remove the app's command links, MCP entries in your AI tools, sign-in and app data. Stable keeps local databases by default. Beta and the separate app from the invitation page delete their own local databases. All three keep backups and shared skills by default. **`--purge-content` deletes this edition’s local databases and backups and the shared skills.** Backups may hold your only copy of unsynced edits.</PublicOnly> |
 
 Most tool inputs keep their camelCase names as flags. Use `search --query`, `properties --documentId` and `links list_backlinks --op.path`. For `exec`, pass `cwd` as `--workdir` and put the quoted command after all options. Check each command's `--help` for its syntax. Use `--schema` on a generated command to see its input schema.
 

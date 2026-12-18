@@ -35,11 +35,11 @@ Re-placing works only for comments on the page you have open, from a selection i
 
 Comment messages support HTTP/HTTPS, email (`mailto:`), and telephone (`tel:`) links, **bold**, *emphasis*, ~~strikethrough~~, `inline code`, lists, block quotes, fenced code blocks, and Unicode emoji. `<br>` and `<br />` render line breaks. Formatting is limited to this subset. Other document features and markup may appear as literal text, including the whole message. HTML and MDX are never executed. Mention tokens are interpreted as mentions outside code; inside inline or fenced code they remain literal. Emoji reactions are not supported.
 
-A mention in a comment shows the person's name. In a Cloud brain, someone who has left the workspace, or whose account was deactivated, keeps their name, greyed and marked **Deactivated**. Comments name anyone the brain has seen, including guests on single files, so a comment keeps the name of someone who left or deleted their account. A mention of an ID the brain never saw reads **Unknown user**.
+A mention in a comment shows the person's name. In a cloud brain, someone who has left the workspace, or whose account was deactivated, keeps their name, greyed and marked **Deactivated**. Comments name anyone the brain has seen, including guests on single files, so a comment keeps the name of someone who left or deleted their account. A mention of an ID the brain never saw reads **Unknown user**.
 
 ## Ask your agent about a comment
 
-In a Cloud brain open in the desktop app, type `@` in a comment or a reply and pick one of your in-app agents. OpenKnowledge starts that agent in a new chat with the comment, the earlier replies, and the passage the comment is on. A later reply in the same thread that mentions no one goes to the same agent.
+In a cloud brain open in the desktop app, type `@` in a comment or a reply and pick one of your in-app agents. OpenKnowledge starts that agent in a new chat with the comment, the earlier replies, and the passage the comment is on. A later reply in the same thread that mentions no one goes to the same agent.
 
 ## Resolve and reopen
 
@@ -59,7 +59,7 @@ Beyond reading, agents can manage comment threads through the MCP `comments` too
 - **Edit** or **delete** a message the person or their agent wrote, and **delete** a thread the person owns (the person who started it, or for a private thread the person it belongs to), with its messages. A thread keeps at least one message, and comment text is limited to 10,000 characters.
 - **Find who to mention** with the `members` tool's `list`: on Cloud, people whose `role` is `editor` or `owner`, and everyone it lists with `accessFrom: workspace` (`accessFrom=workspace` lists them), can comment and be mentioned. Shared comments can also mention active Viewers. Only people with comment access receive mention notifications. Write a mention as `<@` followed by the person's user ID and `>`, for example `<@usr_7km2xp9qa4ls>`. Private comments cannot mention teammates. To name a mentioned person who has left the workspace, read them with `get_workspace`.
 
-The members list names people, not agents. Only write an agent reference such as `<@a:claude-acp>` when the user supplies its ID. Posting an agent reference through CLI, MCP, or the API does not launch an agent. To launch a configured agent, post the mention from a comment in a Cloud brain open in the desktop app.
+The members list names people, not agents. Only write an agent reference such as `<@a:claude-acp>` when the user supplies its ID. Posting an agent reference through CLI, MCP, or the API does not launch an agent. To launch a configured agent, post the mention from a comment in a cloud brain open in the desktop app.
 
 Credential-bound brain callers need `can_comment` and access to the document for all comment reads and writes; file-only guests are refused. Brain Viewers name the people mentioned in a page from the brain's members list and the workspace's members, not from comments. Unbound callers need document view access for reads and edit access for writes, subject to local ingress policy. The MCP comments tool is available on brains whose host serves the comment API; local comments use local ingress policy. Private threads are only visible to the person who created them — a private thread belonging to someone else is indistinguishable from an unknown thread.
 
@@ -67,7 +67,7 @@ For the full tool reference, see [MCP — `comments`](/docs/reference/mcp).
 
 ## Where comments are kept
 
-Local comments are kept in the brain database on this computer, by default under `~/.openknowledge/brains/<brainId>/` (Beta: `~/.openknowledge-beta/brains/<brainId>/`, Cloud: `~/.openknowledge-cloud/brains/<brainId>/`). Git operations leave comments on this computer. Read more on [what OpenKnowledge writes to your system](/docs/reference/what-openknowledge-writes).
+Local comments are kept in the brain database on this computer, by default under `~/.openknowledge/brains/<brainId>/` (Beta: `~/.openknowledge-beta/brains/<brainId>/`). Git operations leave comments on this computer. Read more on [what OpenKnowledge writes to your system](/docs/reference/what-openknowledge-writes).
 
 When you use [**Move to cloud**](/docs/features/cloud-brains), only pages included in the move carry their comments. Excluded pages and pages converted to attachments leave their threads behind. Comments added in a local brain become **Only me** for the account that moved the brain. Threads marked **Everyone** stay visible to people with comment access.
 

@@ -2,22 +2,24 @@
 title: Renamed settings folder and environment variables
 sidebarTitle: Settings folder rename
 icon: LuSettings
-description: What to do when a release that uses the `openknowledge` command, `.openknowledge/` and `OPENKNOWLEDGE_*` environment variables replaces one that used `ok`, `.ok/` and `OK_*` names, or `open-knowledge` names.
+description: What to do when a release that uses the `openknowledge` command, `.openknowledge/` and `OPENKNOWLEDGE_*` environment variables replaces one that used `ok`, `.ok/` and `OK_*` names.
 ---
 
 <PublicOnly internal="profile"></PublicOnly>
 
-OpenKnowledge keeps a brain's settings in `.openknowledge/` and reads its environment variables under `OPENKNOWLEDGE_` names. Earlier releases used `.ok/` and `OK_` names. A release with the new names moves none of these on its own: your home folder, a brain's `.ok/` folders and your environment variables. A brain or a deployment set up by an earlier release needs the steps below once. Earlier OpenKnowledge Cloud builds used `open-knowledge` names instead, which the app moves for you; see [Names from earlier Cloud builds](#names-from-earlier-cloud-builds). This is a separate change from the [host upgrade](/docs/reference/local-host-upgrade), which covers what happens when a release first opens a local folder on the brain host OpenKnowledge Cloud uses.
+OpenKnowledge keeps a brain's settings in `.openknowledge/` and reads its environment variables under `OPENKNOWLEDGE_` names. Earlier releases used `.ok/` and `OK_` names. OpenKnowledge does not automatically move `~/.ok`, `~/.ok-beta`, a brain's `.ok/` folders or your environment variables. A brain or a deployment set up by an earlier release needs the steps below once. This is a separate change from the [host upgrade](/docs/reference/local-host-upgrade), which covers what happens when a release first opens a local folder on the same host software as a cloud brain.
 
 ## The command
 
-The CLI command is `openknowledge`: `openknowledge-beta` for Beta and `openknowledge-cloud` for Cloud. Earlier releases installed `ok` and `ok-beta`, earlier Cloud builds installed `open-knowledge`, `open-knowledge-beta` and `open-knowledge-cloud`, and none of those are installed any more. The npm package ships only `openknowledge`. Each desktop app's terminal setup links only its own command and removes the links to that app's earlier commands, and its Linux package removes the earlier `/usr/bin/ok`, `/usr/bin/ok-beta` or `/usr/bin/open-knowledge*` link. Wherever you run an earlier command, replace `ok` or `open-knowledge` with `openknowledge`, and `ok-beta` or `open-knowledge-beta` with `openknowledge-beta`: in scripts, shell aliases, and editor MCP entries you wrote by hand.
+Use `openknowledge` for Stable or the npm CLI and `openknowledge-beta` for Beta. Earlier releases installed `ok` and `ok-beta`. Each desktop app's terminal setup links only its own command and removes the links to that app's earlier commands. On Linux the package also removes the earlier `/usr/bin/ok` or `/usr/bin/ok-beta` link. Replace `ok` or `open-knowledge` with `openknowledge` and `ok-beta` or `open-knowledge-beta` with `openknowledge-beta` in scripts, shell aliases and editor MCP entries you wrote by hand.
 
 ## Carry over settings at the content root [#rename-every-ok-folder-in-a-brain]
 
 Before opening the folder, [check the content root, recover conflicts and review exclusions](/docs/migrate/v0-to-v1#step-3-resolve-pre-open-blockers). Stop the old server and back up the project, including hidden folders. Keep `.ok/` for rollback. Don't rename a nested `.ok/` to `.openknowledge/`. Its `config.yml` can mark the subfolder as a separate brain and hide it from the parent.
 
-If `.open-knowledge/` exists, let v1 [move it on open](#names-from-earlier-cloud-builds) and verify the result first. If `.openknowledge/` already holds settings, v1 uses those and leaves `.open-knowledge/` alone. Keep both. Copy only the [supported settings](/docs/reference/configuration#brain-settings) you need into the content root's `.openknowledge/config.yml`.
+If the folder contains `.open-knowledge/`, check its `local/` folder for [saved conflicts](/docs/reference/local-host-upgrade#where-the-text-is) before opening it. Let v1 move `.open-knowledge/` to `.openknowledge/` on open and verify the move before copying settings. If `.openknowledge/` already holds settings, v1 uses those and leaves `.open-knowledge/` in place. Keep both until you have recovered everything you need. If `.openknowledge/` is an April 2026 Git history folder instead, v1 first moves it to `.openknowledge-retired-shadow-store/` as described below.
+
+Copy only the [supported settings](/docs/reference/configuration#brain-settings) you need into the content root's `.openknowledge/config.yml`.
 
 For local-only use, you can instead rename the content root's `.ok/` to `.openknowledge/` if neither `.open-knowledge/` nor `.openknowledge/` exists. If that rename moved `.ok/worktrees/`, run `git worktree repair <path>` from the repository root for each moved worktree, including nested branch names such as `feat/x`. In a POSIX shell, run the following from the root.
 
@@ -27,37 +29,18 @@ find .openknowledge/worktrees -type d -exec sh -c 'test -f "$1/.git"' sh {} \; -
 
 ## Your home folder
 
-Each app keeps its settings and sign-in in its own home folder and does not read its earlier one, so it starts with default settings and you sign in again. New Global skills go in `~/.agents/skills/` by default. OpenKnowledge can still read skills in the shared legacy folder `~/.openknowledge/skills/`. Keep any skills in `~/.ok/skills/` until you move them to a folder OpenKnowledge reads.
+When upgrading from `~/.ok` or `~/.ok-beta`, each app starts with default settings and you sign in again. It does not move the folders in this table. New Global skills go in `~/.agents/skills/` by default. OpenKnowledge can still read skills in the shared legacy folder `~/.openknowledge/skills/`. Keep any skills in `~/.ok/skills/` until you move them to a folder OpenKnowledge reads.
 
 | App | Earlier home folder | Home folder now |
 | --- | --- | --- |
 | OpenKnowledge | `~/.ok` | `~/.openknowledge` |
 | OpenKnowledge Beta | `~/.ok-beta` | `~/.openknowledge-beta` |
 
-The earlier folder stays as it is, so an earlier version still finds it.
+Hyphenated home folders work differently. OpenKnowledge tries to move `~/.open-knowledge` to `~/.openknowledge` and Beta moves `~/.open-knowledge-beta` to `~/.openknowledge-beta`. The move includes local databases, comments, history, sync records and settings. If the destination already exists, the app leaves the earlier home in place rather than merging it. Keep both and check the earlier home for data you still need.
 
-## Names from earlier Cloud builds
+Before uninstalling or deleting an earlier home, look for `conflicts.json` and `stale-external-writes.json` under `~/.open-knowledge/folders/<hash>/.open-knowledge/local/` and the corresponding folder under `~/.open-knowledge-beta/`. Copy any files you find elsewhere and [recover the saved text](/docs/reference/local-host-upgrade#where-the-text-is).
 
-Earlier OpenKnowledge Cloud builds spelled these names `open-knowledge`. On its first launch, the updated app renames what those builds left on this computer:
-
-- Its home folder `~/.open-knowledge-cloud` becomes `~/.openknowledge-cloud`, and the shared `~/.open-knowledge` becomes `~/.openknowledge`. Local brain databases, comments, version history, folder sync and settings come with them.
-- When you open a brain, the app moves `.open-knowledge/` to `.openknowledge/` only if the destination is free. If both settings folders exist, the app uses `.openknowledge/` and leaves `.open-knowledge/` in place. Verify the move before committing it in Git.
-
-The app first stops an earlier background process and the brain servers it ran. While another earlier copy of OpenKnowledge still uses the folders, it moves nothing, says it **can't finish updating yet**, and quits: close the AI tools that use OpenKnowledge, quit every other copy, and open it again. Your AI tools and terminal setup are updated from **Settings › Agent connections**:
-
-- Under **MCP and Skill**, each AI tool connected before the update reads **Outdated**. Choose **Update**, tick each part the dialog says changed (**Global MCP server**, **Skill**), and choose **Replace and save**: the tool's MCP entry moves from the `open-knowledge-cloud` key to `openknowledge-cloud`, the renamed `openknowledge` skill is installed, and the earlier skill copies OpenKnowledge installed there are removed. Opening a local folder leaves MCP entries unchanged. On Windows, the tool looks for the earlier command and cannot connect until you update the entry. On macOS and Linux, the earlier entry keeps working only while its launcher still finds an installed app or command.
-- **Update** changes only the machine-wide entry. An entry in a folder's own MCP file, such as `.mcp.json`, `.cursor/mcp.json` or `opencode.json`, keeps the earlier key and command, and the tool reads **Outdated** while the app has that folder open. To update it by hand, first update **Terminal command** (below) and back up the file. Then, unless the file already has an `openknowledge-cloud` entry, rename the `open-knowledge-cloud` key to `openknowledge-cloud` (in `.codex/config.toml`, every `[mcp_servers.open-knowledge-cloud…]` table header) and set its command to `openknowledge-cloud mcp` in the form the tool's integration page shows, such as the `command` array for OpenCode. Keep the entry's other fields and any arguments after `mcp`, such as `--brain`, but change `--project-id` to `--brain-id` and `--project` to `--brain`: this version refuses the earlier flags. If the tool can't find `openknowledge-cloud`, use the full path that `which openknowledge-cloud` prints (`where.exe openknowledge-cloud` on Windows). LM Studio has no row under **Agent connections**: make the same change in **Program › Install › Edit mcp.json** (see [LM Studio](../integrations/lm-studio.mdx)).
-- **Update** writes the current OpenKnowledge entry under `openknowledge-cloud`, so an argument, environment setting or working folder you added to either entry is not kept: back up the file before you update and add those settings back afterwards. When `openknowledge-cloud` is free, the earlier entry moves there. When it already holds an entry that runs an OpenKnowledge command, whoever wrote it, the earlier entry is removed without merging. An entry under the new key that runs something else is left alone, and so is the earlier one.
-- An earlier skill copy is removed only when OpenKnowledge can tell it is unedited and it holds no file you added beside `SKILL.md`. Any other copy, including one you edited and one OpenKnowledge did not install, stays beside its successor, and the AI tool loads both until you delete it. `openknowledge-write-skill` is not installed for you: add it from **Explore skills** if you want it.
-- Under **Terminal command**, the row reads **Outdated** and names the shell files that hold the earlier setup, such as `~/.zshrc`. **Update** rewrites that setup in place, renames the fish file and links `openknowledge-cloud`. On macOS, until then, a new terminal finds neither `open-knowledge-cloud` nor `openknowledge-cloud`. The Linux deb and rpm packages install `/usr/bin/openknowledge-cloud` themselves, and on Windows the installer manages `PATH`.
-
-After the update:
-
-- Sign in again once. The sign-in is stored under a new name in the OS credential store.
-- AI tools name OpenKnowledge's tools `mcp__openknowledge-cloud__*` instead of `mcp__open-knowledge-cloud__*`. Update permission rules, hooks and prompts that name the earlier tools. Approving the tools again when your AI tool asks restores access, but a deny rule or a hook written for the earlier names stops applying until you rename it.
-- Rename MCP entries you wrote yourself, and replace `open-knowledge-cloud` with `openknowledge-cloud` in scripts and shell aliases.
-
-### A `.openknowledge/` folder from April 2026
+## A `.openknowledge/` folder from April 2026
 
 Releases from April 2026 (CLI 0.1 and 0.2) kept a Git history folder named `.openknowledge/` in the folders they opened, and added a `.openknowledge/` line to the folder's `.gitignore`. Before OpenKnowledge creates its settings folder in such a folder, it renames that history folder to `.openknowledge-retired-shadow-store/`, which it never indexes or syncs. It recognizes the history folder only while it holds no `config.yml`, so if you write `.openknowledge/config.yml` yourself before opening the folder, rename the history folder first. It reports the `.gitignore` line in a dialog but does not edit the file. Delete the line yourself: while it stays, Git ignores the settings folder, `config.yml` included, and teammates do not receive the brain's settings.
 
