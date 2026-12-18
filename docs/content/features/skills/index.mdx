@@ -143,7 +143,7 @@ Only **Brain** skills have version history. Moving a skill to **Global** does no
 
 Skills already in your AI tools appear there on their own, read from their own folders. Each row shows the icon of every agent folder that holds the skill. The **?** in the dock header explains how agents reach this brain's skills.
 
-In the desktop app and in OpenKnowledge Cloud in the browser, a skill's folder also shows in the file sidebar when **Hidden files** is on in its tree view options. Its `SKILL.md` opens there as a plain page with every file action. Open it from Skills Studio to find its skill controls in that pane's page actions, or under **More actions** when space is tight. For a brain skill with a recorded import source, these can include **Update** and **Revert**. The status bar of the focused page shows the skill's source and marks local edits as **Modified**. The **Properties** panel shows the skill's fields.
+In the desktop app and the hosted web app, a skill's folder also shows in the file sidebar when **Hidden files** is on in its tree view options. Its `SKILL.md` opens there as a plain page with every file action. Open it from Skills Studio to find its skill controls in that pane's page actions, or under **More actions** when space is tight. For a brain skill with a recorded import source, these can include **Update** and **Revert**. The status bar of the focused page shows the skill's source and marks local edits as **Modified**. The **Properties** panel shows the skill's fields.
 
 ## Where skills live
 
@@ -152,7 +152,7 @@ New skills and skills you add land in `.agents/skills` (Global: `~/.agents/skill
 - **Move to .agents** moves such a skill's folder into `.agents/skills` and leaves a link at its old path, so the tool that read it there still does. When identical copies sit in `.agents/skills` and another folder, it turns the other copy into a link.
 - **Delete** removes the skill. The dialog names the other agent folders that lose it.
 
-OpenKnowledge makes no other links into tools' folders. Agents reach a brain's skills over MCP and the `openknowledge` command (`openknowledge-beta` in OpenKnowledge Beta, `openknowledge-cloud` in OpenKnowledge Cloud); see [Agents connected over MCP](/docs/features/skills/cloud-brains#agents-connected-over-mcp). To have a tool read a skill from its own folder, see [Link skills into a tool's folder](/docs/features/skills/symlink-skills).
+OpenKnowledge makes no other links into tools' folders. Agents reach a brain's skills over MCP and the `openknowledge` command (`openknowledge-beta` in OpenKnowledge Beta); see [Agents connected over MCP](/docs/features/skills/cloud-brains#agents-connected-over-mcp). To have a tool read a skill from its own folder, see [Link skills into a tool's folder](/docs/features/skills/symlink-skills).
 
 ## See also
 

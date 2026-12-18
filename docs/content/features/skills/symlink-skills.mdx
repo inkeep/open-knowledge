@@ -5,7 +5,7 @@ description: Make a link so a tool that reads only its own skills folder, such a
 
 AI tools read skills from their own folders. Codex, Cursor, GitHub Copilot, OpenCode and Pi read `.agents/skills`, where OpenKnowledge keeps each skill's real folder. Claude Code reads only `.claude/skills` (and `~/.claude/skills` for your own skills).
 
-Agents connected to a brain over MCP or the `openknowledge` command (`openknowledge-beta` in OpenKnowledge Beta, `openknowledge-cloud` in OpenKnowledge Cloud) don't need a link for the brain's skills. Put a skill in the brain for MCP discovery. Tools read Global skills separately from disk. A tool that doesn't read `~/.agents/skills`, such as Claude Code, sees one only through a link in its own folder. To have a tool read a skill from its own folder, link it yourself or ask your agent:
+Agents connected to a brain over MCP or the `openknowledge` command (`openknowledge-beta` in OpenKnowledge Beta) don't need a link for the brain's skills. Put a skill in the brain for MCP discovery. Tools read Global skills separately from disk. A tool that doesn't read `~/.agents/skills`, such as Claude Code, sees one only through a link in its own folder. To have a tool read a skill from its own folder, link it yourself or ask your agent:
 
 > Link the `meeting-notes` skill into `.claude/skills`.
 

@@ -71,6 +71,9 @@ test('projects the complete corpus, including generated API pages and navigation
   );
   expect(pages.get('ai-tools/connect-mcp')).toContain('codex mcp login ' + cli);
   expect(pages.get('ai-tools/cli')).toContain(cli + ' login --server ' + build.cloud);
+  expect(pages.get('reference/cloud-cli')).toContain(cli + ' login --server ' + build.cloud);
+  expect(pages.get('reference/cloud-cli')).toContain('Use this server for this environment.');
+  expect(pages.get('reference/cloud-cli')).not.toContain('OK_CLOUD_ORIGIN');
   expect(pages.get('integrations/cursor')).toContain(`"command": "${cli}"`);
   expect(pages.get('integrations/hermes')).toContain('command: ' + cli);
   expect(pages.get('integrations/codex')).toContain(`command = "${cli}"`);

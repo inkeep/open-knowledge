@@ -45,9 +45,9 @@ Do this once for all selected projects.
 
 1. **Confirm which projects to upgrade.** Start with the folders the user names, then check each desktop profile for recent v0 projects.
 
-   Look for `OpenKnowledge`, `OpenKnowledge Beta` and `OpenKnowledge Cloud` under `~/Library/Application Support` on macOS, `%APPDATA%` on Windows or `$XDG_CONFIG_HOME` (default `~/.config`) on Linux. Older macOS installations may use `Open Knowledge`.
+   Look for `OpenKnowledge` and `OpenKnowledge Beta` under `~/Library/Application Support` on macOS, `%APPDATA%` on Windows or `$XDG_CONFIG_HOME` (default `~/.config`) on Linux. Older macOS installations may use `Open Knowledge`.
 
-   In each profile, read `v0-recent-projects.json` if it exists. It lists up to 20 recent v0 projects. If it's missing, read only `recentProjects` from that profile's `state.json`, if available.
+   Also check any other OpenKnowledge profile from an earlier installation in the same location. In each profile, read `v0-recent-projects.json` if it exists. It lists up to 20 recent v0 projects. If it's missing, read only `recentProjects` from that profile's `state.json`, if available.
 
    List each folder once, with its project name and full path. Flag missing folders and ask which projects to migrate. Ask the user for any missing paths or whether to search for more projects.
 
@@ -315,7 +315,7 @@ Skip this step if the user doesn't use AI tools or the OpenKnowledge CLI. Check 
 1. After [removing stale project entries](#delete-stale-v0-mcp-configurations), use one v1 connection per AI tool across projects. Add a project-specific v1 connection only if the user asks for one.
 2. For local access, open **Settings > Agent connections** in the desktop app or use `openknowledge mcp`. For cloud access from another device, [connect over MCP](/docs/ai-tools/connect-mcp) at `https://app.openknowledge.com/mcp`.
 
-   <Callout type="info" id="names-in-earlier-cloud-builds" className="scroll-m-28">
+   <Callout type="info" className="scroll-m-28">
 
      If an existing connection is marked **Outdated**, choose **Update** under **Settings > Agent connections**. Preserve any custom arguments, environment variables and permissions that still apply.
 
@@ -347,7 +347,11 @@ Local servers accept connections only from this computer. Remove `--bind` and `-
 
 ### Earlier names
 
-Earlier releases used project names for brains. This version refuses each earlier name below with a message that names the replacement, and runs nothing, unless its row says otherwise. Update scripts, saved editor MCP configurations, agent environments and saved links:
+Earlier releases used project names for brains. This version refuses each earlier name below with a message that names the replacement, and runs nothing, unless its row says otherwise.
+
+A saved v0 page link such as `openknowledge://open?project=%2Fnotes&doc=guides%2Fsetup` no longer opens the page. For a local brain, keep the absolute folder path, replace `doc` with `path` and include the file extension, for example `openknowledge://open?brain=%2Fnotes&path=guides%2Fsetup.md`. Use the scheme for your installed app. For a cloud brain, open the page and choose **Copy link** instead. The app ignores links with `project` in place of the host `open`.
+
+Update scripts, saved editor MCP configurations and agent environments:
 
 | Earlier name | Use |
 | --- | --- |
@@ -358,7 +362,6 @@ Earlier releases used project names for brains. This version refuses each earlie
 | `uninstall --all-projects` | `uninstall --all-brains` |
 | `skills import --scope project` | `--scope brain` |
 | the `OK_PROJECT` and `OK_PROJECT_ID` environment variables | `OK_BRAIN` and `OK_BRAIN_ID`. While only an earlier one is set, a brain tool command that names no brain, such as `exec`, fails, and `brains` still lists each accessible brain but marks none as pinned; commands that name their folder still run. |
-| a saved `openknowledge-cloud://project` desktop link | The desktop app ignores it. Suggest that the user bookmark the page's web address instead. On macOS, Windows and Linux, **Open in Desktop** on that page then opens it in **OpenKnowledge (Stable) v1 or later**. The separate **OpenKnowledge Cloud** app can't open this link. |
 
 ### Environment variables
 

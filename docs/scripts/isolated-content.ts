@@ -61,7 +61,7 @@ export function isolatedContent(source: string, { cloud, site, id }: IsolatedBui
       `openknowledge$1 login --server ${cloud}`,
     )
     .replace(
-      /`--server` picks the Cloud server; without it .*?OpenKnowledge Cloud\./,
+      /`--server` selects the server\. Without it, .*?default OpenKnowledge server\./,
       'Use this server for this environment.',
     )
     .replace(

@@ -12,9 +12,9 @@ description: Preview and present Markdown slide decks in the desktop app. Turnin
 
 ## Turn on Slidev
 
-Open desktop **Settings** and choose **Plugins** under **This Mac** on macOS, **This PC** on Windows, or **This computer** on Linux. Turn on **Slidev**. The switch applies to local and Cloud brains on this device.
+Open desktop **Settings** and choose **Plugins** under **This Mac** on macOS, **This PC** on Windows, or **This computer** on Linux. Turn on **Slidev**. The switch applies to local and cloud brains on this device.
 
-Turning Slidev on starts the download in the background from any brain window, whether or not you're signed in to OpenKnowledge Cloud. You can leave Settings while it downloads.
+Turning Slidev on starts the download in the background from any brain window, whether or not you're signed in to OpenKnowledge. You can leave Settings while it downloads.
 
 OpenKnowledge downloads Slidev again after an app update that changes its Slidev files, after you quit during a download, or after a damaged copy is removed. Desktop uses this copy, not a Slidev CLI installed on the computer or in a brain, and needs no hosted Slidev service. Check **Settings → Plugins** for the estimated download size and disk space. Allow access to `registry.npmjs.org` for Slidev and `nodejs.org` if the app needs to download Node.js. Turning the plugin off keeps the installed files.
 
@@ -61,7 +61,7 @@ The brain stays authoritative. Desktop makes a private disposable copy of the sa
 
 ## Supported deck format [#cloud-decks]
 
-Every deck, in a local or Cloud brain, uses the same supported format.
+Every deck, in a local or cloud brain, uses the same supported format.
 
 The supported format includes Markdown, `---` separators, ordinary `$math$` without padded delimiters, block math, standard Mermaid 11 diagrams without ELK layouts, inert code blocks with numeric highlights, and declarative `v-click`, `v-clicks` and `v-after`. Frontmatter supports titles, descriptions, the default or no theme, the `default`, `center`, `cover`, `two-cols`, `quote` and `end` layouts, classes, supported transitions and hidden slides. Custom Vue/HTML, expressions, GFM strikethrough (`~~text~~`) and footnotes, npm dependencies, setup files, code runners, remote images and `src:` imports are refused. Refusal explains the preview problem without changing or blocking source edits.
 
