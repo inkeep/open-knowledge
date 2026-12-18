@@ -12,7 +12,6 @@ import {
   type FactedAnswer,
   type FolderFact,
   type ForwardLinkEntry,
-  type GraphChunk,
   type HubEntry,
   type HubPosition,
   keysetRows,
@@ -43,6 +42,7 @@ import { jsonArrayBatches } from '../db/json-batches.ts';
 import { ROOT_PARENT_SENTINEL } from '../db/schema.ts';
 import { LINK_TABLES_BACKFILL_MAX_ATTEMPTS } from './backfill.ts';
 import { liveDocPath, SqlLinkTargetCatalog, textPageSql } from './catalog.ts';
+import { readGraphChunk, readGraphFolders } from './graph-chunk.ts';
 import { parseStoredOccurrences } from './link-state.ts';
 import { linksOfOccurrences } from './occurrences.ts';
 import { LINK_RESOLVE_MAX_ATTEMPTS } from './queue.ts';
@@ -477,42 +477,6 @@ export function linkTablesReader(
   const urlSources = (urls: readonly string[]): StoredGraphExternal[] =>
     batched<StoredGraphExternal>(URL_EXTERNALS_SQL, urls);
 
-  const graphChunk = (afterDocId: number, limit = LINK_TABLES_CHUNK_PAGES): GraphChunk => {
-    const pages = tx.query<PageFactRow & { id: number }>(
-      `SELECT d.id, ${pageFactSql('d')} FROM lg_doc d
-        WHERE d.id > ? AND NOT ${textPageSql('d')} ORDER BY d.id LIMIT ?`,
-      [afterDocId, limit],
-    ).rows;
-    const cursor = pages.at(-1)?.id ?? afterDocId;
-    const edges = linkedEdges(
-      tx.query<EdgeRow>(
-        `SELECT d.name AS source, ${EDGE_TARGET_SQL} FROM lg_edge e
-           JOIN lg_doc d ON d.id = e.source_id WHERE e.source_id > ? AND e.source_id <= ?`,
-        [afterDocId, cursor],
-      ).rows,
-    );
-    return {
-      pages: pages.map(pageFact),
-      targetPages: tx
-        .query<PageFactRow>(
-          `SELECT DISTINCT ${pageFactSql('t')} FROM lg_edge e JOIN lg_doc t ON t.id = e.target_id
-            WHERE e.source_id > ? AND e.source_id <= ? AND ${textPageSql('t')}`,
-          [afterDocId, cursor],
-        )
-        .rows.map(pageFact),
-      folders: foldersReached(edges),
-      edges: edges.map(graphEdge),
-      externals: tx.query<{ source: string; url: string; label: string | null }>(
-        `SELECT d.name AS source, x.url, x.label FROM lg_ext x
-           JOIN lg_doc d ON d.id = x.source_id WHERE x.source_id > ? AND x.source_id <= ?
-          ORDER BY x.source_id`,
-        [afterDocId, cursor],
-      ).rows,
-      cursor,
-      done: pages.length < limit,
-    };
-  };
-
   const deadLinkChunk = (
     afterDocId: number,
     sourceNames: readonly string[] | undefined,
@@ -827,7 +791,9 @@ export function linkTablesReader(
     forwardLinks,
     docNeighbors,
     urlSources,
-    graphChunk,
+    graphChunk: (cursor, limit = LINK_TABLES_CHUNK_PAGES) =>
+      readGraphChunk(tx, catalog, cursor, limit),
+    graphFolders: (targets) => readGraphFolders(tx, brainId, targets),
     deadLinkChunk,
     hubCount,
     hubs,

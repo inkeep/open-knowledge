@@ -65,6 +65,7 @@ export class SqlLinkTargetCatalog implements LinkTargetCatalog {
   private readonly ids = new Map<string, number>();
   private readonly lookups = new Map<string, readonly { readonly name: string }[]>();
   private readonly files = new Map<string, boolean>();
+  private readonly childFolders = new Map<string, string | undefined>();
   private readonly textDocuments = new Map<string, boolean>();
   private linked: boolean | undefined;
 
@@ -139,11 +140,16 @@ export class SqlLinkTargetCatalog implements LinkTargetCatalog {
   };
 
   private childFolder(parent: string, name: string): string | undefined {
-    return this.tx.query<{ folder_id: string }>(CHILD_FOLDER_SQL, [
+    const key = leafKey('folder', name);
+    const lookup = `${parent}/${key}`;
+    if (this.childFolders.has(lookup)) return this.childFolders.get(lookup);
+    const found = this.tx.query<{ folder_id: string }>(CHILD_FOLDER_SQL, [
       this.brainId,
       parent,
-      leafKey('folder', name),
+      key,
     ]).rows[0]?.folder_id;
+    this.childFolders.set(lookup, found);
+    return found;
   }
 
   private fileExists(contentRootRelativePath: string): boolean {

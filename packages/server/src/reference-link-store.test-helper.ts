@@ -440,7 +440,11 @@ export class ReferenceLinkStore {
       nodes.set(link.target, this.docNode(link.target));
       links.push(link);
     }
-    return { nodes: [...nodes.values()].sort((a, b) => a.id.localeCompare(b.id)), links };
+    return {
+      nodes: [...nodes.values()].sort((a, b) => a.id.localeCompare(b.id)),
+      links,
+      truncated: false,
+    };
   }
 
   private neighborhood(center: string, maxDegrees: number): LinkGraph {
@@ -487,7 +491,7 @@ export class ReferenceLinkStore {
       const url = id.slice('external:'.length);
       return { kind: 'external', id, url, label: firstLabel.get(url) ?? null };
     });
-    return { nodes, links };
+    return { nodes, links, truncated: false };
   }
 
   private hubs(limit = 20, after?: HubPosition): HubEntry[] {

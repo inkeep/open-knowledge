@@ -25,7 +25,6 @@ import {
   type GraphNode,
   type HubEntry,
   type HubPosition,
-  type LinkGraphIndex,
   parseSkillBundleDocAnyScope,
 } from './link-graph-index.ts';
 import type { NamePage } from './link-list-keyset.ts';
@@ -87,7 +86,11 @@ export interface LinkGraphApiReads {
   taggedDocumentsPage(name: string, page: NamePage): Promise<NamedPage<TagsForNameSuccess>>;
 }
 
-export type LinkGraph = ReturnType<LinkGraphIndex['getLinkGraph']>;
+export interface LinkGraph {
+  readonly nodes: GraphNode[];
+  readonly links: { source: string; target: string }[];
+  readonly truncated: boolean;
+}
 
 export interface LinkGraphIndexPort {
   readonly hasBacklinks?: (documentName: string) => Promise<boolean | undefined>;
@@ -376,14 +379,14 @@ export function createLinkGraphReads(deps: LinkGraphReadDeps): LinkGraphReads {
 
     graph: (focus) =>
       fromIndex(async (index) => {
-        const { nodes, links } =
+        const { nodes, links, truncated } =
           focus.documentPath === undefined
             ? await index.getLinkGraph()
             : await index.getLinkGraphNeighborhood(safePath(focus.documentPath), focus.degrees);
         return {
           nodes: nodes.map(graphNode),
           links: links.map((link) => ({ from: link.source, to: link.target })),
-          truncated: false,
+          truncated,
         };
       }),
 
