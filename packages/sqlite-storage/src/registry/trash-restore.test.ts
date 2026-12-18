@@ -116,10 +116,10 @@ test('a page whose name was taken comes back as the first free numbered name', a
   await deletePage(storedDocumentPath('plan.md'));
   const entryId = await trashOnly();
   await page(storedDocumentPath('plan.md'));
-  await page(storedDocumentPath('plan-1.mdx'));
+  await page(storedDocumentPath('plan-1.md'));
 
   expect(await restore(entryId)).toMatchObject({ ok: true, restoredPath: 'plan-2.md' });
-  expect([...registry.list()].sort()).toEqual(['plan-1.mdx', 'plan-2.md', 'plan.md']);
+  expect([...registry.list()].sort()).toEqual(['plan-1.md', 'plan-2.md', 'plan.md']);
 });
 
 test('a page comes back numbered when a folder holds its file name', async () => {

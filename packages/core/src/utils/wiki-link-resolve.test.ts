@@ -14,6 +14,7 @@ import {
   resolveWikiLinkTarget,
   resolveWikiLinkTargetPath,
   type WikiLinkLookupIndex,
+  wikiLinkTargetForPage,
 } from './wiki-link-resolve.ts';
 
 const PAGES = [
@@ -232,8 +233,8 @@ describe('indexed asset target keys', () => {
 describe('derived index construction', () => {
   test('slug collisions choose the code-unit minimum regardless of inventory order', () => {
     for (const order of [
-      ['a/b', 'a-b'],
-      ['a-b', 'a/b'],
+      ['a/b.md', 'a-b.md'],
+      ['a-b.md', 'a/b.md'],
     ]) {
       const pages = new Set(order);
       const index: WikiLinkLookupIndex = {
@@ -241,12 +242,13 @@ describe('derived index construction', () => {
         pagesBySlug: buildPagesBySlugIndex(pages, toWikiLinkSlug),
         pagesByBasename: buildPagesByBasenameIndex(pages, toWikiLinkSlug),
       };
-      expect(index.pagesBySlug.get('a-b')).toBe('a-b');
+      expect(index.pagesBySlug.get('a-b')).toBe('a-b.md');
       for (const input of [pages, index]) {
-        for (const spelling of ['A B', 'A B.md', 'A B.mdx']) {
-          expect(resolveWikiLinkTargetPath(spelling, input)).toBe('a-b');
+        for (const spelling of ['A B', 'A B.md']) {
+          expect(resolveWikiLinkTargetPath(spelling, input)).toBe('a-b.md');
         }
-        expect(resolveWikiLinkTargetPath('a/b', input)).toBe('a/b');
+        expect(resolveWikiLinkTargetPath('A B.mdx', input)).toBeUndefined();
+        expect(resolveWikiLinkTargetPath('a/b', input)).toBe('a/b.md');
       }
     }
   });
@@ -510,9 +512,17 @@ describe('explicit Markdown suffix precedence', () => {
     ['x.md.md', ['x.md'], undefined],
     ['notes/beta.md', ['notes/beta.md', 'notes/beta-md.md'], 'notes/beta.md'],
     ['notes/beta.md', ['Notes/Beta.md', 'notes/beta-md.md'], 'Notes/Beta.md'],
-    ['Beta Guide.MDX', ['notes/Beta Guide.md', 'beta-guide-mdx.md'], 'notes/Beta Guide.md'],
+    ['Beta Guide.MDX', ['notes/Beta Guide.md', 'beta-guide-mdx.md'], 'beta-guide-mdx.md'],
+    ['Beta Guide.MDX', ['notes/Beta Guide.md', 'notes/Beta Guide.mdx'], 'notes/Beta Guide.mdx'],
+    ['guides/setup.md', ['guides/setup.mdx'], undefined],
+    ['plan', ['plan.md', 'plan.mdx'], 'plan.md'],
+    ['plan.md', ['plan.md', 'plan.mdx'], 'plan.md'],
+    ['plan.mdx', ['plan.md', 'plan.mdx'], 'plan.mdx'],
+    ['README', ['README', 'README.md'], 'README'],
+    ['README.md', ['README', 'README.md'], 'README.md'],
+    ['README.md', ['README'], undefined],
     ['reports.md', ['reports/index.md', 'reports-md.md'], 'reports/index.md'],
-    ['reports.mdx', ['reports/reports.md', 'reports-mdx.md'], 'reports/reports.md'],
+    ['reports.mdx', ['reports/reports.md', 'reports-mdx.md'], 'reports-mdx.md'],
     ['beta.md', ['notes/beta.md', 'beta-md.md'], 'notes/beta.md'],
     ['notes/beta.md', ['notes/beta-md.md'], 'notes/beta-md.md'],
     ['beta.md', ['notes/beta-md.md'], 'notes/beta-md.md'],
@@ -533,6 +543,38 @@ describe('explicit Markdown suffix precedence', () => {
       }
     },
   );
+  test.each(['missing', 'missing.md'])(
+    '%s finds no page in another folder when the index carries no name-only lookups',
+    (target) => {
+      const pages = new Set(['elsewhere/missing.md']);
+      const index: WikiLinkLookupIndex = { pages, pagesBySlug: new Map() };
+      expect(resolveWikiLinkTargetPath(target, index)).toBeUndefined();
+    },
+  );
+  test.each(['team alpha/reports', 'team alpha/reports.md'])(
+    '%s finds no folder note the index leaves out of its slug lookups',
+    (target) => {
+      const pages = new Set(['team-alpha/reports/index.md']);
+      const index: WikiLinkLookupIndex = { pages, pagesBySlug: new Map() };
+      expect(resolveWikiLinkTargetPath(target, index)).toBeUndefined();
+    },
+  );
+  test('wikiLinkTargetForPage keeps the extension only when a same-stem sibling exists', () => {
+    expect(wikiLinkTargetForPage('guides/plan.md', ['guides/plan.md'])).toBe('guides/plan');
+    expect(wikiLinkTargetForPage('guides/plan.md', ['guides/plan.md', 'guides/plan.mdx'])).toBe(
+      'guides/plan.md',
+    );
+    expect(wikiLinkTargetForPage('guides/plan.mdx', ['guides/plan.md', 'guides/plan.mdx'])).toBe(
+      'guides/plan.mdx',
+    );
+    expect(wikiLinkTargetForPage('README.md', ['README', 'README.md'])).toBe('README.md');
+    expect(wikiLinkTargetForPage('README', ['README', 'README.md'])).toBe('README');
+  });
+  test('wikiLinkTargetForPage keeps the extension when the shortened target is another page', () => {
+    expect(wikiLinkTargetForPage('plan.md.mdx', ['plan.md', 'plan.md.mdx'])).toBe('plan.md.mdx');
+    expect(wikiLinkTargetForPage('x.md.md', ['x.md', 'x.md.md'])).toBe('x.md.md');
+    expect(wikiLinkTargetForPage('plan.md.mdx', ['plan.md.mdx'])).toBe('plan.md');
+  });
 });
 
 describe('canonically equivalent spellings', () => {
@@ -551,12 +593,13 @@ describe('canonically equivalent spellings', () => {
   }
 
   test('identity beats the slug bucket: an NFC target lands on the NFD page, not its accent-stripped sibling', () => {
-    const lookup = indexOver([RENE_NFD, 'People/Rene']);
-    expect(lookup.pagesBySlug.get(toWikiLinkSlug(RENE_NFC))).toBe('People/Rene');
-    expect(resolveWikiLinkTargetPath(RENE_NFC, lookup)).toBe(RENE_NFD);
-    expect(resolveWikiLinkTargetPath(`${RENE_NFC}.md`, lookup)).toBe(RENE_NFD);
-    expect(resolveWikiLinkTargetPath(RENE_NFD, lookup)).toBe(RENE_NFD);
-    expect(resolveWikiLinkTargetPath('People/Rene', lookup)).toBe('People/Rene');
+    const lookup = indexOver([`${RENE_NFD}.md`, 'People/Rene.md']);
+    expect(lookup.pagesBySlug.get(toWikiLinkSlug(RENE_NFC))).toBe('People/Rene.md');
+    expect(resolveWikiLinkTargetPath(RENE_NFC, lookup)).toBe(`${RENE_NFD}.md`);
+    expect(resolveWikiLinkTargetPath(`${RENE_NFC}.md`, lookup)).toBe(`${RENE_NFD}.md`);
+    expect(resolveWikiLinkTargetPath(`${RENE_NFC}.mdx`, lookup)).toBeUndefined();
+    expect(resolveWikiLinkTargetPath(RENE_NFD, lookup)).toBe(`${RENE_NFD}.md`);
+    expect(resolveWikiLinkTargetPath('People/Rene', lookup)).toBe('People/Rene.md');
   });
 
   test('keeps spaces before a Markdown suffix distinct from outer padding and plain siblings', () => {
@@ -564,7 +607,7 @@ describe('canonically equivalent spellings', () => {
     for (const input of [lookup.pages, lookup]) {
       expect(resolveWikiLinkTargetPath(' planning ', input)).toBe('planning.md');
       expect(resolveWikiLinkTargetPath(' planning .md ', input)).toBe('planning .md');
-      expect(resolveWikiLinkTargetPath('planning .mdx', input)).toBe('planning .md');
+      expect(resolveWikiLinkTargetPath('planning .mdx', input)).toBeUndefined();
     }
   });
 

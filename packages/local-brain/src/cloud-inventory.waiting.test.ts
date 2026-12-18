@@ -387,21 +387,22 @@ test('an edit saved to a file while the app was closed, on a page with no hold, 
 });
 
 test('a page whose own file matches its text gets no hold beside an outside file whose name clashes with it, and the outside file is what waits, in the review as in the move, with nothing blocked', async () => {
-  for (const name of ['note', 'kept']) await writeFile(join(folder, `${name}.md`), LONG(name));
+  const dotless = '\u0131.md';
+  for (const name of ['i', 'kept']) await writeFile(join(folder, `${name}.md`), LONG(name));
   await settleOnce();
-  await writeFile(join(folder, 'NOTE.mdx'), '# Outside\n');
+  await writeFile(join(folder, dotless), '# Outside\n');
   const disk = await folderBytes();
 
   const reviewed = await review();
   const moved = await move();
 
-  const waiting = [{ cause: 'refused-name', paths: ['NOTE.mdx'] }];
+  const waiting = [{ cause: 'refused-name', paths: [dotless] }];
   expect(reviewed.blockers).toEqual([]);
   expect(reviewed.waiting).toEqual(waiting);
   expect(moved.waiting).toEqual(waiting);
   expect(seedsOf(moved)).toEqual([
+    { relPath: 'i.md', base: LONG('i') },
     { relPath: 'kept.md', base: LONG('kept') },
-    { relPath: 'note.md', base: LONG('note') },
   ]);
   expect(await folderBytes()).toEqual(disk);
 });
@@ -418,14 +419,14 @@ test.skipIf(CASE_INSENSITIVE_TMP)(
     await writeFile(join(folder, 'photo.png'), 'two');
     await mkdir(join(folder, 'notes'));
     await writeFile(join(folder, 'notes', 'pic.png'), 'three');
-    await writeFile(join(folder, 'NOTE.mdx'), '# Outside\n');
+    await writeFile(join(folder, 'NOTE.md'), '# Outside\n');
 
     const reviewed = await review();
 
     expect(reviewed.blockers).toEqual([
       { reason: 'name-collision', items: ['Notes', 'Photo.png', 'notes', 'photo.png'] },
     ]);
-    expect(reviewed.waiting).toEqual([{ cause: 'refused-name', paths: ['NOTE.mdx'] }]);
+    expect(reviewed.waiting).toEqual([{ cause: 'refused-name', paths: ['NOTE.md'] }]);
   },
 );
 
@@ -876,9 +877,16 @@ test('a held text page keeps its hold, saved text and history through the move w
   expect(seedsOf(moved)).toEqual([
     { relPath: 'kept.md', base: LONG('kept') },
     { relPath: 'tool.py', base: saved['tool.py']?.text, hold: 'file-changed' },
+    { relPath: 'tool.py.md', base: '# Tool\n\nA page written beside the held text file.\n' },
   ]);
   expect(moved.waiting).toEqual([{ cause: 'file-changed', paths: ['tool.py'] }]);
-  expect(await savedPages()).toEqual(saved);
+  expect(await savedPages()).toEqual({
+    ...saved,
+    'tool.py.md': {
+      text: '# Tool\n\nA page written beside the held text file.\n',
+      updates: expect.any(Number),
+    },
+  });
   expect(await folderBytes()).toEqual(disk);
 });
 

@@ -39,6 +39,7 @@ import type { RebuildGuard } from '../../persistence/rebuild-guard.ts';
 import { readStoredHeadInTransaction } from '../../persistence/stored-head-read.ts';
 import { type AssetRecordRef, assetStoredLeafOf } from '../asset-records.ts';
 import type { AssetRowInput, FolderRowInput } from '../namespace-replica.ts';
+import { type CommentMentionChange, commentMentionRetarget } from './comment-mentions.ts';
 import { sqlFolderPathIfRooted, sqlPathUnderIfRooted } from './folder-path.ts';
 import { docFileSuffix } from './names.ts';
 
@@ -1840,14 +1841,16 @@ export function sqlDeleteSymlink(
 export function sqlRewriteCommentFileLinks(
   ctx: CatalogContext,
   conn: BrainTransaction,
-  renames: ReadonlyMap<string, string>,
+  change: CommentMentionChange,
 ): void {
+  const retarget = commentMentionRetarget(conn, change);
+  if (retarget === undefined) return;
   const messages = conn.query<{ messageId: string; body: string }>(
     'SELECT m.message_id AS messageId, m.body FROM comment_messages m JOIN comment_threads t ON t.thread_id = m.thread_id JOIN docs d ON d.doc_id = t.doc_id WHERE d.brain_id = ? AND m.deleted_at IS NULL AND t.deleted_at IS NULL',
     [ctx.brainId],
   );
   for (const message of messages.rows) {
-    const body = rewriteCommentFileLinks(message.body, renames);
+    const body = rewriteCommentFileLinks(message.body, retarget);
     if (body !== message.body)
       conn.query(
         `UPDATE comment_messages SET body = ?, ${PRESERVE_ORIGINAL_BODY_HASH} WHERE message_id = ?`,

@@ -72,7 +72,7 @@ describe('computeLinkResolutionState', () => {
 
   test('root-absolute doc href with cache, target exists → resolved', () => {
     expect(
-      computeLinkResolutionState('/docs/page.md', 'README', makeCache({ pages: ['docs/page'] })),
+      computeLinkResolutionState('/docs/page.md', 'README', makeCache({ pages: ['docs/page.md'] })),
     ).toBe('resolved');
   });
 
@@ -89,12 +89,12 @@ describe('computeLinkResolutionState', () => {
   });
 
   test('doc href with cache, target exists → resolved', () => {
-    const cache = makeCache({ pages: ['OTHER'] });
+    const cache = makeCache({ pages: ['OTHER.md'] });
     expect(computeLinkResolutionState('./OTHER.md', 'README', cache)).toBe('resolved');
   });
 
   test('doc href with cache, target missing → unresolved', () => {
-    const cache = makeCache({ pages: ['OTHER'] });
+    const cache = makeCache({ pages: ['OTHER.md'] });
     expect(computeLinkResolutionState('./NONEXISTENT.md', 'README', cache)).toBe('unresolved');
     expect(computeLinkResolutionState('./bug-reports/alex/test/foo', 'README', cache)).toBe(
       'unresolved',
@@ -132,7 +132,7 @@ describe('computeLinkResolutionState', () => {
   });
 
   test('a document href spelled in NFC resolves to the NFD page', () => {
-    const cache = makeCache({ pages: ['people/Rene\u0301'], folderPaths: ['people'] });
+    const cache = makeCache({ pages: ['people/Rene\u0301.md'], folderPaths: ['people'] });
     expect(computeLinkResolutionState('./people/Ren\u00e9.md', 'README', cache)).toBe('resolved');
     expect(computeLinkResolutionState('./people/Ren\u00e9', 'README', cache)).toBe('resolved');
   });
@@ -218,12 +218,12 @@ describe('computeLinkResolutionState', () => {
   });
 
   test('relative href normalization matches classifyMarkdownHref', () => {
-    const cache = makeCache({ pages: ['topic/page'] });
+    const cache = makeCache({ pages: ['topic/page.md'] });
     expect(computeLinkResolutionState('./page.md', 'topic/other', cache)).toBe('resolved');
   });
 
   test('deterministic — repeated calls with same inputs produce same output', () => {
-    const cache = makeCache({ pages: ['A'] });
+    const cache = makeCache({ pages: ['A.md'] });
     const first = computeLinkResolutionState('./A.md', 'README', cache);
     const second = computeLinkResolutionState('./A.md', 'README', cache);
     const third = computeLinkResolutionState('./A.md', 'README', cache);
@@ -235,7 +235,7 @@ describe('computeLinkResolutionState', () => {
 
 describe('computeLinkResolutionAttrs', () => {
   test('returns data-resolution-state attr for valid href', () => {
-    const cache = makeCache({ pages: ['OTHER'] });
+    const cache = makeCache({ pages: ['OTHER.md'] });
     const mark = makeMarkInfo({ href: './OTHER.md' });
     const result = computeLinkResolutionAttrs(mark, cache, 'README');
     expect(result).toEqual({ 'data-resolution-state': 'resolved' });
@@ -358,7 +358,7 @@ describe('computeLinkResolutionAttrs', () => {
   });
 
   test('plain link mark (sourceForm=null) still gets decoration', () => {
-    const cache = makeCache({ pages: ['OTHER'] });
+    const cache = makeCache({ pages: ['OTHER.md'] });
     const mark = makeMarkInfo({ href: './OTHER.md', sourceForm: null });
     expect(computeLinkResolutionAttrs(mark, cache, 'README')).toEqual({
       'data-resolution-state': 'resolved',
@@ -373,7 +373,7 @@ describe('makeLinkResolutionAttrsComputer', () => {
   });
 
   test('bound computer delegates to computeLinkResolutionAttrs with captured documentPath', () => {
-    const cache = makeCache({ pages: ['my-doc/child'] });
+    const cache = makeCache({ pages: ['my-doc/child.md'] });
     const computer = makeLinkResolutionAttrsComputer('my-doc/parent');
     const mark = makeMarkInfo({ href: './child.md' });
     expect(computer(mark, cache)).toEqual({ 'data-resolution-state': 'resolved' });
@@ -390,10 +390,12 @@ describe('makeLinkResolutionAttrsComputer', () => {
     expect(computer(makeMarkInfo({ href: './X.md' }), null)).toEqual({
       'data-resolution-state': 'loading',
     });
-    expect(computer(makeMarkInfo({ href: './X.md' }), makeCache({ pages: ['X'] }))).toEqual({
+    expect(computer(makeMarkInfo({ href: './X.md' }), makeCache({ pages: ['X.md'] }))).toEqual({
       'data-resolution-state': 'resolved',
     });
-    expect(computer(makeMarkInfo({ href: './MISSING.md' }), makeCache({ pages: ['X'] }))).toEqual({
+    expect(
+      computer(makeMarkInfo({ href: './MISSING.md' }), makeCache({ pages: ['X.md'] })),
+    ).toEqual({
       'data-resolution-state': 'unresolved',
     });
   });
@@ -412,8 +414,8 @@ describe('makeLinkResolutionAttrsComputer', () => {
 });
 
 describe('skill-internal relative links', () => {
-  const SKILL_DOC = '.agents/skills/bake-lume-golden/SKILL';
-  const REF = '.agents/skills/bake-lume-golden/references/per-layer-diagnosis';
+  const SKILL_DOC = '.agents/skills/bake-lume-golden/SKILL.md';
+  const REF = '.agents/skills/bake-lume-golden/references/per-layer-diagnosis.md';
 
   test("a skill's own references/ link resolves against the page cache", () => {
     const cache = makeCache({

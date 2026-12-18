@@ -1583,6 +1583,41 @@ describe('pages that link to a page that became a text document', () => {
     ).toBe('[c](../skills/t/README.md) [t](../skills/s/README.txt)\n');
   });
 
+  test('a renamed text document leaves links to the same-stem page beside it alone', () => {
+    const rewrite = referenceRewriter(
+      createWikiRenameContext(
+        ['notes/README', 'notes/README.md', 'notes/home.md'],
+        new Map([['notes/README', 'notes/notes.txt']]),
+      ),
+      [],
+      [],
+      [],
+      new Set(['notes/README']),
+    );
+
+    expect(
+      rewrite('[g](README.md) [[README.md]] [t](README)\n', 'notes/home.md', 'notes/home.md')
+        .markdown,
+    ).toBe('[g](README.md) [[README.md]] [t](notes.txt)\n');
+  });
+
+  test('a renamed text document leaves links to a case-variant same-stem page beside it alone', () => {
+    const rewrite = referenceRewriter(
+      createWikiRenameContext(
+        ['notes/README', 'notes/Readme.md', 'notes/home.md'],
+        new Map([['notes/README', 'notes/notes.txt']]),
+      ),
+      [],
+      [],
+      [],
+      new Set(['notes/README']),
+    );
+
+    expect(
+      rewrite('[[notes/README.md]] [t](README)\n', 'notes/home.md', 'notes/home.md').markdown,
+    ).toBe('[[notes/README.md]] [t](notes.txt)\n');
+  });
+
   test('a rename from a page to a text document rewrites the links that named the page', async () => {
     const { deps, commits } = storeDeps({
       pages: { 'notes/home.md': '[n](page.md) [[page]]\n' },

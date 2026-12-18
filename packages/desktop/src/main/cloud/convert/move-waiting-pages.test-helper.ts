@@ -305,7 +305,7 @@ export interface HeldPagesSpec {
   readonly count: number;
 }
 
-const keptPagePath = (index: number) => `kept/page-${numbered(index)}.md`;
+const keptPagePath = (index: number) => `kept/item-${numbered(index)}.md`;
 
 export const editedOfflineText = (index: number) => `# Page ${numbered(index)}\n`;
 
@@ -349,7 +349,7 @@ async function changeKeptPageOffline(
       return;
     case 'name-clash-outside':
       await writeFile(
-        join(sandbox.folder, `kept/PAGE-${numbered(index)}.mdx`),
+        join(sandbox.folder, `kept/\u0131tem-${numbered(index)}.md`),
         `# Outside ${numbered(index)}\n`,
       );
       return;

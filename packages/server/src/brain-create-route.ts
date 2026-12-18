@@ -19,7 +19,7 @@ import type { DocRegistry } from './storage/providers.ts';
 
 type CatalogPaths = Partial<Pick<DocRegistry, 'resolvePath' | 'pathForId'>>;
 
-export type CatalogRouteScope = Required<Pick<RouteScope, 'isSkillFolderFile' | 'pageExists'>>;
+export type CatalogRouteScope = Required<Pick<RouteScope, 'isSkillFolderFile'>>;
 
 function livePaths(registry: CatalogPaths): LiveDocumentPaths<DocId> {
   return {
@@ -39,7 +39,7 @@ export function skillFolderFiles(registry: CatalogPaths): (relPath: string) => b
 }
 
 export function catalogRouteScope(registry: CatalogPaths): CatalogRouteScope {
-  return { isSkillFolderFile: skillFolderFiles(registry), pageExists: documentAt(registry) };
+  return { isSkillFolderFile: skillFolderFiles(registry) };
 }
 
 export function createsStoredFile(
@@ -59,11 +59,7 @@ export function createsStoredFile(
   return verdict.route !== 'page';
 }
 
-export type CreateFileRefusal =
-  | 'not-a-document'
-  | 'over-edit-limit'
-  | 'page-collision'
-  | 'kept-as-file';
+export type CreateFileRefusal = 'not-a-document' | 'over-edit-limit' | 'kept-as-file';
 
 export function createFileRefusal(
   path: string,
@@ -76,8 +72,6 @@ export function createFileRefusal(
     routedBytes(path, new TextEncoder().encode(content)),
     { ...NAME_ONLY_SCOPE, ...scope },
   );
-  if (verdict.route === 'file' && verdict.storedFileReason === 'page_collision')
-    return 'page-collision';
   return verdict.route === 'file' && verdict.storedFileReason === 'over_edit_limit'
     ? 'over-edit-limit'
     : 'kept-as-file';

@@ -704,35 +704,6 @@ export function retireLocalFile(
   });
 }
 
-export async function releaseLocalTextDocument(
-  storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>,
-  binding: LocalNamespaceBinding,
-  mapping: { readonly doc_id: string; readonly rel_path: string },
-): Promise<DocLifetime | false> {
-  const docId = parseDocId(mapping.doc_id);
-  const path = storage.docRegistry.pathForId(docId);
-  if (path === undefined || path !== mapping.rel_path) return false;
-  return storage.docRegistry.runExecCommit<DocLifetime | false>(
-    async (plan) => {
-      if (!plan.ok) return false;
-      const released = await storage.transactCanonical((tx): DocLifetime | false => {
-        assertBinding(tx, binding);
-        const base = CustodyStore.fromTransaction(tx).readBase({
-          workspaceId: workspace(binding),
-          docId: mapping.doc_id,
-        });
-        const head = liveLogHead(tx, docId);
-        if (!base || !head) return false;
-        commitLocalRemoval(tx, plan, binding, mapping, base.baseBytes);
-        return { docId, epoch: head.epoch };
-      });
-      if (released) plan.settle();
-      return released;
-    },
-    { ...request(binding), deletes: 'none', deletedDocs: [path] },
-  );
-}
-
 function adoptLocalRename(
   storage: Pick<BrainStorageBundle, 'transactCanonical'>,
   binding: LocalNamespaceBinding,

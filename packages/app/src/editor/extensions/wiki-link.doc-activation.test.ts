@@ -128,7 +128,7 @@ describe('WYSIWYG wiki-link activation', () => {
 describe('WYSIWYG activation preserves Markdown target identity', () => {
   test.each([
     ['notes/beta.md', ['notes/beta.md', 'notes/beta-md.md'], 'notes/beta.md'],
-    ['NOTES/BETA.MDX', ['notes/beta.md', 'notes/beta-mdx.md'], 'notes/beta.md'],
+    ['NOTES/BETA.MDX', ['notes/beta.md', 'notes/beta.mdx', 'notes/beta-mdx.md'], 'notes/beta.mdx'],
     ['beta.md', ['notes/beta.md', 'beta-md.md'], 'notes/beta.md'],
     ['x.md', ['x.md', 'x.md.md'], 'x.md'],
     ['x.md.md', ['x.md', 'x.md.md'], 'x.md.md'],

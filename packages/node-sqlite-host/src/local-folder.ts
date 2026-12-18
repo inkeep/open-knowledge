@@ -794,7 +794,6 @@ async function openLocalFolderBrain(
           isTextDocumentName(name) &&
           local.storage.docRegistry.resolveAssetPath(name) !== undefined,
       },
-      releaseTextSibling: (pagePath) => local.files.releaseTextSiblingOf(pagePath),
       findSymlink,
       admitContentPath,
       hostDocuments: externalSkills,

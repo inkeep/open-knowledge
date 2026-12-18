@@ -81,8 +81,11 @@ test('local combined inventory and default listing preserve a document beside it
     ).toBe('markdown');
     const registry = server.localBrain.storage.docRegistry;
     await expect
-      .poll(() => registry.resolveAssetPath('real.csv'), { timeout: 20_000, interval: 50 })
-      .toMatchObject({ path: 'real.csv' });
+      .poll(() => registry.idForPath(storedDocumentPath('real.csv')), {
+        timeout: 20_000,
+        interval: 50,
+      })
+      .toBeDefined();
     const base = server.url;
     const documentResponse = await fetch(
       `${base}/v1/brains/local/documents/content?path=real.csv.md`,
@@ -92,7 +95,7 @@ test('local combined inventory and default listing preserve a document beside it
     expect(await documentResponse.json()).toMatchObject({ content: '# Canonical ambertext\n' });
     const { items: listed } = await fetchBrainListing(base);
     expect(listedEntries(listed)).toEqual(
-      expect.arrayContaining(['document:real.csv.md', 'asset:real.csv']),
+      expect.arrayContaining(['document:real.csv.md', 'document:real.csv']),
     );
     expect(
       server.localBrain.storage.docRegistry.lookupForLoad(storedDocumentPath('real.csv.md'))?.id,
@@ -142,7 +145,7 @@ async function withLocalFixture(
   }
 }
 
-test('the local files listing retains an asset beside a document with equal logical spelling', async () => {
+test('the local files listing keeps a text document beside the page of its name', async () => {
   await withLocalFixture(async (server) => {
     const { items: documents } = await fetchBrainListing(server.url, { recursive: false });
     expect(listedEntries(documents)).toContain('document:real.csv.md');
@@ -150,12 +153,14 @@ test('the local files listing retains an asset beside a document with equal logi
       listedEntries(documents).filter((entry) => entry.endsWith(':separate-quartz.csv')),
     ).toEqual(['document:separate-quartz.csv']);
     expect(documents).toEqual(
-      expect.arrayContaining([expect.objectContaining({ kind: 'asset', path: 'real.csv' })]),
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'document', path: 'real.csv', documentType: 'text' }),
+      ]),
     );
   });
 });
 
-test('a text-only document keeps its suffix collision policy and follows its file', async () => {
+test('a text-only document follows its file', async () => {
   await withLocalFixture(async (server, folder) => {
     const storage = server.localBrain.storage;
     const identity = storage.docRegistry.idForPath(storedDocumentPath('raw.txt'));
@@ -183,16 +188,6 @@ test('a text-only document keeps its suffix collision policy and follows its fil
         ),
     ).toEqual(['document:raw.txt:text']);
 
-    expect(
-      await storage.docRegistry.create(storedDocumentPath('raw.txt.md'), {
-        actor: 'file-system',
-        session: 'raw-control',
-        summary: undefined,
-      }),
-    ).toEqual({
-      ok: false,
-      reason: 'name-collision',
-    });
     await rm(join(folder, 'raw.txt'));
     const deliveries = callbacks.get(folder);
     expect(deliveries).toHaveLength(1);
@@ -285,7 +280,7 @@ test('local search includes an admitted watched file beside stored document cont
   });
 });
 
-test('local search retains a page and file with equal logical spelling', async () => {
+test('local search finds a page and the text document of its name', async () => {
   await withLocalFixture(async (server) => {
     const omnibar = async () => {
       const response = await searchLocal(server.url, 'real.csv', 'omnibar');
@@ -297,7 +292,7 @@ test('local search retains a page and file with equal logical spelling', async (
     };
     await expect
       .poll(omnibar, { timeout: 20_000, interval: 50 })
-      .toEqual(expect.arrayContaining(['document:real.csv.md', 'asset:real.csv']));
+      .toEqual(expect.arrayContaining(['document:real.csv.md', 'document:real.csv']));
   });
 });
 

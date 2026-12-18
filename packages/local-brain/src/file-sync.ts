@@ -8,7 +8,6 @@ import {
   foldCase,
   isReservedBrainStatePath,
   LINKABLE_ASSET_EXTENSIONS,
-  textSiblingOfPage,
 } from '@inkeep/openknowledge-core';
 import type { HostNameRules, LocalDiskNameHazard } from '@inkeep/openknowledge-core/asset-naming';
 import { GIT_INDEX_LOCK } from '@inkeep/openknowledge-core/git-repository';
@@ -133,7 +132,6 @@ import {
   settledRead,
   UNCHANGED_SETTLE_NS,
   type UnchangedLocalFile,
-  yieldsToPageSibling,
 } from './inventory.ts';
 import { importLocalLinks } from './local-links.ts';
 import { type RewriteMovedReferences, UnrewrittenMoves } from './moved-references.ts';
@@ -146,7 +144,6 @@ import {
   deleteLocalFile,
   type LocalFileCreateClaim,
   type LocalNamespaceBinding,
-  releaseLocalTextDocument,
   renameLocalFile,
   renameLocalFolder,
   retireLocalFile,
@@ -245,7 +242,6 @@ export interface LocalFileSyncPass {
   readonly unreadable?: readonly string[];
   readonly heldNames?: readonly HeldName[];
   readonly refusedLinks?: readonly string[];
-  readonly shadowed: readonly string[];
   readonly projection: ProjectionPass;
   readonly fenced?: { readonly reasons: readonly string[] };
   readonly pendingRetirements?: PendingResidentRetirements;
@@ -694,7 +690,6 @@ export class LocalFileSync {
   #classifyAwaitingAdmission: (() => void) | undefined;
   readonly #ingested = new Map<string, string>();
   readonly #ingestedRemovals = new Set<string>();
-  readonly #reportedShadowed = new Set<string>();
   #leftLive = new Set<string>();
   #lastPass: LocalFileSyncPass | undefined;
   #tail: Promise<unknown> = Promise.resolve();
@@ -1166,7 +1161,6 @@ export class LocalFileSync {
       accepted: 0,
       conflicts: [],
       namespaceChanges: [],
-      shadowed: last.shadowed,
       projection,
       ...(pendingRetirements === undefined ? {} : { pendingRetirements }),
     };
@@ -1690,7 +1684,7 @@ export class LocalFileSync {
               )) === id,
           },
         ))
-          if (file.relPath === target && !file.shadowed) current = file;
+          if (file.relPath === target) current = file;
         return current ?? 'absent';
       } catch (error) {
         if (!(error instanceof InventoryChangedError)) throw error;
@@ -2105,54 +2099,6 @@ export class LocalFileSync {
     );
   }
 
-  releaseTextSiblingOf(pagePath: string): Promise<boolean> {
-    if (this.#closed) return Promise.reject(new LocalFileSyncClosedError());
-    return this.#serial(() => this.#releaseTextSiblingOf(pagePath));
-  }
-
-  async #releaseTextSiblingOf(pagePath: string): Promise<boolean> {
-    const textPath = textSiblingOfPage(pagePath);
-    if (textPath === undefined) return false;
-    const { db, bindingId } = this.#options;
-    const binding = (
-      await db.query<{ generation: string; binding_epoch: number; brain_id: string }>(
-        "SELECT generation, binding_epoch, brain_id FROM local_projection_bindings WHERE binding_id = ? AND state = 'active'",
-        [bindingId],
-      )
-    ).rows[0];
-    if (!binding) throw new Error('Local file sync binding is not active');
-    const mapping = (
-      await db.query<{ doc_id: string; rel_path: string }>(
-        'SELECT m.doc_id, m.rel_path FROM doc_mapping m JOIN docs d ON d.doc_id = m.doc_id WHERE m.workspace_id = ? AND m.rel_path = ? AND d.deleted_at IS NULL',
-        [`${bindingId}:${binding.generation}:${binding.binding_epoch}`, textPath],
-      )
-    ).rows[0];
-    if (mapping === undefined) return false;
-    return this.#releaseTextDocument(
-      {
-        bindingId,
-        generation: binding.generation,
-        bindingEpoch: binding.binding_epoch,
-        projectId: binding.brain_id,
-        ...this.#writerField(),
-      },
-      mapping,
-    );
-  }
-
-  async #releaseTextDocument(
-    binding: LocalNamespaceBinding,
-    mapping: { readonly doc_id: string; readonly rel_path: string },
-  ): Promise<boolean> {
-    const released = await releaseLocalTextDocument(this.#options.storage, binding, mapping);
-    if (released === false) return false;
-    this.#unchanged.delete(mapping.rel_path);
-    const textPath = documentPathOfFile(mapping.rel_path);
-    this.#options.onNamespaceChange?.({ kind: 'deleted', path: textPath });
-    await retireResident(this.#options, textPath, { status: 'deleted-upstream' }, released);
-    return true;
-  }
-
   async flushDocument(documentPath: DocumentPath): Promise<void> {
     const id = this.#options.storage.docRegistry.idForPath(documentPath);
     if (id === undefined) throw new Error('Cannot publish a document absent from SQLite');
@@ -2520,15 +2466,6 @@ export class LocalFileSync {
       : { retired: this.#drainedRetirements, blocked: snapshot.blocked };
   }
 
-  #reportShadowed(relPath: string, ownerPath: string): void {
-    if (this.#reportedShadowed.has(relPath)) return;
-    this.#reportedShadowed.add(relPath);
-    log.warn(
-      { effective: ownerPath, shadowed: relPath, outcome: 'shadowed-sibling' },
-      `"${ownerPath}" and "${relPath}" are both on disk; "${ownerPath}" wins. Rename or delete one to disambiguate.`,
-    );
-  }
-
   #reportHeldNames(
     held: ReadonlyMap<string, HeldName>,
     unreadable: readonly HeldEntryUnreadable[],
@@ -2795,7 +2732,7 @@ export class LocalFileSync {
         if (
           removing.has(relPath) ||
           (mapping === undefined
-            ? storage.docRegistry.stemHolder(relPath) === undefined
+            ? storage.docRegistry.idForPath(documentPathOfFile(relPath)) === undefined
             : mapping.deleted_at !== null)
         )
           ownRemovals.add(relPath);
@@ -2831,7 +2768,6 @@ export class LocalFileSync {
     };
     const seen = new Set<string>();
     const namespaceChanges: string[] = [];
-    const shadowed: string[] = [];
     const conflicts: string[] = [];
     let accepted = 0;
     const files: ImportedFile[] = [];
@@ -3093,7 +3029,7 @@ export class LocalFileSync {
     const undecodableDocs = new Set<string>();
     const toleratedUndecodable = new Set<string>();
     for (const file of files) {
-      if (reused.has(file) || yieldsToPageSibling(file)) continue;
+      if (reused.has(file)) continue;
       let valid = true;
       try {
         new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(file.bytes);
@@ -3126,8 +3062,6 @@ export class LocalFileSync {
       }
     }
     await yieldIfEventLoopStarved();
-    if (files.some((file) => file.shadowed))
-      files.sort((a, b) => Number(a.shadowed) - Number(b.shadowed));
     for (const file of files) {
       seen.add(file.relPath);
       this.#ingestedRemovals.delete(file.relPath);
@@ -3136,24 +3070,11 @@ export class LocalFileSync {
     const renamed = new Set<string>();
     const unplaced = new Set<string>();
     const releasedOnDisk = new Set<string>();
-    const yielding = new Set<string>();
     const claimed: ClaimedLocalFile[] = [];
     const claim = (relPath: string, guard: ClaimedLocalFile['guard']): void => {
       claimed.push({ relPath, guard });
       log.debug({ guard }, 'File sync deferred a file the store changed during the pass');
     };
-    for (const file of files) {
-      if (!yieldsToPageSibling(file)) continue;
-      const mapping = byPath.get(file.relPath);
-      if (mapping === undefined || mapping.deleted_at !== null) continue;
-      if (this.#options.holdDocument?.(mapping.doc_id) === true) {
-        yielding.add(file.relPath);
-        continue;
-      }
-      guard();
-      if (await this.#releaseTextDocument(namespaceBinding, mapping)) accepted++;
-      else yielding.add(file.relPath);
-    }
     for (const path of directories) {
       if (storage.docRegistry.resolveAssetPath(path) === undefined) continue;
       guard();
@@ -3162,19 +3083,13 @@ export class LocalFileSync {
     for (const file of files) {
       const turn = step();
       if (turn !== undefined) await turn;
-      if (yieldsToPageSibling(file)) continue;
-      const displaced = yielding.size === 0 ? undefined : textSiblingOfPage(file.relPath);
-      if (displaced !== undefined && yielding.has(displaced)) {
-        namespaceChanges.push(file.relPath);
-        continue;
-      }
       if (undecodable.has(file.relPath) || toleratedUndecodable.has(file.relPath)) continue;
       const mapping = byPath.get(file.relPath);
       if (!reused.has(file)) guard();
       if (!mapping) {
         const admission = await projector.admitPublicationDestination(
           file,
-          storage.docRegistry.stemHolder(file.relPath),
+          storage.docRegistry.idForPath(documentPathOfFile(file.relPath)),
         );
         if (admission.kind !== 'unrelated') {
           if (admission.kind === 'accounted') settleObserved(file);
@@ -3243,22 +3158,7 @@ export class LocalFileSync {
             continue;
           }
         }
-        const owner = storage.docRegistry.stemHolder(file.relPath);
-        const ownerPath = owner === undefined ? undefined : storage.docRegistry.pathForId(owner);
-        if (ownerPath !== undefined && textSiblingOfPage(ownerPath) === file.relPath) continue;
-        if (owner !== undefined && ownerPath !== undefined && ownerPath !== file.relPath) {
-          await storage.transactCanonical((tx) => {
-            CustodyStore.fromTransaction(tx).captureFile(
-              { workspaceId, docId: `unmapped:${file.namespaceKey}` },
-              file.relPath,
-              file.bytes,
-              'shadowed-sibling',
-            );
-          });
-          shadowed.push(file.relPath);
-          this.#reportShadowed(file.relPath, ownerPath);
-          continue;
-        }
+        const owner = storage.docRegistry.idForPath(documentPathOfFile(file.relPath));
         if (owner !== undefined) {
           const ownerMapping = mappingsByDoc.get(owner);
           if (ownerMapping?.deleted_at === null && ownerMapping.rel_path !== file.relPath) continue;
@@ -3650,8 +3550,6 @@ export class LocalFileSync {
     guard();
     keepNewer.settle();
     const projection = await projector.drain(skip ? { skip } : {});
-    for (const relPath of this.#reportedShadowed)
-      if (!shadowed.includes(relPath)) this.#reportedShadowed.delete(relPath);
     for (const held of projection.heldNames ?? []) {
       const found = heldNames.get(held.relPath);
       if (found === undefined) heldNames.set(held.relPath, held);
@@ -3700,7 +3598,6 @@ export class LocalFileSync {
       ...(this.#refusedLinks.size > 0
         ? { refusedLinks: [...this.#refusedLinks.keys()].sort() }
         : {}),
-      shadowed,
       projection,
       ...(projection.fenced === true ? { fenced: { reasons: [GIT_TRANSITION_FENCE] } } : {}),
       ...(pendingRetirements === undefined ? {} : { pendingRetirements }),
@@ -3833,7 +3730,6 @@ async function nothingOnDisk(path: string): Promise<boolean> {
 
 const LEFT_HELD = {
   accepted: () => false,
-  shadowed: () => false,
   conflicts: (pass, standing) => pass.conflicts.some((docId) => !standing.has(docId)),
   namespaceChanges: (pass) => pass.namespaceChanges.length > 0,
   toleratedNamespaceChanges: (pass) => (pass.toleratedNamespaceChanges?.length ?? 0) > 0,
@@ -3870,7 +3766,6 @@ function stoppedPass(): LocalFileSyncPass {
     accepted: 0,
     conflicts: [],
     namespaceChanges: [],
-    shadowed: [],
     projection: { settled: 0, conflicts: [], stopped: true },
   };
 }
@@ -3883,7 +3778,6 @@ function fencedPass(
     accepted: 0,
     conflicts: [],
     namespaceChanges: [],
-    shadowed: [],
     projection: { settled: 0, conflicts: [] },
     fenced: { reasons },
     ...(pendingRetirements === undefined ? {} : { pendingRetirements }),

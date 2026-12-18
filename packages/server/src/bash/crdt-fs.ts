@@ -22,13 +22,11 @@ import {
   LINK_CANDIDATE_PAGE_CAP,
 } from '@inkeep/openknowledge-core/constants/asset-links';
 import { isReservedCatalogPath } from '@inkeep/openknowledge-core/constants/cc1';
-import { wikiLinkStem } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import {
   growsPastPageLine,
   pageGrowthLimitDetail,
 } from '@inkeep/openknowledge-core/constants/document-open';
 import { isReservedBrainStatePath } from '@inkeep/openknowledge-core/constants/openknowledge-dir';
-import { textSiblingOfPage } from '@inkeep/openknowledge-core/constants/upload';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { type FinalSegment, resolveLinkPath } from '@inkeep/openknowledge-core/link-resolution';
 import {
@@ -383,10 +381,6 @@ function isProtectedPath(path: string): boolean {
 
 function isReservedPath(path: string): boolean {
   return isProtectedPath(path);
-}
-
-function sameStemKey(leaf: string): string {
-  return wikiLinkStem(leaf);
 }
 
 function nameRefusal(path: string, reserved: (path: string) => boolean): RefusalCode | undefined {
@@ -930,7 +924,6 @@ export class CrdtFileSystem implements IFileSystem {
     path: string,
     folder = segmentsOf(path).slice(0, -1).join('/'),
   ): void {
-    const stem = sameStemKey(name);
     const fold = foldAssetName(name);
     for (const leaf of parent.links.keys()) {
       if (foldAssetName(leaf) !== fold) continue;
@@ -944,8 +937,6 @@ export class CrdtFileSystem implements IFileSystem {
         if (foldAssetName(leaf) !== fold) continue;
         throw this.refuse('case-clash', op, path, joinPath(folder, leaf));
       }
-      if (subject === 'file' && sibling.kind === 'file' && sameStemKey(leaf) === stem)
-        throw this.refuse('name-collision', op, path);
     }
   }
 
@@ -1383,7 +1374,6 @@ export class CrdtFileSystem implements IFileSystem {
     const verdict = routeAndAdmit(routedBytes(target.path, whole), {
       refusal: () => undefined,
       isSkillFolderFile: (relPath) => this.inSkillFolder(relPath),
-      pageExists: (pagePath) => this.lookup(pagePath)?.kind === 'file',
     });
     const awaitsBytes =
       verdict.route === 'out-of-scope' &&
@@ -1426,55 +1416,6 @@ export class CrdtFileSystem implements IFileSystem {
     await this.stageFileBytes(node, target.name, bytes, at, op, path);
     parent.children.set(target.name, node);
     return true;
-  }
-
-  private async siblingText(
-    sibling: FileNode,
-    op: string,
-    path: string,
-    files: StoredFileDeps,
-  ): Promise<string> {
-    if (sibling.staged || sibling.origin === undefined) return this.textOf(sibling, op, path);
-    const documentPath = sibling.origin.path;
-    const { settledHead } = files;
-    return this.headText(
-      documentPath,
-      op,
-      path,
-      true,
-      settledHead === undefined ? undefined : () => settledHead(documentPath),
-    );
-  }
-
-  private async storeTextSiblingAsFile(
-    parent: DirNode,
-    pageName: string,
-    op: string,
-    path: string,
-    moving?: TreeNode,
-  ): Promise<void> {
-    const files = this.deps.storesFiles;
-    if (files === undefined) return;
-    const textName = textSiblingOfPage(pageName);
-    if (textName === undefined) return;
-    const sibling = parent.children.get(textName);
-    if (sibling?.kind !== 'file' || sibling === moving) return;
-    const textPath = joinPath(segmentsOf(path).slice(0, -1).join('/'), textName);
-    const bytes = UTF8.encode(await this.siblingText(sibling, op, textPath, files));
-    const at = this.tick();
-    this.setStaged(sibling, undefined);
-    const node: AssetNode = {
-      kind: 'asset',
-      origin: undefined,
-      copied: false,
-      ...(sibling.origin === undefined
-        ? {}
-        : { replacesDocument: { documentPath: sibling.origin.path, at } }),
-      staged: undefined,
-      touched: at,
-    };
-    await this.stageFileBytes(node, textName, bytes, at, op, textPath);
-    parent.children.set(textName, node);
   }
 
   private createFile(
@@ -1622,7 +1563,6 @@ export class CrdtFileSystem implements IFileSystem {
       if (parentNode?.kind === 'file') throw fsError('ENOTDIR', 'not a directory', op, path);
       if (!parentNode) await this.mkdir(`/${parentPath}`, { recursive: true });
       const parent = this.parentFor(op, this.locate(target.path), path);
-      await this.storeTextSiblingAsFile(parent, target.name, op, target.path);
       const revived = this.revive(parent, target.name, target.path, op, path);
       if (revived) {
         await this.stage(revived, target.path, () => text, at, op, 'replace');
@@ -1963,7 +1903,6 @@ export class CrdtFileSystem implements IFileSystem {
     if (writesFile && (await this.putFile('cp', dest, to, text, undefined, false))) return;
     if (to.node?.kind === 'asset') throw this.refuse('name-collision', 'cp', dest);
     if (fileRouteOfName(from.path) === 'file') this.checkIncomingText('cp', to.path, text);
-    if (!to.node) await this.storeTextSiblingAsFile(parent, to.name, 'cp', to.path);
     const at = this.tick();
     const into = to.node ?? this.revive(parent, to.name, to.path, 'cp', dest);
     if (into) {
@@ -2057,8 +1996,6 @@ export class CrdtFileSystem implements IFileSystem {
       }
     }
     if (from.node.kind === 'file') {
-      if (!to.node)
-        await this.storeTextSiblingAsFile(parent, to.name, 'rename', to.path, from.node);
       const into = to.node ?? this.revive(parent, to.name, to.path, 'rename', dest);
       if (into?.kind === 'file') {
         const text = await this.textOf(from.node, 'rename', src);

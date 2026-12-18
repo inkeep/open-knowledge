@@ -1,6 +1,7 @@
 import {
   addDocumentFolders,
   createTargetNamespace,
+  docExtensionOf,
   expandTagToHierarchy,
   extractSkillRefs,
   identityKey,
@@ -80,7 +81,7 @@ function removeFromBucket<K, V>(buckets: Map<K, Set<V>>, key: K, value: V): void
   if (bucket?.size === 0) buckets.delete(key);
 }
 
-function lowestSpelling(bucket: ReadonlySet<string> | undefined): string | undefined {
+function lowestSpelling(bucket: Iterable<string> | undefined): string | undefined {
   return bucket === undefined ? undefined : [...bucket].sort(compareSpellings)[0];
 }
 
@@ -111,13 +112,20 @@ export class ReferenceLinkStore {
   constructor(faults: ReferenceStoreFaults = {}) {
     this.faults = faults;
     const catalog: LinkTargetCatalog = {
-      resolvePage: (spelling) =>
-        this.pages.has(spelling)
-          ? spelling
-          : lowestSpelling(this.byIdentity.get(identityKey('document', wikiLinkStem(spelling)))),
+      resolvePage: (spelling) => {
+        if (this.pages.has(spelling)) return spelling;
+        const ext = docExtensionOf(spelling);
+        const bucket = this.byIdentity.get(identityKey('document', wikiLinkStem(spelling)));
+        if (bucket === undefined) return undefined;
+        return lowestSpelling(
+          ext === '' ? bucket : [...bucket].filter((page) => docExtensionOf(page) === ext),
+        );
+      },
       pageWithSlug: (slug) => lowestSpelling(this.byPathSlug.get(slug)),
       pagesWithSlug: (slug) => [...(this.byPathSlug.get(slug) ?? [])].sort(compareSpellings),
       pageWithBasenameSlug: (slug) => lowestSpelling(this.byBasenameSlug.get(slug)),
+      pagesWithBasenameSlug: (slug) =>
+        [...(this.byBasenameSlug.get(slug) ?? [])].sort(compareSpellings),
       hasFile: (path) => this.files.has(identityKey('file', path)),
       isTextDocument: () => false,
     };

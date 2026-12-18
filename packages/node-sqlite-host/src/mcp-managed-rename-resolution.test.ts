@@ -23,7 +23,7 @@ const cases: ReadonlyArray<{
     to: 'archive/beta-old',
     pages: { 'notes/beta': '# Beta\n', 'zzz/beta': '# Other\n', source: '[[beta#intro]]\n' },
     expected: { source: '[[archive/beta-old#intro|beta#intro]]\n' },
-    targets: { source: ['archive/beta-old'] },
+    targets: { source: ['archive/beta-old.mdx'] },
   },
   {
     name: 'new destination would steal an unmoved target',
@@ -32,20 +32,20 @@ const cases: ReadonlyArray<{
     to: 'archive/beta',
     pages: { 'notes/beta': '# Moving\n', 'm/beta': '# Intended\n', source: '[[beta|Original]]\n' },
     expected: { source: '[[m/beta|Original]]\n' },
-    targets: { source: ['m/beta'] },
+    targets: { source: ['m/beta.md'] },
   },
   {
-    name: 'a suffix collision cannot redirect to an exact dotted identity',
+    name: 'a same-stem page at the destination cannot capture an extensionless link',
     command: 'mv notes/beta.mdx archive/beta.mdx',
     from: 'notes/beta',
     to: 'archive/beta',
     pages: {
       'notes/beta': '# Beta\n',
-      'archive/beta.md': '# Dotted\n',
-      source: '[[notes/beta.md]]\n',
+      'archive/beta': '# Markdown sibling\n',
+      source: '[[notes/beta]]\n',
     },
-    expected: { source: '[[archive/beta.mdx|notes/beta.md]]\n' },
-    targets: { source: ['archive/beta'] },
+    expected: { source: '[[archive/beta.mdx|notes/beta]]\n' },
+    targets: { source: ['archive/beta.mdx'] },
   },
   {
     name: 'folder batch preserves shorthand bytes and rewrites qualified links once',
@@ -55,21 +55,25 @@ const cases: ReadonlyArray<{
     pages: {
       'notes/beta': '# Beta\n',
       'notes/gamma': '[[beta]]\n',
-      source: '[[beta]] [[GAMMA.mdx|Gamma]] [[notes/beta#intro| Beta ]]\r\n',
+      source: '[[beta]] [[GAMMA.md|Gamma]] [[notes/beta#intro| Beta ]]\r\n',
       control: 'Unrelated bytes.\r\n',
     },
     expected: {
-      source: '[[beta]] [[GAMMA.mdx|Gamma]] [[archive/beta#intro| Beta ]]\r\n',
+      source: '[[beta]] [[GAMMA.md|Gamma]] [[archive/beta#intro| Beta ]]\r\n',
       'archive/gamma': '[[beta]]\n',
       control: 'Unrelated bytes.\r\n',
     },
     targets: {
-      source: ['archive/beta', 'archive/gamma', 'archive/beta'],
-      'archive/gamma': ['archive/beta'],
+      source: ['archive/beta.mdx', 'archive/gamma.md', 'archive/beta.mdx'],
+      'archive/gamma': ['archive/beta.mdx'],
       control: [],
     },
   },
 ];
+
+function fileOf(name: string): string {
+  return `${name}${name === 'notes/beta' ? '.mdx' : '.md'}`;
+}
 
 test.each(cases)(
   'managed exec move: $name',
@@ -78,12 +82,7 @@ test.each(cases)(
     let client: Awaited<ReturnType<typeof connectFetchMcpClient>> | undefined;
     try {
       rig = await bootFolderHostRig(
-        Object.fromEntries(
-          Object.entries(pages).map(([name, body]) => [
-            `${name}${name === 'notes/beta' ? '.mdx' : '.md'}`,
-            body,
-          ]),
-        ),
+        Object.fromEntries(Object.entries(pages).map(([name, body]) => [fileOf(name), body])),
       );
       const root = rig.folder;
       client = await connectFetchMcpClient(`${rig.url}/brain-mcp`, fetch, { name: 'codex' });
@@ -95,11 +94,9 @@ test.each(cases)(
         expect(existsSync(join(root, `${from}.mdx`))).toBe(false);
         expect(existsSync(join(root, from))).toBe(false);
         const postPages = Object.keys(pages).map((page) =>
-          page === from
-            ? to
-            : page.startsWith(`${from}/`)
-              ? `${to}${page.slice(from.length)}`
-              : page,
+          page === from || page.startsWith(`${from}/`)
+            ? `${to}${fileOf(page).slice(from.length)}`
+            : fileOf(page),
         );
         const lookup = buildBrainWikiLinkLookup(postPages);
         for (const [name, body] of Object.entries(expected)) {

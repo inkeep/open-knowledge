@@ -1767,18 +1767,21 @@ describe('CrdtFileSystem refuses writes it cannot honor', () => {
   });
 
   test.each([
-    ['echo x > LICENSE', 'open', 'LICENSE'],
-    ['cp notes.txt LICENSE', 'cp', 'LICENSE'],
-    ['mv notes.txt LICENSE', 'rename', 'LICENSE'],
-    ['echo x > page.mdx', 'open', 'page.mdx'],
-  ])('%s is refused as a stored-name collision', async (command, op, path) => {
+    ['echo x > LICENSE', 'LICENSE'],
+    ['cp notes.txt LICENSE', 'LICENSE'],
+    ['mv notes.txt LICENSE', 'LICENSE'],
+    ['echo x > page.mdx', 'page.mdx'],
+  ])('%s succeeds beside a same-stem sibling with another extension', async (command, path) => {
     const { refusals, changes } = await run(
       { 'LICENSE.md': 'MIT\n', 'page.md': '# Page\n', 'notes.txt': 'n\n' },
       command,
     );
 
-    expect(refusals).toEqual([refusal('name-collision', op, path)]);
-    expect(changes.wrote).toEqual([]);
+    expect(refusals).toEqual([]);
+    expect([
+      ...changes.documents.map((doc) => doc.path),
+      ...changes.movedDocs.map((move) => move.to),
+    ]).toContain(path);
   });
 
   test('a document renamed onto its own stored name, or a same name in another folder, does not collide', async () => {
@@ -2505,24 +2508,19 @@ describe('a stored file an exec move makes from a document', () => {
   });
 });
 
-describe('a stored file a page makes from the text document whose name it takes', () => {
-  test('holds the edits the document received before the read, not its older mirror', async () => {
+describe('creating a Markdown page beside a same-stem text document', () => {
+  test('leaves the text document untouched as a document instead of converting it to a file', async () => {
     const store = memoryStore({ README: 'start\n' }, ['']);
-    store.editAfterMirror('README', (text) => text.insert(text.length, 'typed;'));
     const fs = new CrdtFileSystem({
       ...store,
-      storesFiles: {
-        settledHead: async (name) => {
-          store.editAfterMirror(name, (text) => text.insert(text.length, 'received;'));
-          return store.ledger.readStoredHead(name);
-        },
-      },
+      storesFiles: {},
     });
 
     await mountAtWorkspace(fs).exec("printf '# Read me\\n' > README.md");
 
-    const { files } = fs.stagedChanges();
-    expect(files.map((file) => file.replacesDocument)).toEqual(['README']);
-    expect(new TextDecoder().decode(files[0]?.bytes)).toBe('start\ntyped;received;');
+    const { files, documents, catalog } = fs.stagedChanges();
+    expect(files).toEqual([]);
+    expect(catalog.deletedDocs).toEqual([]);
+    expect(documents.map((doc) => doc.path)).toEqual(['README.md']);
   });
 });

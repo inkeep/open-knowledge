@@ -2814,7 +2814,7 @@ describe('the folder sync session on the final wire contract', () => {
     cloud.refusalReason = 'quota_exhausted';
 
     const failure = await new FolderSyncDocuments(session, silent)
-      .create('notes.md', 'Local draft.\n', () => true)
+      .create('notes.md', 'Local draft.\n')
       .then(
         () => null,
         (error: unknown) => error,
@@ -2832,12 +2832,10 @@ describe('the folder sync session on the final wire contract', () => {
     const relPath = `${'nested/'.repeat(600)}page.md`;
     expect(relPath.length).toBeGreaterThan(FOLDER_SYNC_LIMITS.pathLength);
 
-    const failure = await new FolderSyncDocuments(session, silent)
-      .create(relPath, '# Deep\n', () => true)
-      .then(
-        () => null,
-        (error: unknown) => error,
-      );
+    const failure = await new FolderSyncDocuments(session, silent).create(relPath, '# Deep\n').then(
+      () => null,
+      (error: unknown) => error,
+    );
 
     expect(failure).not.toBeNull();
     expect(creationNotCommitted(failure)).toBe(true);

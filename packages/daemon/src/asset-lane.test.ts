@@ -14439,7 +14439,6 @@ describe('AssetLane settlement of a recovered automatic folder sync upload', () 
       dropBinding: unexpected('dropBinding'),
       clearStuck: unexpected('clearStuck'),
       relocateStuck: unexpected('relocateStuck'),
-      completePageCreate: unexpected('completePageCreate'),
       documentKey: unexpected('documentKey'),
       settleCreatedPage: unexpected('settleCreatedPage'),
       settleDiskLink: unexpected('settleDiskLink'),

@@ -50,7 +50,6 @@ export interface StreamShowAllOpts {
   signal?: AbortSignal;
   maxDepth?: number;
   showOk?: boolean;
-  documentSiblingPages?: WeakMap<KnownDocumentListEntry, readonly string[]>;
 }
 
 export interface WalkShowAllOpts extends StreamShowAllOpts {
@@ -60,8 +59,7 @@ export interface WalkShowAllOpts extends StreamShowAllOpts {
 export async function* streamShowAllEntries(
   opts: StreamShowAllOpts,
 ): AsyncGenerator<KnownDocumentListEntry, { truncated: boolean }, void> {
-  const { contentDir, contentFilter, dirFilter, maxEntries, signal, showOk, documentSiblingPages } =
-    opts;
+  const { contentDir, contentFilter, dirFilter, maxEntries, signal, showOk } = opts;
   const maxDepth = opts.maxDepth ?? Number.POSITIVE_INFINITY;
   const filterOpts = { bypassFilters: true, showOk } as const;
   showAllWalkInvocations += 1;
@@ -135,12 +133,6 @@ export async function* streamShowAllEntries(
         log.warn({ dir: absDir, err }, `[document-list][showAll] readdir failed for ${absDir}`);
         continue;
       }
-      const pageNamesHere = entries
-        .filter(
-          (entry) => (entry.isFile() || entry.isSymbolicLink()) && isSupportedDocFile(entry.name),
-        )
-        .map((entry) => (relDir ? `${relDir}/${entry.name}` : entry.name));
-
       for (const entry of entries) {
         if (signal?.aborted) {
           aborted = true;
@@ -258,7 +250,7 @@ export async function* streamShowAllEntries(
           if (!passesDirFilter(relPath)) continue;
           emitted += 1;
           if (isSupportedDocFile(entry.name)) {
-            const document: KnownDocumentListEntry = {
+            yield {
               kind: 'document',
               documentPath: relPath,
               path: relPath,
@@ -268,8 +260,6 @@ export async function* streamShowAllEntries(
               isSymlink: true,
               targetPath: targetRel,
             };
-            documentSiblingPages?.set(document, pageNamesHere);
-            yield document;
           } else {
             const assetExt = synthesizeShowAllAssetExt(entry.name);
             yield {
@@ -307,7 +297,7 @@ export async function* streamShowAllEntries(
         if (isSupportedDocFile(entry.name)) {
           const docExt = extname(entry.name);
           emitted += 1;
-          const document: KnownDocumentListEntry = {
+          yield {
             kind: 'document',
             documentPath: relPath,
             path: relPath,
@@ -317,8 +307,6 @@ export async function* streamShowAllEntries(
             isSymlink: false,
             targetPath: null,
           };
-          documentSiblingPages?.set(document, pageNamesHere);
-          yield document;
           continue;
         }
 

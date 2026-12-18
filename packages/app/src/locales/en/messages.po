@@ -611,9 +611,6 @@ msgstr "{displayName} is installed, but OpenKnowledge tools aren't connected to 
 msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
 msgstr "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
 
-msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# document} other {# documents}}"
 
@@ -11587,9 +11584,6 @@ msgstr "Read-only until an owner subscribes in Billing."
 
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
-
-msgid "Read-only: {fileName} has a Markdown page with the same name. Rename or remove one of them to edit this file here."
-msgstr "Read-only: {fileName} has a Markdown page with the same name. Rename or remove one of them to edit this file here."
 
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."

@@ -611,9 +611,6 @@ msgstr "{displayName} est installé, mais les outils OpenKnowledge n'y sont pas 
 msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
 msgstr "{documentPath} fait {0}. OpenKnowledge ouvre actuellement les fichiers jusqu'à {1}."
 
-msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "{documentPath} est désormais un fichier en lecture seule, car la page {pageName} a pris son nom. Le fichier conserve les modifications envoyées, et vos modifications non envoyées ont été enregistrées sur cet appareil."
-
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# document} many {# documents} other {# documents}}"
 
@@ -11587,9 +11584,6 @@ msgstr "Lecture seule jusqu’à ce qu’un propriétaire s’abonne dans Factur
 
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "Lecture seule : impossible de convertir {fileName} en document. Rechargez le cerveau, puis signalez le problème si le fichier reste en lecture seule."
-
-msgid "Read-only: {fileName} has a Markdown page with the same name. Rename or remove one of them to edit this file here."
-msgstr "Lecture seule : {fileName} a une page Markdown du même nom. Renommez ou supprimez l’un des deux pour modifier ce fichier ici."
 
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "Lecture seule : {fileName} fait {fileSize}, au-delà de la limite de modification de {editLimit}. Téléchargez-le, réduisez sa taille, supprimez ce fichier stocké, puis téléversez le fichier UTF-8 réduit sous le même nom pour le modifier ici."

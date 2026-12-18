@@ -16,7 +16,6 @@ const QUIET_PASS: LocalFileSyncPass = {
   accepted: 0,
   conflicts: [],
   namespaceChanges: [],
-  shadowed: [],
   projection: { settled: 0, conflicts: [] },
 };
 

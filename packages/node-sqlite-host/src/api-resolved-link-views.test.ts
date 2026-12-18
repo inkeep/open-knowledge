@@ -125,7 +125,7 @@ test('HTTP, MCP and app-facing graph queries agree across a body edit, with a re
       `documents/${await documentIdOf(host, 'notes/source.md')}/content/find-replace`,
       {
         find: '[[BETA.md|Beta]]',
-        replace: '[[gamma.mdx|Gamma]]',
+        replace: '[[GAMMA|Gamma]]',
       },
     );
     expect(edit.status).toBe(200);

@@ -124,27 +124,15 @@ describe('a text name is a document exactly where a Markdown file of its size is
     });
   });
 
-  test('a text name beside a live page of its name is a file, even when claimed as a document', () => {
-    const pages = new Set(['README.md', 'docs/LICENSE.mdx', 'test.py.md']);
-    const besidePages: RouteScope = {
-      ...NAME_ONLY_SCOPE,
-      pageExists: (pagePath) => pages.has(pagePath),
-    };
-    for (const relPath of ['README', 'docs/LICENSE', 'test.py'])
-      expect(routeAndAdmit(onDisk(relPath, utf8('plain words\n')), besidePages), relPath).toEqual({
-        route: 'file',
-      });
-    expect(
-      routeAndAdmit(onDisk('README', utf8('plain words\n')), {
-        ...besidePages,
-        claimedRoute: () => 'page',
-      }),
-    ).toEqual({ route: 'file' });
-    for (const relPath of ['LICENSE', 'docs/README', 'test.ts', 'README.md'])
-      expect(routeAndAdmit(onDisk(relPath, utf8('plain words\n')), besidePages), relPath).toEqual({
+  test('a text name stays a document even when it shares a stem with a Markdown page', () => {
+    for (const relPath of ['README', 'docs/LICENSE', 'test.py', 'README.md'])
+      expect(
+        routeAndAdmit(onDisk(relPath, utf8('plain words\n')), NAME_ONLY_SCOPE),
+        relPath,
+      ).toEqual({
         route: 'page',
       });
-    expect(routeAndAdmit(onDisk('.env', utf8('TOKEN=1\n')), besidePages)).toEqual({
+    expect(routeAndAdmit(onDisk('.env', utf8('TOKEN=1\n')), NAME_ONLY_SCOPE)).toEqual({
       route: 'out-of-scope',
       reason: 'secret',
     });
@@ -200,14 +188,10 @@ describe('a document name is a page name or a text name, whose bytes decide its 
 
 describe('the bytes a document name holds say why they stay a file', () => {
   test('the import decision carries the existing reason from the same routing facts', () => {
-    const pageExists = (path: string) => path === 'src/app.ts.md';
     const skill = (path: string) => path.startsWith('skills/x/');
     expect(
-      documentImportRouteAndAdmit(onDisk('src/app.ts', utf8('export {}\n')), {
-        ...NAME_ONLY_SCOPE,
-        pageExists,
-      }),
-    ).toEqual({ route: 'file', storedFileReason: 'page_collision' });
+      documentImportRouteAndAdmit(onDisk('src/app.ts', utf8('export {}\n')), NAME_ONLY_SCOPE),
+    ).toEqual({ route: 'page' });
     expect(
       documentImportRouteAndAdmit(onDisk('skills/x/helper.py', utf8('print(1)\n')), {
         ...NAME_ONLY_SCOPE,

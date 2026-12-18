@@ -27,7 +27,7 @@ beforeEach(() => {
   __resetDocumentListInflightForTests();
   listBrainEntries.mockResolvedValue(
     listingOf([
-      ...[NFD_DOC, 'README'].map((documentPath) => ({
+      ...[`${NFD_DOC}.md`, 'README.md'].map((documentPath) => ({
         kind: 'document',
         documentPath,
         title: documentPath,
@@ -73,18 +73,18 @@ describe('PageListContext resolves canonically equivalent link targets', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('doc-target').textContent).not.toBe('');
-      expect(getPageListCache()?.pages.has(NFD_DOC)).toBe(true);
+      expect(getPageListCache()?.pages.has(`${NFD_DOC}.md`)).toBe(true);
     });
 
     const cache = getPageListCache();
-    expect(computeLinkResolutionState(`./${NFC_DOC}.md`, 'README', cache)).toBe('resolved');
-    expect(computeLinkResolutionState(`./${NFC_DOC}`, 'README', cache)).toBe('resolved');
-    expect(computeLinkResolutionState(`./${NFC_FOLDER}`, 'README', cache)).toBe('folder');
+    expect(computeLinkResolutionState(`./${NFC_DOC}.md`, 'README.md', cache)).toBe('resolved');
+    expect(computeLinkResolutionState(`./${NFC_DOC}`, 'README.md', cache)).toBe('resolved');
+    expect(computeLinkResolutionState(`./${NFC_FOLDER}`, 'README.md', cache)).toBe('folder');
 
     expect(JSON.parse(screen.getByTestId('doc-target').textContent ?? '')).toEqual({
       kind: 'doc',
-      target: NFD_DOC,
-      documentPath: NFD_DOC,
+      target: `${NFD_DOC}.md`,
+      documentPath: `${NFD_DOC}.md`,
     });
     expect(JSON.parse(screen.getByTestId('folder-target').textContent ?? '')).toEqual({
       kind: 'folder',
@@ -105,13 +105,13 @@ describe('PageListContext resolves canonically equivalent link targets', () => {
     });
 
     const cache = getPageListCache();
-    expect(computeLinkResolutionState('./Assets/Mixed/PIC.png', 'README', cache)).toBe('asset');
-    expect(computeLinkResolutionState('./media/Caf\u00e9.png', 'README', cache)).toBe('asset');
-    expect(computeLinkResolutionState('./data/zoe\u0308.CSV', 'README', cache)).toBe('asset');
-    expect(computeLinkResolutionState('./assets/mixed/pic.png', 'README', cache)).toBe(
+    expect(computeLinkResolutionState('./Assets/Mixed/PIC.png', 'README.md', cache)).toBe('asset');
+    expect(computeLinkResolutionState('./media/Caf\u00e9.png', 'README.md', cache)).toBe('asset');
+    expect(computeLinkResolutionState('./data/zoe\u0308.CSV', 'README.md', cache)).toBe('asset');
+    expect(computeLinkResolutionState('./assets/mixed/pic.png', 'README.md', cache)).toBe(
       'unresolved',
     );
-    expect(computeLinkResolutionState('./Assets/mixed/pic.png', 'README', cache)).toBe(
+    expect(computeLinkResolutionState('./Assets/mixed/pic.png', 'README.md', cache)).toBe(
       'unresolved',
     );
   });

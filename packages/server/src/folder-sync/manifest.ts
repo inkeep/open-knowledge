@@ -13,7 +13,6 @@ import {
   folderSyncDigest,
   folderSyncResourceKey,
 } from './digest.ts';
-import { guardedTextSibling } from './guards.ts';
 
 export interface FolderSyncManifestProblem {
   readonly rule: FolderSyncManifestRule;
@@ -96,17 +95,7 @@ function productionsOf(operation: FolderSyncOperation): Production[] {
         )
       : [];
   switch (operation.kind) {
-    case 'document_create': {
-      const sibling = guardedTextSibling(operation);
-      return sibling !== undefined
-        ? [
-            ...folders,
-            { resource: sibling.item, state: 'tombstone' },
-            { resource: sibling.path, state: 'occupied' },
-            { resource: operation.destination.resource, state: 'occupied' },
-          ]
-        : [...folders, { resource: operation.destination.resource, state: 'occupied' }];
-    }
+    case 'document_create':
     case 'asset_create':
     case 'symlink_create':
       return [...folders, { resource: operation.destination.resource, state: 'occupied' }];

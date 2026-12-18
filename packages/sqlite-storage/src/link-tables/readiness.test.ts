@@ -496,6 +496,36 @@ test('a version 9.3 brain gets the backlink of an angle destination with an esca
   expect(backlinks.map((entry) => entry.source)).toEqual([source]);
 });
 
+test('a version 11.7 brain drops a typed .md link it had resolved to an .mdx page on its next link read', async () => {
+  const source = storedDocumentPath('notes/index.md');
+  const target = storedDocumentPath('guides/setup.mdx');
+  await createPage(target, '# Setup\n');
+  await createPage(source, '[[guides/setup.md]]\n');
+  await mirror();
+  await backfillToEnd();
+  const [edge] = await resolvedEdges();
+  expect(edge).toMatchObject({ source, resolved: null });
+
+  await db.transaction((tx) => {
+    tx.query("UPDATE lg_state SET value = '11.7' WHERE key = 'built_version'");
+    tx.query(
+      'UPDATE lg_edge SET target_id = (SELECT id FROM lg_doc WHERE name = ?) WHERE source_id = (SELECT id FROM lg_doc WHERE name = ?)',
+      [target, source],
+    );
+  });
+  expect(await resolvedEdges()).toEqual([{ source, target: edge?.target, resolved: target }]);
+
+  const backlinks = await readWhenLinkTablesReady(
+    db,
+    (tx) => linkTablesReader(tx, brainId).backlinks(target).answer,
+    async () => {
+      await backfillToEnd();
+    },
+  );
+  expect(backlinks).toEqual([]);
+  expect(await resolvedEdges()).toEqual([{ source, target: edge?.target, resolved: null }]);
+});
+
 test('a stored head that fails manifest validation during a backfill keeps reads refusing until the mirror replays it', async () => {
   await seedLinkedPages();
   await db.transaction((tx) => {

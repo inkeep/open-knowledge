@@ -1,8 +1,9 @@
-import { wikiLinkStem } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import { wikiLinkHoldsTarget } from '@inkeep/openknowledge-core/extensions/wiki-link';
 import { isExternalHref } from '@inkeep/openknowledge-core/utils/link-targets';
 import { encodeHrefPath } from '@inkeep/openknowledge-core/utils/resolve-internal-href';
+import { wikiLinkTargetForPage } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 import type { JSONContent } from '@tiptap/core';
+import { getPageListCache } from '../page-list-cache.ts';
 import { mediaSrcOfAssetPath } from '../utils/media-src.ts';
 import {
   buildMediaJsxNodeData,
@@ -25,7 +26,9 @@ export function existingPathInsertContent(
 ): JSONContent {
   const path = reference.kind === 'page' ? reference.documentPath : reference.path;
   const wikiTarget =
-    reference.kind === 'page' ? wikiLinkStem(reference.documentPath) : reference.path;
+    reference.kind === 'page'
+      ? wikiLinkTargetForPage(reference.documentPath, getPageListCache()?.pages ?? [])
+      : reference.path;
   const resolvedSrc = `/${path}`;
   const shape = pickInsertShape(path).kind;
   const kind = insertKindFor(

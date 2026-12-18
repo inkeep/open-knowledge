@@ -65,20 +65,18 @@ test('captures exact UTF-8 bytes including BOM and CRLF, excluding ignored files
   expect(Buffer.from(files[0]?.bytes ?? []).toString()).toBe('\uFEFF# source\r\n');
 });
 
-test('yields a same-stem markdown and mdx pair with the markdown file shadowed', async () => {
+test('yields a same-stem markdown and mdx pair side by side', async () => {
   await writeFile(join(folder, 'note.md'), 'one');
   await writeFile(join(folder, 'note.mdx'), 'two');
   await writeFile(join(folder, 'other.md'), 'three');
-  expect(
-    (await inventory()).map((entry) => ({ relPath: entry.relPath, shadowed: entry.shadowed })),
-  ).toEqual([
-    { relPath: 'note.md', shadowed: true },
-    { relPath: 'note.mdx', shadowed: false },
-    { relPath: 'other.md', shadowed: false },
+  expect((await inventory()).map((entry) => entry.relPath)).toEqual([
+    'note.md',
+    'note.mdx',
+    'other.md',
   ]);
 });
 
-test('an uppercase page suffix shadows its exact text sibling without changing either path', async () => {
+test('an uppercase page suffix and its text sibling both appear without changing either path', async () => {
   await writeFile(join(folder, 'LICENSE'), '\uFEFFplain\r\ntext');
   await writeFile(join(folder, 'LICENSE.MD'), '# License\r\n');
   const root = await identifyRoot(folder);
@@ -86,25 +84,19 @@ test('an uppercase page suffix shadows its exact text sibling without changing e
   expect(
     files.map((entry) => ({
       relPath: entry.relPath,
-      shadowed: entry.shadowed,
       bytes: Buffer.from(entry.bytes).toString(),
     })),
   ).toEqual([
-    { relPath: 'LICENSE', shadowed: true, bytes: '\uFEFFplain\r\ntext' },
-    { relPath: 'LICENSE.MD', shadowed: false, bytes: '# License\r\n' },
+    { relPath: 'LICENSE', bytes: '\uFEFFplain\r\ntext' },
+    { relPath: 'LICENSE.MD', bytes: '# License\r\n' },
   ]);
-  expect(await countImportedDocs(root, filter)).toBe(1);
+  expect(await countImportedDocs(root, filter)).toBe(2);
 });
 
-test('a mixed-case mdx suffix shadows an uppercase markdown suffix with the same stem', async () => {
+test('a mixed-case mdx suffix and an uppercase markdown suffix with the same stem both appear', async () => {
   await writeFile(join(folder, 'guide.MD'), 'markdown');
   await writeFile(join(folder, 'guide.MdX'), 'mdx');
-  expect(
-    (await inventory()).map((entry) => ({ relPath: entry.relPath, shadowed: entry.shadowed })),
-  ).toEqual([
-    { relPath: 'guide.MD', shadowed: true },
-    { relPath: 'guide.MdX', shadowed: false },
-  ]);
+  expect((await inventory()).map((entry) => entry.relPath)).toEqual(['guide.MD', 'guide.MdX']);
 });
 
 test('a document, file or folder whose name the host cannot keep is held with its reason and the files it covers, and the rest is inventoried and counted', async () => {
@@ -159,9 +151,10 @@ test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   },
 );
 
-test('names that differ only by case are all held naming each other, unless one is stored, which keeps', async () => {
-  await writeFile(join(folder, 'note.md'), 'one');
-  await writeFile(join(folder, 'Note.mdx'), 'two');
+test('names that fold to the same portable key are all held naming each other, unless one is stored, which keeps', async () => {
+  const dotless = '\u0131.md';
+  await writeFile(join(folder, 'i.md'), 'one');
+  await writeFile(join(folder, dotless), 'two');
   await writeFile(join(folder, 'other.md'), 'three');
   const root = await identifyRoot(folder);
   const walk = async (isStored?: (relPath: string) => boolean) => {
@@ -178,15 +171,18 @@ test('names that differ only by case are all held naming each other, unless one 
   expect(await walk()).toEqual({
     files: ['other.md'],
     held: [
-      ['Note.mdx', 'name-clash', 'document', 1, 'note.md'],
-      ['note.md', 'name-clash', 'document', 1, 'Note.mdx'],
+      ['i.md', 'name-clash', 'document', 1, dotless],
+      [dotless, 'name-clash', 'document', 1, 'i.md'],
     ],
   });
-  expect(await walk((relPath) => relPath === 'note.md')).toEqual({
-    files: ['note.md', 'other.md'],
-    held: [['Note.mdx', 'name-clash', 'document', 1, 'note.md']],
+  expect(await walk((relPath) => relPath === 'i.md')).toEqual({
+    files: ['i.md', 'other.md'],
+    held: [[dotless, 'name-clash', 'document', 1, 'i.md']],
   });
-  expect(await walk(() => true)).toEqual({ files: ['Note.mdx', 'note.md', 'other.md'], held: [] });
+  expect(await walk(() => true)).toEqual({
+    files: ['i.md', 'other.md', dotless],
+    held: [],
+  });
 });
 
 test('admits a folder and document with the same basename as distinct disk paths', async () => {
@@ -688,8 +684,8 @@ test('the progress count admits what staging admits, ownership included', async 
   await writeFile(join(folder, 'real.csv.md'), 'shadowing\n');
   await writeFile(join(folder, 'real.csv'), 'a,b\n');
   const root = await identifyRoot(folder);
-  expect(await countImportedDocs(root, filter)).toBe(3);
-  expect(await countImportedDocs(root, filter, new Set(['empty.txt', 'binary.sql']))).toBe(5);
+  expect(await countImportedDocs(root, filter)).toBe(4);
+  expect(await countImportedDocs(root, filter, new Set(['empty.txt', 'binary.sql']))).toBe(6);
 });
 
 test('a nested shadow sibling excluded by a path-anchored rule shadows nothing in the walk or the count', async () => {
@@ -702,9 +698,7 @@ test('a nested shadow sibling excluded by a path-anchored rule shadows nothing i
   };
   const root = await identifyRoot(folder);
   const walked = await Array.fromAsync(inventoryImportedDocs(root, anchored));
-  expect(walked.map(({ relPath, shadowed }) => ({ relPath, shadowed }))).toEqual([
-    { relPath: 'sub/real.csv', shadowed: false },
-  ]);
+  expect(walked.map(({ relPath }) => relPath)).toEqual(['sub/real.csv']);
   expect(await countImportedDocs(root, anchored)).toBe(1);
 });
 
@@ -779,7 +773,7 @@ test('a publication that landed no file has no identity to record', async () => 
   });
 });
 
-test('same-named siblings two folders deep shadow in the walk and the count, and never across folders', async () => {
+test('same-stem siblings two folders deep all appear in the walk and the count', async () => {
   await mkdir(join(folder, 'docs/guides'), { recursive: true });
   await writeFile(join(folder, 'docs/guides/note.md'), 'one');
   await writeFile(join(folder, 'docs/guides/note.mdx'), 'two');
@@ -787,17 +781,15 @@ test('same-named siblings two folders deep shadow in the walk and the count, and
   await writeFile(join(folder, 'docs/guides/real.csv.md'), 'shadowing\n');
   await writeFile(join(folder, 'docs/note.md'), 'three');
   const root = await identifyRoot(folder);
-  const walked = (await inventory())
-    .map(({ relPath, shadowed }) => ({ relPath, shadowed }))
-    .sort((a, b) => (a.relPath < b.relPath ? -1 : 1));
+  const walked = (await inventory()).map(({ relPath }) => relPath).sort((a, b) => (a < b ? -1 : 1));
   expect(walked).toEqual([
-    { relPath: 'docs/guides/note.md', shadowed: true },
-    { relPath: 'docs/guides/note.mdx', shadowed: false },
-    { relPath: 'docs/guides/real.csv', shadowed: true },
-    { relPath: 'docs/guides/real.csv.md', shadowed: false },
-    { relPath: 'docs/note.md', shadowed: false },
+    'docs/guides/note.md',
+    'docs/guides/note.mdx',
+    'docs/guides/real.csv',
+    'docs/guides/real.csv.md',
+    'docs/note.md',
   ]);
-  expect(await countImportedDocs(root, filter)).toBe(3);
+  expect(await countImportedDocs(root, filter)).toBe(5);
 });
 
 test('macOS AppleDouble sidecars beside pages stay out of the walk and the count under the live content filter', async () => {

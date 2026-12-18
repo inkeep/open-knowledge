@@ -3,9 +3,9 @@ import { linkIndexKeys, linkIndexKeysFor } from './link-index.ts';
 import { createWikiRenameContext } from './managed-rename-rewrite.ts';
 import { referenceRewriter } from './services/store-rename-references.ts';
 
-const REFERRER = 'ref/page';
-const PAGE = { from: 'guides/cafe-notes', to: 'handbook/journal' };
-const DOCS = [REFERRER, PAGE.from, 'guides/index', 'roadmap', 'ideas:2024'];
+const REFERRER = 'ref/page.md';
+const PAGE = { from: 'guides/cafe-notes.md', to: 'handbook/journal.md' };
+const DOCS = [REFERRER, PAGE.from, 'guides/index.md', 'roadmap.md', 'ideas:2024.md'];
 
 const ASSETS = {
   logo: 'guides/img/logo.png',
@@ -29,7 +29,7 @@ function moveAsset(path: string): Rename {
 }
 
 function moveReferrerWith(asset: string): Rename {
-  return { ...moveAsset(asset), pages: new Map([[REFERRER, 'other/deep/page']]) };
+  return { ...moveAsset(asset), pages: new Map([[REFERRER, 'other/deep/page.md']]) };
 }
 
 function rewrite(markdown: string, rename: Rename): string {
@@ -102,7 +102,7 @@ const REFERENCES: readonly Case[] = [
   {
     form: 'a Mirror src naming a page whose name has a colon',
     markdown: '<Mirror src="ideas:2024" />',
-    rename: { pages: new Map([['ideas:2024', 'ideas/y2024']]), assets: new Map() },
+    rename: { pages: new Map([['ideas:2024.md', 'ideas/y2024.md']]), assets: new Map() },
   },
   {
     form: 'a wiki embed of an asset',
@@ -320,7 +320,7 @@ describe('the link index records every reference the rename rewriter rewrites', 
     '$form in frontmatter to an extensionless asset a folder rename carries is rewritten and a rename candidate',
     ({ markdown }) => {
       const folderRename: Rename = {
-        pages: new Map([[PAGE.from, 'handbook/cafe-notes']]),
+        pages: new Map([[PAGE.from, 'handbook/cafe-notes.md']]),
         assets: new Map([['guides/files/LICENSE', 'handbook/files/LICENSE']]),
       };
       expect(rewrite(markdown, folderRename)).not.toBe(markdown);

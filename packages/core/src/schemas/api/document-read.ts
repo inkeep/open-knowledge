@@ -110,7 +110,6 @@ export const STORED_FILE_REASONS = [
   'over_edit_limit',
   'not_utf8',
   'svg',
-  'page_collision',
   'protected_location',
   'conversion_failed',
   'retained_as_asset',
@@ -124,7 +123,12 @@ export type StoredFileReason = z.infer<typeof StoredFileReasonSchema>;
 export const StoredFileReasonInputSchema = z.preprocess<
   unknown,
   typeof StoredFileReasonSchema,
-  StoredFileReason | Hyphenated<StoredFileReason> | 'retained-as-file' | 'retained_as_file'
+  | StoredFileReason
+  | Hyphenated<StoredFileReason>
+  | 'retained-as-file'
+  | 'retained_as_file'
+  | 'page-collision'
+  | 'page_collision'
 >((value) => publishedStoredFileReason(value) ?? value, StoredFileReasonSchema);
 
 export function storedFileReasonSpelling(reason: StoredFileReason) {
@@ -132,7 +136,14 @@ export function storedFileReasonSpelling(reason: StoredFileReason) {
 }
 
 export function publishedStoredFileReason(stored: unknown): StoredFileReason | undefined {
-  if (stored === 'retained-as-file' || stored === 'retained_as_file') return 'retained_as_asset';
+  if (
+    stored === 'retained-as-file' ||
+    stored === 'retained_as_file' ||
+    stored === 'page-collision' ||
+    stored === 'page_collision'
+  ) {
+    return 'retained_as_asset';
+  }
   return readSnakeCaseEnumValue(STORED_FILE_REASONS, stored);
 }
 

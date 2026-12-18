@@ -153,7 +153,6 @@ import { resolveWriteTargetWithinFolder, WriteEscapeError } from './folder-escap
 import { nameRouter } from './lane.ts';
 import { createDaemonLogger, type DaemonLogger } from './logger.ts';
 import { type PublishTempEntry, sweepPublishTemps } from './publish-temp-sweep.ts';
-import type { StableFileDigest } from './stable-file-digest.ts';
 import type { StagingCopies } from './staging-copies.ts';
 import { DEFAULT_RETRY_BACKOFF_MS, jitterBackoff } from './stuck-registry.ts';
 import {
@@ -1860,17 +1859,6 @@ export class AssetLane {
 
   demotePage(relPath: RelPath): void {
     this.#custody.recordPageDemotion(this.#ws, relPath, this.#now());
-  }
-
-  settleYieldedDocument(record: AssetRecord, relPath: RelPath, base: StableFileDigest): void {
-    this.#custody.settle(this.#ws, {
-      assetId: record.assetId,
-      relPath,
-      sha256: base.sha256,
-      byteLength: base.hints.size,
-      hints: base.hints,
-      ...cloudSpelledAs(relPath, record.path),
-    });
   }
 
   syncedPath(relPath: RelPath): string | null {

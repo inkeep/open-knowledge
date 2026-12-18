@@ -597,30 +597,7 @@ export function hasTextDocumentExtension(path: string): boolean {
   return leaf.lastIndexOf('.') > 0 && isTextDocumentName(leaf);
 }
 
-export function textFileYieldsToPageSibling(
-  path: string,
-  pageExists: (pagePath: string) => boolean,
-): boolean {
-  return (
-    isTextDocumentName(path) &&
-    SUPPORTED_DOC_EXTENSIONS.some((suffix) => pageExists(`${path}${suffix}`))
-  );
-}
-
-function markdownSuffixOfPath(path: string): (typeof SUPPORTED_DOC_EXTENSIONS)[number] | undefined {
-  const folded = path.toLowerCase();
-  return SUPPORTED_DOC_EXTENSIONS.find((candidate) => folded.endsWith(candidate));
-}
-
-export function textSiblingOfPage(pagePath: string): string | undefined {
-  const suffix = markdownSuffixOfPath(pagePath);
-  if (suffix === undefined) return undefined;
-  const sibling = pagePath.slice(0, -suffix.length);
-  return isTextDocumentName(sibling) ? sibling : undefined;
-}
-
 import { CODE_FILE_EXTENSIONS, isEditableTextDocFile } from './code-languages.ts';
-import { SUPPORTED_DOC_EXTENSIONS } from './doc-extensions.ts';
 
 export { CODE_FILE_EXTENSIONS };
 

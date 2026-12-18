@@ -12,7 +12,7 @@ afterEach(async () => {
   folder = undefined;
 });
 
-test('page siblings keep text files on the attachment lane with case-insensitive page suffixes', async () => {
+test('text files beside same-stem Markdown pages stay on the document lane', async () => {
   folder = await mkdtemp(join(tmpdir(), 'ok-cloud-scan-siblings-'));
   await Promise.all([
     writeFile(join(folder, 'test.py'), 'print("text file")\n'),
@@ -26,8 +26,8 @@ test('page siblings keep text files on the attachment lane with case-insensitive
     projectDir: folder,
   });
 
-  expect(scan.documents).toEqual(['Makefile.MdX', 'test.py.MD']);
-  expect(scan.attachments.map(({ relPath }) => relPath)).toEqual(['Makefile', 'test.py']);
+  expect(scan.documents).toEqual(['Makefile', 'Makefile.MdX', 'test.py', 'test.py.MD']);
+  expect(scan.attachments.map(({ relPath }) => relPath)).toEqual([]);
   expect(scan.nameCollisions).toEqual([]);
 });
 

@@ -1,9 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  documentSourceBytes,
-  growsPastPageLine,
-  textSiblingOfPage,
-} from '@inkeep/openknowledge-core';
+import { documentSourceBytes, growsPastPageLine } from '@inkeep/openknowledge-core';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
   earlierSpelledFolderSyncOperationKind,
@@ -35,14 +31,12 @@ import {
   type StoredStateReplay,
   type UnsettledResident,
 } from '../storage/providers.ts';
-import { stagedStoredFile } from '../stored-files.ts';
 import { stageTextOnlyContentInto } from '../text-only-write.ts';
 import { captureTransactionUpdate } from '../transaction-update.ts';
 import {
   checkFolderSyncGuards,
   type FolderSyncGuardContext,
   type FolderSyncGuardFailure,
-  guardedTextSibling,
   referenceDigestKey,
 } from './guards.ts';
 import {
@@ -60,13 +54,7 @@ import {
   readOutcome,
 } from './operations.ts';
 import { countFolderSyncRefusal } from './telemetry.ts';
-import {
-  assetVersion,
-  documentVersion,
-  parentResourceOf,
-  pathVersion,
-  referenceSetDigest,
-} from './versions.ts';
+import { documentVersion, parentResourceOf, pathVersion, referenceSetDigest } from './versions.ts';
 
 const log = getLogger('folder-sync:document-operations');
 
@@ -122,7 +110,6 @@ interface DocumentPlan {
   readonly docs: readonly { readonly id: DocId; readonly name?: DocumentPath }[];
   readonly namespaces: readonly string[];
   readonly references?: (owned: OwnedConditionalDocuments) => Promise<Map<string, string>>;
-  readonly beforeAdmission?: () => Promise<void>;
   prepare(owned: OwnedConditionalDocuments): Promise<Preparation>;
 }
 
@@ -229,15 +216,6 @@ export function itemPostState(
 ): FolderSyncReceipt['produced'][number] {
   const resource: FolderSyncGuardResource = { kind: 'document', itemId: observed.docId };
   return { resource, version: documentVersion(job.host.projectId, observed) };
-}
-
-function importedAsset(job: FolderSyncJob, transaction: unknown, path: string) {
-  const occupant = job.host.store.catalog.path(transaction, path).occupant;
-  if (occupant?.kind !== 'asset') throw new Error('A converted text sibling produced no asset');
-  const observed = job.host.store.catalog.asset(transaction, occupant.itemId);
-  if (observed === undefined || observed.deleted)
-    throw new Error('A converted text sibling asset vanished during commit');
-  return observed;
 }
 
 function witnessHead(owned: OwnedConditionalDocuments, docId: DocId) {
@@ -424,7 +402,6 @@ async function runDocumentOperation(
 ): Promise<FolderSyncExecuteResult> {
   const { host } = job;
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-    await plan.beforeAdmission?.();
     const held = await host.conditional<Attempt>(
       {
         docs: plan.docs,
@@ -595,21 +572,6 @@ function createPlan(
   job: FolderSyncJob,
   operation: Extract<FolderSyncOperation, { kind: 'document_create' }>,
 ): DocumentPlan {
-  const sibling = guardedTextSibling(operation);
-  if (sibling !== undefined)
-    return createPageOverTextSiblingPlan(
-      job,
-      operation,
-      sibling.path.path,
-      sibling.item.itemId as DocId,
-    );
-  return ordinaryCreatePlan(job, operation);
-}
-
-function ordinaryCreatePlan(
-  job: FolderSyncJob,
-  operation: Extract<FolderSyncOperation, { kind: 'document_create' }>,
-): DocumentPlan {
   const name = storedDocumentPath(operation.path);
   const folders = operation.effects.createsFolders;
   const source = job.source ?? '';
@@ -660,117 +622,6 @@ function ordinaryCreatePlan(
           cleanupWhileHeld: false,
           settleWhileHeld: false,
           settled: () => true,
-        },
-      };
-    },
-  };
-}
-
-function createPageOverTextSiblingPlan(
-  job: FolderSyncJob,
-  operation: Extract<FolderSyncOperation, { kind: 'document_create' }>,
-  siblingPath: string,
-  siblingId: DocId,
-): DocumentPlan {
-  const name = storedDocumentPath(operation.path);
-  const folders = operation.effects.createsFolders;
-  const pageSource = job.source ?? '';
-  const siblingName = job.host.registry.pathForId(siblingId);
-  return {
-    docs: [{ id: siblingId, name: siblingName }],
-    namespaces: [name, ...folders],
-    ...(siblingName === undefined
-      ? {}
-      : { beforeAdmission: () => job.host.settleReceivedEdits(siblingName) }),
-    async prepare(owned) {
-      const tooLarge = sizeRefusal(job, name, 0, pageSource);
-      if (tooLarge !== undefined) return tooLarge;
-      const observed = await observeDocument(job, siblingId);
-      if (observed === undefined || observed.deleted || observed.path !== siblingPath)
-        return { kind: 'decide' };
-      const sibling = storedDocumentPath(observed.path);
-      const head = durableHead(owned, observed);
-      if (head === undefined) return { kind: 'unavailable', cause: 'dirty' };
-      const resident = owned.resident(siblingId);
-      let siblingSource: string;
-      if (resident !== undefined) siblingSource = resident.getText('source').toString();
-      else {
-        const stored = await job.host.persistence.readStoredHead(sibling);
-        if (!stored.ok || stored.version === undefined || !sameHead(stored.version, observed))
-          return { kind: 'unavailable', cause: 'storage' };
-        siblingSource = stored.content;
-      }
-      const file = await stagedStoredFile(
-        job.host.registry,
-        siblingPath,
-        new TextEncoder().encode(siblingSource),
-      );
-      if (job.host.storeFile === undefined) return { kind: 'unavailable', cause: 'storage' };
-      await job.host.storeFile(file);
-      const scratch = new Y.Doc();
-      let update: Uint8Array;
-      try {
-        update = stageSource(scratch, pageSource, false);
-      } finally {
-        scratch.destroy();
-      }
-      return {
-        kind: 'ready',
-        effect: {
-          catalog: {
-            ...emptyCatalog(job),
-            deletedDocs: [sibling],
-            createdFolders: folders,
-            createdDocs: [name],
-            importedAssets: [
-              {
-                path: siblingPath,
-                sha256: file.sha256,
-                ext: file.assetClass,
-                byteLength: file.bytes.byteLength,
-                contentType: file.contentType,
-                replacesDocument: sibling,
-              },
-            ],
-          },
-          writes: () => [{ documentName: name, update }],
-          expectedHeads: [{ name: sibling, version: head }],
-          resident: () => undefined,
-          cleanup: resident === undefined ? 'complete' : 'pending',
-          receipt: (transaction, plan) => {
-            const created = plan.docIds.get(name);
-            if (created === undefined) throw new Error('A folder sync create planned no document');
-            observedOrThrow(job, transaction, created.id);
-            const retired = observedOrThrow(job, transaction, siblingId);
-            const asset = importedAsset(job, transaction, siblingPath);
-            return {
-              item: { kind: 'asset', itemId: asset.assetId },
-              result: {
-                state: 'present',
-                path: asset.path,
-                version: assetVersion(job.host.projectId, asset),
-              },
-              produced: [
-                ...folders.map((folder) => pathPostState(job, transaction, folder)),
-                itemPostState(job, retired),
-                pathPostState(job, transaction, siblingPath),
-                pathPostState(job, transaction, operation.path),
-              ],
-              commitId: randomUUID(),
-            };
-          },
-          settlement: {
-            deleted: [{ id: siblingId, path: sibling }],
-            ownedRetirements: [{ id: siblingId, path: sibling }],
-            renamed: [],
-            created: [name],
-            changedFolders: folders,
-            changedAssets: [siblingPath],
-          },
-          cleanupWhileHeld: true,
-          settleWhileHeld: true,
-          retireOwned: (owned) => owned.unload(siblingId),
-          settled: residentSettled(siblingId),
         },
       };
     },
@@ -957,41 +808,8 @@ async function retryDocumentCleanup(
   ref: FolderSyncJob['ref'],
   record: Extract<FolderSyncTerminalRecord, { readonly state: 'applied' }>,
 ): Promise<void> {
-  const retired =
-    record.kind === 'document_create'
-      ? record.receipt.produced.find(
-          ({ resource }) =>
-            resource.kind === 'document' && resource.itemId !== record.receipt.item.itemId,
-        )?.resource
-      : undefined;
-  const docId =
-    retired?.kind === 'document'
-      ? (retired.itemId as DocId)
-      : (record.receipt.item.itemId as DocId);
+  const docId = record.receipt.item.itemId as DocId;
   try {
-    if (record.kind === 'document_create' && retired?.kind === 'document') {
-      const siblingPath = record.receipt.result.path;
-      const pagePath = record.receipt.produced.find(
-        ({ resource }) =>
-          resource.kind === 'path' && textSiblingOfPage(resource.path) === siblingPath,
-      )?.resource;
-      if (pagePath?.kind !== 'path') return;
-      const held = await host.conditional(
-        {
-          docs: [{ id: docId, name: storedDocumentPath(siblingPath) }],
-          namespaces: [pagePath.path],
-          ...(host.admissionDeadlineMs === undefined
-            ? {}
-            : { deadlineMs: host.admissionDeadlineMs }),
-        },
-        async (owned) => {
-          await owned.unload(docId);
-          return host.residentName(docId) === undefined;
-        },
-      );
-      if (held.ok && held.value) await completeCleanup(host, ref);
-      return;
-    }
     if (record.kind === 'document_update') {
       const held = await host.conditional(
         {

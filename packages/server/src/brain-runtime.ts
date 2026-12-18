@@ -106,10 +106,8 @@ import {
   createDocumentItemReader,
   createDocumentItemsByIdReader,
   type DocumentItemReaderOptions,
-  pageExistsIn,
 } from './document-listing.ts';
 import { createDocumentSaveNotices } from './document-save-notices.ts';
-import { type PageOverTextSibling, placePageOverTextSibling } from './document-to-stored-file.ts';
 import {
   createListingRevisionReader,
   type FileItemOptions,
@@ -571,7 +569,6 @@ export interface BrainRuntimeOptions {
   readonly notTextFiles?: {
     readonly holds: (name: string) => boolean;
   };
-  readonly releaseTextSibling?: (pagePath: string) => Promise<boolean>;
   readonly releaseHeldEdits?: ReleaseHeldEdits;
   readonly hostDocuments?: HostOwnedDocuments;
   readonly skillCopies?: SkillCopySync;
@@ -1261,22 +1258,8 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
         ? {}
         : { renameCandidateBudget: options.renameCandidateBudget }),
       ...(options.uploadFile === undefined ? {} : { uploadFile: options.uploadFile }),
-      ...(options.releaseTextSibling === undefined
-        ? {}
-        : { releaseTextSibling: options.releaseTextSibling }),
       ...(options.storesFiles === true && options.assetStore !== undefined
         ? {
-            placePageOverTextSibling: (page: PageOverTextSibling, caller: StoredFileCaller) =>
-              placePageOverTextSibling(
-                {
-                  docRegistry: storage.docRegistry,
-                  persistence: storage.collaborationPersistence,
-                  exec: startedExec,
-                  settleReceivedEdits,
-                },
-                page,
-                caller,
-              ),
             writeStoredFile: (write: StoredFileWrite, caller: StoredFileCaller) =>
               writeStoredFile(
                 { docRegistry: storage.docRegistry, exec: startedExec },
@@ -1867,7 +1850,6 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
           );
     const fileItems: FileItemOptions = {
       stats: application.documentCorpusReadService,
-      pageExists: pageExistsIn(application.docRegistry),
       ...(localPageEditingLine && {
         resolveLaggingPageIdentity: (facts, version, identity) => {
           if (!isPageDocumentName(facts.path)) return identity;

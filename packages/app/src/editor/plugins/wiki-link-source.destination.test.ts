@@ -95,6 +95,7 @@ describe('buildSourceWikiLinkLookup', () => {
 describe('source destination preserves Markdown target identity', () => {
   const lookup = buildSourceWikiLinkLookup([
     { documentPath: 'notes/beta.md', title: 'Beta' },
+    { documentPath: 'notes/beta.mdx', title: 'Beta MDX' },
     { documentPath: 'notes/beta-md.mdx', title: 'Other' },
     { documentPath: 'x.md', title: 'X' },
     { documentPath: 'x.md.md', title: 'Dotted X' },
@@ -103,17 +104,18 @@ describe('source destination preserves Markdown target identity', () => {
   ]);
 
   const index = indexOf({
-    'notes/beta': 'notes/beta.md',
-    'notes/beta-md': 'notes/beta-md.mdx',
-    x: 'x.md',
-    'x.md': 'x.md.md',
-    'reports/index': 'reports/index.md',
-    'fallback-md': 'fallback-md.md',
+    'notes/beta.md': 'notes/beta.md',
+    'notes/beta.mdx': 'notes/beta.mdx',
+    'notes/beta-md.mdx': 'notes/beta-md.mdx',
+    'x.md': 'x.md',
+    'x.md.md': 'x.md.md',
+    'reports/index.md': 'reports/index.md',
+    'fallback-md.md': 'fallback-md.md',
   });
 
   test.each([
     ['notes/beta.md', '#/notes/beta.md#setup'],
-    ['NOTES/BETA.MDX', '#/notes/beta.md#setup'],
+    ['NOTES/BETA.MDX', '#/notes/beta.mdx#setup'],
     ['beta.md', '#/notes/beta.md#setup'],
     ['x.md', '#/x.md#setup'],
     ['x.md.md', '#/x.md.md#setup'],
@@ -150,7 +152,7 @@ describe('source destination preserves Markdown target identity', () => {
       resolveSourceWikiLinkDestination('planning .mdx', 'review', spacedLookup, spacedIndex),
     ).toEqual({
       kind: 'hash',
-      href: '#/planning%20.md#review',
+      href: '#/planning%20.mdx#review',
     });
   });
 });

@@ -86,7 +86,7 @@ test('a pass that may reuse its last reads stats each page in the stat worker an
   expect(workers.started).toBe(1);
 });
 
-test('a folder walked again reuses its unchanged pages in folder order, but holds a page that became hard-linked and rereads one that became shadowed', async () => {
+test('a folder walked again reuses its unchanged pages in folder order, holds a page that became hard-linked, and yields a new same-stem sibling', async () => {
   workers.startFails = false;
   const { identifyRoot, inventoryImportedDocs } = await import('./inventory.ts');
   for (let index = 0; index < 12; index++)
@@ -130,8 +130,7 @@ test('a folder walked again reuses its unchanged pages in folder order, but hold
     ]);
     expect(
       second.files.filter((file) => file !== cache.get(file.relPath)).map((file) => file.relPath),
-    ).toEqual(['z-note.md', 'z-note.mdx']);
-    expect(second.files.find((file) => file.relPath === 'z-note.md')?.shadowed).toBe(true);
+    ).toEqual(['z-note.mdx']);
   } finally {
     await rm(elsewhere, { recursive: true, force: true });
   }

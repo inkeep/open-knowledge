@@ -450,7 +450,7 @@ describe('a Markdown file dropped into the editor', () => {
     ]);
     expect(errors).toEqual([]);
     expect(skeletons()).toHaveLength(0);
-    expect(markdownOf(editor)).toBe('[[docs/Q&A (draft)]][[docs/Q&A (draft)-1]]body\n');
+    expect(markdownOf(editor)).toBe('[[docs/Q&A (draft).md]][[docs/Q&A (draft)-1.md]]body\n');
   });
 
   test('on the cloud a dropped shell script is imported as a document, as a Markdown file is, and linked by its file name', async () => {
@@ -501,7 +501,7 @@ describe('a Markdown file dropped into the editor', () => {
     await uploadAndInsert(new File(['# Notes\n'], 'notes.md'), editor, editor.state.selection.from);
 
     expect(errors).toEqual([]);
-    expect(markdownOf(editor)).toBe('[[docs/notes]]body\n');
+    expect(markdownOf(editor)).toBe('[[docs/notes.md]]body\n');
   });
 
   test('on a local brain a page refused when its upload completes leaves no link behind', async () => {

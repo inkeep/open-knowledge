@@ -1208,12 +1208,6 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
                     'document-type-unsupported',
                     `${path} can only be stored as an attachment. ${FILE_UPLOAD_GUIDANCE}`,
                   );
-                if (fileRefusal === 'page-collision')
-                  throw operationProblem(
-                    409,
-                    'name-collision',
-                    `A Markdown document already uses the name '${path}'.`,
-                  );
                 if (fileRefusal === 'kept-as-file')
                   throw operationProblem(
                     400,

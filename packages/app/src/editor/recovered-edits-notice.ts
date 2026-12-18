@@ -1,15 +1,11 @@
 import { documentSourceBytes } from '@inkeep/openknowledge-core/cloud-constants';
-import { textSiblingOfPage } from '@inkeep/openknowledge-core/constants/upload';
 import {
   classifyPublicApiError,
   readPublicApiRefusal,
 } from '@inkeep/openknowledge-core/public-api';
 import { msg, t } from '@lingui/core/macro';
 import { createElement, type ReactNode } from 'react';
-import {
-  type DocumentEditorKind,
-  listedDocumentEditorKind,
-} from '@/components/document-editor-kind';
+import { listedDocumentEditorKind } from '@/components/document-editor-kind';
 import { renderEntityName } from '@/components/entity-name';
 import { RecoveryVersionDetail, recoveredEditActions } from '@/components/RecoveredEditActions';
 import { pageLabelOf } from '@/lib/listed-entry';
@@ -30,11 +26,6 @@ import {
   syncDotCanShowRecoveryFailure,
 } from '../lib/sync-dot-shown-status';
 import { type ToastAction, toast, toastId } from '../lib/toast';
-import {
-  getPageListCache,
-  type PageListCacheSnapshot,
-  subscribePageListCache,
-} from './page-list-cache';
 import {
   type RecoveredEdit,
   type RecoveryScope,
@@ -127,39 +118,8 @@ function saveRetryDetail(failure: ReturnType<typeof classifyPublicApiError>): st
 
 type RecoverySaveStep = 'create' | 'receipt' | 'notify' | 'navigate' | 'remove';
 
-function pageWithTextSibling(pages: ReadonlySet<string>, textDocument: string): string | undefined {
-  for (const page of pages) if (textSiblingOfPage(page) === textDocument) return page;
-  return undefined;
-}
-
-function pageThatTookTheName(
-  edit: RecoveredEdit,
-  recordedKind: DocumentEditorKind | undefined,
-  listing: PageListCacheSnapshot | null,
-): string | undefined {
-  const roomEnded =
-    edit.reason === undefined ||
-    edit.reason === 'document-changed' ||
-    edit.reason === 'document-deleted' ||
-    edit.reason === 'merge-unavailable';
-  if (!roomEnded) return undefined;
-  if (recordedKind === undefined || recordedKind === 'markdown') return undefined;
-  if (listing?.storedFileReasons?.get(edit.documentPath) !== 'page_collision') return undefined;
-  return pageWithTextSibling(listing.pages, edit.documentPath);
-}
-
-function recoveredEditMessage(edit: RecoveredEdit, takenBy: string | undefined) {
+function recoveredEditMessage(edit: RecoveredEdit) {
   const documentPath = renderEntityName(pageLabelOf(edit.documentPath));
-  if (takenBy !== undefined) {
-    const pageName = renderEntityName(takenBy);
-    return renderLocalizedMessage(
-      msg({
-        message:
-          '{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device.',
-      }),
-      { documentPath, pageName },
-    );
-  }
   switch (edit.reason) {
     case 'edit-refused':
       return renderLocalizedMessage(
@@ -380,7 +340,6 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
   const fileCopy = edit.reason === 'document-converted' || kind !== 'markdown';
   const downloadedFile = fileCopy ? edit.documentPath : undefined;
   const suffix = edit.reason === 'edit-refused' ? 'recovery' : 'unsaved';
-  let takenBy = pageThatTookTheName(edit, recordedKind, getPageListCache());
   const saveable = () =>
     (!catalog || !fileCopy || edit.editorKind !== undefined) && savedPath === undefined;
   const awayDetail = (): ReactNode => {
@@ -413,7 +372,7 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
           : renderLocalizedMessage(
               msg`A new document was saved, but it cannot be opened here. Your recovery copy is still on this device.`,
             );
-    const editMessage = savedMessage ?? recoveredEditMessage(edit, takenBy);
+    const editMessage = savedMessage ?? recoveredEditMessage(edit);
     const controls = {
       documentPath: edit.documentPath,
       version,
@@ -457,18 +416,10 @@ export function showRecoveredEdit(scope: RecoveryScope, edit: RecoveredEdit): vo
   };
   const activeCopy: ActiveCopy = { edit, render };
   const unsubscribeCreation = subscribeRecoveryDocumentCreation(scope, render);
-  const unsubscribeListing = subscribePageListCache((listing) => {
-    if (listing === null) return;
-    const next = pageThatTookTheName(edit, recordedKind, listing);
-    if (next === takenBy) return;
-    takenBy = next;
-    render();
-  });
   const unsubscribeShown = subscribeShownBrain(render);
   const unsubscribeHosts = subscribeSyncStatusHosts(render);
   const unsubscribe = () => {
     unsubscribeCreation();
-    unsubscribeListing();
     unsubscribeShown();
     unsubscribeHosts();
   };

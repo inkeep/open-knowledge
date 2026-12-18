@@ -110,7 +110,7 @@ test('the sidebar reads one directory per uncached expansion and never re-reads 
   expect(reads).toHaveLength(readsAfterSeed + 5);
 });
 
-test('folder containing same-name .md and .mdx opens the .mdx and leaves the .md bytes untouched', async ({
+test('folder containing same-name .md and .mdx lists and edits both independently', async ({
   page,
   workerServer,
 }) => {
@@ -123,8 +123,8 @@ test('folder containing same-name .md and .mdx opens the .mdx and leaves the .md
 
   ownedContentPaths.push(join(workerServer.contentDir, folder));
   mkdirSync(join(workerServer.contentDir, folder), { recursive: true });
-  writeFileSync(mdPath, '# Markdown shadow\n', 'utf-8');
-  writeFileSync(mdxPath, '# MDX winner\n', 'utf-8');
+  writeFileSync(mdPath, '# Markdown sibling\n', 'utf-8');
+  writeFileSync(mdxPath, '# MDX sibling\n', 'utf-8');
   const mdBytes = readFileSync(mdPath);
 
   await page.goto('/');
@@ -133,10 +133,12 @@ test('folder containing same-name .md and .mdx opens the .mdx and leaves the .md
   await expect(folderRow(page, folder)).toBeVisible({ timeout: 15_000 });
   await expandFolder(page, folder);
 
+  const mdRow = fileRow(page, `${stem}.md`);
   const mdxRow = fileRow(page, `${stem}.mdx`);
+  await expect(mdRow).toHaveCount(1);
   await expect(mdxRow).toHaveCount(1);
   await mdxRow.click();
-  await expect(page.locator('.ProseMirror', { hasText: 'MDX winner' })).toBeVisible({
+  await expect(page.locator('.ProseMirror', { hasText: 'MDX sibling' })).toBeVisible({
     timeout: 30_000,
   });
   const editor = page.locator('.ProseMirror').first();
@@ -147,6 +149,11 @@ test('folder containing same-name .md and .mdx opens the .mdx and leaves the .md
     .poll(() => readFileSync(mdxPath, 'utf-8'), { timeout: 15_000 })
     .toContain(mdxSentinel);
   expect(readFileSync(mdPath)).toEqual(mdBytes);
+
+  await mdRow.click();
+  await expect(page.locator('.ProseMirror', { hasText: 'Markdown sibling' })).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(page.locator('[data-slot="sidebar-container"]')).toBeVisible();
 });
 

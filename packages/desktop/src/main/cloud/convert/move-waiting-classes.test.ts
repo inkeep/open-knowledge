@@ -232,7 +232,7 @@ describe('a move leaves every page without a hold to sync as it always has, thro
     'a page whose own file matches its text gets no hold beside an outside file whose name clashes with it, and the outside file is what waits',
     async () => {
       const { moved, seeded } = await moveAndSeed('name-clash-outside');
-      const outside = ['kept/PAGE-001.mdx', 'kept/PAGE-002.mdx', 'kept/PAGE-003.mdx'];
+      const outside = ['kept/\u0131tem-001.md', 'kept/\u0131tem-002.md', 'kept/\u0131tem-003.md'];
       expect(moved.inventory.blockers).toEqual([]);
       expect(moved.inventory.waiting).toEqual([{ cause: 'refused-name', paths: outside }]);
       expect(moved.exported.waiting).toEqual([{ cause: 'refused-name', paths: outside }]);

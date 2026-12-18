@@ -723,13 +723,13 @@ test('the scan carries an attachment whatever its bytes are and whatever its nam
 test('cloud name collisions compare case and Unicode normalization within each namespace', () => {
   expect(
     findCloudNameCollisions({
-      documents: ['Guide.md', 'guide.mdx', 'Notes/a.md', 'x.md', 'x.mdx'],
+      documents: ['Guide.md', 'guide.md', 'Notes/a.md', 'x.md', 'x.mdx'],
       attachments: ['notes/pic.png', 'caf\u00e9.png', 'cafe\u0301.png', 'Pic.PNG', 'pic.png'],
     }),
   ).toEqual(
     [
       'Guide.md',
-      'guide.mdx',
+      'guide.md',
       'Notes',
       'notes',
       'caf\u00e9.png',

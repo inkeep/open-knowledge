@@ -525,7 +525,7 @@ describe('createCloudUploadQueue', () => {
       importDocument: async (path) => ({
         ok: true,
         status: 201,
-        value: assetItem(path, { assetReason: 'page_collision' }),
+        value: assetItem(path, { assetReason: 'protected_location' }),
       }),
     };
     const result = await queueOver(cloud, { markdown }).enqueue(
@@ -538,14 +538,14 @@ describe('createCloudUploadQueue', () => {
       kind: 'done',
       path: 'docs/app.ts',
       src: 'docs/app.ts',
-      storedFileReason: 'page_collision',
+      storedFileReason: 'protected_location',
       deduped: false,
     });
     expect(links).toEqual([
       {
         path: 'docs/app.ts',
         src: 'docs/app.ts',
-        storedFileReason: 'page_collision',
+        storedFileReason: 'protected_location',
         deduped: false,
       },
     ]);

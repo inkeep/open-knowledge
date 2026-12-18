@@ -1777,11 +1777,12 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   const treePaths = documentsToTreePaths(documents);
   const nestsFiles = sidebarSort.order === 'folders_nests_files';
   const namesakeFilePaths: string[] = [];
-  if (!nestsFiles && assetTreePaths.size > 0) {
+  if (!nestsFiles) {
+    const treePathSet = new Set(treePaths);
     for (const path of treePaths) {
       if (getFileExtension(path).toLowerCase() !== '.md' || assetTreePaths.has(path)) continue;
       const stem = path.slice(0, -3);
-      if (assetTreePaths.has(stem) && !getFileExtension(stem)) namesakeFilePaths.push(stem);
+      if (treePathSet.has(stem) && !getFileExtension(stem)) namesakeFilePaths.push(stem);
     }
   }
   const namesakeFileSignature = treePathSignature(namesakeFilePaths);

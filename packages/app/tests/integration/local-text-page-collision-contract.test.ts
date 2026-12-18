@@ -12,7 +12,7 @@ const PAIRS = [
 ] as const;
 
 describe.each(PAIRS)('the text file $text beside the page $page on the local host', (pair) => {
-  test('imported together, the page holds the name and the text file opens read-only with its own bytes', async () => {
+  test('imported together, both the page and the text file open as separate documents', async () => {
     const rows = await characterizeLocalHost(
       new Map([
         [pair.page, utf8(PAGE_SOURCE)],
@@ -25,9 +25,9 @@ describe.each(PAIRS)('the text file $text beside the page $page on the local hos
       markdownBridged: true,
     });
     expect(rows.find((row) => row.path === pair.text)).toMatchObject({
-      route: 'asset',
-      documentPath: null,
-      opensAs: { kind: 'asset' },
+      route: 'document',
+      documentPath: pair.text,
+      markdownBridged: false,
     });
   });
 });

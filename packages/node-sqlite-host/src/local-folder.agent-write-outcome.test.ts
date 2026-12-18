@@ -18,9 +18,12 @@ import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
+import { keepsBothSpellings } from '../../../test-support/capabilities.test-helper.ts';
 import { documentIdOf } from './folder-host-rig.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
 import { writeDocumentAt } from './write-document.test-helper.ts';
+
+const caseSensitive = keepsBothSpellings('a', 'A');
 
 const SAVED = '# Doc\n\nShared paragraph.\n\nTail.\n';
 const EDITED_HERE = '# Doc\n\nShared paragraph, edited here.\n\nTail.\n';
@@ -325,39 +328,42 @@ test('a /v1 write that creates a page whose name differs from a page on disk onl
   expect(await readdir(dirname(file))).not.toContain('straße.md');
 });
 
-test('a /v1 write to a page whose file was renamed on disk to a name that differs from another page only by letter case answers refused with nothing to send, names both, and saves once one is renamed', async () => {
-  const { host, file } = await bootFolder({ 'Notes.md': '# Notes\n', 'other.md': '# Other\n' });
-  await host.opening;
-  await host.localBrain.files.reconcile();
-  await rename(join(dirname(file), 'other.md'), join(dirname(file), 'notes.mdx'));
-  await host.localBrain.files.reconcile();
-  const unconfirmedSaves = watchUnconfirmedSaves();
+test.skipIf(!caseSensitive)(
+  'a /v1 write to a page whose file was renamed on disk to a name that differs from another page only by letter case answers refused with nothing to send, names both, and saves once one is renamed',
+  async () => {
+    const { host, file } = await bootFolder({ 'Notes.md': '# Notes\n', 'other.md': '# Other\n' });
+    await host.opening;
+    await host.localBrain.files.reconcile();
+    await rename(join(dirname(file), 'other.md'), join(dirname(file), 'notes.md'));
+    await host.localBrain.files.reconcile();
+    const unconfirmedSaves = watchUnconfirmedSaves();
 
-  const { status, body } = await writeDocument(host, 'Agent line.\n', 'append', 'other.md');
+    const { status, body } = await writeDocument(host, 'Agent line.\n', 'append', 'other.md');
 
-  expect(status, JSON.stringify(body)).toBe(200);
-  expect(body).toMatchObject({ outcome: 'refused', saved: false, nextStep: 'none' });
-  expect(body.detail).toEqual(
-    expect.stringContaining(
-      'the name notes.mdx differs from Notes.md only by letter case or Unicode form; renaming one of them releases the page.',
-    ),
-  );
-  expect(String(body.detail)).not.toContain('on its own');
-  expect(unconfirmedSaves()).toEqual([
-    expect.objectContaining({
-      'doc.name': 'other.md',
-      reason: 'path-held',
-      hazard: 'name-clash',
-      heldPath: 'notes.mdx',
-    }),
-  ]);
-  expect(await documentText(host, 'other.md')).toContain('Agent line.');
+    expect(status, JSON.stringify(body)).toBe(200);
+    expect(body).toMatchObject({ outcome: 'refused', saved: false, nextStep: 'none' });
+    expect(body.detail).toEqual(
+      expect.stringContaining(
+        'the name notes.md differs from Notes.md only by letter case or Unicode form; renaming one of them releases the page.',
+      ),
+    );
+    expect(String(body.detail)).not.toContain('on its own');
+    expect(unconfirmedSaves()).toEqual([
+      expect.objectContaining({
+        'doc.name': 'other.md',
+        reason: 'path-held',
+        hazard: 'name-clash',
+        heldPath: 'notes.md',
+      }),
+    ]);
+    expect(await documentText(host, 'other.md')).toContain('Agent line.');
 
-  await rename(join(dirname(file), 'notes.mdx'), join(dirname(file), 'renamed.mdx'));
-  await host.localBrain.files.reconcile();
-  await host.localBrain.files.reconcile();
-  expect(await readFile(join(dirname(file), 'renamed.mdx'), 'utf8')).toContain('Agent line.');
-});
+    await rename(join(dirname(file), 'notes.md'), join(dirname(file), 'renamed.md'));
+    await host.localBrain.files.reconcile();
+    await host.localBrain.files.reconcile();
+    expect(await readFile(join(dirname(file), 'renamed.md'), 'utf8')).toContain('Agent line.');
+  },
+);
 
 test('a /v1 write to a page whose folder was replaced by a file answers refused with nothing to send, names the file, and saves once it is removed', async () => {
   const { host, file } = await bootFolder({ 'sub/inside.md': '# Inside\n' });

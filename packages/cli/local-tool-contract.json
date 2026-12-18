@@ -63789,7 +63789,6 @@
                               "over_edit_limit",
                               "not_utf8",
                               "svg",
-                              "page_collision",
                               "protected_location",
                               "conversion_failed",
                               "retained_as_asset"
@@ -63799,7 +63798,6 @@
                               "over_edit_limit",
                               "not_utf8",
                               "svg",
-                              "page_collision",
                               "protected_location",
                               "conversion_failed",
                               "retained_as_asset"
@@ -64616,7 +64614,6 @@
                                                 "over_edit_limit",
                                                 "not_utf8",
                                                 "svg",
-                                                "page_collision",
                                                 "protected_location",
                                                 "conversion_failed",
                                                 "retained_as_asset"
@@ -64626,7 +64623,6 @@
                                                 "over_edit_limit",
                                                 "not_utf8",
                                                 "svg",
-                                                "page_collision",
                                                 "protected_location",
                                                 "conversion_failed",
                                                 "retained_as_asset"
@@ -65226,7 +65222,6 @@
                                           "over_edit_limit",
                                           "not_utf8",
                                           "svg",
-                                          "page_collision",
                                           "protected_location",
                                           "conversion_failed",
                                           "retained_as_asset"
@@ -65236,7 +65231,6 @@
                                           "over_edit_limit",
                                           "not_utf8",
                                           "svg",
-                                          "page_collision",
                                           "protected_location",
                                           "conversion_failed",
                                           "retained_as_asset"
@@ -65812,7 +65806,6 @@
                                           "over_edit_limit",
                                           "not_utf8",
                                           "svg",
-                                          "page_collision",
                                           "protected_location",
                                           "conversion_failed",
                                           "retained_as_asset"
@@ -65822,7 +65815,6 @@
                                           "over_edit_limit",
                                           "not_utf8",
                                           "svg",
-                                          "page_collision",
                                           "protected_location",
                                           "conversion_failed",
                                           "retained_as_asset"
@@ -66550,7 +66542,6 @@
                                           "over_edit_limit",
                                           "not_utf8",
                                           "svg",
-                                          "page_collision",
                                           "protected_location",
                                           "conversion_failed",
                                           "retained_as_asset"
@@ -66560,7 +66551,6 @@
                                           "over_edit_limit",
                                           "not_utf8",
                                           "svg",
-                                          "page_collision",
                                           "protected_location",
                                           "conversion_failed",
                                           "retained_as_asset"
@@ -67502,7 +67492,6 @@
                           "over_edit_limit",
                           "not_utf8",
                           "svg",
-                          "page_collision",
                           "protected_location",
                           "conversion_failed",
                           "retained_as_asset"
@@ -67512,7 +67501,6 @@
                           "over_edit_limit",
                           "not_utf8",
                           "svg",
-                          "page_collision",
                           "protected_location",
                           "conversion_failed",
                           "retained_as_asset"
@@ -67819,7 +67807,6 @@
                   "over_edit_limit",
                   "not_utf8",
                   "svg",
-                  "page_collision",
                   "protected_location",
                   "conversion_failed",
                   "retained_as_asset"
@@ -68062,7 +68049,6 @@
                       "over_edit_limit",
                       "not_utf8",
                       "svg",
-                      "page_collision",
                       "protected_location",
                       "conversion_failed",
                       "retained_as_asset"
@@ -68072,7 +68058,6 @@
                       "over_edit_limit",
                       "not_utf8",
                       "svg",
-                      "page_collision",
                       "protected_location",
                       "conversion_failed",
                       "retained_as_asset"
@@ -68444,7 +68429,6 @@
               "over_edit_limit",
               "not_utf8",
               "svg",
-              "page_collision",
               "protected_location",
               "conversion_failed",
               "retained_as_asset"
@@ -70023,7 +70007,6 @@
                           "over_edit_limit",
                           "not_utf8",
                           "svg",
-                          "page_collision",
                           "protected_location",
                           "conversion_failed",
                           "retained_as_asset"
@@ -70033,7 +70016,6 @@
                           "over_edit_limit",
                           "not_utf8",
                           "svg",
-                          "page_collision",
                           "protected_location",
                           "conversion_failed",
                           "retained_as_asset"
@@ -83487,8 +83469,8 @@
     "mcp skill_registry": "c51c98f7ad01c6fb",
     "mcp skills": "d01889a14ce865f0",
     "mcp trash": "e975aa5729404600",
-    "mcp upload": "1fc3b1909010b440",
-    "mcp versions": "0c5a5e839b1c5fea",
+    "mcp upload": "1d50a1c5f5a61529",
+    "mcp versions": "da1cdf1543cb22ca",
     "mcp workspaces": "0dc4563b78e93708"
   },
   "cliSchemas": {
@@ -83934,35 +83916,35 @@
     },
     "cli versions": {
       "input": "8f599875404f36a4",
-      "output": "b924e0ffb98f61d6"
+      "output": "1b15cf132b1308e1"
     },
     "cli versions get_asset": {
       "input": "4b5842be2374c955",
-      "output": "b924e0ffb98f61d6"
+      "output": "1b15cf132b1308e1"
     },
     "cli versions get_document": {
       "input": "561c116646305784",
-      "output": "b924e0ffb98f61d6"
+      "output": "1b15cf132b1308e1"
     },
     "cli versions list_asset": {
       "input": "f0f483b1f1508617",
-      "output": "b924e0ffb98f61d6"
+      "output": "1b15cf132b1308e1"
     },
     "cli versions list_document": {
       "input": "74c7e1d458a7fa7c",
-      "output": "b924e0ffb98f61d6"
+      "output": "1b15cf132b1308e1"
     },
     "cli versions lookup_document": {
       "input": "4a4ebaa6cbe8d51e",
-      "output": "b924e0ffb98f61d6"
+      "output": "1b15cf132b1308e1"
     },
     "cli versions restore_asset": {
       "input": "3c5b9fb37993a5e3",
-      "output": "b924e0ffb98f61d6"
+      "output": "1b15cf132b1308e1"
     },
     "cli versions restore_document": {
       "input": "27f64e542b4e8eb8",
-      "output": "b924e0ffb98f61d6"
+      "output": "1b15cf132b1308e1"
     },
     "cli workspaces": {
       "input": "ae5e5cad82b45a1f",

@@ -65,19 +65,17 @@ describe('creating a page whose name is taken', () => {
     }
   });
 
-  test('the store-backed host refuses another extension of a stored name with 409 on /v1', async () => {
-    expect((await createPage(host.url, 'notes.md')).status).toBe(201);
-    expect(await createPage(host.url, 'notes.mdx')).toEqual({
-      status: 409,
-      code: 'DOCUMENT_ALREADY_EXISTS',
-      message: "A document stored as 'notes.md' already exists under a different file extension.",
-    });
-    const created = await cliFetch(`${host.url}/v1/brains/local/documents`, {
+  test('both hosts allow creating another extension beside an existing document on /v1', async () => {
+    for (const baseUrl of [node.baseUrl, host.url]) {
+      expect((await createPage(baseUrl, 'notes.md')).status).toBe(201);
+      expect((await createPage(baseUrl, 'notes.mdx')).status).toBe(201);
+    }
+    const duplicate = await cliFetch(`${host.url}/v1/brains/local/documents`, {
       method: 'POST',
       headers: { [CONNECTION_TYPE_HEADER]: 'cli', 'content-type': 'application/json' },
       body: JSON.stringify({ path: 'notes.mdx', content: '' }),
     });
-    expect(created.status).toBe(409);
-    expect(await created.json()).toMatchObject({ code: 'DOCUMENT_ALREADY_EXISTS' });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({ code: 'DOCUMENT_ALREADY_EXISTS' });
   });
 });

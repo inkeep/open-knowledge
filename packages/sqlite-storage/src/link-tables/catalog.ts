@@ -1,4 +1,4 @@
-import { leafKey, tagHierarchyPrefixes } from '@inkeep/openknowledge-core';
+import { docExtensionOf, leafKey, tagHierarchyPrefixes } from '@inkeep/openknowledge-core';
 import { resolveLinkPath } from '@inkeep/openknowledge-core/link-resolution';
 import { compareSpellings } from '@inkeep/openknowledge-core/utils/target-identity';
 import {
@@ -76,7 +76,11 @@ export class SqlLinkTargetCatalog implements LinkTargetCatalog {
   readonly resolvePage = (spelling: string): string | undefined => {
     const exact = this.pagesWhere('name', spelling);
     if (exact.length > 0) return spelling;
-    return lowestSpelling(this.pagesWhere('id_key', pageCatalogKeys(spelling).identity));
+    const ext = docExtensionOf(spelling);
+    const candidates = this.pagesWhere('id_key', pageCatalogKeys(spelling).identity);
+    return lowestSpelling(
+      ext === '' ? candidates : candidates.filter((row) => docExtensionOf(row.name) === ext),
+    );
   };
 
   readonly pageWithSlug = (slug: string): string | undefined =>
@@ -89,6 +93,11 @@ export class SqlLinkTargetCatalog implements LinkTargetCatalog {
 
   readonly pageWithBasenameSlug = (slug: string): string | undefined =>
     lowestSpelling(this.pagesWhere('base_slug', slug));
+
+  readonly pagesWithBasenameSlug = (slug: string): readonly string[] =>
+    this.pagesWhere('base_slug', slug)
+      .map((row) => row.name)
+      .sort(compareSpellings);
 
   readonly hasFile = (contentRootRelativePath: string): boolean => {
     const known = this.files.get(contentRootRelativePath);

@@ -2,7 +2,6 @@ import { existsSync, rmSync, statSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { textSiblingOfPage } from '@inkeep/openknowledge-core';
 import { renameSyncWithRetries } from '@inkeep/openknowledge-core/util/atomic-yaml-write';
 import { RUNTIME_VERSION } from '@inkeep/openknowledge-server';
 import { tracedMkdir } from '@inkeep/openknowledge-server/fs-traced';
@@ -352,10 +351,6 @@ function folderView(
     claimedRoute: (relPath) => {
       if (attachmentFolds.has(pathFold(relPath))) return 'file';
       return pageFolds.has(pathFold(relPath)) ? 'page' : undefined;
-    },
-    pageExists: (pagePath) => {
-      const textPath = textSiblingOfPage(pagePath);
-      return !(textPath !== undefined && pagePaths.has(textPath)) && pagePaths.has(pagePath);
     },
     mode: 'two-way',
     admitsRead: (relPath) => {

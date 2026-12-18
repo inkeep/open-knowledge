@@ -156,18 +156,6 @@ export class FolderSyncSnapshotBusyError extends Error {
   }
 }
 
-export class TextSiblingSettlingError extends Error {
-  readonly textPath: string;
-  readonly cloudDigest: string;
-
-  constructor(pagePath: string, textPath: string, cloudDigest: string) {
-    super(`'${pagePath}' waits for '${textPath}' to finish syncing before it is created`);
-    this.textPath = textPath;
-    this.cloudDigest = cloudDigest;
-    this.name = 'TextSiblingSettlingError';
-  }
-}
-
 export class FolderSyncNotReadyError extends Error {
   readonly reason: string;
   readonly beforeSend: boolean;
@@ -403,7 +391,6 @@ export function creationNotCommitted(err: unknown): boolean {
   return (
     (typeof err === 'object' && err !== null && failedBeforeCreate.has(err)) ||
     err instanceof FolderSyncSnapshotBusyError ||
-    err instanceof TextSiblingSettlingError ||
     err instanceof FolderSyncCreateRefusedError ||
     err instanceof FolderSyncUnknownRefusalError ||
     err instanceof PageNameNotComposedError ||

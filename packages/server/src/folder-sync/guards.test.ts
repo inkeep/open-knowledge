@@ -108,11 +108,11 @@ function create(overrides: { readonly path?: string; readonly siblingPath?: stri
   });
 }
 
-describe('page-over-text folder sync guards', () => {
-  test('admits only the unchanged exact text sibling', () => {
-    expect(checkFolderSyncGuards(context(), undefined, create())).toBeUndefined();
+describe('document create guards when destination is occupied', () => {
+  test('refuses an occupied destination regardless of sibling guards', () => {
+    expect(checkFolderSyncGuards(context(), undefined, create())).toBe('destination_conflict');
     expect(checkFolderSyncGuards(context(document({ headSeq: 8 })), undefined, create())).toBe(
-      'stale_version',
+      'destination_conflict',
     );
     expect(checkFolderSyncGuards(context(document(), OTHER), undefined, create())).toBe(
       'destination_conflict',
@@ -173,14 +173,22 @@ function renameTo(
   });
 }
 
-describe('a rename that changes only the kind of a document under the same name', () => {
+describe('a document rename to another extension or kind with the same stem', () => {
   const page = document({ path: 'README.md' });
 
-  test('is not refused for the document occupying its own name', () => {
-    expect(checkFolderSyncGuards(context(page), undefined, renameTo('README'))).toBeUndefined();
+  test('succeeds when the destination path is unoccupied', () => {
+    expect(
+      checkFolderSyncGuards(context(page, null), undefined, renameTo('README', null)),
+    ).toBeUndefined();
+    expect(
+      checkFolderSyncGuards(context(page, null), undefined, renameTo('README.mdx', null)),
+    ).toBeUndefined();
   });
 
-  test('is refused when another item occupies the name', () => {
+  test('is refused when any item occupies the destination path', () => {
+    expect(checkFolderSyncGuards(context(page), undefined, renameTo('README'))).toBe(
+      'destination_conflict',
+    );
     expect(checkFolderSyncGuards(context(page, OTHER), undefined, renameTo('README'))).toBe(
       'destination_conflict',
     );
@@ -314,11 +322,11 @@ describe('a document stored under the decomposed (NFD) spelling of its name', ()
 });
 
 describe('a page stored under one page extension', () => {
-  test('is matched by its path with the other page extension', () => {
+  test('is not matched by its path with the other page extension', () => {
     const stored = document({ name: 'Guide', path: 'Guide.mdx' });
-    expect(
-      checkFolderSyncGuards(context(stored), undefined, deleteAt('Guide.md', stored)),
-    ).toBeUndefined();
+    expect(checkFolderSyncGuards(context(stored), undefined, deleteAt('Guide.md', stored))).toBe(
+      'stale_version',
+    );
   });
 
   test('is not matched by the text file path its name spells', () => {

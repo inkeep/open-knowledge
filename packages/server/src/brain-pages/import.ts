@@ -44,7 +44,6 @@ import type {
   BrainUploadResult,
 } from '../mcp/brain/tools/upload.ts';
 import { boundedAttributes } from '../operation-tracing.ts';
-import { overTextSibling, takenFromTextSibling } from '../page-create-over-text-sibling.ts';
 import { getLogger } from '../runtime-logger.ts';
 import { secretPathProblem } from '../secret-path-refusal.ts';
 import { isAdmissibleDocumentName } from '../storage/admit-doc-name.ts';
@@ -54,7 +53,7 @@ import {
   AgentWriteRefusedError,
   QuarantinedDocumentError,
 } from '../storage/providers.ts';
-import { type PageWrite, recordPageCreator, textSiblingTakeover } from './context.ts';
+import { type PageWrite, recordPageCreator } from './context.ts';
 import { parentFolderCollision, unavailable } from './problems.ts';
 
 export type ImportedFileUpload<Type extends BrainUploadProblemType = BrainUploadProblemType> = (
@@ -330,12 +329,7 @@ async function importPage(
   const { application, attribution } = write;
   const createWithContent = application.createDocumentWithContent;
   if (!createWithContent) throw unavailable('Document import');
-  const takeover = textSiblingTakeover(write);
-  const create = (path: DocumentPath) =>
-    overTextSibling(
-      () => createWithContent(path, attribution, source, authority),
-      async () => takenFromTextSibling(await takeover({ kind: 'create', path, content: source })),
-    );
+  const create = (path: DocumentPath) => createWithContent(path, attribution, source, authority);
   const { folder, leaf } = splitFolder(requested);
   const candidates = assetCollisionCandidates(leaf)
     .map((candidate) => (folder === '' ? candidate : `${folder}/${candidate}`))

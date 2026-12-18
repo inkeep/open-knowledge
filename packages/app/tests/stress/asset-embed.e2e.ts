@@ -126,7 +126,7 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
       mdName,
       'text/markdown',
     );
-    await expect.poll(async () => await getSourceText(page)).toContain(`[[${firstPage}]]`);
+    await expect.poll(async () => await getSourceText(page)).toContain(`[[${firstPage}.md]]`);
 
     await dropFileIntoEditor(
       page,
@@ -135,8 +135,8 @@ test.describe('asset-embed — drop UX (SPEC §6 FR-1, FR-1a, FR-2, FR-8)', () =
       mdName,
       'text/markdown',
     );
-    await expect.poll(async () => await getSourceText(page)).toContain(`[[${secondPage}]]`);
-    expect((await getSourceText(page)).split(`[[${firstPage}]]`)).toHaveLength(2);
+    await expect.poll(async () => await getSourceText(page)).toContain(`[[${secondPage}.md]]`);
+    expect((await getSourceText(page)).split(`[[${firstPage}.md]]`)).toHaveLength(2);
   });
 
   test('P3.1: same PNG dropped twice → second drop dedups, single file on disk', async ({

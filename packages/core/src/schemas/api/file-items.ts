@@ -73,7 +73,7 @@ export const AssetSchema = z
     }),
     assetReason: responseEnum(STORED_FILE_REASONS).nullable().meta({
       description:
-        'Why this text file is read-only, or `null` if inapplicable: `over_edit_limit` (too large), `not_utf8`, `svg`, `page_collision` (name conflict), `protected_location` (reserved path), `conversion_failed` or `retained_as_asset`. Treat unknown reasons as read-only.',
+        'Why this text file is read-only, or `null` if inapplicable: `over_edit_limit` (too large), `not_utf8`, `svg`, `protected_location` (reserved path), `conversion_failed` or `retained_as_asset`. Treat unknown reasons as read-only.',
     }),
     link: DownloadLinkSchema.optional().meta({ 'x-openknowledge-omitted-when': 'not_supported' }),
     expiresAt: DownloadLinkExpirySchema.optional().meta({

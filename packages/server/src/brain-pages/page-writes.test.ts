@@ -65,12 +65,6 @@ describe('page write refusals', () => {
 
   test.each([
     {
-      path: 'src/app.ts',
-      bytes: new TextEncoder().encode('export {}\n'),
-      catalogPath: 'src/app.ts.md',
-      storedFileReason: 'page_collision' as const,
-    },
-    {
       path: 'notes/large.txt',
       bytes: new Uint8Array(512 * 1024 + 1),
       storedFileReason: 'over_edit_limit' as const,
@@ -115,7 +109,6 @@ describe('page write refusals', () => {
   });
 
   test.each([
-    { bytes: new TextEncoder().encode('export {}\n'), reason: 'retained_as_asset' },
     { bytes: new Uint8Array(512 * 1024 + 1), reason: 'over_edit_limit' },
     { bytes: new Uint8Array(9000).fill(0x61).fill(0xff, -1), reason: 'not_utf8' },
   ])('a numbered file import reports $reason for the assigned path', async ({ bytes, reason }) => {

@@ -427,8 +427,7 @@ async function placeFile(
   if (!swapped.ok) {
     if (staysStored(swapped.reason))
       return held === undefined ? 'ineligible' : saveHeldEdit(host, file, held);
-    if (swapped.reason !== 'page-sibling' && swapped.reason !== 'occupied')
-      return failed(swapped.reason);
+    if (swapped.reason !== 'occupied') return failed(swapped.reason);
     return held === undefined ? 'kept-as-file' : saveHeldEdit(host, file, held);
   }
   if (held !== undefined) await host.heldEdits.drop(file.assetId);
@@ -578,12 +577,7 @@ async function convertStoredSkillTextFile(
       attribution: MIGRATION_ATTRIBUTION,
     });
     if (swapped.ok) return 'converted';
-    if (
-      staysStored(swapped.reason) ||
-      swapped.reason === 'page-sibling' ||
-      swapped.reason === 'occupied'
-    )
-      return 'kept-as-file';
+    if (staysStored(swapped.reason) || swapped.reason === 'occupied') return 'kept-as-file';
     log.warn(
       {
         event: 'storage.stored_skill_text_file_migration_file_refused',

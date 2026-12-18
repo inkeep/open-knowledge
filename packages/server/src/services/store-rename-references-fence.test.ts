@@ -368,6 +368,54 @@ describe('the fenced rename candidate set matches the full scan', () => {
     expect(query?.keys).toEqual(expect.arrayContaining(['notes', 'deep', 'guides', 'handbook']));
   });
 
+  test('an extension-only rename reads the closed pages that link the old name with its extension', async () => {
+    const renameMap = new Map([['guides/plan.md', 'guides/plan.mdx']]);
+    const corpus: Corpus = {
+      mirrored: new Map([
+        ['guides/plan.mdx', '# Plan\n'],
+        ['notes/ref.md', 'See [[guides/plan.md]]\n'],
+      ]),
+      lagging: new Map(),
+      resident: new Map(),
+    };
+    const probe = fenceReader(corpus);
+    await rewriteStoreRenameReferences(
+      deps(corpus, probe.reader).value,
+      mappingsOf(renameMap),
+      [],
+      [],
+      attribution,
+      undefined,
+    );
+
+    expect(probe.read).toContain('notes/ref.md');
+  });
+
+  test('a rename does not read closed pages whose only shared key is a Markdown extension', async () => {
+    const renameMap = new Map([['guides/plan.md', 'guides/archive.md']]);
+    const corpus: Corpus = {
+      mirrored: new Map([
+        ['guides/archive.md', '# Plan\n'],
+        ['notes/ref.md', 'See [[guides/plan]]\n'],
+        ['notes/unrelated.md', 'See [[other.md]] and [[elsewhere.mdx]]\n'],
+      ]),
+      lagging: new Map(),
+      resident: new Map(),
+    };
+    const probe = fenceReader(corpus);
+    await rewriteStoreRenameReferences(
+      deps(corpus, probe.reader).value,
+      mappingsOf(renameMap),
+      [],
+      [],
+      attribution,
+      undefined,
+    );
+
+    expect(probe.read).toContain('notes/ref.md');
+    expect(probe.read).not.toContain('notes/unrelated.md');
+  });
+
   test('a rename asks for a bounded candidate count before the catalog commit, reading no page, and again after it', async () => {
     const scenario = SCENARIOS[0] as Scenario;
     const corpus = renamedCorpus(new Map());

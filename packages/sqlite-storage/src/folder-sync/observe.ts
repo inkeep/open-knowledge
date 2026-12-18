@@ -11,7 +11,7 @@ import {
 import type { BrainTransaction } from '../db/contract.ts';
 import type { AssetDigestKind } from '../db/schema.ts';
 import { readLogHead } from '../doclog/log-state.ts';
-import { docFileSuffix, splitDocFileName, splitPath } from '../registry/catalog/names.ts';
+import { splitPath } from '../registry/catalog/names.ts';
 
 interface DocumentRow {
   readonly doc_id: string;
@@ -154,21 +154,6 @@ function childFolder(
   };
 }
 
-function caseSpellings(text: string): string[] {
-  return [...text].reduce<string[]>(
-    (spellings, char) =>
-      char.toLowerCase() === char.toUpperCase()
-        ? spellings.map((spelling) => spelling + char)
-        : spellings.flatMap((spelling) => [
-            spelling + char.toLowerCase(),
-            spelling + char.toUpperCase(),
-          ]),
-    [''],
-  );
-}
-
-const PAGE_FILE_FOLDS: readonly string[] = ['', ...['.md', '.mdx'].flatMap(caseSpellings)];
-
 function occupantOf(
   tx: BrainTransaction,
   brainId: string,
@@ -181,33 +166,21 @@ function occupantOf(
       occupant: { kind: 'folder', itemId: folder.folderId },
       ...(folder.contested && { contested: true }),
     };
-  const stem = splitDocFileName(leaf).leaf;
-  const fold = foldCatalogName(stem);
-  const suffix = docFileSuffix(leaf);
+  const fold = foldCatalogName(leaf);
   const docs = sameFold(
-    tx
-      .query<{ doc_id: string; name: string; name_fold: string | null }>(
-        `SELECT doc_id, name, name_fold FROM docs
-          WHERE brain_id = ? AND parent_folder_id IS ?
-            AND (name_fold IN (${PAGE_FILE_FOLDS.map(() => '?').join(', ')}) OR name_fold IS NULL)
-            AND deleted_at IS NULL`,
-        [brainId, parentFolderId, ...PAGE_FILE_FOLDS.map((extension) => `${fold}${extension}`)],
-      )
-      .rows.map((row) => ({
-        doc_id: row.doc_id,
-        name: splitDocFileName(row.name).leaf,
-        name_fold: row.name_fold === null ? null : splitDocFileName(row.name_fold).leaf,
-        suffix: docFileSuffix(row.name),
-      })),
+    tx.query<{ doc_id: string; name: string; name_fold: string | null }>(
+      `SELECT doc_id, name, name_fold FROM docs
+        WHERE brain_id = ? AND parent_folder_id IS ? AND (name_fold = ? OR name_fold IS NULL)
+          AND deleted_at IS NULL`,
+      [brainId, parentFolderId, fold],
+    ).rows,
     fold,
   );
-  const samePath = docs.filter((row) => row.suffix === suffix);
-  const doc =
-    preferred(samePath, stem, fold) ?? (stem === leaf ? undefined : preferred(docs, stem, fold));
+  const doc = preferred(docs, leaf, fold);
   if (doc !== undefined)
     return {
       occupant: { kind: 'document', itemId: doc.doc_id },
-      ...(samePath.length > 1 && { contested: true }),
+      ...(docs.length > 1 && { contested: true }),
     };
   const asset = tx.query<{ asset_id: string }>(
     `SELECT asset_id FROM assets

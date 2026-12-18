@@ -313,12 +313,7 @@ export interface CatalogSessionEvent {
   readonly toName: string | null;
 }
 
-export type AssetDocumentSwapRefusal =
-  | 'not-found'
-  | 'changed'
-  | 'page-sibling'
-  | 'occupied'
-  | 'not-restorable';
+export type AssetDocumentSwapRefusal = 'not-found' | 'changed' | 'occupied' | 'not-restorable';
 
 export type AssetDocumentSwapResult =
   | {
@@ -368,7 +363,6 @@ export interface DocRegistry {
   documentFacts?(id: DocId): DocumentFacts | undefined;
 
   idForPath(path: DocumentPath): DocId | undefined;
-  stemHolder?(path: string): DocId | undefined;
 
   resolveDocSpelling?(path: DocumentPath): DocumentPath | undefined;
 
@@ -456,7 +450,6 @@ export interface DocRegistry {
   checkDocumentRename?(
     from: DocumentPath,
     to: DocumentPath,
-    replaceableSibling?: string,
   ): Extract<DocRenameResult, { ok: false }> | 'storage-full' | undefined;
 
   rename?(request: DocRenameRequest): Promise<DocRenameResult>;

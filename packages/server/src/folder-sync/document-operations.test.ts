@@ -6,7 +6,7 @@ import {
   FolderSyncReceiptSchema,
 } from '@inkeep/openknowledge-core/public-api';
 import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
-import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
 import { stageFileContentInto } from '../staged-file-content.ts';
 import { type DocId, parseDocId } from '../storage/doc-id.ts';
@@ -27,8 +27,6 @@ import {
 import { documentVersion, pathVersion } from './versions.ts';
 
 const OLD_DOCUMENT = '0b8f6a4e-2a51-4a37-9a5e-0c9b1f1d2a01';
-const IMPORTED_ASSET = '0b8f6a4e-2a51-4a37-9a5e-0c9b1f1d2a02';
-const REPLACEMENT_PAGE = '0b8f6a4e-2a51-4a37-9a5e-0c9b1f1d2a04';
 
 const BRAIN = 'project';
 const REF = {
@@ -272,91 +270,6 @@ test('a nonresident Markdown-to-text rename clears stale Markdown state without 
   expect(run.writes).toEqual(['script.py']);
 });
 
-test('document-create cleanup owns the old text resident without unloading a replacement page', async () => {
-  let oldResident = true;
-  let replacementResident = false;
-  const ownedUnload = vi.fn(async (id: string) => {
-    if (id === OLD_DOCUMENT) oldResident = false;
-  });
-  const unloadResident = vi.fn();
-  const completeOperationCleanup = vi.fn();
-  let conditionalRequest: Parameters<FolderSyncHost['conditional']>[0] | undefined;
-  const conditional: FolderSyncHost['conditional'] = async (request, work) => {
-    conditionalRequest = request;
-    const value = await work({ unload: ownedUnload } as never);
-    replacementResident = true;
-    return { ok: true, value };
-  };
-  const host = {
-    registry: {
-      pathForId: (id: string) => (id === REPLACEMENT_PAGE ? 'README.md' : undefined),
-    },
-    conditional,
-    residentName: (id: string) => {
-      if (id === OLD_DOCUMENT && oldResident) return 'README';
-      if (id === REPLACEMENT_PAGE && replacementResident) return 'README.md';
-      return undefined;
-    },
-    unloadResident,
-    store: {
-      write: async (_authority: unknown, body: (transaction: unknown) => unknown) =>
-        body(undefined),
-      fence: { completeOperationCleanup },
-    },
-  } as FolderSyncHost;
-  const record: Extract<FolderSyncTerminalRecord, { readonly state: 'applied' }> = {
-    operationId: 'operation',
-    operationHash: `sha256:${'a'.repeat(64)}`,
-    kind: 'document_create',
-    state: 'applied',
-    cleanup: 'pending',
-    receipt: FolderSyncReceiptSchema.parse({
-      item: { kind: 'asset', itemId: IMPORTED_ASSET },
-      result: { state: 'present', path: 'README', version: 'asset-version' },
-      produced: [
-        {
-          resource: { kind: 'document', itemId: OLD_DOCUMENT },
-          version: 'document-version',
-        },
-        {
-          resource: { kind: 'path', path: 'README', parent: { kind: 'root' } },
-          version: 'asset-path-version',
-        },
-        {
-          resource: { kind: 'path', path: 'README.md', parent: { kind: 'root' } },
-          version: 'path-version',
-        },
-      ],
-      commitId: '0b8f6a4e-2a51-4a37-9a5e-0c9b1f1d2a03',
-    }),
-  };
-  const executor = DOCUMENT_FOLDER_SYNC_EXECUTORS.document_create;
-  if (executor === undefined) throw new Error('document-create executor is unavailable');
-  await executor.retryCleanup(
-    host,
-    {
-      bindingId: 'binding',
-      incarnationId: 'incarnation',
-      batchId: 'batch',
-      operationId: 'operation',
-      operationHash: record.operationHash,
-    },
-    record,
-  );
-  expect(conditionalRequest).toEqual({
-    docs: [{ id: OLD_DOCUMENT, name: 'README' }],
-    namespaces: ['README.md'],
-  });
-  expect(ownedUnload).toHaveBeenCalledWith(OLD_DOCUMENT);
-  expect(unloadResident).not.toHaveBeenCalled();
-  expect(host.residentName(REPLACEMENT_PAGE)).toBe('README.md');
-  expect(completeOperationCleanup).toHaveBeenCalledWith(undefined, {
-    bindingId: 'binding',
-    batchId: 'batch',
-    operationId: 'operation',
-  });
-});
-
 const LINE = 100;
 const CAP = 1_000;
 const EXISTING = parseDocId(randomUUID());
@@ -591,24 +504,6 @@ function cloud(existingSource: string | undefined, limits: Limits, existingPath 
         source,
       );
     },
-    textSiblingGuards: (): FolderSyncOperation['guards'] => {
-      const sibling = documents.get(EXISTING);
-      if (sibling === undefined) throw new Error('no text sibling to replace');
-      const { path } = sibling.observation;
-      return [
-        {
-          resource: { kind: 'document', itemId: EXISTING },
-          expected: { kind: 'snapshot', version: documentVersion(BRAIN, sibling.observation) },
-        },
-        {
-          resource: { kind: 'path', path, parent: { kind: 'root' } },
-          expected: {
-            kind: 'snapshot',
-            version: pathVersion(BRAIN, catalog.path(undefined, path)),
-          },
-        },
-      ];
-    },
     create: (path: string, source: string, guards: FolderSyncOperation['guards'] = []) =>
       execute(
         {
@@ -670,11 +565,12 @@ describe('folder sync document size', () => {
     expect(brain.sourceAt('big.txt')).toBeUndefined();
   });
 
-  test('a page create that replaces a text sibling is refused over the line and keeps the text file', async () => {
+  test('a page create beside a text sibling is refused over the line and keeps the text file', async () => {
     const brain = cloud(bytes(10), { pageGrowthLimit: LINE, maxDocBytes: CAP }, 'README');
-    expect(
-      stateOf(await brain.create('README.md', bytes(LINE + 1), brain.textSiblingGuards())),
-    ).toEqual({ state: 'refused', reason: 'document_too_large' });
+    expect(stateOf(await brain.create('README.md', bytes(LINE + 1)))).toEqual({
+      state: 'refused',
+      reason: 'document_too_large',
+    });
     expect(brain.sourceAt('README')).toBe(bytes(10));
     expect(brain.sourceAt('README.md')).toBeUndefined();
   });

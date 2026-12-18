@@ -4,7 +4,7 @@ import { writeLinkIndex } from './index-write.ts';
 
 const BUILT_VERSION_KEY = 'built_version';
 
-export const LINK_TABLES_VERSION = `${LINK_INDEX_VERSION}.7`;
+export const LINK_TABLES_VERSION = `${LINK_INDEX_VERSION}.8`;
 
 export const LINK_TABLES_NOT_BUILT_SQL = `NOT EXISTS (SELECT 1 FROM lg_state
   WHERE key = '${BUILT_VERSION_KEY}' AND value = '${LINK_TABLES_VERSION}')`;

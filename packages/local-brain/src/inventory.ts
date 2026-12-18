@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import { type BigIntStats, constants, type Dirent } from 'node:fs';
 import { lstat, open, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { textFileYieldsToPageSibling } from '@inkeep/openknowledge-core';
 import {
   type HostNameRules,
   hostNameRulesOf,
@@ -17,10 +16,6 @@ import {
   statKeepsBirthTimesNow,
 } from '@inkeep/openknowledge-daemon';
 import { type ContentFilter, getLogger } from '@inkeep/openknowledge-server';
-import {
-  splitDocFileName,
-  withoutDocSuffix,
-} from '@inkeep/openknowledge-sqlite-storage/registry/catalog/names';
 import { portablePathKey } from '@inkeep/openknowledge-sqlite-storage/registry/catalog/portable-name';
 import { type ImportedDocClass, inImportScope, lexicalDocClass } from './document-class.ts';
 import { brainFolderIdentity, type FolderIdentity } from './folder-identity.ts';
@@ -61,7 +56,6 @@ export interface ImportedFile {
   readonly relPath: string;
   readonly namespaceKey: string;
   readonly docClass: ImportedDocClass;
-  readonly shadowed: boolean;
   readonly bytes: Uint8Array;
   readonly contentHash: string;
   readonly device: string;
@@ -122,14 +116,9 @@ type InventoryNameHold = (
 
 type InventoryStored = (relPath: string, kind: 'document' | 'folder') => boolean;
 
-interface DocumentNames {
-  readonly namespaceKey: string;
-  readonly keys: readonly string[];
-}
-
 interface PathNames {
+  readonly namespaceKey: string;
   readonly pathKeys: readonly string[];
-  document?: DocumentNames;
 }
 
 export class InventoryNames {
@@ -144,21 +133,15 @@ export class InventoryNames {
   of(relPath: string): PathNames {
     const known = this.#current.get(relPath);
     if (known !== undefined) return known;
-    const names = this.#previous.get(relPath) ?? {
-      pathKeys: [`path:${portablePathKey(relPath)}`],
-    };
+    const names = this.#previous.get(relPath) ?? pathNamesOf(relPath);
     this.#current.set(relPath, names);
     return names;
   }
+}
 
-  documentOf(relPath: string): DocumentNames {
-    const names = this.of(relPath);
-    if (names.document === undefined) {
-      const namespaceKey = portablePathKey(withoutDocSuffix(relPath));
-      names.document = { namespaceKey, keys: [`document:${namespaceKey}`, ...names.pathKeys] };
-    }
-    return names.document;
-  }
+function pathNamesOf(relPath: string): PathNames {
+  const namespaceKey = portablePathKey(relPath);
+  return { namespaceKey, pathKeys: [`path:${namespaceKey}`] };
 }
 
 export interface InventoryOptions {
@@ -459,22 +442,6 @@ export async function assertRootIdentity(root: RootIdentity): Promise<void> {
     throw new BrainFolderGoneError(root.path, 'replaced');
 }
 
-function shadowedDocSibling(
-  relPath: string,
-  docClass: ImportedDocClass,
-  siblingAdmitted: (siblingPath: string) => boolean,
-): boolean {
-  if (docClass === 'markdown') {
-    const { leaf, suffix } = splitDocFileName(relPath);
-    return suffix === '.md' && siblingAdmitted(`${leaf}.mdx`);
-  }
-  return textFileYieldsToPageSibling(relPath, siblingAdmitted);
-}
-
-export function yieldsToPageSibling(file: Pick<ImportedFile, 'docClass' | 'shadowed'>): boolean {
-  return file.shadowed && file.docClass !== 'markdown';
-}
-
 interface ClashCandidate {
   readonly relPath: string;
   readonly kind: 'document' | 'folder';
@@ -512,33 +479,6 @@ function siblingNameClashes(
   return held;
 }
 
-function pathsBySplitName(parent: string, fileNames: ReadonlySet<string>): Map<string, string[]> {
-  const byName = new Map<string, string[]>();
-  for (const fileName of fileNames) {
-    const actualPath = parent ? `${parent}/${fileName}` : fileName;
-    const { leaf, suffix } = splitDocFileName(actualPath);
-    const key = `${suffix}/${leaf}`;
-    const paths = byName.get(key);
-    if (paths === undefined) byName.set(key, [actualPath]);
-    else paths.push(actualPath);
-  }
-  return byName;
-}
-
-export function admittedSiblingFiles(
-  parent: string,
-  fileNames: ReadonlySet<string>,
-  filter: Pick<ContentFilter, 'isExcluded'>,
-): (siblingPath: string) => boolean {
-  let byName: Map<string, string[]> | undefined;
-  return (siblingPath) => {
-    const { leaf, suffix } = splitDocFileName(siblingPath);
-    byName ??= pathsBySplitName(parent, fileNames);
-    const paths = byName.get(`${suffix}/${leaf}`) ?? [];
-    return paths.some((actualPath) => !filter.isExcluded(actualPath));
-  };
-}
-
 const REGULAR_FILE = { regularFile: true };
 
 type WalkFilter = Pick<ContentFilter, 'isExcluded' | 'isDirExcluded'> &
@@ -559,8 +499,6 @@ export async function countImportedDocs(
     const entries = await readdir(join(root.path, parent), { withFileTypes: true }).catch(
       (error: unknown) => folderVanished(error, parent),
     );
-    const fileNames = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
-    const siblingAdmitted = admittedSiblingFiles(parent, fileNames, filter);
     for (const entry of entries) {
       const relPath = parent ? `${parent}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
@@ -575,7 +513,6 @@ export async function countImportedDocs(
       const docClass = lexicalDocClass(relPath);
       if (docClass === undefined || filter.isExcluded(relPath, REGULAR_FILE)) continue;
       if (localDiskSegmentHazard(entry.name, nameRules) !== null) continue;
-      if (shadowedDocSibling(relPath, docClass, siblingAdmitted)) continue;
       if (docClass === 'markdown' || owned.has(relPath)) {
         count++;
         continue;
@@ -663,7 +600,6 @@ export async function* inventoryImportedDocBatches(
     relPath: string,
     docClass: ImportedDocClass,
     namespaceKey: string,
-    shadowed: boolean,
     directoryStat: BigIntStats,
     probe: () => Promise<PageStatResult | undefined>,
   ): Promise<DocumentRead> => {
@@ -678,7 +614,7 @@ export async function* inventoryImportedDocBatches(
       if (current instanceof Error) vanished(current, relPath);
       const cached =
         current.regularFile && current.nlink === 1n ? reuse(relPath, current) : undefined;
-      if (cached && cached.shadowed === shadowed) return cached;
+      if (cached) return cached;
     }
     const handle = await open(
       join(root.path, relPath),
@@ -733,7 +669,6 @@ export async function* inventoryImportedDocBatches(
         relPath,
         namespaceKey,
         docClass,
-        shadowed,
         bytes,
         contentHash: createHash('sha256').update(bytes).digest('hex'),
         device: String(before.dev),
@@ -780,8 +715,6 @@ export async function* inventoryImportedDocBatches(
     }
     const entries = await readdir(directory, { withFileTypes: true }).catch(gone);
     onDirectoryListing?.(directory, listedDirectoryNames(entries));
-    const fileNames = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
-    const siblingAdmitted = admittedSiblingFiles(parent, fileNames, filter);
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     let pageStats: Promise<ReadonlyMap<string, PageStatResult> | undefined> | undefined;
     const statPages = async (): Promise<ReadonlyMap<string, PageStatResult> | undefined> => {
@@ -802,11 +735,7 @@ export async function* inventoryImportedDocBatches(
       pageStats ??= statPages();
       return (await pageStats)?.get(name);
     };
-    const reusedInHand = (
-      relPath: string,
-      name: string,
-      shadowed: boolean,
-    ): ImportedFile | undefined => {
+    const reusedInHand = (relPath: string, name: string): ImportedFile | undefined => {
       const current = statsInHand?.get(name);
       if (
         reuse === undefined ||
@@ -816,29 +745,13 @@ export async function* inventoryImportedDocBatches(
         current.nlink !== 1n
       )
         return undefined;
-      const cached = reuse(relPath, current);
-      return cached?.shadowed === shadowed ? cached : undefined;
+      return reuse(relPath, current);
     };
-    const candidateOf = (
-      relPath: string,
-      kind: ClashCandidate['kind'],
-      shadowed = false,
-    ): ClashCandidate => ({
+    const candidateOf = (relPath: string, kind: ClashCandidate['kind']): ClashCandidate => ({
       relPath,
       kind,
-      keys:
-        kind === 'folder' || shadowed
-          ? pathNames.of(relPath).pathKeys
-          : pathNames.documentOf(relPath).keys,
+      keys: pathNames.of(relPath).pathKeys,
     });
-    let mdxSibling: boolean | undefined;
-    const shadowedOf = (relPath: string, docClass: ImportedDocClass): boolean => {
-      if (docClass === 'markdown') {
-        mdxSibling ??= [...fileNames].some((name) => name.toLowerCase().endsWith('.mdx'));
-        if (!mdxSibling) return false;
-      }
-      return shadowedDocSibling(relPath, docClass, siblingAdmitted);
-    };
     const hazards = entries.map((entry) => localDiskSegmentHazard(entry.name, nameRules));
     const named = entries.flatMap((entry, index) => {
       const relPath = parent ? `${parent}/${entry.name}` : entry.name;
@@ -859,7 +772,7 @@ export async function* inventoryImportedDocBatches(
             return filter.isDirExcluded(relPath) ? [] : [candidateOf(relPath, kind)];
           const docClass = lexicalDocClass(relPath);
           if (docClass === undefined || filter.isExcluded(relPath, REGULAR_FILE)) return [];
-          return [candidateOf(relPath, kind, shadowedOf(relPath, docClass))];
+          return [candidateOf(relPath, kind)];
         }),
       isStored,
     );
@@ -907,26 +820,18 @@ export async function* inventoryImportedDocBatches(
         await holdName(ahead, relPath, hazard, 'document');
         continue;
       }
-      const { namespaceKey } = pathNames.documentOf(relPath);
-      const shadowed = shadowedOf(relPath, docClass);
-      const candidate = candidateOf(relPath, 'document', shadowed);
+      const { namespaceKey } = pathNames.of(relPath);
+      const candidate = candidateOf(relPath, 'document');
       const clashesWith = clashTarget(candidate, siblingClashes.get(relPath));
       if (clashesWith !== undefined) {
         await holdClash(ahead, candidate, clashesWith);
         continue;
       }
-      const reused = reusedInHand(relPath, entry.name, shadowed);
+      const reused = reusedInHand(relPath, entry.name);
       if (reused !== undefined) ahead.ready(reused);
       else
         ahead.read(
-          readDocument(
-            relPath,
-            docClass,
-            namespaceKey,
-            shadowed,
-            directoryStat,
-            probeOf(entry.name),
-          ),
+          readDocument(relPath, docClass, namespaceKey, directoryStat, probeOf(entry.name)),
         );
     }
   }

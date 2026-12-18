@@ -101,7 +101,7 @@ describe('prepareFolderSyncManifest', () => {
     });
   });
 
-  test('registers the exact guarded text sibling retirement without widening ordinary creates', () => {
+  test('document creates only produce their own destination path', () => {
     const guarded = create('page', 'README.md', {
       guards: [
         {
@@ -117,11 +117,7 @@ describe('prepareFolderSyncManifest', () => {
     const prepared = prepareFolderSyncManifest([guarded]);
     expect(prepared.ok).toBe(true);
     if (!prepared.ok) return;
-    expect(prepared.manifest.operations[0]?.produced).toEqual([
-      `document:${ITEM}`,
-      'path:README',
-      'path:README.md',
-    ]);
+    expect(prepared.manifest.operations[0]?.produced).toEqual(['path:README.md']);
 
     const onlyItem = operation({
       ...guarded,

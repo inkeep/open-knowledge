@@ -137,7 +137,7 @@ test('an image deleted before its folder stays deleted when the folder comes bac
   expect(await childNames('trip')).toEqual(['notes.md']);
 });
 
-test('a page refuses to restore beside a live page that shares its name apart from the extension', async () => {
+test('a page restores beside a live page that shares its stem under another extension', async () => {
   await registry.create(storedDocumentPath('notes.md'), attribution);
   const deleted = await registry.delete({
     scope: 'doc',
@@ -147,11 +147,14 @@ test('a page refuses to restore beside a live page that shares its name apart fr
   if (!deleted.ok || deleted.tombstone === undefined) throw new Error('delete failed');
   await registry.create(storedDocumentPath('notes.mdx'), attribution);
 
-  expect(await registry.restoreDeleted({ tombstone: deleted.tombstone, attribution })).toEqual({
-    ok: false,
-    reason: 'duplicate',
+  expect(
+    await registry.restoreDeleted({ tombstone: deleted.tombstone, attribution }),
+  ).toMatchObject({
+    ok: true,
+    state: 'restored',
+    restored: [{ path: 'notes.md' }],
   });
-  expect(registry.list()).toEqual(['notes.mdx']);
+  expect([...registry.list()].sort()).toEqual(['notes.md', 'notes.mdx']);
 });
 
 test('a page restores alone and refuses when its folder is gone or its name is taken', async () => {

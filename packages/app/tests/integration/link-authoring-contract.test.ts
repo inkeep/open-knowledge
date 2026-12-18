@@ -364,7 +364,7 @@ test('write-time wiki validation accepts explicit Markdown suffixes and keeps tr
   const { brokenLinks } = await writeDoc(
     server,
     sourceDoc,
-    `# Source\n\n[[${folder}/${beta}.md]] [[${beta}.mdx#body|Alias]] [[${folder}/dotted.md.md]] [[${folder}/reports.md]] [[${missing}]].\n`,
+    `# Source\n\n[[${folder}/${beta}.md]] [[${beta}.md#body|Alias]] [[${folder}/dotted.md.md]] [[${folder}/reports.md]] [[${missing}]].\n`,
   );
   expect(brokenLinks).toEqual([
     { href: `[[${missing}]]`, resolvedTo: missing, reason: 'no_such_document' },

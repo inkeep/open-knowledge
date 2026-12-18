@@ -1,4 +1,3 @@
-import { textSiblingOfPage } from '@inkeep/openknowledge-core';
 import type {
   FolderSyncGuardResource,
   FolderSyncOperation,
@@ -35,33 +34,6 @@ type Expectation = FolderSyncOperation['guards'][number]['expected'];
 type ItemResource = Extract<FolderSyncGuardResource, { readonly kind: 'document' | 'asset' }>;
 type PathResource = Extract<FolderSyncGuardResource, { readonly kind: 'path' }>;
 type ReferencesResource = Extract<FolderSyncGuardResource, { readonly kind: 'references' }>;
-
-export interface GuardedTextSibling {
-  readonly item: ItemResource & { readonly kind: 'document' };
-  readonly path: PathResource;
-}
-
-export function guardedTextSibling(operation: FolderSyncOperation): GuardedTextSibling | undefined {
-  if (operation.kind !== 'document_create') return undefined;
-  const siblingPath = textSiblingOfPage(operation.path);
-  if (siblingPath === undefined) return undefined;
-  const items = operation.guards
-    .map(({ resource }) => resource)
-    .filter(
-      (resource): resource is ItemResource & { readonly kind: 'document' } =>
-        resource.kind === 'document',
-    );
-  const paths = operation.guards
-    .map(({ resource }) => resource)
-    .filter(
-      (resource): resource is PathResource =>
-        resource.kind === 'path' && resource.path === siblingPath,
-    );
-  if (items.length !== 1 || paths.length !== 1) return undefined;
-  const item = items[0];
-  const path = paths[0];
-  return item !== undefined && path !== undefined ? { item, path } : undefined;
-}
 
 export function referenceDigestKey(target: ReferencesResource['target']): string {
   return `${target.kind}:${target.itemId}`;
@@ -155,7 +127,6 @@ interface PathCheck {
   readonly occupant: 'absent' | 'unchanged' | 'any';
   readonly createsParent: boolean;
   readonly expectation: Expectation;
-  readonly admittedSiblingId?: string;
   readonly renamedInPlace?: ItemResource;
 }
 
@@ -171,12 +142,7 @@ function checkPath(
     candidate !== null &&
     candidate.kind === check.renamedInPlace?.kind &&
     candidate.itemId === check.renamedInPlace.itemId;
-  const occupant =
-    (observed.occupant?.kind === 'document' &&
-      observed.occupant.itemId === check.admittedSiblingId) ||
-    renamedItself(observed.occupant)
-      ? null
-      : observed.occupant;
+  const occupant = renamedItself(observed.occupant) ? null : observed.occupant;
   const expected = decodeFolderSyncVersion(token, context.projectId);
   if (expected?.resource !== 'path') return 'stale_version';
   if (check.occupant === 'absent') {
@@ -204,31 +170,8 @@ function keepsName(operation: FolderSyncOperation): boolean {
   return operation.kind === 'asset_create' && operation.naming === 'keep';
 }
 
-function admittedTextSiblingId(
-  context: FolderSyncGuardContext,
-  transaction: unknown,
-  operation: FolderSyncOperation,
-): string | undefined {
-  if (operation.kind !== 'document_create') return undefined;
-  const siblingPath = textSiblingOfPage(operation.path);
-  if (siblingPath === undefined) return undefined;
-  const guarded = guardedTextSibling(operation);
-  if (guarded === undefined) return undefined;
-  const observed = context.catalog.document(transaction, guarded.item.itemId);
-  if (observed === undefined || observed.deleted || observed.path !== siblingPath) return undefined;
-  const occupant = context.catalog.path(transaction, siblingPath).occupant;
-  return occupant?.kind === 'document' && occupant.itemId === guarded.item.itemId
-    ? guarded.item.itemId
-    : undefined;
-}
-
 function renamedInPlace(operation: FolderSyncOperation): ItemResource | undefined {
-  if (operation.kind === 'asset_rename') return operation.item.resource;
-  if (operation.kind !== 'document_rename') return undefined;
-  return textSiblingOfPage(operation.fromPath) === operation.toPath ||
-    textSiblingOfPage(operation.toPath) === operation.fromPath
-    ? operation.item.resource
-    : undefined;
+  return operation.kind === 'asset_rename' ? operation.item.resource : undefined;
 }
 
 function checkFolders(
@@ -354,14 +297,12 @@ export function checkFolderSyncGuards(
     const { resource, expected } = destination.destination;
     const parent = parentPathOf(resource.path);
     const folders = destination.effects.createsFolders;
-    const siblingId = admittedTextSiblingId(context, transaction, operation);
     const inPlace = renamedInPlace(operation);
     const failure =
       checkPath(context, transaction, resource, versionOf(resource, expected), {
         occupant: keepsName(operation) ? 'any' : 'absent',
         createsParent: parent !== undefined && folders.includes(parent),
         expectation: expected,
-        ...(siblingId === undefined ? {} : { admittedSiblingId: siblingId }),
         ...(inPlace === undefined ? {} : { renamedInPlace: inPlace }),
       }) ?? checkFolders(context, transaction, resource.path, folders);
     if (failure) return failure;
@@ -376,7 +317,6 @@ export function checkFolderSyncGuards(
       }) ?? removed.remains(context, transaction);
     if (failure) return failure;
   }
-  const retired = guardedTextSibling(operation);
   for (const { resource, expected } of operation.guards) {
     const token = versionOf(resource, expected);
     const failure =
@@ -388,13 +328,7 @@ export function checkFolderSyncGuards(
           })
         : resource.kind === 'references'
           ? checkReferences(context, resource, token)
-          : checkItem(
-              context,
-              transaction,
-              resource,
-              token,
-              resource === retired?.item ? retired.path.path : undefined,
-            );
+          : checkItem(context, transaction, resource, token);
     if (failure) return failure;
   }
   return undefined;

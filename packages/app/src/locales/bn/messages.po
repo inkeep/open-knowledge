@@ -611,9 +611,6 @@ msgstr "{displayName} ইনস্টল করা আছে, কিন্তু
 msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
 msgstr "{documentPath} {0}। OpenKnowledge এখন {1} পর্যন্ত ফাইল খোলে।"
 
-msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "পেজ {pageName} নামটি নিয়ে নেওয়ায় {documentPath} এখন একটি শুধু পঠনযোগ্য ফাইল। ফাইলটিতে পাঠানো সম্পাদনাগুলো থাকে, আর আপনার না পাঠানো সম্পাদনাগুলো এই ডিভাইসে সংরক্ষিত হয়েছে।"
-
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# নথি} other {# নথি}}"
 
@@ -11587,9 +11584,6 @@ msgstr "কোনো মালিক বিলিং-এ সাবস্ক্�
 
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "শুধু পঠনযোগ্য: {fileName}-কে ডকুমেন্টে রূপান্তর করা যায়নি। ব্রেইনটি আবার লোড করুন; তারপরও শুধু পঠনযোগ্য থাকলে সমস্যাটি রিপোর্ট করুন।"
-
-msgid "Read-only: {fileName} has a Markdown page with the same name. Rename or remove one of them to edit this file here."
-msgstr "শুধু পঠনযোগ্য: {fileName}-এর একই নামের একটি Markdown পেজ আছে। এখানে ফাইলটি সম্পাদনা করতে যেকোনো একটির নাম পরিবর্তন করুন বা একটি সরিয়ে দিন।"
 
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "শুধু পঠনযোগ্য: {fileName}-এর আকার {fileSize}, যা সম্পাদনার {editLimit} সীমার বেশি। এটি ডাউনলোড করে ছোট করুন, সংরক্ষিত ফাইলটি মুছুন, তারপর এখানে সম্পাদনা করতে একই নামে ছোট UTF-8 ফাইলটি আপলোড করুন।"

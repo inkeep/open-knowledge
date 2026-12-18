@@ -33,7 +33,6 @@ import {
   PageNameNotComposedError,
   RESIDENT_LIMIT,
   STUCK_REASONS,
-  TextSiblingSettlingError,
 } from './failure-classes.ts';
 import {
   ReadEscapeError,
@@ -461,10 +460,6 @@ describe('every reason is representable end to end', () => {
 describe('a create the cloud never committed', () => {
   test.each([
     ['a busy folder sync snapshot', new FolderSyncSnapshotBusyError('a.md')],
-    [
-      'a text sibling still syncing',
-      new TextSiblingSettlingError('a.txt.md', 'a.txt', 'sha256:00'),
-    ],
     ['a folder sync create refusal', new FolderSyncCreateRefusedError('a.md', 'storage_full')],
     [
       'folder sync not ready before sending',

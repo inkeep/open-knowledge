@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  type CommentFileMention,
   commentAgentMentionToken,
   commentFileToken,
   commentMentionToken,
@@ -333,13 +334,17 @@ test('Guest parsing finds a valid identity token after an invalid code token pre
   ]);
 });
 
+function byTarget(renames: ReadonlyMap<string, string>) {
+  return (file: CommentFileMention) => renames.get(file.target);
+}
+
 test('rename rewrites only wiki links and preserves person tokens, aliases, anchors and code', () => {
   const body = `[[old#heading|Alias]] ${commentMentionToken(userId)} \`[[old]]\`
 \\[[old]]
 \`\`\`
 [[old]]
 \`\`\``;
-  expect(rewriteCommentFileLinks(body, new Map([['old', 'new']]))).toBe(
+  expect(rewriteCommentFileLinks(body, byTarget(new Map([['old', 'new']])))).toBe(
     body.replace('[[old#heading|Alias]]', '[[new#heading|Alias]]'),
   );
 });
@@ -349,7 +354,7 @@ test('rename rewrites Markdown file links but leaves literal examples alone', ()
 \`\`\`
 [Plan](/old.md)
 \`\`\``;
-  expect(rewriteCommentFileLinks(body, new Map([['old.md', 'new.md']]))).toBe(
+  expect(rewriteCommentFileLinks(body, byTarget(new Map([['old.md', 'new.md']])))).toBe(
     body.replace('[Plan](/old.md#heading)', '[Plan](/new.md#heading)'),
   );
 });
@@ -364,7 +369,7 @@ test('rename preserves Markdown link labels, titles, empty labels, and raw fragm
     ['[t](</old.md#sec%20name> "Title")', '[t](</new.md#sec%20name> "Title")'],
   ];
   for (const [before, after] of examples)
-    expect(rewriteCommentFileLinks(before, new Map([['old.md', 'new.md']]))).toBe(after);
+    expect(rewriteCommentFileLinks(before, byTarget(new Map([['old.md', 'new.md']])))).toBe(after);
 });
 
 test('rename preserves raw fragment escape spelling after comment anchors are decoded', () => {
@@ -374,7 +379,7 @@ test('rename preserves raw fragment escape spelling after comment anchors are de
     ['[t](/old.md#sec%2fname)', '[t](/new.md#sec%2fname)'],
   ];
   for (const [before, after] of examples) {
-    expect(rewriteCommentFileLinks(before, new Map([['old.md', 'new.md']]))).toBe(after);
+    expect(rewriteCommentFileLinks(before, byTarget(new Map([['old.md', 'new.md']])))).toBe(after);
     expect(parseCommentTokens(before)).toMatchObject([
       { kind: 'file', anchor: decodeURIComponent(before.split('#')[1]?.split(')')[0] ?? '') },
     ]);
@@ -444,10 +449,12 @@ describe('a file mention is named by its full path', () => {
     expect(
       rewriteCommentFileLinks(
         'See [Plan](/docs/plan.md#goals) and [[docs/plan|the plan]]',
-        new Map([
-          ['docs/plan.md', 'archive/design.mdx'],
-          ['docs/plan', 'archive/design'],
-        ]),
+        byTarget(
+          new Map([
+            ['docs/plan.md', 'archive/design.mdx'],
+            ['docs/plan', 'archive/design'],
+          ]),
+        ),
       ),
     ).toBe('See [Plan](/archive/design.mdx#goals) and [[archive/design|the plan]]');
   });
