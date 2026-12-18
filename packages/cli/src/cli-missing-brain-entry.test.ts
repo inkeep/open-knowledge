@@ -1,14 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { createTempDirFactory } from '../../../test-support/temp-dir.test-helper.ts';
 import { testHomeEnvironment } from '../../../test-support/test-home-environment.test-helper.ts';
+import { createCliBundleLayout } from '../tests/support/cli-bundle-layout.test-helper.ts';
 
-const launcher = join(import.meta.dirname, 'bin.ts');
-const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+const makeTempDir = createTempDirFactory(afterAll);
+let cli: ReturnType<typeof createCliBundleLayout>;
 
 function runLauncher(
   args: readonly string[],
@@ -27,35 +27,31 @@ function runLauncher(
       writeFileSync(join(cwd, name), '# A test document\n');
     }
 
-    const result = spawnSync(
-      process.execPath,
-      ['--import', tsx, '--conditions=development', launcher, ...args],
-      {
-        cwd,
-        encoding: 'utf8',
-        env: testHomeEnvironment({
-          home,
-          launchingHome: home,
-          environment: {
-            SystemRoot: process.env.SystemRoot,
-            CODEX_HOME: home,
-            TMPDIR: temp,
-            TEMP: temp,
-            TMP: temp,
-            DO_NOT_TRACK: '1',
-            GIT_CEILING_DIRECTORIES: sandbox,
-            NODE_DISABLE_COMPILE_CACHE: '1',
-            NO_COLOR: '1',
-            OK_FORCE_BROWSER: '1',
-            OK_SINGLE_FILE_NO_OPEN: '1',
-            OPENKNOWLEDGE_CHANNEL: channel,
-            OPENKNOWLEDGE_RECLAIM_DISABLE: '1',
-          },
-        }),
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: 25_000,
-      },
-    );
+    const result = spawnSync(process.execPath, [cli.launcher, ...args], {
+      cwd,
+      encoding: 'utf8',
+      env: testHomeEnvironment({
+        home,
+        launchingHome: home,
+        environment: {
+          SystemRoot: process.env.SystemRoot,
+          CODEX_HOME: home,
+          TMPDIR: temp,
+          TEMP: temp,
+          TMP: temp,
+          DO_NOT_TRACK: '1',
+          GIT_CEILING_DIRECTORIES: sandbox,
+          NODE_DISABLE_COMPILE_CACHE: '1',
+          NO_COLOR: '1',
+          OK_FORCE_BROWSER: '1',
+          OK_SINGLE_FILE_NO_OPEN: '1',
+          OPENKNOWLEDGE_CHANNEL: channel,
+          OPENKNOWLEDGE_RECLAIM_DISABLE: '1',
+        },
+      }),
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 25_000,
+    });
     expect(result.error, result.stderr).toBeUndefined();
     expect(result.signal, result.stderr).toBeNull();
     expect(result.status, result.stderr).toBeTypeOf('number');
@@ -67,7 +63,8 @@ function runLauncher(
 
 describe('CLI with a missing brain entry', () => {
   beforeAll(() => {
-    expect(existsSync(join(import.meta.dirname, 'project', 'openknowledge.mjs'))).toBe(false);
+    cli = createCliBundleLayout(realpathSync(makeTempDir('ok-cli-incomplete-')), 'missing');
+    expect(existsSync(cli.brainEntry)).toBe(false);
   });
 
   test.for([
@@ -99,7 +96,7 @@ describe('CLI with a missing brain entry', () => {
     const { status, stderr, stdout } = runLauncher(['brains'], [], channel);
     expect(status, stderr).toBe(69);
     expect(stdout).toBe('');
-    expect(stderr).toContain(join(import.meta.dirname, 'project', 'openknowledge.mjs'));
+    expect(stderr).toContain(cli.brainEntry);
     expect(stderr).toContain(productName);
   });
 

@@ -126,22 +126,12 @@ describe('resolveBrainAnchor — real filesystem walk', () => {
   });
 });
 
-function spawnCli(
+function spawnNode(
   args: string[],
   env: NodeJS.ProcessEnv = {},
 ): { exitCode: number | null; stdout: string; stderr: string } {
   const result = Bun.spawnSync({
-    cmd: [
-      'node',
-      '--import',
-      'tsx',
-      '--conditions=development',
-      '-e',
-      `
-      process.argv = [process.execPath, process.cwd() + '/src/cli.ts', ...${JSON.stringify(args)}];
-      await import('./src/cli.ts');
-      `,
-    ],
+    cmd: [process.execPath, ...args],
     cwd: CLI_PACKAGE_ROOT,
     env: {
       ...process.env,
@@ -158,6 +148,10 @@ function spawnCli(
     stdout: result.stdout.toString(),
     stderr: result.stderr.toString(),
   };
+}
+
+function spawnCli(args: string[], env?: NodeJS.ProcessEnv) {
+  return spawnNode(['dist/cli.mjs', ...args], env);
 }
 
 describe('CLI preAction brain anchoring (cold spawn)', () => {
@@ -259,20 +253,18 @@ describe('CLI preAction brain anchoring (cold spawn)', () => {
       const result = Bun.spawnSync({
         cmd: [
           process.execPath,
-          '--import',
-          'tsx',
-          '--conditions=development',
+          '--input-type=module',
           '-e',
           `
         import { readFileSync } from 'node:fs';
         const projectDir = ${JSON.stringify(brainDir)};
         Object.assign(process.env, ${JSON.stringify({ TMPDIR: cwd, TMP: cwd, TEMP: cwd })});
-        process.argv = [process.execPath, process.cwd() + '/src/cli.ts', '--cwd', ${JSON.stringify(cwd)},
+        process.argv = [process.execPath, process.cwd() + '/dist/cli.mjs', '--cwd', ${JSON.stringify(cwd)},
           'start', '--single-file', ${JSON.stringify(file)}, ${JSON.stringify(dirFlag)}, projectDir,
           ${JSON.stringify(ownsFlag)}, '--only', 'server', '--port', '0', '--no-open-browser'];
         let started = false;
         try {
-          await import('./src/cli.ts');
+          await import('./dist/cli.mjs');
           started = true;
           const lock = JSON.parse(readFileSync(projectDir + '/.openknowledge/local/server.lock', 'utf8'));
           const response = await fetch('http://127.0.0.1:' + lock.port + '/v1/brains/local/bootstrap');
@@ -406,7 +398,15 @@ describe('CLI preAction brain anchoring (cold spawn)', () => {
     const sub = join(root, 'notes');
     mkdirSync(sub, { recursive: true });
 
-    const { exitCode, stdout, stderr } = spawnCli(['--cwd', sub, 'mcp']);
+    const { exitCode, stdout, stderr } = spawnNode([
+      '--import',
+      'tsx',
+      '--conditions=development',
+      'src/cli.ts',
+      '--cwd',
+      sub,
+      'mcp',
+    ]);
 
     expect(exitCode).toBe(0);
     expect(stderr).toContain(`[openknowledge] Using OpenKnowledge brain at ${realpathSync(root)}`);

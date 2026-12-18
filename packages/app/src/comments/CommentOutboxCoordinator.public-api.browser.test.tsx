@@ -43,7 +43,28 @@ import {
   subscribeCommentDraftChanges,
   updateCommentOutbox,
 } from './comment-draft-repository';
+import type {
+  OutboxSchedulerEventKind,
+  stepOutboxScheduler,
+} from './machines/outbox-scheduler-machine';
 import { setCommentsAvailable } from './provider';
+
+const schedulerSteps: (ReturnType<typeof stepOutboxScheduler> & {
+  event: OutboxSchedulerEventKind;
+})[] = [];
+vi.mock(import('./machines/outbox-scheduler-machine'), async (importOriginal) => {
+  const machine = await importOriginal();
+  return {
+    ...machine,
+    stepOutboxScheduler(state, event) {
+      const step = machine.stepOutboxScheduler(state, event);
+      if (state === machine.OUTBOX_SCHEDULER_IDLE || state === schedulerSteps.at(-1)?.next) {
+        schedulerSteps.push({ ...step, event: event.kind });
+      }
+      return step;
+    },
+  };
+});
 
 const COMMENTS_PATH = '/v1/brains/local/comments';
 const THREAD_PATH = `${COMMENTS_PATH}/thread`;
@@ -210,15 +231,26 @@ async function onlyRecord(
   return record;
 }
 
-async function wakeAndSettle(): Promise<void> {
-  const online = vi.spyOn(navigator, 'onLine', 'get');
-  try {
-    window.dispatchEvent(new Event('focus'));
-    await waitFor(() => expect(online).toHaveBeenCalled(), { timeout: 3000 });
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  } finally {
-    online.mockRestore();
-  }
+async function waitForOutboxToSettle(): Promise<void> {
+  await waitFor(
+    () => {
+      const step = schedulerSteps.at(-1);
+      expect(['idle', 'gated']).toContain(step?.next.kind);
+      expect(step?.effect).not.toEqual({ kind: 'arm', delay: 0 });
+    },
+    { timeout: 3000 },
+  );
+}
+
+function wakeOutbox(event: 'focus' | 'online'): void {
+  const before = schedulerSteps.length;
+  window.dispatchEvent(new Event(event));
+  expect(schedulerSteps.slice(before).map((step) => step.event)).toContain('resumed');
+}
+
+async function wakeAndSettle(event: 'focus' | 'online' = 'focus'): Promise<void> {
+  wakeOutbox(event);
+  await waitForOutboxToSettle();
 }
 
 function pathOf(input: RequestInfo | URL): string {
@@ -285,6 +317,7 @@ function operationCalls(): number {
 drainIndexedDbAfterEachTest();
 
 beforeEach(() => {
+  schedulerSteps.length = 0;
   setCommentsAvailable(true);
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -345,8 +378,7 @@ test.each([
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.now() + 61_000);
     await wakeAndSettle();
-    window.dispatchEvent(new Event('online'));
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await wakeAndSettle('online');
 
     expect(operationCalls()).toBe(1);
     expect((await onlyRecord(session))?.attempts).toBe(1);
@@ -442,9 +474,12 @@ test('sends no queued comment once the app needs an update, whichever signal sai
     minAppVersion: '0.85.0',
   });
 
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   renderOutbox();
-  await wakeAndSettle();
+  wakeOutbox('focus');
+  await act(() => vi.advanceTimersByTimeAsync(61_000));
 
+  expect(schedulerSteps.map((step) => step.effect?.kind)).not.toContain('start');
   expect(operationCalls()).toBe(0);
   expect((await onlyRecord(session))?.attempts).toBe(0);
 });
@@ -948,7 +983,7 @@ test.each([
     await waitFor(async () =>
       expect(await onlyRecord(session)).toMatchObject({ status: recorded, lastStatus: status }),
     );
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await waitForOutboxToSettle();
     expect(operationCalls()).toBe(1);
     expect(((await onlyRecord(session))?.nextAttemptAt ?? 0) - Date.now()).toBeGreaterThan(6000);
   },
@@ -991,7 +1026,7 @@ test('stops the batch at the first comment the API refused with 401', async () =
       'queued',
     ]),
   );
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  await waitForOutboxToSettle();
   expect(operationCalls()).toBe(1);
   const records = await listCommentOutbox(session);
   expect(records.find((record) => record.status === 'blocked')?.lastStatus).toBe(401);
@@ -1554,7 +1589,7 @@ test('a queued comment removed while a batch is sending is never posted', async 
   render(<CommentOutboxCoordinator />);
 
   await waitFor(async () => expect(await listCommentOutbox(session)).toEqual([]));
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  await waitForOutboxToSettle();
   expect(operationCalls()).toBe(1);
 });
 
@@ -1641,8 +1676,7 @@ test('focus events while the API asks to wait send nothing more and do not use u
 
   await waitFor(async () => expect((await onlyRecord(session))?.status).toBe('unknown'));
   for (let round = 0; round < 9; round += 1) await wakeAndSettle();
-  window.dispatchEvent(new Event('online'));
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  await wakeAndSettle('online');
 
   expect(operationCalls()).toBe(1);
   expect(await onlyRecord(session)).toMatchObject({ status: 'unknown', attempts: 1 });
@@ -1680,7 +1714,7 @@ test.each([
     render(<CommentOutboxCoordinator />);
 
     await waitFor(async () => expect((await onlyRecord(session))?.status).toBe('unknown'));
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await waitForOutboxToSettle();
     const holdEnds = await readCommentOutboxHold(session);
     const expectedEnd = Math.min(Number.MAX_SAFE_INTEGER, sentAt + wait);
     expect(holdEnds).toBeGreaterThanOrEqual(expectedEnd);
@@ -1765,7 +1799,7 @@ test('signing back in sends a comment paused by a 401', async () => {
   await waitFor(async () =>
     expect(await onlyRecord(session)).toMatchObject({ status: 'blocked', lastStatus: 401 }),
   );
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  await waitForOutboxToSettle();
   expect(operationCalls()).toBe(1);
   reportBrainAccountChanged();
   reportBrainSessionRestored();
@@ -1782,7 +1816,7 @@ test('signing back in sends the paused comments until the API refuses one with 4
   render(<CommentOutboxCoordinator />);
 
   await waitFor(() => expect(operationCalls()).toBe(1));
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  await waitForOutboxToSettle();
   const [paused] = (await listCommentOutbox(session)).filter(
     (record) => record.status === 'queued',
   );
@@ -1793,14 +1827,14 @@ test('signing back in sends the paused comments until the API refuses one with 4
     attempts: 1,
     lastStatus: 401,
   }));
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  await waitForOutboxToSettle();
   expect(operationCalls()).toBe(1);
 
   reportBrainAccountChanged();
   reportBrainSessionRestored();
 
   await waitFor(() => expect(operationCalls()).toBe(2));
-  await new Promise((resolve) => setTimeout(resolve, 250));
+  await waitForOutboxToSettle();
   expect(operationCalls()).toBe(2);
 });
 
@@ -1981,7 +2015,7 @@ test.each([
     await waitFor(async () =>
       expect((await listCommentOutbox(session)).some((record) => record.attempts === 1)).toBe(true),
     );
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    await waitForOutboxToSettle();
     const answered = (await listCommentOutbox(session)).find((record) => record.attempts === 1);
     const holdEnds = await readCommentOutboxHold(session);
     expect(holdEnds - Date.now()).toBeGreaterThan('retry-after' in headers ? 25_000 : 0);

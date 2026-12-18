@@ -22,17 +22,7 @@ function brainWithSettingsFile(text: string): { folder: string; file: string } {
 
 function runCli(folder: string, args: readonly string[], { home = HOME }: { home?: string } = {}) {
   const result = Bun.spawnSync({
-    cmd: [
-      'node',
-      '--import',
-      'tsx',
-      '--conditions=development',
-      '-e',
-      `
-      process.argv = [process.execPath, process.cwd() + '/src/cli.ts', '--cwd', ${JSON.stringify(folder)}, ...${JSON.stringify(args)}];
-      await import('./src/cli.ts');
-      `,
-    ],
+    cmd: [process.execPath, join(CLI_PACKAGE_ROOT, 'dist', 'cli.mjs'), '--cwd', folder, ...args],
     cwd: CLI_PACKAGE_ROOT,
     env: {
       ...process.env,

@@ -3,7 +3,6 @@ import { once } from 'node:events';
 import {
   constants,
   copyFileSync,
-  cpSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -12,12 +11,13 @@ import {
 } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { resolveDesktopProductName } from '@inkeep/openknowledge-core';
 import { nativeMcpResource } from '@inkeep/openknowledge-core/cloud-auth';
 import { build } from 'tsdown';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import brainCliConfig from '../../tsdown.brain.ts';
+import { createCliBundleLayout } from '../support/cli-bundle-layout.test-helper.ts';
 
 const cliPath = resolve(import.meta.dirname, '../../dist/cli.mjs');
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'ok-cloud-cli-bundled-')));
@@ -123,10 +123,11 @@ function failure(run: TimedRun): string {
 }
 
 describe('packaged Cloud layout', () => {
-  const resources = join(home, 'Resources/cli');
+  const resources = join(home, 'Resources');
+  const cli = join(resources, 'cli');
   const entries = {
-    main: join(resources, 'dist/cli.mjs'),
-    command: join(resources, 'project/openknowledge.mjs'),
+    main: join(cli, 'dist/cli.mjs'),
+    command: join(cli, 'project/openknowledge.mjs'),
   };
   const helpers = [
     'OpenKnowledge Helper',
@@ -153,15 +154,12 @@ describe('packaged Cloud layout', () => {
   }
 
   beforeAll(async () => {
-    cpSync(resolve(import.meta.dirname, '../../dist'), join(resources, 'dist'), {
-      recursive: true,
-      filter: (source) => basename(source) !== 'public' && !source.endsWith('.map'),
-    });
-    writeFileSync(join(dirname(resources), 'app.asar'), '');
+    createCliBundleLayout(resources, 'missing');
+    writeFileSync(join(resources, 'app.asar'), '');
     await build({
       ...brainCliConfig,
       config: false,
-      outDir: join(resources, 'project'),
+      outDir: join(cli, 'project'),
       logLevel: 'silent',
     });
   }, 120_000);
