@@ -50,7 +50,7 @@ export function ProductUpdatesForm() {
   }
 
   return (
-    <div className="mt-6 border-t border-fd-border pt-4">
+    <div className="mt-6 mb-22.5 border-t border-fd-border pt-4">
       <p className="mb-2 text-1sm font-medium text-fd-foreground">Product updates</p>
       {subscribed ? (
         <p
