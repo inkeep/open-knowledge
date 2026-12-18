@@ -15,14 +15,17 @@ import { buildTargetPlatform, sqliteBuildArches } from './sqlite-build-targets.m
 const DESKTOP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STAGING_ROOT = join(DESKTOP_ROOT, 'build', 'sqlite-driver-staging');
 export const SQLITE_DRIVER_STAGING = `build/sqlite-driver-staging/\${arch}/node_modules`;
-const DRIVER_SOURCE = ['package.json', 'binding.gyp', 'src', 'deps', 'lib'];
+const DRIVER_SOURCE = ['package.json', 'LICENSE', 'README.md', 'binding.gyp', 'src', 'deps', 'lib'];
 const SQLITE_NATIVE_STAGING = join(DESKTOP_ROOT, 'build', 'sqlite-staging', 'native');
 
 export function withCloudSqliteDriver(config) {
+  const extraResources = (config.extraResources ?? []).filter(
+    (resource) => resource.to !== 'cli/node_modules/better-sqlite3',
+  );
   return {
     ...config,
     extraResources: [
-      ...(config.extraResources ?? []),
+      ...extraResources,
       { from: SQLITE_DRIVER_STAGING, to: 'cli/node_modules', filter: ['**/*'] },
     ],
   };
@@ -127,7 +130,7 @@ export async function stageCloudSqliteDriver({
       );
     cpSync(prebuiltBinding.path, keep);
   }
-  for (const entry of ['build', 'src', 'deps', 'binding.gyp'])
+  for (const entry of ['build', 'src', 'deps'])
     rmSync(join(modules, 'better-sqlite3', entry), { recursive: true, force: true });
   mkdirSync(join(modules, 'better-sqlite3', 'build', 'Release'), { recursive: true });
   cpSync(keep, join(modules, 'better-sqlite3', 'build', 'Release', 'better_sqlite3.node'));

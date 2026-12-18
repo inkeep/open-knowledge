@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, expect, test } from 'vitest';
 import { parse } from 'yaml';
+import { stageCloudSqliteDriver, withCloudSqliteDriver } from '../../scripts/sqlite-driver.mjs';
 import { stageSqlitePackage } from '../../scripts/sqlite-package-staging.mjs';
 import { capturedTails, spawnSyncBounded } from '../support/bounded-sync-spawn.test-helper.ts';
 
@@ -31,6 +32,78 @@ test('an exhausted or invalid layout budget refuses a child launch', () => {
       'physical CLI: layout case budget exhausted before child launch',
     );
   }
+});
+
+test.each([
+  ['win', 'x64'],
+  ['win', 'arm64'],
+  ['linux', 'x64'],
+  ['mac', 'arm64'],
+])('bundled %s %s CLI SQLite files have one writer', async (platform, arch) => {
+  const root = mkdtempSync(join(tmpdir(), 'ok-sqlite-copy-'));
+  roots.push(root);
+  const desktop = join(root, 'packages', 'desktop');
+  const resources = join(root, 'dist', 'resources');
+  const manifest = createRequire(new URL('../../../cli/package.json', import.meta.url)).resolve(
+    'better-sqlite3/package.json',
+  );
+  stageSqlitePackage(
+    dirname(manifest),
+    join(desktop, 'build', 'sqlite-staging', 'node_modules', 'better-sqlite3'),
+  );
+  const binding = join(root, 'better_sqlite3.node');
+  writeFileSync(binding, `${platform} ${arch} binding`);
+  await stageCloudSqliteDriver({
+    arch,
+    prebuiltBinding: { path: binding, version: JSON.parse(readFileSync(manifest, 'utf8')).version },
+    stagingRoot: join(desktop, 'build', 'sqlite-driver-staging', arch),
+  });
+
+  const require_ = createRequire(import.meta.url);
+  const builderRequire = createRequire(require_.resolve('electron-builder/package.json'));
+  const matcherModule = builderRequire.resolve('app-builder-lib/out/fileMatcher.js');
+  const stackTraceHook = Error.prepareStackTrace;
+  const { copyFiles, getFileMatchers } = builderRequire(matcherModule);
+  const { CopyFileTransformer } = createRequire(matcherModule)('builder-util');
+  Error.prepareStackTrace = stackTraceHook;
+  const config = withCloudSqliteDriver(
+    parse(readFileSync(new URL('../../electron-builder.yml', import.meta.url), 'utf8')),
+  );
+  const matchers = getFileMatchers(config, 'extraResources', resources, {
+    defaultSrc: desktop,
+    globalOutDir: join(root, 'dist'),
+    macroExpander: (value) => value.replaceAll(`\${arch}`, arch),
+    customBuildOptions: config[platform],
+  }).filter(({ from }) => statSync(from, { throwIfNoEntry: false }));
+  const copies = new Map();
+  const recordCopy = (source, target) => {
+    const destination = relative(resources, target);
+    const inputs = copies.get(destination) ?? [];
+    inputs.push(relative(desktop, source));
+    copies.set(destination, inputs);
+  };
+  for (const matcher of matchers) {
+    await copyFiles(
+      [matcher],
+      (source) => {
+        recordCopy(source, join(matcher.to, relative(matcher.from, source)));
+        return new CopyFileTransformer(() => Promise.resolve());
+      },
+      false,
+    );
+    if (statSync(matcher.from).isFile()) {
+      const target = statSync(matcher.to).isDirectory()
+        ? join(matcher.to, basename(matcher.from))
+        : matcher.to;
+      recordCopy(matcher.from, target);
+    }
+  }
+  const cliSqlite = join('cli', 'node_modules', 'better-sqlite3');
+  expect(readFileSync(join(resources, cliSqlite, 'package.json'))).toEqual(readFileSync(manifest));
+  expect(
+    readFileSync(join(resources, cliSqlite, 'build', 'Release', 'better_sqlite3.node')),
+  ).toEqual(readFileSync(binding));
+  expect([...copies].filter(([, inputs]) => inputs.length > 1)).toEqual([]);
 });
 
 test.each(['x64', 'arm64'])(
