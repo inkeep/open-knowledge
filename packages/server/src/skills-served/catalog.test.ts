@@ -4,7 +4,12 @@ import { describe, expect, onTestFinished, test } from 'vitest';
 import { memoryStore } from '../bash/crdt-fs.test-helper.ts';
 import { consoleRuntimeLoggerFactory, setRuntimeLoggerFactory } from '../runtime-logger.ts';
 import { createSkillCatalog } from './catalog.ts';
-import { listStudioSkills, readStudioSkill, readStudioSkillFile } from './studio-reads.ts';
+import {
+  listStudioSkillsNamed,
+  readStudioSkill,
+  readStudioSkillEntries,
+  readStudioSkillFile,
+} from './studio-reads.ts';
 
 const PDF = '---\nname: pdf\ndescription: Fill PDF forms.\n---\n\n# PDF\n';
 
@@ -456,7 +461,11 @@ describe('storage skill catalog', () => {
       }),
     );
 
-    const { skills } = await listStudioSkills(catalog, 'project');
+    const { skills } = await listStudioSkillsNamed(
+      catalog,
+      await catalog.listServedSkillsWithRevision(),
+      new Set(['openknowledge']),
+    );
 
     expect(
       skills
@@ -721,6 +730,33 @@ describe('storage skill catalog', () => {
     ).toEqual({ kind: 'too-large' });
   });
 
+  test('an identical copy stops loading when its request is cancelled during the read', async () => {
+    const folder = '.claude/skills/pdf';
+    const store = memoryStore({
+      '.agents/skills/pdf/SKILL.md': PDF,
+      [`${folder}/SKILL.md`]: PDF,
+    });
+    const controller = new AbortController();
+    const catalog = createSkillCatalog({
+      ...store,
+      corpus: {
+        ...store.corpus,
+        statStoredHeads: async (names) => {
+          if (names.length === 1 && names[0] === `${folder}/SKILL.md`)
+            controller.abort(new Error('read deadline'));
+          return store.corpus.statStoredHeads(names);
+        },
+      },
+    });
+    await expect(
+      readStudioSkillEntries(
+        catalog,
+        { name: 'pdf', scope: 'project', folder },
+        { content: true, signal: controller.signal },
+      ),
+    ).rejects.toThrow('read deadline');
+  });
+
   test('a content listing stops before reading another skill once its request is aborted', async () => {
     const store = memoryStore({
       '.claude/skills/pdf/SKILL.md': { content: PDF, mirrored: false },
@@ -873,13 +909,15 @@ describe('storage skill catalog', () => {
   test('a folder host list carries size, its editors and hub state, and Cloud carries none', async () => {
     const catalog = createSkillCatalog(memoryStore({ '.claude/skills/pdf/SKILL.md': PDF }));
 
-    const [publicEntry] = (await listStudioSkills(catalog, 'project')).skills;
+    const listing = await catalog.listServedSkillsWithRevision();
+    const names = new Set(['pdf']);
+    const [publicEntry] = (await listStudioSkillsNamed(catalog, listing, names)).skills;
     expect(publicEntry).not.toHaveProperty('size');
     expect(publicEntry).not.toHaveProperty('installableEditors');
     expect(publicEntry?.hubOffered).toBe(true);
 
     const [localEntry] = (
-      await listStudioSkills(catalog, 'project', {
+      await listStudioSkillsNamed(catalog, listing, names, {
         local: { installableEditors: () => ['claude', 'codex'], hubOffered: () => false },
       })
     ).skills;

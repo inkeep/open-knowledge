@@ -1,4 +1,5 @@
 import { forgetParsedSkillDirs, scanGlobalInPlaceSkills } from './in-place-skills.ts';
+import { createKeyedSerializer } from './keyed-serializer.ts';
 import { getLogger } from './logger.ts';
 import {
   createMachineSkillSyncedTexts,
@@ -15,6 +16,7 @@ export interface MachineSkillCatalog {
 }
 
 const log = getLogger('machine-skills');
+const serializeChange = createKeyedSerializer();
 
 export function createMachineSkillCatalog(home: string): MachineSkillCatalog {
   const catalog = createSkillsCatalogCache({
@@ -27,13 +29,14 @@ export function createMachineSkillCatalog(home: string): MachineSkillCatalog {
     home,
     catalog,
     synced: createMachineSkillSyncedTexts(),
-    changing: async (write) => {
-      await syncCopies();
-      const result = await write();
-      forgetParsedSkillDirs();
-      catalog.bumpSkillsCatalogGen();
-      await syncCopies();
-      return result;
-    },
+    changing: (write) =>
+      serializeChange(home, async () => {
+        await syncCopies();
+        const result = await write();
+        forgetParsedSkillDirs();
+        catalog.bumpSkillsCatalogGen();
+        await syncCopies();
+        return result;
+      }),
   };
 }

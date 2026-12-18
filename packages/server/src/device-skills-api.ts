@@ -35,7 +35,11 @@ import {
   type WarningCode,
 } from '@inkeep/openknowledge-core/public-api';
 import { fetchWebsiteSkill } from '@inkeep/openknowledge-core/server';
-import { readSkillDirMeta, type SkillHostId } from '@inkeep/openknowledge-core/skills-catalog';
+import {
+  readSkillDirMeta,
+  type SkillHostId,
+  skillBundleContentHash,
+} from '@inkeep/openknowledge-core/skills-catalog';
 import { SKILL_INLINE_IMPORT_MAX_BODY_BYTES } from '@inkeep/openknowledge-core/skills-catalog/companion-bytes';
 import { implement, ORPCError, type ORPCErrorConstructorMap } from '@orpc/server';
 import { z } from 'zod';
@@ -65,6 +69,8 @@ import {
   insideRealSkill,
   isAdmittedMachineSkillPath,
   type MachineSkillRefusal,
+  type MachineSkillSelection,
+  machineSkillForHost,
   readListedSkillFile,
   skillFileEtag,
 } from './machine-skill-operations.ts';
@@ -84,6 +90,7 @@ import { skillNamePage } from './public-api/skill-list-page.ts';
 import { type BrainSkillRecord, skillRecords } from './public-api/skill-records.ts';
 import { createSkillImportService } from './services/skill-import.ts';
 import { isInternalBundleSkillName } from './skill-bundles.ts';
+import { forgetSkillCopyPlacements } from './skill-placements.ts';
 import {
   listSkillBundledFilePaths,
   projectInPlaceSkill,
@@ -229,18 +236,26 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
     };
   };
 
-  const entries = async (includeContent: boolean, only?: string): Promise<StudioSkillEntry[]> => {
+  const entries = async (
+    includeContent: boolean,
+    only?: string,
+    host?: string,
+  ): Promise<StudioSkillEntry[]> => {
     const pass = provenance.listPass();
     const seen = new Set<string>();
     const listed: StudioSkillEntry[] = [];
     for (const row of scan()) {
       if (only !== undefined && row.name !== only) continue;
-      const absDir = resolve(home, row.dir);
+      const selected = host === undefined ? !seen.has(row.name) : row.hosts.includes(host);
+      const dir =
+        selected && host !== undefined ? machineSkillForHost(home, row, host)?.dir : row.dir;
+      if (dir === undefined) continue;
+      const absDir = resolve(home, dir);
       if (insideRealSkill(home, absDir, 'SKILL.md') === null) continue;
-      const fork = seen.has(row.name);
+      const preferred = !seen.has(row.name) && row.dir === dir;
       seen.add(row.name);
       const filePaths = listSkillBundledFilePaths(absDir);
-      const fields = fork
+      const fields = !preferred
         ? {}
         : await pass.fields({
             scope: 'global',
@@ -248,11 +263,11 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
             absDir,
             contentHash: async () => row.contentHash,
           });
-      listed.push({
+      const entry: StudioSkillEntry = {
         name: row.name,
         ...(row.description ? { description: row.description } : {}),
         scope: 'global',
-        path: `${row.dir}/SKILL.md`,
+        path: `${dir}/SKILL.md`,
         installed: true,
         hosts: [...row.hosts],
         size: row.size,
@@ -262,7 +277,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
           ? { managed: true }
           : {}),
         ...fields,
-        ...(includeContent && !fork
+        ...(includeContent && selected
           ? {
               files: [
                 { path: 'SKILL.md', text: readFileSync(join(absDir, 'SKILL.md'), 'utf-8') },
@@ -270,9 +285,12 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
               ],
             }
           : {}),
-      });
+      };
+      if (host !== undefined && selected) listed.unshift(entry);
+      else listed.push(entry);
     }
     pass.flush();
+    if (host !== undefined && !listed[0]?.hosts.includes(host)) return [];
     return listed;
   };
   const detected = () => {
@@ -285,8 +303,12 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
       )
       .map((skill) => ({ ...detectedSkill(skill), outsideBrain: true }));
   };
-  const skillNamed = async (name: string, includeContent = false): Promise<BrainSkillRecord> => {
-    const [skill] = skillRecords(await entries(includeContent, name));
+  const skillNamed = async (
+    name: string,
+    host?: string,
+    includeContent = false,
+  ): Promise<BrainSkillRecord> => {
+    const [skill] = skillRecords(await entries(includeContent, name, host));
     if (skill === undefined) throw operationProblem(404, 'not-found', 'Skill not found.');
     return skill;
   };
@@ -307,21 +329,42 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
     return unreadable;
   };
   const summaryOf = <T extends { files?: unknown }>({ files: _files, ...summary }: T) => summary;
-  const editableDir = (name: string): string => {
+  const editableDir = (name: string, host?: string): string => {
     if (isProtectedSkillName(name))
       throw operationProblem(400, 'invalid-request', 'Invalid skill name.');
-    const dir = findDir(name);
-    if (dir === null) throw operationProblem(404, 'not-found', 'Skill not found.');
+    const dir = operations.select(name, host)?.row.dir;
+    if (dir === undefined) throw operationProblem(404, 'not-found', 'Skill not found.');
     if (!isAdmittedMachineSkillPath(home, resolve(home, dir), name))
       throw operationProblem(400, 'invalid-request', 'Invalid skill file path.');
     return dir;
   };
-  const editableFile = (name: string, path: string): { dir: string; abs: string } => {
-    const dir = editableDir(name);
+  const editableFile = (
+    name: string,
+    path: string,
+    host?: string,
+  ): { dir: string; abs: string } => {
+    const dir = editableDir(name, host);
     if (insideRealSkill(home, resolve(home, dir), path, true) === null)
       throw operationProblem(400, 'invalid-request', 'Invalid skill file path.');
     return { dir, abs: join(resolve(home, dir), path) };
   };
+  const editSkill = <T>(
+    { name, host }: { name: string; host?: string },
+    dir: string | null,
+    signal: AbortSignal | undefined,
+    write: () => T,
+  ) =>
+    changing(async () => {
+      if (host === undefined) return write();
+      const target = operations.select(name, host);
+      if (!target || target.row.dir !== dir) {
+        if (requiresExistingTarget(signal)) throw ifMatchFailed();
+        throw operationProblem(404, 'not-found', 'Skill not found.');
+      }
+      const result = write();
+      if (!target.preferred) await forgetSkillCopyPlacements(home, name, [dir]);
+      return result;
+    });
   const bundleOf = async (
     skillMd: string,
     files: readonly { readonly path: string; readonly bytes: Uint8Array }[],
@@ -336,6 +379,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
     bundle: SkillBundle,
     source: string,
     replace: boolean,
+    target?: MachineSkillSelection,
   ) => {
     const imported = await operations.importInline(
       {
@@ -347,15 +391,19 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
         ...(replace ? { replace } : {}),
       },
       bundle.files,
+      target,
     );
     if (!imported.ok) throw refusal(imported);
     return imported.success;
   };
 
-  const upstreamOf = async (name: string) => {
-    const row = find(name);
-    if (row === undefined) throw operationProblem(404, 'not-found', 'Skill is not installed.');
+  const upstreamOf = async (name: string, host?: string) => {
+    const target = operations.select(name, host);
+    if (target === undefined) throw operationProblem(404, 'not-found', 'Skill is not installed.');
+    const { row } = target;
     const absDir = resolve(home, row.dir);
+    if (insideRealSkill(home, absDir, 'SKILL.md') === null)
+      throw operationProblem(404, 'not-found', 'Skill not found.');
     const entry = await provenance.reimportEntry('global', name, absDir);
     if (entry === null)
       throw operationProblem(
@@ -382,14 +430,35 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
         'not-found',
         'Could not locate this skill in its source anymore.',
       );
+    const failure = operations.selectionFailure(target);
+    if (failure) throw refusal(failure);
     const upstream = result.skill;
-    const { upToDate } = planReimportDiff({
-      upstreamHash: upstream.contentHash,
-      upstreamFiles: upstream.files.map((file) => file.path),
+    const kept = keepUpstreamSkillMd(upstream.skillMd, name, upstream.description);
+    const skillMd = kept.kind === 'kept' ? kept.text : upstream.skillMd;
+    const localHash = skillBundleContentHash(
+      skillMd,
+      upstream.files.map(({ path, bytes }) => ({ relPath: path, bytes, content: null })),
+    );
+    const recordCurrent =
+      target.preferred &&
+      planReimportDiff({
+        upstreamHash: upstream.contentHash,
+        upstreamFiles: upstream.files.map((file) => file.path),
+        entry,
+        local: { contentHash: row.contentHash, files: listSkillBundledFilePaths(absDir) },
+      }).upToDate;
+    const upToDate = row.contentHash === localHash || recordCurrent;
+    return {
+      absDir,
       entry,
-      local: { contentHash: row.contentHash, files: listSkillBundledFilePaths(absDir) },
-    });
-    return { absDir, entry, upstream, ref: acquired.ref, upToDate };
+      upstream,
+      ref: acquired.ref,
+      upToDate,
+      recordCurrent,
+      localHash,
+      target,
+      skillMd,
+    };
   };
 
   const globalHome: SkillHome = {
@@ -741,15 +810,21 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
           }),
         ),
         get: api.get.handler(({ input, errors }) =>
-          runOperation(errors, () => skillNamed(input.name, input.includeContent === true)),
+          runOperation(errors, () =>
+            skillNamed(input.name, input.host, input.includeContent === true),
+          ),
         ),
         replace: api.replace.handler(
           answeringCreatedOrExisting(({ input, errors, signal }) =>
             runOperation(errors, async () => {
-              const { name } = input;
+              const { name, host } = input;
               if (isProtectedSkillName(name))
                 throw operationProblem(400, 'invalid-request', 'Invalid skill name.');
-              const dir = findDir(name);
+              const dir = operations.select(name, host)?.row.dir ?? null;
+              if (host !== undefined && dir === null) {
+                if (requiresExistingTarget(signal)) throw ifMatchFailed();
+                throw operationProblem(404, 'not-found', 'Skill not found.');
+              }
               if (dir === null && isReservedSkillName(name))
                 throw operationProblem(400, 'invalid-request', 'Invalid skill name.');
               const unusable = dir === null ? globalNameRefusal(name) : undefined;
@@ -757,7 +832,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
               const rootRel = dir === null ? AGENTS_SKILLS_ROOT : dirname(dir);
               if (!insideRealHome(home, resolve(home, rootRel)))
                 throw operationProblem(400, 'invalid-request', 'Invalid skill file path.');
-              if (dir !== null) editableFile(name, 'SKILL.md');
+              if (dir !== null) editableFile(name, 'SKILL.md', host);
               const { name: named, description, ...other } = input.frontmatter;
               if (named !== undefined && named !== name)
                 throw operationProblem(
@@ -790,19 +865,19 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                   title: `The frontmatter of "${name}" ${fmEditProblemInWords(kept.error, 'cannot take these changes')}, so the skill was not saved.`,
                   options: { detail: describeFmEditError(kept.error) },
                 });
-              const written = await changing(() => {
+              const written = await editSkill(input, dir, signal, () => {
                 if (requiresExistingTarget(signal) && (dir === null || !existsSync(abs)))
                   throw ifMatchFailed();
                 const result = applySkillWrite({ ...write, settledContent: kept.text });
-                if (result.ok) synced.wrote(abs, kept.text);
+                if (!result.ok)
+                  throw operationProblem(400, 'invalid-request', result.error.message);
+                synced.wrote(abs, kept.text);
                 return result;
               });
-              if (!written.ok)
-                throw operationProblem(400, 'invalid-request', written.error.message);
               return {
                 created: written.created,
                 answer: {
-                  ...(await skillNamed(name)),
+                  ...(await skillNamed(name, host)),
                   ...studioReplyWarnings(
                     written.warnings,
                     written.warningCodes,
@@ -815,7 +890,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
         ),
         update: api.update.handler(({ input, errors, signal }) =>
           runOperation(errors, async () => {
-            const { abs } = editableFile(input.name, 'SKILL.md');
+            const { abs, dir } = editableFile(input.name, 'SKILL.md', input.host);
             const patched = patchSkillMd(
               readFileSync(abs, 'utf-8'),
               {},
@@ -828,14 +903,14 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                 title: `The frontmatter of "${input.name}" ${fmEditProblemInWords(patched.error, 'cannot take these changes')}, so the skill was not saved.`,
                 options: { detail: describeFmEditError(patched.error) },
               });
-            await changing(() => {
+            await editSkill(input, dir, signal, () => {
               if (!tracedWriteExistingFileSync(abs, patched.text)) {
                 if (requiresExistingTarget(signal)) throw ifMatchFailed();
                 throw operationProblem(404, 'not-found', 'Skill not found.');
               }
               synced.wrote(abs, patched.text);
             });
-            return skillNamed(input.name);
+            return skillNamed(input.name, input.host);
           }),
         ),
         delete: api.delete.handler(({ input, errors, signal }) =>
@@ -843,7 +918,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
             const { name } = input.params;
             const { host } = input.query;
             const ifMissing = requiresExistingTarget(signal) ? ifMatchFailed : undefined;
-            const [skill] = skillRecords(await entries(false, name));
+            const [skill] = skillRecords(await entries(false, name, host));
             const rows = scan().filter((row) => row.name === name);
             if (host === undefined && rows.length > 1)
               throw new BrainOperationError({
@@ -907,7 +982,7 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
         ),
         rename: api.rename.handler(({ input, errors }) =>
           runOperation(errors, async () => {
-            const renamed = await operations.renameSkill(input.name, input.toName, {});
+            const renamed = await operations.renameSkill(input.name, input.toName, {}, input.host);
             if (!renamed.ok) throw refusal(renamed);
             const failures: { readonly code: WarningCode; readonly error: unknown }[] =
               renamed.bookkeepingFailures.map(({ records, error }) => ({
@@ -917,10 +992,12 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                     : 'skill_import_record_not_moved',
                 error,
               }));
-            try {
-              await provenance.rekey('global', input.name, input.toName, renamed.localHash);
-            } catch (error) {
-              failures.push({ code: 'skill_import_record_not_moved', error });
+            if (renamed.preferred) {
+              try {
+                await provenance.rekey('global', input.name, input.toName, renamed.localHash);
+              } catch (error) {
+                failures.push({ code: 'skill_import_record_not_moved', error });
+              }
             }
             if (renamed.contentEditError !== undefined)
               failures.push({
@@ -954,7 +1031,11 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
             errors,
             () =>
               runOperation(errors, async () => {
-                const duplicated = await operations.duplicateSkill(input.name, input.toName);
+                const duplicated = await operations.duplicateSkill(
+                  input.name,
+                  input.toName,
+                  input.host,
+                );
                 if (!duplicated.ok) throw refusal(duplicated);
                 return skillNamed(duplicated.name);
               }),
@@ -1172,46 +1253,53 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
         ),
         reimport: api.reimport.handler(({ input, errors }) =>
           runOperation(errors, async () => {
-            const { name } = input;
-            const { entry, upstream, ref, upToDate } = await upstreamOf(name);
-            if (upToDate)
-              return { ...(await skillNamed(name)), updated: false, source: entry.source };
-            editableDir(name);
-            const kept = keepUpstreamSkillMd(upstream.skillMd, name, upstream.description);
-            await writeBundle(
-              name,
-              await bundleOf(kept.kind === 'kept' ? kept.text : upstream.skillMd, upstream.files),
-              entry.source,
-              true,
-            );
+            const { name, host } = input;
+            const { entry, upstream, ref, upToDate, recordCurrent, localHash, target, skillMd } =
+              await upstreamOf(name, host);
+            const updated = !upToDate;
+            if (updated) {
+              editableDir(name, host);
+              await writeBundle(
+                name,
+                await bundleOf(skillMd, upstream.files),
+                entry.source,
+                true,
+                target,
+              );
+            }
+            if (!target.preferred || recordCurrent)
+              return { ...(await skillNamed(name, host)), updated, source: entry.source };
             try {
               await provenance.recordReimport('global', name, entry, {
                 contentHash: upstream.contentHash,
                 files: upstream.files.map((file) => file.path),
                 ...(ref === undefined ? {} : { ref }),
                 ...(upstream.folder === undefined ? {} : { folder: upstream.folder }),
-                ...(find(name) === undefined ? {} : { localHash: find(name)?.contentHash }),
+                localHash,
               });
             } catch (error) {
               return {
-                ...(await skillNamed(name)),
-                updated: true,
+                ...(await skillNamed(name, host)),
+                updated,
                 source: entry.source,
                 ...replyWarnings([
                   {
                     code: 'skill_update_not_recorded',
-                    detail: `${name} was updated, but its new version could not be recorded (${messageOf(error)}), so it may still offer this update or stop updating from its source. If it does, import it from its source again.`,
+                    detail: `The current version of ${name} could not be recorded (${messageOf(error)}). Retry the reimport to record it.`,
                   },
                 ]),
               };
             }
-            return { ...(await skillNamed(name)), updated: true, source: entry.source };
+            return { ...(await skillNamed(name, host)), updated, source: entry.source };
           }),
         ),
         upstream: {
           get: api.upstream.get.handler(({ input, errors }) =>
             runOperation(errors, async () => {
-              const { absDir, entry, upstream, upToDate } = await upstreamOf(input.name);
+              const { absDir, entry, upstream, upToDate } = await upstreamOf(
+                input.name,
+                input.host,
+              );
               return {
                 updateAvailable: !upToDate,
                 source: entry.source,

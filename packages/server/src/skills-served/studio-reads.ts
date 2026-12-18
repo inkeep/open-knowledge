@@ -10,7 +10,6 @@ import {
   type SkillGetSuccess,
   type SkillHostId,
   type SkillsListEntry,
-  type SkillsListSuccess,
   skillHostPrecedenceRank,
   stripFrontmatter,
 } from '@inkeep/openknowledge-core';
@@ -69,8 +68,6 @@ export type StudioSkillEntry = SkillsListEntry & {
   body?: string;
   files?: { path: string; text: string | null }[];
 };
-
-type StudioSkillsList = Omit<SkillsListSuccess, 'skills'> & { skills: StudioSkillEntry[] };
 
 export interface StudioListOptions {
   readonly provenance?: StudioSkillListProvenance | undefined;
@@ -247,35 +244,6 @@ function withSkillContent(
   return { ...entry, frontmatter, body, files };
 }
 
-export async function listStudioSkills(
-  catalog: SkillCatalog,
-  scope: string | undefined,
-  options: StudioListOptions & StudioContentOptions = {},
-): Promise<StudioSkillsList> {
-  if (scope !== undefined && scope !== 'project') {
-    if (scope !== 'global') throw operationProblem(400, 'invalid-request', 'Invalid skill scope.');
-    return { skills: [], truncated: false };
-  }
-  const listing =
-    options.content === true
-      ? await withContent(catalog, {
-          signal: options.signal,
-          maxBytes: SKILL_CONTENT_LIST_MAX_BYTES,
-        })
-      : { ...(await catalog.listServedSkillsWithRevision()), bundles: undefined };
-  options.signal?.throwIfAborted();
-  const listed = await listedEntries(catalog, inStudioOrder(listing.skills), options);
-  return {
-    skills: listed.map(({ skill, entry }) =>
-      listing.bundles === undefined
-        ? entry
-        : withSkillContent(skill, entry, listing.bundles.get(skill.path), options.rawSkillMd),
-    ),
-    truncated: false,
-    ...(listing.revision === undefined ? {} : { revision: listing.revision }),
-  };
-}
-
 export async function listStudioSkillsNamed(
   catalog: SkillCatalog,
   listing: { readonly skills: readonly ServedSkill[]; readonly revision: string | undefined },
@@ -309,39 +277,41 @@ export async function listStudioSkillsNamed(
   };
 }
 
-export async function readStudioSkillRecord(
+export async function readStudioSkillEntries(
   catalog: SkillCatalog,
   query: SkillQuery,
   options: StudioListOptions & StudioContentOptions = {},
-): Promise<StudioListEntry> {
-  assertSkillScope(query);
-  const named = await namedSkills(catalog, query);
-  const selection = foundIn(
-    named.map((skill) => ({ skill })),
-    query,
-  ).skill;
-  const entryDetails = entryDetailsOf(catalog, options);
-  let entry = listEntry(
-    selection,
-    named
-      .filter((other) => other !== selection && other.name === selection.name)
-      .flatMap((other) => hostsOf(other, entryDetails.links)),
-    entryDetails,
+): Promise<StudioSkillEntry[]> {
+  const selection = await selectStudioSkill(catalog, query, options.signal);
+  if (!selection) return [];
+  const [first, ...others] = await listedEntries(
+    catalog,
+    [selection.skill, ...selection.others],
+    selection.preferred ? options : { local: options.local },
   );
-  if (options.provenance !== undefined && named[0] === selection) {
-    entry = { ...entry, ...(await options.provenance.fields(selection)) };
-    options.provenance.flush();
-  }
-  if (options.content !== true) return entry;
+  if (!first) return [];
+  const { entry } = first;
+  const forks = others.map(({ entry }) => entry);
+  if (options.content !== true) return [entry, ...forks];
+  const bundle = selection.bundle ?? (await readBundle(catalog, selection.skill, options.signal));
+  const content = contentOf(bundle.skill, bundle);
+  if (!content) throw operationProblem(404, 'not-found', 'Skill not found.');
+  if (options.rawSkillMd === true) return [{ ...entry, files: rawFiles(content) }, ...forks];
+  const { frontmatter, body, files } = content;
+  return [{ ...entry, frontmatter, body, files }, ...forks];
+}
+
+async function readBundle(catalog: SkillCatalog, skill: ServedSkill, signal?: AbortSignal) {
+  const folder = skill.path;
   const listing = await withContent(catalog, {
-    names: new Set([query.name]),
-    folderPath: selection.path,
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
+    names: new Set([skill.name]),
+    folderPath: folder,
+    signal,
     maxBytes: Number.POSITIVE_INFINITY,
   });
-  const bundle = listing.bundles.get(selection.path);
+  const bundle = listing.bundles.get(folder);
   if (bundle === undefined) {
-    if (listing.missing.has(selection.path))
+    if (listing.missing.has(folder))
       throw operationProblem(
         409,
         'concurrent-operation',
@@ -349,11 +319,7 @@ export async function readStudioSkillRecord(
       );
     throw operationProblem(404, 'not-found', 'Skill not found.');
   }
-  const content = contentOf(selection, bundle);
-  if (!content) throw operationProblem(404, 'not-found', 'Skill not found.');
-  if (options.rawSkillMd === true) return { ...entry, files: rawFiles(content) };
-  const { frontmatter, body, files } = content;
-  return { ...entry, frontmatter, body, files };
+  return bundle;
 }
 
 export function wellFormedSkillName(name: string): boolean {
@@ -372,31 +338,39 @@ async function namedSkills(catalog: SkillCatalog, query: SkillQuery): Promise<Se
     : [];
 }
 
-function foundIn<T extends { readonly skill: ServedSkill }>(
-  named: readonly T[],
+interface StudioSkillSelection {
+  readonly skill: ServedSkill;
+  readonly preferred: boolean;
+  readonly others: ServedSkill[];
+  readonly bundle?: ServedSkillBundle;
+}
+
+export async function selectStudioSkill(
+  catalog: SkillCatalog,
   query: SkillQuery,
-): T {
-  const found = named.find(({ skill }) => inHost(skill, query.host));
-  if (!found)
-    throw wellFormedSkillName(query.name)
-      ? operationProblem(404, 'not-found', 'Skill not found.')
-      : operationProblem(400, 'invalid-request', 'Invalid skill name.');
-  return found;
+  signal?: AbortSignal,
+): Promise<StudioSkillSelection | undefined> {
+  signal?.throwIfAborted();
+  const named = await namedSkills(catalog, query);
+  const { name, folder, host } = query;
+  const found = named.find((skill) =>
+    folder === undefined ? inHost(skill, host) : skill.copies.includes(folder),
+  );
+  if (!found && folder === undefined && !wellFormedSkillName(name))
+    throw operationProblem(400, 'invalid-request', 'Invalid skill name.');
+  if (!found) return undefined;
+  const others = named.filter((skill) => skill !== found);
+  if (folder === undefined || folder === found.path)
+    return { skill: found, preferred: found === named[0], others };
+  const bundle = await catalog.readServedSkill(folder, signal);
+  if (!bundle) return undefined;
+  return { skill: { ...bundle.skill, copies: found.copies }, preferred: false, others, bundle };
 }
 
 export async function findSkill(catalog: SkillCatalog, query: SkillQuery): Promise<ServedSkill> {
-  const named = await namedSkills(catalog, query);
-  const { folder } = query;
-  if (folder !== undefined) {
-    const holder = named.find((skill) => skill.copies.includes(folder));
-    if (holder === undefined)
-      throw operationProblem(404, 'not-found', 'That folder holds no copy of the skill.');
-    return { ...holder, path: folder };
-  }
-  return foundIn(
-    named.map((skill) => ({ skill })),
-    query,
-  ).skill;
+  const found = await selectStudioSkill(catalog, query);
+  if (!found) throw operationProblem(404, 'not-found', 'Skill not found.');
+  return found.skill;
 }
 
 function knownFrontmatter(name: string, frontmatter: Record<string, unknown>) {

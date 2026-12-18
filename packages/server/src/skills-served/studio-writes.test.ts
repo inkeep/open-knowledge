@@ -4235,6 +4235,119 @@ test('a brain skill update whose source has not changed reports it up to date an
     expect(readFileSync(skillsLockPath(brainDir), 'utf-8')).toBe(lock);
   }));
 
+async function forkUpdateRig(brainDir: string) {
+  const upstream = [writerV2()];
+  const rig = await reimportRig(upstream, brainDir);
+  const baselines = recordingBaselines(rig.read, { ok: true });
+  const store = { ...rig.store, recordBaseline: baselines.recordBaseline };
+  await importStudioSkill(store, fetch, {
+    scope: 'project',
+    source: 'acme/tools',
+    skill: 'writer',
+  });
+  const folder = '.claude/skills/writer';
+  await rig.fs.mkdir(`/${folder}`, { recursive: true });
+  await rig.fs.writeFile(`/${folder}/SKILL.md`, writerV1().skillMd);
+  await rig.fs.writeFile(`/${folder}/local.md`, 'Local notes.\n');
+  await rig.refresh();
+  const fork = { scope: 'project' as const, name: 'writer', folder };
+  return { rig, store, fork, folder, upstream, baselines };
+}
+
+test('a fork compares and updates its own files without changing the preferred copy’s import record', () =>
+  inBrain(async (brainDir) => {
+    const { rig, store, fork, folder, upstream, baselines } = await forkUpdateRig(brainDir);
+    const lock = lockedSkills(brainDir).writer;
+    expect(await reimportStudioSkill(store, { ...fork, dryRun: true })).toMatchObject({
+      updated: true,
+      localBody: writerV1().body,
+      upstreamBody: writerV2().body,
+    });
+    expect(await rig.read(`${folder}/SKILL.md`)).toBe(writerV1().skillMd);
+    expect(await reimportStudioSkill(store, fork)).toMatchObject({ updated: true });
+    expect(await rig.read(`${folder}/SKILL.md`)).toBe(writerV2().skillMd);
+    expect(await rig.read(`${folder}/local.md`)).toBe('Local notes.\n');
+    expect(await reimportStudioSkill(store, fork)).toMatchObject({ updated: false });
+    upstream[0] = writerV1();
+    expect(await reimportStudioSkill(store, fork)).toMatchObject({ updated: true });
+    expect(await rig.read(`${folder}/references/new.md`)).toBe('new\n');
+    expect(lockedSkills(brainDir).writer).toEqual(lock);
+    expect(baselines.requests.map(({ trigger }) => trigger)).toEqual(['import']);
+  }));
+
+test.each([
+  ['notes.md', 'notes.md/guide.md'],
+  ['scripts/setup/local.sh', 'scripts/setup'],
+  ['assets/logo.png', 'assets/logo.png/alt.md'],
+])('a fork keeps %s when an upstream path needs %s', (local, incoming) =>
+  inBrain(async (brainDir) => {
+    const { rig, store, fork, folder, upstream } = await forkUpdateRig(brainDir);
+    const path = `${folder}/${local}`;
+    await rig.fs.mkdir(`/${posix.dirname(path)}`, { recursive: true });
+    await rig.fs.writeFile(`/${path}`, 'Local');
+    await rig.refresh();
+    upstream[0] = { ...writerV2(), files: [sourceFile(incoming, 'Upstream')] };
+    const before = rig.runs.length;
+    const writeSkillAsset = vi.fn();
+    for (const dryRun of [false, true]) {
+      await expect(
+        reimportStudioSkill({ ...store, writeSkillAsset }, { ...fork, dryRun }),
+      ).rejects.toMatchObject({
+        problem: { status: 409, type: 'urn:openknowledge:error:document-already-exists' },
+      });
+    }
+    expect(rig.runs.length).toBe(before);
+    expect(writeSkillAsset).not.toHaveBeenCalled();
+    expect(await rig.read(path)).toBe('Local');
+  }),
+);
+
+test('a fork that becomes preferred during the source fetch is not updated with the old selection', () =>
+  inBrain(async (brainDir) => {
+    const { rig, store, fork, folder } = await forkUpdateRig(brainDir);
+    const sources = store.localImports.sources;
+    const update: typeof sources.update = async (source, wanted) => {
+      await rig.fs.rm('/.agents/skills/writer', { recursive: true });
+      await rig.refresh();
+      return sources.update(source, wanted);
+    };
+    const changing = { ...store, localImports: { sources: { ...sources, update } } };
+    const before = rig.runs.length;
+    await expect(reimportStudioSkill(changing, fork)).rejects.toMatchObject({
+      problem: { status: 409, type: 'urn:openknowledge:error:concurrent-operation' },
+    });
+    expect(rig.runs.length).toBe(before);
+    expect(await rig.read(`${folder}/SKILL.md`)).toBe(writerV1().skillMd);
+  }));
+
+test('an unreadable upstream companion in the selected fork is a storage error', () =>
+  inBrain(async (brainDir) => {
+    const { rig, store, fork, folder, upstream } = await forkUpdateRig(brainDir);
+    const path = 'assets/logo.png';
+    upstream[0] = { ...writerV2(), files: [sourceFile(path, 'Upstream')] };
+    const catalog: SkillCatalog = {
+      ...store.catalog,
+      readServedSkill: async (dir) => {
+        const original = await store.catalog.readServedSkill(dir);
+        if (dir !== folder || !original) return original;
+        return {
+          ...original,
+          assets: [{ path: `${dir}/${path}`, kind: 'asset', size: 1, digest: 'sha256:a' }],
+        };
+      },
+      readServedSkillBytes: async () => undefined,
+    };
+    const before = rig.runs.length;
+    for (const dryRun of [true, false]) {
+      await expect(
+        reimportStudioSkill({ ...store, catalog }, { ...fork, dryRun }),
+      ).rejects.toMatchObject({
+        problem: { status: 503, type: 'urn:openknowledge:error:storage-error' },
+      });
+    }
+    expect(rig.runs.length).toBe(before);
+  }));
+
 test('a dry run of a brain skill update returns both bodies and changes nothing', () =>
   inBrain(async (brainDir) => {
     const upstream = [writerV1()];

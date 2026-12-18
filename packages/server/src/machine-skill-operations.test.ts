@@ -18,10 +18,10 @@ import {
   SKILLS_LOCK_REL,
   SKILLS_LOCK_SCHEMA_VERSION,
 } from '@inkeep/openknowledge-core/skills-catalog';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, test, vi } from 'vitest';
 import { readInstalledSkills, recordSkillInstall } from './installed-skills-marker.ts';
 import { createMachineSkillCatalog } from './machine-skill-catalog.ts';
-import { createMachineSkillOperations } from './machine-skill-operations.ts';
+import { createMachineSkillOperations, machineSkillForHost } from './machine-skill-operations.ts';
 import { readonlySkill, skillCopyFixture } from './skill-copy-fixture.test-helper.ts';
 import { readSkillMoveRetention, recordSkillMoveRetention } from './skill-move-retained-store.ts';
 import { mutateSkillPlacementsStore } from './skill-placements-store.ts';
@@ -272,8 +272,9 @@ describe('deleting a machine skill', () => {
       write(join(outside, 'alpha', 'SKILL.md'), ALPHA);
       mkdirSync(join(home, '.claude/skills'), { recursive: true });
       const link = join(home, '.claude/skills/alpha');
-      symlinkSync(join(outside, 'alpha'), link);
+      symlinkSync(join(outside, 'alpha'), link, process.platform === 'win32' ? 'junction' : 'dir');
 
+      expect(operations().select('alpha', 'claude')).toBeUndefined();
       expect(await operations().deleteSkill('alpha')).toMatchObject({ ok: true, existed: true });
       expect(existsSync(link)).toBe(false);
       expect(readFileSync(join(outside, 'alpha', 'SKILL.md'), 'utf-8')).toBe(ALPHA);
@@ -430,15 +431,66 @@ describe('choosing the folder a machine skill file is read from', () => {
     expectSameAsFullScan('alpha', [undefined, 'claude', 'cursor']);
   });
 
+  function linkAlpha(target: string) {
+    const link = join(home, '.cursor/skills/alpha');
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+    return link;
+  }
+
   test('a linked copy is read through its own host folder', () => {
     const source = installAlpha('.claude/skills');
-    mkdirSync(join(home, '.cursor/skills'), { recursive: true });
-    symlinkSync(source, join(home, '.cursor/skills/alpha'), 'dir');
+    linkAlpha(source);
     const ops = operations();
 
     expect(ops.findDir('alpha')).toBe('.claude/skills/alpha');
     expect(ops.findDir('alpha', 'cursor')).toBe('.cursor/skills/alpha');
     expectSameAsFullScan('alpha', [undefined, 'claude', 'cursor']);
+  });
+
+  test('a shared folder linked from a host is readable but cannot be renamed outside a skill root', async () => {
+    const shared = installAlpha('shared-store');
+    linkAlpha(shared);
+    const ops = operations();
+
+    expect(ops.select('alpha', 'cursor')).toMatchObject({
+      preferred: true,
+      row: ops.select('alpha')?.row,
+    });
+    expect(await ops.readSkill('alpha', 'cursor')).toMatchObject({ ok: true, raw: ALPHA });
+    expect(await ops.renameSkill('alpha', 'beta', {}, 'cursor')).toMatchObject({
+      ok: false,
+      status: 400,
+    });
+    expect(readFileSync(join(shared, 'SKILL.md'), 'utf8')).toBe(ALPHA);
+  });
+
+  test('renaming a real folder leaves an identical link to a separate shared folder alone', async () => {
+    installAlpha('.agents/skills');
+    const shared = installAlpha('shared-store');
+    const link = linkAlpha(shared);
+    const ops = operations();
+
+    expect(ops.select('alpha', 'cursor')).toMatchObject({
+      preferred: false,
+      row: { dir: '.cursor/skills/alpha', hosts: ['cursor'] },
+    });
+    expect(await ops.renameSkill('alpha', 'beta', {}, 'agents')).toMatchObject({ ok: true });
+    expect(await realpath(link)).toBe(shared);
+    expect(existsSync(join(home, '.cursor/skills/beta'))).toBe(false);
+  });
+
+  test('a linked host follows its physical copy until the link disappears after the scan', async () => {
+    installAlpha('.agents/skills');
+    const link = linkAlpha(installAlpha('.claude/skills'));
+    const group = operations().find('alpha');
+    assert.isDefined(group);
+    expect(machineSkillForHost(home, group, 'cursor')?.dir).toBe('.claude/skills/alpha');
+
+    await rm(link, { recursive: true });
+
+    expect(machineSkillForHost(home, group, 'cursor')).toBeUndefined();
+    expect(machineSkillForHost(home, group, 'claude')?.hosts).toEqual(['claude']);
   });
 
   test('the source chosen for the skill is read when no host is named', async () => {
@@ -465,6 +517,56 @@ describe('choosing the folder a machine skill file is read from', () => {
 });
 
 describe('renaming a machine skill', () => {
+  const priorInstall = {
+    scope: 'global' as const,
+    hosts: ['agents', 'claude'],
+    scripts: false,
+    installedAt: '2026-10-28T00:00:00.000Z',
+  };
+
+  test('renaming without a host rewrites references and keeps a diverged editor copy', async () => {
+    installAlpha('.agents/skills');
+    const fork = installAlpha('.claude/skills', REPLACED);
+    const caller = join(home, '.agents/skills/caller/SKILL.md');
+    write(caller, '---\nname: caller\ndescription: Caller.\n---\nRun /alpha.\n');
+    await recordSkillInstall(home, 'alpha', priorInstall);
+
+    const renamed = await operations().renameSkill('alpha', 'beta', {});
+
+    expect(renamed).toMatchObject({ ok: true, bookkeepingFailures: [] });
+    expect(readFileSync(caller, 'utf8')).toContain('Run /beta.');
+    expect(readFileSync(join(fork, 'SKILL.md'), 'utf8')).toBe(REPLACED);
+    expect(existsSync(join(home, '.claude/skills/beta'))).toBe(false);
+    expect(readInstalledSkills(home).skills).toEqual({
+      beta: { ...priorInstall, hosts: ['agents'] },
+    });
+  });
+
+  test.each(['agents', 'claude'])(
+    'renaming the %s copy leaves an identical folder at the other host',
+    async (host) => {
+      const other = host === 'agents' ? 'claude' : 'agents';
+      installAlpha('.agents/skills');
+      installAlpha('.claude/skills');
+      const recorded = { ...priorInstall, hosts: ['agents', 'claude', 'cursor'] };
+      await recordSkillInstall(home, 'alpha', recorded);
+
+      const renamed = await operations().renameSkill('alpha', 'beta', {}, host);
+
+      expect(renamed).toMatchObject({ ok: true, bookkeepingFailures: [] });
+      expect(existsSync(join(home, `.${host}/skills/alpha`))).toBe(false);
+      expect(readFileSync(join(home, `.${host}/skills/beta/SKILL.md`), 'utf8')).toContain(
+        'name: beta\n',
+      );
+      expect(readFileSync(join(home, `.${other}/skills/alpha/SKILL.md`), 'utf8')).toBe(ALPHA);
+      expect(existsSync(join(home, `.${other}/skills/beta`))).toBe(false);
+      expect(existsSync(join(home, '.cursor/skills/beta'))).toBe(false);
+      const records = readInstalledSkills(home).skills;
+      expect(records.beta?.hosts).toEqual([host]);
+      expect(records.alpha).toEqual(host === 'agents' ? undefined : recorded);
+    },
+  );
+
   test.each([
     {
       matches: true,

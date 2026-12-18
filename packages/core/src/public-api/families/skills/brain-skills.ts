@@ -79,7 +79,7 @@ const WRITE_RULE = 'Changes the copy `brains_skills_get` shows, unless `folderId
 
 export const skillCopyField = FolderIdSchema.optional().meta({
   description:
-    'ID of the folder of the copy to change, as `brains_folders_lookup` returns it. Without it, the change goes to the copy `brains_skills_get` shows.',
+    'Folder ID of the copy to use. Look up its path without `/SKILL.md` with `brains_folders_lookup`. Omit it for the listed copy. A folder without this skill answers `404`.',
 });
 
 export const BrainSkillFrontmatterInputSchema = z
@@ -366,6 +366,7 @@ export const getSkill = procedure(
   .input(
     z.strictObject({
       ...skillRef,
+      folderId: skillCopyField,
       includeContent: booleanQuery.optional().meta({
         description: `Includes ${SKILL_CONTENT}.`,
       }),
@@ -489,7 +490,7 @@ export const SkillDeleteSuccessSchema = z.strictObject({
   }),
   skill: BrainSkillSummarySchema.nullable().meta({
     description:
-      'Skill details before deletion, or `null` if the delete removed nothing or that read did not list it. With several copies, `path` can name a copy that was kept.',
+      'The selected copy before deletion, or `null` if nothing was deleted or the copy could not be listed.',
   }),
   trashEntry: PublicTrashEntrySchema.nullable().meta({
     description:

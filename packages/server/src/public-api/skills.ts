@@ -22,9 +22,8 @@ import { BrainSkillImportRequestSchema } from '../skills-served/studio-api-contr
 import type { StudioSkillProvenanceHost } from '../skills-served/studio-provenance.ts';
 import {
   hostOf,
-  listStudioSkills,
   listStudioSkillsNamed,
-  readStudioSkillRecord,
+  readStudioSkillEntries,
 } from '../skills-served/studio-reads.ts';
 import type { LocalSkillHost, StudioSkillStoreFor } from '../skills-served/studio-store.ts';
 import { studioReplyWarnings } from '../skills-served/studio-warnings.ts';
@@ -207,16 +206,17 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
   const inCopy = (folder: string | undefined) => (folder === undefined ? {} : { folder });
   const named = async (
     name: string,
+    folder?: string,
     includeContent?: boolean,
     signal?: AbortSignal,
-  ): Promise<BrainSkillRecord[]> => {
+  ) => {
     const skills = catalog();
-    const listed = await listStudioSkills(
+    const entries = await readStudioSkillEntries(
       skills,
-      scope,
+      { name, scope, ...inCopy(folder) },
       listOptions(skills, includeContent, signal),
     );
-    return skillRecords(listed.skills.filter((entry) => entry.name === name));
+    return skillRecords(entries)[0];
   };
   const trashEntriesOf = async (ids: readonly string[]) => {
     if (ids.length === 0 || options.catalogTrash === undefined) return [];
@@ -226,31 +226,15 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
       return entry === undefined ? [] : [publicTrashEntry(entry)];
     });
   };
-  const skillNamed = async (name: string): Promise<BrainSkillRecord> => {
-    const [skill] = await named(name);
-    if (skill === undefined) throw operationProblem(404, 'not-found', 'Skill not found.');
-    return skill;
-  };
   const readSkill = async (
     name: string,
+    folder?: string,
     includeContent?: boolean,
     signal?: AbortSignal,
   ): Promise<BrainSkillRecord> => {
-    const skills = catalog();
-    const [skill] = skillRecords([
-      await readStudioSkillRecord(
-        skills,
-        { name, scope },
-        listOptions(skills, includeContent, signal),
-      ),
-    ]);
+    const skill = await named(name, folder, includeContent, signal);
     if (skill === undefined) throw operationProblem(404, 'not-found', 'Skill not found.');
-    const copies = await listStudioSkills(skills, scope, {
-      local: options.localSkills,
-      ...(signal === undefined ? {} : { signal }),
-    });
-    const [forks] = skillRecords(copies.skills.filter((entry) => entry.name === name));
-    return { ...skill, forks: forks?.forks ?? [] };
+    return skill;
   };
   const afterCommit = async <T>(
     read: () => Promise<T>,
@@ -262,8 +246,8 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
       throw new CommittedChangeError(error, 'answer', report);
     }
   };
-  const writtenSkill = (name: string, report?: Readonly<Record<string, unknown>>) =>
-    afterCommit(() => readSkill(name), report);
+  const writtenSkill = (name: string, folder?: string) =>
+    afterCommit(() => readSkill(name, folder));
 
   const skillsApi = implement(servedSkills)
     .$context<BrainRequestContext>()
@@ -308,7 +292,9 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
           }),
         ),
         get: skillsApi.get.handler(({ input, errors, signal }) =>
-          runOperation(errors, () => readSkill(input.name, input.includeContent, signal)),
+          runOperation(errors, async () =>
+            readSkill(input.name, await copyFor(input.folderId), input.includeContent, signal),
+          ),
         ),
         replace: skillsApi.replace.handler(
           answeringCreatedOrExisting(({ input, errors, context, signal }) =>
@@ -334,7 +320,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               return {
                 created: put.created,
                 answer: {
-                  ...(await writtenSkill(input.name)),
+                  ...(await writtenSkill(input.name, folder)),
                   ...studioReplyWarnings(put.warnings, put.warningCodes, 'skill_body_too_long'),
                 },
               };
@@ -344,13 +330,14 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
         update: skillsApi.update.handler(({ input, errors, context }) =>
           runOperation(errors, async () => {
             const skillStore = await store(context);
+            const folder = await copyFor(input.folderId);
             await patchStudioSkillLists(skillStore, {
-              ...inCopy(await copyFor(input.folderId)),
+              ...inCopy(folder),
               name: input.name,
               listChanges: input.listChanges,
               summary: input.summary,
             });
-            return writtenSkill(input.name);
+            return writtenSkill(input.name, folder);
           }),
         ),
         delete: skillsApi.delete.handler(({ input, errors, context, signal }) =>
@@ -361,7 +348,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               input.query.folderId === undefined
                 ? await onlyCopyOf(skillStore.catalog, name)
                 : await copyFolderOf(input.query.folderId);
-            const [skill] = options.catalog ? await named(name) : [];
+            const skill = options.catalog && copy ? await named(name, copy.folder) : undefined;
             const { existed, deletion, keptWarnings } = await deleteSkillCopy(
               skillStore,
               name,
@@ -380,7 +367,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
         rename: skillsApi.rename.handler(({ input, errors, context }) =>
           runOperation(errors, async () => {
             const skillStore = await store(context);
-            await skillNamed(input.name);
+            await readSkill(input.name);
             const folder = await copyFor(input.folderId);
             const moved = await renameStudioSkill(
               skillStore,
@@ -414,7 +401,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
         moveToAgents: skillsApi.moveToAgents.handler(({ input, errors, context }) =>
           runOperation(errors, async () => {
             const skillStore = await store(context);
-            const before = await skillNamed(input.name);
+            const before = await readSkill(input.name);
             if (before.forks.length > 0)
               throw await forkedRefusal(
                 input.name,
@@ -452,7 +439,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
             });
             const report = { trashEntryIds: resolved.trashEntryIds };
             return {
-              ...(await writtenSkill(input.name, report)),
+              ...(await afterCommit(() => readSkill(input.name), report)),
               trashEntries: await afterCommit(() => trashEntriesOf(resolved.trashEntryIds), report),
               ...replyWarnings(resolved.warnings),
             };
@@ -509,7 +496,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               transports,
             );
             return {
-              ...(await writtenSkill(name)),
+              ...(await writtenSkill(name, folder)),
               updated,
               source,
               ...replyWarnings(warnings ?? []),
@@ -521,7 +508,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
             runOperation(errors, async () => {
               const { updated, source, localBody, upstreamBody } = await reimportStudioSkill(
                 await store(context),
-                { scope, name: input.name, dryRun: true },
+                { scope, name: input.name, ...inCopy(await copyFor(input.folderId)), dryRun: true },
                 transports,
               );
               return {
@@ -545,7 +532,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               ...(summary === undefined ? {} : { summary }),
             });
             return {
-              ...(await writtenSkill(name)),
+              ...(await writtenSkill(name, folder)),
               restoredFiles: reverted.restoredFiles,
               ...replyWarnings(reverted.warnings ?? []),
             };
