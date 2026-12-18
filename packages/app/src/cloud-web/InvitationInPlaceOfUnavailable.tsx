@@ -18,7 +18,7 @@ import {
   pageFailure,
   personAskedAbout,
 } from '@/components/invitation/invitation-data';
-import { InvitationLoading, MessageScreen } from '@/components/invitation/invitation-screen';
+import { MessageScreen } from '@/components/invitation/invitation-screen';
 import { Button } from '@/components/ui/base-button';
 import { Spinner } from '@/components/ui/spinner';
 import { routeOfBrainAddress } from '@/lib/app-route';
@@ -36,6 +36,7 @@ import { fileInvitationOpenMessage } from '@/lib/invitations-for-you-messages';
 import { messageContent } from '@/lib/named-message';
 import { useActivePageAccountId } from '@/lib/page-account';
 import { REASON_COPY } from '@/lib/reason-copy';
+import { BrainSkeleton } from './BrainSkeleton';
 import { type NavigationOrder, openPageThrough, takePlaceInNavigationOrder } from './brain-switch';
 import { ShellFrameless } from './ShellFrameless';
 import { ShellPage } from './ShellPage';
@@ -161,6 +162,23 @@ function useDecision(accountId: string, address: PageAddress): Decision | null {
   return workspace === null ? NONE : { kind: 'workspace', invitation: workspace };
 }
 
+function BrainPageLoading() {
+  return (
+    <>
+      <span role="status" className="sr-only">
+        <Trans>Loading</Trans>
+      </span>
+      <BrainSkeleton delayed={false} />
+    </>
+  );
+}
+
+function InvitationPage({ children }: { children: ReactNode }) {
+  return (
+    <ShellPage className="items-center justify-center-safe overflow-y-auto">{children}</ShellPage>
+  );
+}
+
 function useNamedPath(brainPath: string | null): string | null {
   const href = useRouterState({ select: (state) => state.location.href });
   if (brainPath === null) return null;
@@ -232,29 +250,28 @@ function Matching({
   if (settled?.kind === 'none') return children;
   const framed = (page: ReactNode) =>
     pagePath === null ? <ShellFrameless>{page}</ShellFrameless> : page;
-  if (settled === null) return framed(<ShellPageLoading />);
+  if (settled === null)
+    return framed(address.brainAlias === null ? <ShellPageLoading /> : <BrainPageLoading />);
+  if (settled.kind === 'file')
+    return framed(
+      <FileInvitationScreen
+        key={settled.invitation.id}
+        accountId={accountId}
+        invitation={settled.invitation}
+        fallback={children}
+      />,
+    );
   return framed(
-    <ShellPage className="items-center justify-center-safe overflow-y-auto">
-      {settled.kind === 'file' ? (
-        <FileInvitationScreen
-          key={settled.invitation.id}
-          accountId={accountId}
-          invitation={settled.invitation}
-          fallback={children}
-        />
-      ) : (
-        <WorkspaceInvitationScreen
-          key={settled.invitation.id}
-          accountId={accountId}
-          invitation={settled.invitation}
-          answeredReload={
-            answered?.invitation.id === settled.invitation.id ? answered.reload : null
-          }
-          arrival={arrival}
-          historyKey={historyKey}
-        />
-      )}
-    </ShellPage>,
+    <InvitationPage>
+      <WorkspaceInvitationScreen
+        key={settled.invitation.id}
+        accountId={accountId}
+        invitation={settled.invitation}
+        answeredReload={answered?.invitation.id === settled.invitation.id ? answered.reload : null}
+        arrival={arrival}
+        historyKey={historyKey}
+      />
+    </InvitationPage>,
   );
 }
 
@@ -331,9 +348,9 @@ function FileInvitationScreen({
     else void accept();
   };
 
-  if (acceptance.kind === 'signed-out') return fallback;
-  const retrying =
-    (acceptance.kind === 'failed' || acceptance.kind === 'accepted') && acceptance.retrying;
+  if (acceptance.kind === 'accepting') return <BrainPageLoading />;
+  if (acceptance.kind === 'signed-out') return <InvitationPage>{fallback}</InvitationPage>;
+  const retrying = acceptance.retrying;
   const tryAgain = (
     <>
       <Button onClick={retry} aria-disabled={retrying} aria-busy={retrying}>
@@ -353,58 +370,58 @@ function FileInvitationScreen({
   );
   const sharedTitle = t`${inviter} shared ${documentTitle} with you`;
   return (
-    <div className="flex w-full max-w-md px-4">
-      {acceptance.kind === 'accepting' ? (
-        <InvitationLoading embedded testId="file-invitation-loading" />
-      ) : acceptance.kind === 'accepted' ? (
-        <MessageScreen
-          key={round}
-          embedded
-          testId="page-file-invitation-accepted"
-          focus
-          title={sharedTitle}
-          description={
-            <p>{t`Your invitation was accepted. Try checking again, or return later.`}</p>
-          }
-          actions={tryAgain}
-        />
-      ) : acceptance.reason === 'unusable' ? (
-        <MessageScreen
-          key={round}
-          embedded
-          testId="page-file-invitation-unusable"
-          focus
-          title={t`This invitation is no longer valid`}
-          description={
-            <p>
-              <Trans>Ask {inviter} for a new invitation.</Trans>
-            </p>
-          }
-        />
-      ) : acceptance.reason === 'workspace-read-only' ? (
-        <MessageScreen
-          key={round}
-          embedded
-          testId="page-file-invitation-workspace-read-only"
-          focus
-          title={t`This invitation is still pending`}
-          description={<p>{t(REASON_COPY.workspace_read_only())}</p>}
-          actions={tryAgain}
-        />
-      ) : (
-        <MessageScreen
-          key={round}
-          embedded
-          testId="page-file-invitation-failed"
-          focus
-          title={sharedTitle}
-          description={
-            <p>{messageContent(fileInvitationOpenMessage(invitation, acceptance.reason))}</p>
-          }
-          actions={tryAgain}
-        />
-      )}
-    </div>
+    <InvitationPage>
+      <div className="flex w-full max-w-md px-4">
+        {acceptance.kind === 'accepted' ? (
+          <MessageScreen
+            key={round}
+            embedded
+            testId="page-file-invitation-accepted"
+            focus
+            title={sharedTitle}
+            description={
+              <p>{t`Your invitation was accepted. Try checking again, or return later.`}</p>
+            }
+            actions={tryAgain}
+          />
+        ) : acceptance.reason === 'unusable' ? (
+          <MessageScreen
+            key={round}
+            embedded
+            testId="page-file-invitation-unusable"
+            focus
+            title={t`This invitation is no longer valid`}
+            description={
+              <p>
+                <Trans>Ask {inviter} for a new invitation.</Trans>
+              </p>
+            }
+          />
+        ) : acceptance.reason === 'workspace-read-only' ? (
+          <MessageScreen
+            key={round}
+            embedded
+            testId="page-file-invitation-workspace-read-only"
+            focus
+            title={t`This invitation is still pending`}
+            description={<p>{t(REASON_COPY.workspace_read_only())}</p>}
+            actions={tryAgain}
+          />
+        ) : (
+          <MessageScreen
+            key={round}
+            embedded
+            testId="page-file-invitation-failed"
+            focus
+            title={sharedTitle}
+            description={
+              <p>{messageContent(fileInvitationOpenMessage(invitation, acceptance.reason))}</p>
+            }
+            actions={tryAgain}
+          />
+        )}
+      </div>
+    </InvitationPage>
   );
 }
 

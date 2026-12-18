@@ -5,16 +5,10 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 
-export function InvitationLoading({
-  testId = 'invitation-loading',
-  embedded = false,
-}: {
-  testId?: string;
-  embedded?: boolean;
-}) {
+export function InvitationLoading({ testId = 'invitation-loading' }: { testId?: string }) {
   const { t } = useLingui();
   return (
-    <SetupShell testId={testId} title={t`Opening your invitation`} embedded={embedded}>
+    <SetupShell testId={testId} title={t`Opening your invitation`}>
       <Spinner className="size-5" />
     </SetupShell>
   );

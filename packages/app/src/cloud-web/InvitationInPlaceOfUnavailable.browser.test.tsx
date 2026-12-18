@@ -94,6 +94,14 @@ function unavailableHeading() {
   return screen.queryByRole('heading', { level: 1, name: UNAVAILABLE });
 }
 
+function loadingStatus() {
+  return screen.queryAllByRole('status').find((status) => status.textContent === 'Loading') ?? null;
+}
+
+function pageSkeleton() {
+  return document.querySelector('[data-slot="project-skeleton"]');
+}
+
 function acceptsOf(fake: ReturnType<typeof openRefusedPage>['fake']) {
   return fake.requests.filter((request) => request.operation === 'me.invitations.accept');
 }
@@ -235,7 +243,7 @@ test('an automatic open that a later navigation outran ends the opening screen, 
   accept.release();
 
   await screen.findByTestId('page-file-invitation-accepted');
-  expect(screen.queryByTestId('file-invitation-loading')).toBeNull();
+  expect(pageSkeleton()).toBeNull();
   expect(router.state.location.pathname).toBe('/northwind/handbook/');
   expect(replacedUrls()).toEqual([]);
   expect(acceptsOf(fake)).toHaveLength(1);
@@ -246,21 +254,25 @@ test('an automatic open that a later navigation outran ends the opening screen, 
   expect(acceptsOf(fake)).toHaveLength(1);
 });
 
-test('a refused page shows the opening screen, not the unavailable page, while its invitations are being read and accepted', async () => {
+test('a refused page keeps showing the page loading, not the unavailable page or an invitation screen, while its invitations are being read and accepted', async () => {
   const { fake } = openRefusedPage({
     fileInvitationsForYou: [FILE_INVITATION],
     fileInvitationBrainPath: '/northwind/handbook',
   });
   const read = fake.hold('me.invitations.list', { only: readsDocumentInvitations });
   await read.reached;
+  await waitFor(() => expect(loadingStatus()).not.toBeNull());
+  expect(pageSkeleton()).not.toBeNull();
   expect(unavailableHeading()).toBeNull();
-  expect(screen.getByText('Loading')).toBeTruthy();
 
   const accept = fake.hold('me.invitations.accept');
   read.release();
   await accept.reached;
-  expect(screen.getByTestId('file-invitation-loading')).toBeTruthy();
-  expect(screen.getByText('Opening your invitation')).toBeTruthy();
+  await act(async () => {});
+  expect(pageSkeleton()).not.toBeNull();
+  expect(loadingStatus()).not.toBeNull();
+  expect(screen.queryByText('Opening your invitation')).toBeNull();
+  expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
   expect(unavailableHeading()).toBeNull();
   accept.release();
   await waitFor(() => expect(replacedUrls()).toContain(resolvedHref(OPENED_FILE)));
