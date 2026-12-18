@@ -1,8 +1,9 @@
 import { cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { switchBrainScope } from '@/lib/brain-scope';
 import type { StandInRequest } from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
 import { hideDeviceSkills, serveDeviceSkills } from '@/lib/device-skills.test-helper';
-import { __resetBrainRuntimeForTests, setBrainRuntime } from '@/lib/runtime-profile';
+import { setBrainRuntime } from '@/lib/runtime-profile';
 import { loadSkillFileText } from '@/lib/skills-api';
 import { brainApiRoute } from '@/test-utils/brain-api-fetch.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
@@ -42,7 +43,7 @@ beforeEach(() => {
 describe('SkillFileViewer scope-aware bundle-file reads', () => {
   afterEach(() => {
     cleanup();
-    __resetBrainRuntimeForTests();
+    switchBrainScope({ brainPath: null });
     vi.unstubAllGlobals();
   });
 
