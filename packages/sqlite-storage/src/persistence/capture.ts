@@ -126,10 +126,7 @@ export interface SocketCaptureOptions {
 }
 
 export interface SocketEditTracer {
-  trace<T extends Pick<AppendResult, 'rows'>>(
-    input: { readonly payloadBytes: number },
-    operation: () => Promise<T>,
-  ): Promise<T>;
+  trace<T>(operation: () => Promise<T>): Promise<T>;
 }
 
 export class UnattributedSocketEditError extends Error {
@@ -277,9 +274,7 @@ export function createSocketCaptureHook(
             ? appender.appendAuthorized(input, frame.authority, 'fail-fast')
             : appender.append(input, 'fail-fast');
         });
-      result = socketEditTracer
-        ? await socketEditTracer.trace({ payloadBytes: frame.payload.byteLength }, append)
-        : await append();
+      result = socketEditTracer ? await socketEditTracer.trace(append) : await append();
     } catch (err) {
       if (lifetimes !== undefined && err instanceof StaleLineageAppendError)
         throw new StaleResidentEditError(name);
