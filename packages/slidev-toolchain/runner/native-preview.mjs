@@ -5,13 +5,12 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createSlideCompileGate, restrictSlideMarkdown } from './compile-gate.mjs';
-import { slidevPackageRoot } from './slidev-path.mjs';
+import { slidevEntryPath, slidevPackageRoot } from './slidev-path.mjs';
 
 const option = (name) => {
   const at = process.argv.indexOf(name, 3);
   return at === -1 ? undefined : process.argv[at + 1];
 };
-const entry = resolve(process.argv[2]);
 const payloadRoot = option('--payload');
 const port = Number(option('--port'));
 const secret = process.env.OK_SLIDEV_COMPILER_TOKEN;
@@ -30,6 +29,7 @@ delete process.env.OK_SLIDEV_COMPILER_TOKEN;
 const preset = process.env.OK_SLIDEV_PRESET ?? 'default';
 delete process.env.OK_SLIDEV_PRESET;
 if (preset !== 'default' && preset !== 'none') throw new Error('Invalid compiler preset');
+const entry = slidevEntryPath(process.argv[2]);
 const payloadModule = join(payloadRoot, 'payload.mjs');
 const { createDataUtils, createServer, parser, resolveOptions } = await import(
   pathToFileURL(payloadModule).href

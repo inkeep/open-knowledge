@@ -1,12 +1,14 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { access } from 'node:fs/promises';
+import { access, mkdir, mkdtempDisposable, symlink } from 'node:fs/promises';
 import { request } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { SlidePreviewSource } from '@inkeep/openknowledge-core/slides-preview';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 import { WebSocket } from 'ws';
 import { createPreviewGateway } from '../slides-preview/gateway.ts';
 import { PreviewManager } from '../slides-preview/manager.ts';
@@ -19,6 +21,12 @@ import { createLocalSlidevStarter } from './local-slidev-starter.ts';
 import { workspaceSlidevToolchain } from './slidev-toolchain.test-helper.ts';
 
 test('the shipped native compiler admits only gateway transport and updates compiled slides', async () => {
+  const scratch = await mkdtempDisposable(join(tmpdir(), 'ok-slidev-'));
+  onTestFinished(() => scratch.remove());
+  const profile = join(scratch.path, 'profile');
+  const alias = join(scratch.path, 'alias');
+  await mkdir(join(profile, 'slides'), { recursive: true });
+  await symlink(profile, alias, 'junction');
   const source: SlidePreviewSource = {
     projectId: randomUUID(),
     docId: randomUUID(),
@@ -42,13 +50,17 @@ test('the shipped native compiler admits only gateway transport and updates comp
     30_000,
     2,
     async (deck) =>
-      (runtime = await LocalSlidesRuntime.start(deck, (path, ...args) => {
-        entry = path;
-        return starter(path, ...args).then((started) => {
-          ownedPid = started.process.pid;
-          return started;
-        });
-      })),
+      (runtime = await LocalSlidesRuntime.start(
+        deck,
+        (path, ...args) => {
+          entry = path;
+          return starter(path, ...args).then((started) => {
+            ownedPid = started.process.pid;
+            return started;
+          });
+        },
+        join(alias, 'slides'),
+      )),
   );
   const gateway = createPreviewGateway({
     manager,
@@ -206,6 +218,7 @@ test('the shipped native compiler admits only gateway transport and updates comp
       expect(module.status).toBe(200);
       const path = /export \* from "([^"]+)"/.exec(module.body)?.[1];
       if (!path) throw new Error('Missing compiled slide import');
+      expect(path.split('?')[0]).toBe('/deck.md__slidev_1.md');
       const slide = await read(port, path, lease.hostname);
       expect(slide.status).toBe(200);
       return slide.body;
