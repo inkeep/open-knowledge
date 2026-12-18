@@ -336,6 +336,7 @@ function leafObjects(node: unknown, schemas: Readonly<Record<string, unknown>>):
 }
 
 function commonField(fields: unknown[]): unknown {
+  if (fields.length < 2) return undefined;
   const [first] = fields;
   if (fields.every((field) => isDeepStrictEqual(field, first))) return first;
   if (!fields.every(isRecord)) return undefined;

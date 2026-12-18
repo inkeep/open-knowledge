@@ -4,6 +4,7 @@ import { publicApiContract } from '../contract.ts';
 import { BRAIN_ACCESS_CAUSE_CODES } from '../errors/causes/brain.ts';
 import { listPublicApiProcedures } from '../procedures.ts';
 import {
+  FolderSyncGuardResourceSchema,
   FolderSyncOperationSchema,
   FolderSyncPathSchema,
   FolderSyncReceiptSchema,
@@ -258,7 +259,7 @@ test('reads folder sync refusals only when they match the shared contract', () =
     expect(readFolderSyncRefusal(invalid)).toBeUndefined();
 });
 
-test('a receipt names one of the closed folder sync item kinds', () => {
+test('receipts also identify links and folders, but item guards accept only documents and assets', () => {
   const receipt = {
     item: { kind: 'canvas', itemId: ITEM },
     result: { state: 'present', path: 'board.canvas', version: 'v1' },
@@ -266,13 +267,13 @@ test('a receipt names one of the closed folder sync item kinds', () => {
     commitId: 'commit-1',
   };
   expect(FolderSyncReceiptSchema.safeParse(receipt).success).toBe(false);
-  const documentId = resourceIdFromUuid('document', ITEM);
-  expect(
-    FolderSyncReceiptSchema.safeParse({
-      ...receipt,
-      item: { kind: 'document', itemId: documentId },
-    }).success,
-  ).toBe(true);
+  for (const kind of ['document', 'asset', 'symlink', 'folder'] as const) {
+    const item = { kind, itemId: resourceIdFromUuid(kind, ITEM) };
+    expect(FolderSyncReceiptSchema.parse({ ...receipt, item }).item).toEqual(item);
+    expect(FolderSyncGuardResourceSchema.safeParse(item).success).toBe(
+      kind === 'document' || kind === 'asset',
+    );
+  }
 });
 
 test('a staging batch reads as staging even when a newer server adds the fields of an executable batch', () => {

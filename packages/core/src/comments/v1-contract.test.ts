@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { readingOpenUnions } from '../public-api/response-union.ts';
 import {
-  CommentMentionCandidatesResponseSchema,
+  CommentMentionDirectorySchema,
   CommentMessageAnswerSchema,
   CommentMessageRefSchema,
   CommentMessageSchema,
@@ -105,10 +105,8 @@ test('older mention lists supply only the known candidate names until a roster i
     people: [{ userId: AUTHOR_ID, displayName: 'Ada', removed: false }],
     peopleComplete: false,
   };
-  expect(CommentMentionCandidatesResponseSchema.safeParse(old).success).toBe(false);
-  expect(CommentMentionCandidatesResponseSchema.parse(mentionCandidatesFilledIn(old))).toEqual(
-    current,
-  );
+  expect(CommentMentionDirectorySchema.safeParse(old).success).toBe(false);
+  expect(CommentMentionDirectorySchema.parse(mentionCandidatesFilledIn(old))).toEqual(current);
   const known = {
     candidates: [],
     people: [{ userId: AUTHOR_ID, displayName: 'Ada', removed: true }],

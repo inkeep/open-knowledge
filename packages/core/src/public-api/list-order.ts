@@ -23,6 +23,7 @@ export const DefaultOrderSchema = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('natural'),
+    sort: OrderKeySchema.pick({ field: true, direction: true }).optional(),
     name: z.string().regex(/^[a-z]+(?:_[a-z]+)*$/),
     reason: z.string().trim().min(1).regex(/[^.]$/),
   }),

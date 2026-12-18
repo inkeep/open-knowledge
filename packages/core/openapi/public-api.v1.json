@@ -8585,13 +8585,24 @@
         "description": "Details about hidden link warnings."
       },
       "DocumentEditHint": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OrphanDocumentHint"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownDocumentEditHint"
+          }
+        ],
+        "description": "A suggestion about the written document.",
+        "x-openknowledge-open-union": true
+      },
+      "OrphanDocumentHint": {
         "type": "object",
         "properties": {
           "kind": {
             "type": "string",
-            "description": "`orphan` means no other document linked to this document at the time of the write. Other values may appear in the future.",
-            "x-extensible-enum": ["orphan"],
-            "examples": ["orphan"]
+            "const": "orphan",
+            "description": "No other document linked to this document at the time of the write."
           },
           "message": {
             "type": "string",
@@ -8606,7 +8617,7 @@
           }
         },
         "required": ["kind", "message", "candidates"],
-        "description": "A suggestion about the written document."
+        "description": "Nearby documents that could link to the written document."
       },
       "FrontmatterMalformed": {
         "title": "FrontmatterMalformed",
@@ -11054,6 +11065,27 @@
         "required": ["fromPath", "file"],
         "description": "An item moved with its folder and its path before the move."
       },
+      "FileEntry": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Document"
+          },
+          {
+            "$ref": "#/components/schemas/Asset"
+          },
+          {
+            "$ref": "#/components/schemas/Folder"
+          },
+          {
+            "$ref": "#/components/schemas/Symlink"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownFileEntry"
+          }
+        ],
+        "description": "Document, asset, folder or symlink. Use `kind` to identify its type. Each entry matches the response from its individual endpoint.",
+        "x-openknowledge-open-union": true
+      },
       "Asset": {
         "type": "object",
         "properties": {
@@ -11262,27 +11294,6 @@
         },
         "required": ["folder"],
         "description": "The new copy of the folder."
-      },
-      "FileEntry": {
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/Document"
-          },
-          {
-            "$ref": "#/components/schemas/Asset"
-          },
-          {
-            "$ref": "#/components/schemas/Folder"
-          },
-          {
-            "$ref": "#/components/schemas/Symlink"
-          },
-          {
-            "$ref": "#/components/schemas/UnknownFileEntry"
-          }
-        ],
-        "description": "Document, asset, folder or symlink. Use `kind` to identify its type. Each entry matches the response from its individual endpoint.",
-        "x-openknowledge-open-union": true
       },
       "FolderDeleted": {
         "type": "object",
@@ -15281,21 +15292,22 @@
         "type": "object",
         "properties": {
           "item": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": ["document", "asset", "symlink", "folder"],
-                "description": "Kind of item changed: `document`, `asset`, `symlink`, or `folder`.",
-                "x-openknowledge-closed-enum": true
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FolderSyncDocumentReference"
               },
-              "itemId": {
-                "description": "Server-issued ID. Opaque; new IDs start with `doc_`, `ast_`, `sym_` or `fld_`.",
-                "type": "string"
+              {
+                "$ref": "#/components/schemas/FolderSyncAssetReference"
+              },
+              {
+                "$ref": "#/components/schemas/FolderSyncSymlinkReference"
+              },
+              {
+                "$ref": "#/components/schemas/FolderSyncFolderReference"
               }
-            },
-            "required": ["kind", "itemId"],
-            "description": "The item the operation changed or created."
+            ],
+            "description": "The item the operation changed or created.",
+            "x-openknowledge-closed-union": true
           },
           "result": {
             "type": "object",
@@ -15354,10 +15366,77 @@
         "required": ["item", "result", "produced", "commitId"],
         "description": "Immutable record of an applied operation."
       },
+      "FolderSyncDocumentReference": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "document",
+            "description": "Type of the referenced item."
+          },
+          "itemId": {
+            "type": "string",
+            "description": "Server-issued ID. Opaque; new IDs start with `doc_`."
+          }
+        },
+        "required": ["kind", "itemId"],
+        "description": "Identifies the document by its ID."
+      },
+      "FolderSyncAssetReference": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "asset",
+            "description": "Type of the referenced item."
+          },
+          "itemId": {
+            "type": "string",
+            "description": "Server-issued ID. Opaque; new IDs start with `ast_`."
+          }
+        },
+        "required": ["kind", "itemId"],
+        "description": "Identifies the asset by its ID."
+      },
+      "FolderSyncSymlinkReference": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "symlink",
+            "description": "Type of the referenced item."
+          },
+          "itemId": {
+            "type": "string",
+            "description": "Server-issued ID. Opaque; new IDs start with `sym_`."
+          }
+        },
+        "required": ["kind", "itemId"],
+        "description": "Identifies the symlink by its ID."
+      },
+      "FolderSyncFolderReference": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "folder",
+            "description": "Type of the referenced item."
+          },
+          "itemId": {
+            "type": "string",
+            "description": "Server-issued ID. Opaque; new IDs start with `fld_`."
+          }
+        },
+        "required": ["kind", "itemId"],
+        "description": "Identifies the folder by its ID."
+      },
       "FolderSyncGuardResource": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/FolderSyncItem"
+            "$ref": "#/components/schemas/FolderSyncDocumentReference"
+          },
+          {
+            "$ref": "#/components/schemas/FolderSyncAssetReference"
           },
           {
             "$ref": "#/components/schemas/FolderSyncPathGuardResource"
@@ -15368,23 +15447,6 @@
         ],
         "description": "Resource to check before applying the operation. Select an item, a path in a specific folder or the documents that link to an item. You cannot check an entire folder or brain at once.",
         "x-openknowledge-closed-union": true
-      },
-      "FolderSyncItem": {
-        "type": "object",
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": ["document", "asset"],
-            "description": "Whether the item is a document or an asset.",
-            "x-openknowledge-closed-enum": true
-          },
-          "itemId": {
-            "description": "Server-issued ID. Opaque; new IDs start with `doc_` or `ast_`.",
-            "type": "string"
-          }
-        },
-        "required": ["kind", "itemId"],
-        "description": "A document or asset by its ID."
       },
       "FolderSyncPathGuardResource": {
         "type": "object",
@@ -15483,6 +15545,18 @@
         },
         "required": ["kind", "target"],
         "description": "Documents that linked to this item in the reviewed snapshot."
+      },
+      "FolderSyncItem": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FolderSyncDocumentReference"
+          },
+          {
+            "$ref": "#/components/schemas/FolderSyncAssetReference"
+          }
+        ],
+        "description": "A document or asset by its ID.",
+        "x-openknowledge-closed-union": true
       },
       "FolderSyncRefusedOperationOutcome": {
         "type": "object",
@@ -20204,6 +20278,20 @@
           }
         },
         "required": ["kind", "id", "bindingId", "incarnationId", "sequence", "manifestHash"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownDocumentEditHint": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["orphan"]
+            },
+            "description": "A kind outside the listed variants."
+          }
+        },
+        "required": ["kind"],
         "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownForwardLinkAsset": {
@@ -49642,7 +49730,7 @@
       "get": {
         "operationId": "brains_files_list",
         "summary": "List the files of a brain",
-        "description": "Lists documents, assets, folders and symlinks in `folderId` or `folderPath` (not both; neither lists the root); `recursive=true` adds subfolders. Keep filters and sort across pages; `412` `LISTING_CHANGED` means restart. A listed upload shows its declared `size` and the first `updatedAt` read until the `ETag` changes.\n\nDefault order: files and folders together by name, ignoring case and comparing numbers by value, then by `path` ascending and `id` ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
+        "description": "Lists documents, assets, folders and symlinks in `folderId` or `folderPath` (not both; neither lists the root); `recursive=true` adds subfolders. Keep filters and sort across pages; `412` `LISTING_CHANGED` means restart. A listed upload shows its declared `size` and the first `updatedAt` read until the `ETag` changes.\n\nDefault order: files and folders together by name, then by `path` ascending and `id` ascending. Keep the order the server returns; do not sort it again.\n\n### Required permissions\n\nCloud requests require active workspace membership and access to the brain. Local requests need no credentials.",
         "tags": ["brains"],
         "parameters": [
           {
@@ -49702,7 +49790,7 @@
             "name": "sortBy",
             "schema": {
               "default": "name",
-              "description": "Primary sort field. The default `name` includes the extension. `sizeWithHistory` sorts by `size` plus `historyBytes`; unfinished uploads sort by their declared `size`. Folders and symlinks sort after files for `size` and `sizeWithHistory`.",
+              "description": "`name`: including extension. `extension`: file extension. `updatedAt`: last change. `size`: bytes. `sizeWithHistory`: `size` plus `historyBytes`. Within groups, unsized entries sort last by size in either direction. Ties by name, path, then ID.",
               "type": "string",
               "enum": ["name", "extension", "updatedAt", "size", "sizeWithHistory"]
             },
@@ -49714,7 +49802,7 @@
             "name": "sortOrder",
             "schema": {
               "default": "asc",
-              "description": "Sort direction within each group.",
+              "description": "Sort direction. Applies to `sortBy` and its tie-break. Changing a different `sortBy` or `sortOrder` invalidates `cursor`; restart without `cursor`.",
               "type": "string",
               "enum": ["asc", "desc"]
             },
@@ -49833,92 +49921,7 @@
             }
           },
           "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/BadRequest"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "data": {
-                              "type": "object",
-                              "properties": {
-                                "issues": {
-                                  "type": "array",
-                                  "items": {
-                                    "$ref": "#/components/schemas/InputValidationIssue"
-                                  },
-                                  "description": "One entry per invalid input."
-                                },
-                                "field": {
-                                  "description": "Header or field that failed validation."
-                                },
-                                "detail": {
-                                  "description": "How to correct the request.",
-                                  "type": "string"
-                                },
-                                "type": {
-                                  "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
-                                  "format": "starts_with",
-                                  "pattern": "^urn:openknowledge:error:.*"
-                                }
-                              },
-                              "description": "For validation errors, each entry in `issues` includes a `path` and `message`. Other `400` responses may include `type`, `field` or `detail`."
-                            }
-                          }
-                        }
-                      ]
-                    },
-                    {
-                      "$ref": "#/components/schemas/AgentHeaderInvalid"
-                    },
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ErrorBody"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "code": {
-                              "enum": ["CURSOR_MISMATCH"],
-                              "x-enumDescriptions": {
-                                "CURSOR_MISMATCH": "The cursor no longer matches the filters, sort order or grouping. Reuse the ones it was issued for, or restart from the first page. Retrying the same request does not help."
-                              }
-                            }
-                          }
-                        }
-                      ],
-                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                    },
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ErrorBody"
-                        },
-                        {
-                          "not": {
-                            "required": ["code"],
-                            "properties": {
-                              "code": {
-                                "enum": ["BAD_REQUEST", "AGENT_HEADER_INVALID", "CURSOR_MISMATCH"]
-                              }
-                            }
-                          }
-                        }
-                      ],
-                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                    }
-                  ]
-                }
-              }
-            }
+            "$ref": "#/components/responses/ListBadRequestResponse"
           },
           "401": {
             "$ref": "#/components/responses/BrainUnauthorized"
@@ -50088,7 +50091,27 @@
           "defaultOrder": {
             "kind": "natural",
             "name": "file_name",
-            "reason": "files and folders together by name, ignoring case and comparing numbers by value, then by `path` ascending and `id` ascending"
+            "reason": "files and folders together by name, then by `path` ascending and `id` ascending",
+            "sort": {
+              "field": "name",
+              "direction": "asc"
+            }
+          },
+          "sortBy": {
+            "name": ["path"],
+            "extension": ["path"],
+            "updatedAt": {
+              "kinds": ["document", "asset", "folder", "symlink"],
+              "fields": ["updatedAt"]
+            },
+            "size": {
+              "kinds": ["document", "asset"],
+              "fields": ["size"]
+            },
+            "sizeWithHistory": {
+              "kinds": ["document", "asset"],
+              "fields": ["size", "historyBytes"]
+            }
           },
           "permission": {
             "requires": {

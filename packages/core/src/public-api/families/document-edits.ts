@@ -28,6 +28,7 @@ import { causes } from '../errors/causes/index.ts';
 import { fileAction } from '../permission.ts';
 import { bodyNamingAnyOf } from '../request-body.ts';
 import { responseEnum } from '../response-enum.ts';
+import { responseUnion } from '../response-union.ts';
 import { timestampSchema } from '../timestamps.ts';
 import { warningsField } from '../warnings.ts';
 import {
@@ -242,29 +243,31 @@ const writeContentField = agentContentField.meta({
 const writeBehavior =
   'In Markdown, appends and prepends preserve frontmatter and separate nonempty bodies with a blank line. Plain text joins exactly. Recent edits can block `replace` even with a matching `ifMatch`.';
 
-export const DocumentHintsSchema = z
-  .array(
-    z
-      .object({
-        kind: responseEnum(['orphan'], {
-          description:
-            '`orphan` means no other document linked to this document at the time of the write. Other values may appear in the future.',
-        }),
-        message: z.string().meta({ description: 'Suggested action for the reader.' }),
-        candidates: z.array(DocumentSchema).meta({
-          description:
-            'Up to three nearby documents that could link to this document. These can be `INDEX`, `README`, `REPORT`, `SPEC` or a document named after its folder, in the same folder or a parent.',
-        }),
-      })
-      .meta({
-        id: 'DocumentEditHint',
-        description: 'A suggestion about the written document.',
-      }),
-  )
+const OrphanDocumentHintSchema = z
+  .object({
+    kind: z.literal('orphan').meta({
+      description: 'No other document linked to this document at the time of the write.',
+    }),
+    message: z.string().meta({ description: 'Suggested action for the reader.' }),
+    candidates: z.array(DocumentSchema).meta({
+      description:
+        'Up to three nearby documents that could link to this document. These can be `INDEX`, `README`, `REPORT`, `SPEC` or a document named after its folder, in the same folder or a parent.',
+    }),
+  })
   .meta({
-    description:
-      'Link suggestions from the original write. The list is empty if you only have access to specific documents, the document already had a backlink, no suitable document was nearby or the link index was unavailable.',
+    id: 'OrphanDocumentHint',
+    description: 'Nearby documents that could link to the written document.',
   });
+
+const DocumentEditHintSchema = responseUnion(
+  z.discriminatedUnion('kind', [OrphanDocumentHintSchema]),
+  { id: 'DocumentEditHint', description: 'A suggestion about the written document.' },
+);
+
+export const DocumentHintsSchema = z.array(DocumentEditHintSchema).meta({
+  description:
+    'Link suggestions from the original write. The list is empty if you only have access to specific documents, the document already had a backlink, no suitable document was nearby or the link index was unavailable.',
+});
 
 const WriteAnswerSchema = z.object({ ...ContentEditAnswerShape, hints: DocumentHintsSchema }).meta({
   id: 'DocumentContentWritten',

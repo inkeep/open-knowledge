@@ -31,7 +31,8 @@ export function declaredSortValues(
   for (const input of inputSchemas) {
     if (!(input instanceof z.ZodObject)) continue;
     const shape: Readonly<Record<string, unknown>> = input.shape;
-    const schema = shape[parameter];
+    const query = shape.query instanceof z.ZodObject ? shape.query.shape : shape;
+    const schema = query[parameter];
     if (schema instanceof z.ZodType) {
       const values = DECLARED_SORT_VALUES.get(schema);
       if (values !== undefined) return values;
@@ -49,9 +50,11 @@ export type UnsupportedSort = {
   readonly allowed: readonly string[];
 };
 
-function topKey(issue: ValidationIssue): PropertyKey | undefined {
-  const [first] = issue.path ?? [];
-  return typeof first === 'object' ? first.key : first;
+function queryKey(issue: ValidationIssue): PropertyKey | undefined {
+  const [first, second] = issue.path ?? [];
+  const key = typeof first === 'object' ? first.key : first;
+  if (key !== 'query') return key;
+  return typeof second === 'object' ? second.key : second;
 }
 
 export function unsupportedSortOf(
@@ -59,7 +62,7 @@ export function unsupportedSortOf(
   inputSchemas: readonly unknown[],
 ): UnsupportedSort | undefined {
   const refused = issues.map((issue) => {
-    const key = topKey(issue);
+    const key = queryKey(issue);
     const parameter = SORT_PARAMETERS.find((name) => name === key);
     const allowed =
       parameter === undefined ? undefined : declaredSortValues(inputSchemas, parameter);
@@ -73,33 +76,42 @@ export function unsupportedSortOf(
 
 const RecordFieldSchema = z.string().regex(/^[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)*$/);
 
+const SortFieldsSchema = z.tuple([RecordFieldSchema], RecordFieldSchema).readonly();
 export const SortByFieldsSchema = z.record(
   z.string(),
-  z.tuple([RecordFieldSchema], RecordFieldSchema).readonly(),
+  z.union([
+    SortFieldsSchema,
+    z.strictObject({
+      kinds: z.array(z.string()).min(1).readonly(),
+      fields: SortFieldsSchema,
+    }),
+  ]),
 );
 
 export type SortByFields = z.output<typeof SortByFieldsSchema>;
 
 export interface SortField {
   readonly means: string;
-  readonly backedBy: readonly [string, ...string[]];
+  readonly backedBy: SortByFields[string];
 }
 
-export function sortableList<const Field extends string, const Tie extends string>(options: {
-  readonly fields: { readonly [Name in Field]: SortField };
-  readonly defaultField: NoInfer<Field>;
-  readonly defaultOrder: SortOrder;
-  readonly tieBreak: Tie;
-  readonly ties: string;
-}) {
+export function sortableList<const Field extends string>(
+  options: {
+    readonly fields: { readonly [Name in Field]: SortField };
+    readonly defaultField: NoInfer<Field>;
+    readonly defaultOrder: SortOrder;
+    readonly ties: string;
+  } & ({ readonly tieBreak: string } | { readonly natural: { name: string; reason: string } }),
+) {
   const fields = Object.keys(options.fields) as [Field, ...Field[]];
-  const defaultOrder = {
-    kind: 'fields',
-    keys: [
-      { field: options.defaultField, direction: options.defaultOrder },
-      { field: options.tieBreak, direction: options.defaultOrder },
-    ],
-  } as const satisfies DefaultOrder;
+  const first = { field: options.defaultField, direction: options.defaultOrder };
+  const defaultOrder: DefaultOrder =
+    'natural' in options
+      ? { kind: 'natural', ...options.natural, sort: first }
+      : {
+          kind: 'fields',
+          keys: [first, { field: options.tieBreak, direction: options.defaultOrder }],
+        };
   const sortBy: SortByFields = Object.fromEntries(
     fields.map((field) => [field, options.fields[field].backedBy]),
   );

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CC1_CONTRACT_VERSION } from '../constants/cc1.ts';
-import { FolderSyncSchema } from './folder-sync.ts';
+import { ReportedFolderSyncSchema } from './folder-sync.ts';
 
 export {
   FOLDER_SYNC_ACTIONS,
@@ -97,7 +97,7 @@ export const CC1ServerInfoPayloadSchema = z
     serverInstanceId: z.string().min(1),
     currentBranch: z.string().min(1).optional(),
     projectOpen: BrainOpenPhaseSchema.optional().catch(undefined),
-    folderSync: FolderSyncSchema.optional().catch(undefined),
+    folderSync: ReportedFolderSyncSchema.optional().catch(undefined),
   })
   .loose();
 export type CC1ServerInfoPayload = z.infer<typeof CC1ServerInfoPayloadSchema>;

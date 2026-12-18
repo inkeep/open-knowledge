@@ -136,7 +136,7 @@ test('the folder host serves the brain tools from its own runtime, and writes re
     expect(comments.isError, text(comments)).not.toBe(true);
     const mentionable = await fetch(`${booted.url}/v1/local/comments/mention-candidates`);
     expect(mentionable.status, await mentionable.clone().text()).toBe(200);
-    expect(await mentionable.json()).toMatchObject({ candidates: expect.any(Array) });
+    expect(await mentionable.json()).toMatchObject({ items: expect.any(Array), nextCursor: null });
   } finally {
     await client.close();
   }

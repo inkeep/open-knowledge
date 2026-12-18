@@ -3,6 +3,17 @@ import { describe, expect, test } from 'vitest';
 import { FrontmatterPatchRequestSchema } from '../../schemas/api/agent-write.ts';
 import { publicApiContract } from '../contract.ts';
 import { listPublicApiProcedures } from '../procedures.ts';
+import { readingOpenUnions } from '../response-union.ts';
+import { DocumentHintsSchema } from './document-edits.ts';
+
+test('document writes keep orphan hints and preserve unfamiliar hints for older readers', () => {
+  const orphan = { kind: 'orphan', message: 'Add a link', candidates: [] };
+  const raw = { kind: 'redirect', target: 'notes.md' };
+  const reader = readingOpenUnions(DocumentHintsSchema);
+  expect(reader.parse([orphan, raw])).toEqual([orphan, { kind: 'unknown', raw }]);
+  expect(reader.safeParse([{ kind: 'orphan' }]).success).toBe(false);
+  expect(DocumentHintsSchema.safeParse([raw]).success).toBe(false);
+});
 
 const DOCUMENT_ID = 'doc_01m7p56r9wf3jtg6dpvx1etd73';
 

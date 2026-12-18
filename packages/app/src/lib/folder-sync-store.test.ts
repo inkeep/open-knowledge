@@ -1,9 +1,9 @@
-import type { FolderSync } from '@inkeep/openknowledge-core/schemas/cc1';
+import type { KnownFolderSync } from '@inkeep/openknowledge-core/schemas/cc1';
 import { afterEach, describe, expect, test } from 'vitest';
 import { switchBrainScope } from './brain-scope';
 import { getFolderSync, setFolderSync, subscribeFolderSync } from './folder-sync-store';
 
-const PAUSED: FolderSync = {
+const PAUSED: KnownFolderSync = {
   kind: 'paused',
   repositories: [{ path: '', lockedBranch: 'main', checkedOutBranch: 'feature' }],
   pauses: [{ kind: 'mismatch', path: '', lockedBranch: 'main', checkedOutBranch: 'feature' }],
@@ -34,6 +34,28 @@ describe('folder sync store', () => {
   test('a state of a kind this version does not know leaves nothing to show', () => {
     setFolderSync(PAUSED);
     setFolderSync({ kind: 'unknown', raw: { kind: 'stopped', repositories: [] } });
+    expect(getFolderSync()).toBeNull();
+  });
+
+  test('an unfamiliar pause keeps the folder paused with its repository details', () => {
+    const raw = {
+      kind: 'sparse-checkout',
+      path: 'docs',
+      lockedBranch: 'main',
+      checkedOutBranch: null,
+    };
+    setFolderSync({ ...PAUSED, pauses: [{ kind: 'unknown', raw }], action: null });
+    expect(getFolderSync()).toEqual({ ...PAUSED, pauses: [raw], action: null });
+  });
+
+  test('a pause without repository details invalidates the whole report', () => {
+    const raw = { kind: 'sparse-checkout' };
+    setFolderSync(PAUSED);
+    setFolderSync({
+      ...PAUSED,
+      pauses: [...PAUSED.pauses, { kind: 'unknown', raw }],
+      action: null,
+    });
     expect(getFolderSync()).toBeNull();
   });
 

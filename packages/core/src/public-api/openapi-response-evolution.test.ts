@@ -654,6 +654,15 @@ describe('the public OpenAPI document after a later release', () => {
     expect(refused).toEqual([]);
   });
 
+  it('keeps orphan fields specific to orphan hints when a later document edit hint appears', async () => {
+    const hint = compiler(await buildPublicApiDocument())({
+      $ref: '#/components/schemas/DocumentEditHint',
+    });
+    expect(hint({ kind: 'redirect', target: 'notes.md' })).toBe(true);
+    expect(hint({ kind: 'orphan' })).toBe(false);
+    expect(hint({ kind: 'orphan', message: 'Add a link', candidates: [] })).toBe(true);
+  });
+
   it('requires an ID for a later brain kind even when local and cloud IDs have different limits', async () => {
     const brain = compiler(await buildPublicApiDocument())({ $ref: '#/components/schemas/Brain' });
     const later = { kind: 'a_later_kind', name: 'Notes' };

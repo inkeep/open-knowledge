@@ -75,7 +75,7 @@ const EARLIER_ANSWERS: readonly (readonly [string, unknown, unknown])[] = [
   [
     'local_comments_mentionCandidates_list',
     { candidates: [] },
-    { candidates: [], people: [], peopleComplete: false },
+    { items: [], nextCursor: null, people: [], peopleComplete: false },
   ],
   ['brains_comments_list', { items: [lostThread] }, { items: [lostThreadFilled] }],
   ['brains_comments_get', lostThread, lostThreadFilled],

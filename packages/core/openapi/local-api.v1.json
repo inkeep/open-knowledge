@@ -156,7 +156,7 @@
       "CommentMentionCandidates": {
         "type": "object",
         "properties": {
-          "candidates": {
+          "items": {
             "type": "array",
             "items": {
               "type": "object",
@@ -193,6 +193,16 @@
             },
             "description": "People you can mention in a shared thread, ordered by display name."
           },
+          "nextCursor": {
+            "description": "Pass this value as `cursor` for the next page. The last page returns `null`.",
+            "type": ["string", "null"]
+          },
+          "totalCount": {
+            "description": "Total matching your filters and permissions across all pages when `includeTotalCount=true`. Ignores `cursor` and `limit` and can change between requests.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
           "people": {
             "type": "array",
             "items": {
@@ -215,15 +225,15 @@
               },
               "required": ["userId", "displayName", "removed"]
             },
-            "description": "Names for existing mentions, sorted by display name. Includes `candidates` and known current and former workspace members. People with only a document share are excluded. Display `Unknown user` for unrecognized IDs."
+            "description": "Names for this page of mentions. The first page also includes known current and former members you cannot mention. Collect `people` from every page."
           },
           "peopleComplete": {
             "type": "boolean",
-            "description": "Whether the workspace member lists loaded in full. Even a complete list omits unnamed members and people with only a document share."
+            "description": "Whether the workspace member lists loaded in full for the directory. Follow `nextCursor` until it is null even when this is true. The directory omits unnamed members and people with only a document share."
           }
         },
-        "required": ["candidates", "people", "peopleComplete"],
-        "description": "People eligible for shared mentions."
+        "required": ["items", "nextCursor", "people", "peopleComplete"],
+        "description": "One page of people eligible for shared mentions. A person who changes their display name can appear again on a later page. In both `items` and `people`, keep the last entry for each `userId`."
       },
       "LocalDocNotice": {
         "oneOf": [
@@ -565,34 +575,44 @@
         "description": "Sync is paused. Check `pauses` for the causes and `action` for the next step."
       },
       "LocalFolderSyncPause": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/LocalUnreadableLockPause"
+          },
+          {
+            "$ref": "#/components/schemas/LocalBranchMismatchPause"
+          },
+          {
+            "$ref": "#/components/schemas/LocalDetachedHeadPause"
+          },
+          {
+            "$ref": "#/components/schemas/LocalMissingBranchPause"
+          },
+          {
+            "$ref": "#/components/schemas/LocalRepositoryChangedPause"
+          },
+          {
+            "$ref": "#/components/schemas/LocalGitRemovedPause"
+          },
+          {
+            "$ref": "#/components/schemas/LocalGitBusyPause"
+          },
+          {
+            "$ref": "#/components/schemas/LocalUnreadableGitPause"
+          },
+          {
+            "$ref": "#/components/schemas/LocalSubmodulePause"
+          },
+          {
+            "$ref": "#/components/schemas/UnknownLocalFolderSyncPause"
+          }
+        ],
+        "description": "What prevents this repository from syncing.",
+        "x-openknowledge-open-union": true
+      },
+      "LocalUnreadableLockPause": {
         "type": "object",
         "properties": {
-          "kind": {
-            "type": "string",
-            "description": "`lock_unreadable`: unreadable saved branch setting. `mismatch`: different branch checked out. `detached`: none checked out. `ref_missing`: saved branch gone. `repository_changed`: repository replaced. `git_removed`: repository removed during pause. `busy`: Git operation underway. `unreadable`: unreadable Git metadata. `submodule`: folder contains a Git submodule.",
-            "x-extensible-enum": [
-              "lock_unreadable",
-              "mismatch",
-              "detached",
-              "ref_missing",
-              "repository_changed",
-              "git_removed",
-              "busy",
-              "unreadable",
-              "submodule"
-            ],
-            "examples": [
-              "lock_unreadable",
-              "mismatch",
-              "detached",
-              "ref_missing",
-              "repository_changed",
-              "git_removed",
-              "busy",
-              "unreadable",
-              "submodule"
-            ]
-          },
           "path": {
             "type": "string",
             "description": "Repository path relative to the brain folder. Empty for the brain folder itself."
@@ -620,9 +640,335 @@
               }
             ],
             "description": "Current Git branch, or `null` if none is checked out."
+          },
+          "kind": {
+            "type": "string",
+            "const": "lock_unreadable",
+            "description": "Unreadable saved branch setting."
           }
         },
-        "required": ["kind", "path", "lockedBranch", "checkedOutBranch"]
+        "required": ["path", "lockedBranch", "checkedOutBranch", "kind"],
+        "description": "Unreadable saved branch setting."
+      },
+      "LocalBranchMismatchPause": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Repository path relative to the brain folder. Empty for the brain folder itself."
+          },
+          "lockedBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Branch selected for sync, or `null` if none is locked."
+          },
+          "checkedOutBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current Git branch, or `null` if none is checked out."
+          },
+          "kind": {
+            "type": "string",
+            "const": "mismatch",
+            "description": "Different branch checked out."
+          }
+        },
+        "required": ["path", "lockedBranch", "checkedOutBranch", "kind"],
+        "description": "Different branch checked out."
+      },
+      "LocalDetachedHeadPause": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Repository path relative to the brain folder. Empty for the brain folder itself."
+          },
+          "lockedBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Branch selected for sync, or `null` if none is locked."
+          },
+          "checkedOutBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current Git branch, or `null` if none is checked out."
+          },
+          "kind": {
+            "type": "string",
+            "const": "detached",
+            "description": "No branch checked out."
+          }
+        },
+        "required": ["path", "lockedBranch", "checkedOutBranch", "kind"],
+        "description": "No branch checked out."
+      },
+      "LocalMissingBranchPause": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Repository path relative to the brain folder. Empty for the brain folder itself."
+          },
+          "lockedBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Branch selected for sync, or `null` if none is locked."
+          },
+          "checkedOutBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current Git branch, or `null` if none is checked out."
+          },
+          "kind": {
+            "type": "string",
+            "const": "ref_missing",
+            "description": "Saved branch missing."
+          }
+        },
+        "required": ["path", "lockedBranch", "checkedOutBranch", "kind"],
+        "description": "Saved branch missing."
+      },
+      "LocalRepositoryChangedPause": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Repository path relative to the brain folder. Empty for the brain folder itself."
+          },
+          "lockedBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Branch selected for sync, or `null` if none is locked."
+          },
+          "checkedOutBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current Git branch, or `null` if none is checked out."
+          },
+          "kind": {
+            "type": "string",
+            "const": "repository_changed",
+            "description": "Repository replaced."
+          }
+        },
+        "required": ["path", "lockedBranch", "checkedOutBranch", "kind"],
+        "description": "Repository replaced."
+      },
+      "LocalGitRemovedPause": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Repository path relative to the brain folder. Empty for the brain folder itself."
+          },
+          "lockedBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Branch selected for sync, or `null` if none is locked."
+          },
+          "checkedOutBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current Git branch, or `null` if none is checked out."
+          },
+          "kind": {
+            "type": "string",
+            "const": "git_removed",
+            "description": "Repository removed during pause."
+          }
+        },
+        "required": ["path", "lockedBranch", "checkedOutBranch", "kind"],
+        "description": "Repository removed during pause."
+      },
+      "LocalGitBusyPause": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Repository path relative to the brain folder. Empty for the brain folder itself."
+          },
+          "lockedBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Branch selected for sync, or `null` if none is locked."
+          },
+          "checkedOutBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current Git branch, or `null` if none is checked out."
+          },
+          "kind": {
+            "type": "string",
+            "const": "busy",
+            "description": "Git operation underway."
+          }
+        },
+        "required": ["path", "lockedBranch", "checkedOutBranch", "kind"],
+        "description": "Git operation underway."
+      },
+      "LocalUnreadableGitPause": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Repository path relative to the brain folder. Empty for the brain folder itself."
+          },
+          "lockedBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Branch selected for sync, or `null` if none is locked."
+          },
+          "checkedOutBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current Git branch, or `null` if none is checked out."
+          },
+          "kind": {
+            "type": "string",
+            "const": "unreadable",
+            "description": "Unreadable Git metadata."
+          }
+        },
+        "required": ["path", "lockedBranch", "checkedOutBranch", "kind"],
+        "description": "Unreadable Git metadata."
+      },
+      "LocalSubmodulePause": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Repository path relative to the brain folder. Empty for the brain folder itself."
+          },
+          "lockedBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Branch selected for sync, or `null` if none is locked."
+          },
+          "checkedOutBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current Git branch, or `null` if none is checked out."
+          },
+          "kind": {
+            "type": "string",
+            "const": "submodule",
+            "description": "Git submodule present."
+          }
+        },
+        "required": ["path", "lockedBranch", "checkedOutBranch", "kind"],
+        "description": "Git submodule present."
       },
       "FolderSyncBlockedByGit": {
         "title": "FolderSyncBlockedByGit",
@@ -642,7 +988,53 @@
               "pauses": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/LocalFolderSyncPause"
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string",
+                      "description": "Repository path relative to the brain folder. Empty for the brain folder itself."
+                    },
+                    "lockedBranch": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Branch selected for sync, or `null` if none is locked."
+                    },
+                    "checkedOutBranch": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Current Git branch, or `null` if none is checked out."
+                    },
+                    "kind": {
+                      "type": "string",
+                      "description": "`lock_unreadable` Unreadable saved branch setting.\n\n`mismatch` Different branch checked out.\n\n`detached` No branch checked out.\n\n`ref_missing` Saved branch missing.\n\n`repository_changed` Repository replaced.\n\n`git_removed` Repository removed during pause.\n\n`busy` Git operation underway.\n\n`unreadable` Unreadable Git metadata.\n\n`submodule` Git submodule present.",
+                      "examples": [
+                        "lock_unreadable",
+                        "mismatch",
+                        "detached",
+                        "ref_missing",
+                        "repository_changed",
+                        "git_removed",
+                        "busy",
+                        "unreadable",
+                        "submodule"
+                      ]
+                    }
+                  },
+                  "required": ["path", "lockedBranch", "checkedOutBranch", "kind"]
                 },
                 "description": "What has to be ended in Git before the brain can switch."
               },
@@ -4800,6 +5192,58 @@
         "required": ["kind"],
         "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
+      "UnknownLocalFolderSyncPause": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": [
+                "lock_unreadable",
+                "mismatch",
+                "detached",
+                "ref_missing",
+                "repository_changed",
+                "git_removed",
+                "busy",
+                "unreadable",
+                "submodule"
+              ]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "path": {
+            "type": "string",
+            "description": "Repository path relative to the brain folder. Empty for the brain folder itself."
+          },
+          "lockedBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Branch selected for sync, or `null` if none is locked."
+          },
+          "checkedOutBranch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current Git branch, or `null` if none is checked out."
+          }
+        },
+        "required": ["kind", "path", "lockedBranch", "checkedOutBranch"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
       "UnknownLocalBrainAvailability": {
         "type": "object",
         "properties": {
@@ -7202,8 +7646,34 @@
       "get": {
         "operationId": "local_comments_mentionCandidates_list",
         "summary": "List the people you can mention in this brain",
-        "description": "Lists people you can mention in a comment. `candidates` includes the local account and people recorded during cloud import. For a cloud brain, use `brains_members_list`.\n\nDefault order: `displayName` ascending by UTF-16 code unit, then `userId` ascending.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
+        "description": "Lists people you can mention in a local comment, including those recorded during Cloud import. For a Cloud brain, use `brains_members_list`.\n\nDefault order: `displayName` ascending by UTF-16 code unit, then `userId` ascending.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
         "tags": ["Comments"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/IncludeTotalCount"
+          },
+          {
+            "$ref": "#/components/parameters/OpenknowledgeBrainId"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
@@ -7221,6 +7691,54 @@
           "403": {
             "$ref": "#/components/responses/ForbiddenResponse"
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["CURSOR_STALE"],
+                              "x-enumDescriptions": {
+                                "CURSOR_STALE": "The list changed since the cursor was issued. Discard it and restart from the first page. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["CURSOR_STALE"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
@@ -7237,27 +7755,15 @@
             "$ref": "#/components/responses/UnlistedStatus"
           }
         },
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/OpenknowledgeBrainId"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          }
-        ],
         "security": [],
         "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "read",
+          "pagination": {
+            "cursor": "cursor",
+            "items": "items",
+            "next": "nextCursor"
+          },
           "defaultOrder": {
             "kind": "fields",
             "keys": [
