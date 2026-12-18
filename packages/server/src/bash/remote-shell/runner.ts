@@ -165,7 +165,18 @@ export async function runRemoteShellRequest(
     searchLiterals,
     ...(request.connectionId === undefined
       ? {}
-      : { connection: { id: request.connectionId, views } }),
+      : {
+          connection: {
+            id: request.connectionId,
+            views: {
+              windowStart: () => views.windowStart(),
+              lastSeen: (connection, path) => views.lastSeen(connection, path),
+              seenBy: (connection) => views.seenBy(connection),
+              mark: () => views.mark(),
+              remember: () => {},
+            },
+          },
+        }),
     ...(request.deadlineAt === undefined
       ? {}
       : { deadlineMs: Math.max(1, request.deadlineAt - now()) }),

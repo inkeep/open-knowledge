@@ -291,3 +291,54 @@ describe('exec page size refusals preserve the applicable limit and remedy', () 
     });
   });
 });
+
+test('after session rotation a rewrite needs the earlier base and merges a later edit', async () => {
+  const store = memoryStore({ 'plan.md': 'one\ntwo\n' });
+  let session = 's0';
+  const exec = registeredExec(
+    store,
+    undefined,
+    undefined,
+    undefined,
+    {
+      persistence: {
+        replayStoredState: store.replayStoredState,
+        commitStagedWrites: async ({ writes }) => {
+          const committed = writes.map(({ documentName, update }) => {
+            store.commit(documentName, update);
+            return { documentName, version: { epoch: 'e1', seq: store.log(documentName).length } };
+          });
+          return { kind: 'committed', committed, unsettled: [] };
+        },
+      },
+    },
+    { caller: () => ({ actor: 'agent-a', onBehalfOf: 'alex', session, connectionId: session }) },
+  );
+
+  for (let i = 0; i < 40; i++) {
+    session = `s${i}`;
+    const read = await exec.handler({ command: 'cat plan.md' });
+    expect(read.structuredContent).toMatchObject({
+      exitCode: 0,
+      enrichedPaths: [{ path: '/brain/plan.md', version: 'e1.1' }],
+    });
+  }
+  session = 's0';
+  store.editAfterMirror('plan.md', (text) => text.insert(text.length, 'three\n'));
+  const miss = await exec.handler({ command: REWRITE });
+  expect(miss.structuredContent).toMatchObject({
+    exitCode: 1,
+    wrote: [],
+    error: { code: 'overwrite-unread', retryable: false },
+  });
+  expect(store.headText('plan.md')).toBe('one\ntwo\nthree\n');
+  const recovered = await exec.handler({ command: REWRITE, base: { 'plan.md': 'e1.1' } });
+  expect(recovered.structuredContent).toMatchObject({
+    exitCode: 0,
+    wrote: [{ path: '/brain/plan.md', op: 'update' }],
+  });
+  expect(store.headText('plan.md')).toBe('ONE\ntwo\nthree\n');
+  const next = await exec.handler({ command: "printf 'ONE\\nTWO\\nthree\\n' > plan.md" });
+  expect(next.structuredContent).toMatchObject({ exitCode: 0 });
+  expect(store.headText('plan.md')).toBe('ONE\nTWO\nthree\n');
+});

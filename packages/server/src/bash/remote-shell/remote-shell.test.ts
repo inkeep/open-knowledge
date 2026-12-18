@@ -9,6 +9,7 @@ import { testExecDeps } from '../../mcp/brain/exec-tool.test-helper.ts';
 import { recordingOperations } from '../../operation-tracing.test-helper.ts';
 import { withOperationTracing } from '../../operation-tracing.ts';
 import type { AssetStore } from '../../storage/providers.ts';
+import { ConnectionViews } from '../connection-views.ts';
 import { memoryStore, storedFilesOf } from '../crdt-fs.test-helper.ts';
 import { runExecCall } from '../exec-call.ts';
 import {
@@ -502,7 +503,12 @@ describe('a remote exec shell', () => {
     const { shell, requests } = wired(store);
     await runExecCall(
       { ...deps, shell },
-      { command: 'cat notes.md', attribution, connectionId: 'conn-1', rerun: true },
+      {
+        command: 'cat notes.md',
+        attribution: { ...attribution, onBehalfOf: 'reader' },
+        connectionId: 'conn-1',
+        rerun: true,
+      },
     );
     expect(requests[0]).toMatchObject({
       protocol: REMOTE_SHELL_PROTOCOL,
@@ -510,7 +516,9 @@ describe('a remote exec shell', () => {
       connectionId: 'conn-1',
       tree: null,
     });
-    expect(deps.views.lastSeen('conn-1', storedDocumentPath('notes.md'))).toBeDefined();
+    expect(
+      deps.views.forMember('reader').lastSeen('conn-1', storedDocumentPath('notes.md')),
+    ).toBeDefined();
   });
 
   test('main sends the version of its file tree, not the file list, and lists nothing when the replica serves the tree', async () => {
@@ -1174,4 +1182,141 @@ test('the move follow-up names the feed version main reached after its commit, n
   ]);
   expect(asked[0]).not.toHaveProperty('catalog');
   expect(asked[0]).not.toHaveProperty('folders');
+});
+
+test('only the same verified member sees prior reads on a shared connection ID', async () => {
+  const store = memoryStore({ 'notes.md': '# Notes\n' });
+  const { shell, requests } = wired(store);
+  const deps = { ...testExecDeps(store), shell };
+  const read = (onBehalfOf?: string) =>
+    runExecCall(deps, {
+      command: 'cat notes.md',
+      attribution: { ...attribution, onBehalfOf },
+      connectionId: 'shared',
+    });
+
+  await read('alex');
+  await read('alex');
+  await read('sam');
+  await read();
+  await read();
+  const notes = { documentPath: 'notes.md', version: { epoch: 'e1', seq: 1 } };
+  expect(requests.map(({ seen }) => seen)).toEqual([[], [notes], [], [], []]);
+});
+
+test('the runner reports every read and receives only the retained versions next time', async () => {
+  const store = memoryStore({ 'a.md': 'a', 'b.md': 'b', 'c.md': 'c' });
+  const { shell, requests } = wired(store);
+  const deps = {
+    ...testExecDeps(store),
+    shell,
+    views: new ConnectionViews(() => 1, { sessionPaths: 2 }),
+  };
+  const caller = {
+    attribution: { ...attribution, onBehalfOf: 'alex' },
+    connectionId: 's',
+    refuseUnreadOverwrites: true,
+  };
+
+  const first = await runExecCall(deps, { ...caller, command: 'cat a.md b.md c.md' });
+  expect(first).toMatchObject({
+    kind: 'ran',
+    run: { stdout: 'abc', exitCode: 0 },
+    report: { readPathCount: 3 },
+  });
+  expect(
+    first.kind === 'ran' &&
+      first.report?.enrichedPaths.map(({ path, version }) => ({ path, version })),
+  ).toEqual([
+    { path: 'a.md', version: 'e1.1' },
+    { path: 'b.md', version: 'e1.1' },
+    { path: 'c.md', version: 'e1.1' },
+  ]);
+  const second = await runExecCall(deps, { ...caller, command: 'echo new > b.md' });
+  expect(requests[1]?.seen).toEqual([
+    { documentPath: 'b.md', version: { epoch: 'e1', seq: 1 } },
+    { documentPath: 'c.md', version: { epoch: 'e1', seq: 1 } },
+  ]);
+  expect(second).toMatchObject({ kind: 'ran', run: { exitCode: 0 } });
+});
+
+test('a reply whose session was reclaimed while it ran keeps no implicit base from its reads', async () => {
+  const store = memoryStore({ 'old.md': 'old', 'new.md': 'new' });
+  const views = new ConnectionViews(() => 1, { memberSessions: 1 });
+  const member = views.forMember('alex');
+  const old = { documentPath: storedDocumentPath('old.md'), version: { epoch: 'e1', seq: 1 } };
+  member.remember('s', [old]);
+  const { shell } = wired(store, async (request, main) => {
+    expect(request.seen).toEqual([old]);
+    const reply = await runRemoteShellRequest(request, { main, reads: readsOver(store) });
+    member.remember('other', [old]);
+    expect(member.seenBy('s')).toEqual([]);
+    expect(member.seenBy('other')).toEqual([old]);
+    return reply;
+  });
+  const result = await runExecCall(
+    { ...testExecDeps(store), views, shell },
+    {
+      command: 'cat new.md',
+      attribution: { ...attribution, onBehalfOf: 'alex' },
+      connectionId: 's',
+    },
+  );
+  expect(result).toMatchObject({ kind: 'ran', run: { stdout: 'new' } });
+  expect(member.lastSeen('s', storedDocumentPath('new.md'))).toBeUndefined();
+  expect(member.seenBy('s')).toEqual([]);
+});
+
+test('a refused runner command leaves no view behind, as the local shell does', async () => {
+  const store = memoryStore({ 'read.md': 'first', 'other.md': 'second' });
+  const { shell, requests } = wired(store);
+  const deps = { ...testExecDeps(store), shell };
+  const caller = {
+    attribution: { ...attribution, onBehalfOf: 'alex' },
+    connectionId: 's',
+    refuseUnreadOverwrites: true,
+  };
+  const refused = await runExecCall(deps, {
+    ...caller,
+    command: 'cat read.md; echo new > other.md',
+  });
+  expect(refused).toMatchObject({
+    kind: 'refused',
+    run: { refusal: { code: 'overwrite-unread' } },
+  });
+  const next = await runExecCall(deps, { ...caller, command: 'echo new > read.md' });
+  expect(requests.map(({ seen }) => seen)).toEqual([[], []]);
+  expect(next).toMatchObject({
+    kind: 'refused',
+    run: { refusal: { code: 'overwrite-unread' } },
+  });
+});
+
+test('a delayed reply cannot restore a version older than one committed and evicted while it ran', async () => {
+  const store = memoryStore({ 'plan.md': 'one' });
+  const views = new ConnectionViews(() => 1, { memberSessions: 1 });
+  const member = views.forMember('alex');
+  const committed = {
+    documentPath: storedDocumentPath('plan.md'),
+    version: { epoch: 'e1', seq: 2 },
+  };
+  const { shell } = wired(store, async (request, main) => {
+    const reply = await runRemoteShellRequest(request, { main, reads: readsOver(store) });
+    member.remember('s', [committed]);
+    member.remember('other', [
+      { documentPath: storedDocumentPath('x.md'), version: { epoch: 'e1', seq: 1 } },
+    ]);
+    expect(member.seenBy('s')).toEqual([]);
+    return reply;
+  });
+  const result = await runExecCall(
+    { ...testExecDeps(store), views, shell },
+    {
+      command: 'cat plan.md',
+      attribution: { ...attribution, onBehalfOf: 'alex' },
+      connectionId: 's',
+    },
+  );
+  expect(result).toMatchObject({ kind: 'ran', run: { stdout: 'one' } });
+  expect(member.seenBy('s')).toEqual([]);
 });

@@ -310,8 +310,15 @@ export async function runExecShellAndSave(
 ): Promise<ExecCallOutcome> {
   const { command, connectionId } = request;
   const stdinDigest = commandInputDigest(request);
+  const member = request.attribution.onBehalfOf;
   const connection: BrainConnection | undefined =
-    connectionId === undefined ? undefined : { id: connectionId, views: deps.views };
+    connectionId === undefined
+      ? undefined
+      : {
+          id: connectionId,
+          views:
+            !member && deps.shell === undefined ? deps.views : deps.views.forMember(member || null),
+        };
   const duplicateSince =
     connection && !request.rerun && !request.derivedConnection
       ? deps.views.windowStart()

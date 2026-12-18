@@ -31,7 +31,7 @@ const DESCRIPTION = [
   '- `brainSkills`: skills saved in this brain; when the user asks to use one, `cat` its `path`.',
   '',
   'Limits:',
-  '- Rewrites use `base` from an earlier read, or an exec read within 5 minutes without a restart. Removing unread text refuses `overwrite-unread`. After appending, read it again in this command before replacing it; an older `base` cannot authorize the newer version.',
+  '- Rewrites use `base` from an earlier read, or an exec read kept up to 5 minutes, until a restart. Removing unread text refuses `overwrite-unread`. After appending, reread it in this command before replacing it; an older `base` cannot authorize the newer version.',
   '- Over 512 KiB output or 8 MiB pipes/redirects: `output-too-large`.',
   '- Results hold `stdout` twice: under a 100 KB result cap, read about 40 KB at a time.',
   '- `ln -s` works. Binary writes, hard links, network, python3, node and tar are unavailable.',
