@@ -28,7 +28,11 @@ import {
   deprecationHeaders,
 } from './deprecation.ts';
 import { PUBLIC_API_ERROR_STATUS_MAP } from './error-codes.ts';
-import { BRAIN_ACCESS_CAUSES, brainAccessCauses } from './errors/causes/brain-access.ts';
+import {
+  BRAIN_ACCESS_CAUSES,
+  type BrainAccessCauses,
+  brainAccessCauses,
+} from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { errorWithProblemTypeOnly, type WithProblemTypeOnly } from './errors/type-field.ts';
 import { BadRequestDetailsSchema } from './input-validation-issues.ts';
@@ -291,8 +295,10 @@ type AnsweredByCloud<P> = P extends { readonly exempt: string }
     ? false
     : true;
 
-type BrainAccessErrors<D> = D extends { readonly brainAccess: 'from-permission' }
-  ? Partial<typeof BRAIN_ACCESS_CAUSES>
+type BrainAccessErrors<P, D> = D extends
+  | { readonly effect: 'read' }
+  | { readonly brainAccess: 'from-permission' }
+  ? BrainAccessCauses<P>
   : typeof BRAIN_ACCESS_CAUSES;
 
 type ScopeErrors<P, D> = (DeclaresScope<P> extends true
@@ -300,7 +306,7 @@ type ScopeErrors<P, D> = (DeclaresScope<P> extends true
       ? typeof MEMBER_REFUSED_ERRORS
       : Record<never, never>)
   : Record<never, never>) &
-  (RequiresBrainAction<P> extends true ? BrainAccessErrors<D> : Record<never, never>) &
+  (RequiresBrainAction<P> extends true ? BrainAccessErrors<P, D> : Record<never, never>) &
   (AnsweredByCloud<P> extends true ? typeof CLOUD_ERRORS : Record<never, never>);
 
 type CloudAccessCode = keyof typeof BRAIN_ACCESS_CAUSES | keyof typeof CLOUD_ERRORS;
@@ -334,8 +340,8 @@ function requiresBrainAction(permission: PublicApiPermission): boolean {
   );
 }
 
-function scopeErrors<D extends Pick<PublicApiMeta, 'permission' | 'brainAccess'>>(
-  { permission, brainAccess }: D,
+function scopeErrors<D extends Pick<PublicApiMeta, 'permission' | 'effect' | 'brainAccess'>>(
+  { permission, effect, brainAccess }: D,
   path: string,
 ): ScopeErrors<D['permission'], D> {
   const scope = declaredScope(permission);
@@ -344,7 +350,7 @@ function scopeErrors<D extends Pick<PublicApiMeta, 'permission' | 'brainAccess'>
     ...(isWorkspaceScope(scope) ? { NOT_FOUND: scopeNotFoundError(scope, path) } : {}),
     ...(isWorkspaceScope(scope) && scopeCanRefuseMember(scope) ? MEMBER_REFUSED_ERRORS : {}),
     ...(requiresBrainAction(permission)
-      ? brainAccess === 'from-permission'
+      ? effect === 'read' || brainAccess === 'from-permission'
         ? brainAccessCauses(permission)
         : BRAIN_ACCESS_CAUSES
       : {}),

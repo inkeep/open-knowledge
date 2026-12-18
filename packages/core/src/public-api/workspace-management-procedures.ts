@@ -615,8 +615,7 @@ export const previewBrainTransfer = procedure(
 )
   .errors({
     FORBIDDEN: {},
-    ...BRAIN_ACCESS_CAUSES,
-    ...causes('SAME_WORKSPACE'),
+    ...causes('INSUFFICIENT_ROLE', 'SAME_WORKSPACE'),
   })
   .input(
     z.strictObject({

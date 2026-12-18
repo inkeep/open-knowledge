@@ -58,9 +58,20 @@ const errors = {
 };
 const conditionalErrors = { ...errors, PRECONDITION_FAILED: { data: AccessCurrentEtagSchema } };
 const addErrors = { ...errors, ...causes('INVITATION_REQUIRED') };
+const readAccessCauses = causes(
+  'INSUFFICIENT_ROLE',
+  'DOCUMENT_SHARE_ONLY',
+  'BRAIN_ACTION_SUPERSEDED',
+  'BRAIN_ACTION_STALE',
+);
+const listErrors = {
+  NOT_FOUND: errors.NOT_FOUND,
+  ...readAccessCauses,
+  ...causes('CONCURRENT_OPERATION', 'CURSOR_STALE', 'BRAIN_ACCESS_BLOCKED'),
+};
 const getErrors = {
   NOT_FOUND: errors.NOT_FOUND,
-  ...BRAIN_ACCESS_CAUSES,
+  ...readAccessCauses,
   ...causes('CONCURRENT_OPERATION', 'BRAIN_ACCESS_BLOCKED'),
 };
 const target = {
@@ -99,7 +110,7 @@ export const listDocumentAccess = procedure(
     },
   },
 )
-  .errors(errors)
+  .errors(listErrors)
   .input(
     DocumentAccessListInputSchema.omit({ targetMissing: true }).extend({
       brainId: BrainPathIdSchema,

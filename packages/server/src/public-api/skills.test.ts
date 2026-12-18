@@ -17,10 +17,13 @@ import {
   payloadTooLarge,
 } from '../brain-operation-error.ts';
 import { ConcurrentOverwriteRefusedError } from '../concurrent-overwrite-refused-error.ts';
+import { GIT_URL_NOT_ALLOWED } from '../skill-git-spec-guard.ts';
+import { SourceNotAvailableError } from '../skills-marketplace/acquire.ts';
 import type { ServedSkill } from '../skills-served/catalog.ts';
 import { createSkillCatalog, type SkillCatalog } from '../skills-served/catalog.ts';
 import { skillLinkRefusal, skillStoreRefusal } from '../skills-served/skill-store-refusals.ts';
 import { storedSkillProvenanceHost } from '../skills-served/stored-skill-provenance.ts';
+import { skillSourceProblem } from '../skills-served/studio-marketplace.ts';
 import { type LocalSkillHost, studioSkillStores } from '../skills-served/studio-store.ts';
 import type { BrainCapacityReader } from '../storage/brain-capacity.ts';
 import { AgentWriteRefusedError, StaleStagedWriteError } from '../storage/providers.ts';
@@ -627,6 +630,33 @@ describe('skill writes over /v1', () => {
     expect(body).not.toHaveProperty('data.reason');
   });
 
+  test.each([
+    ['upstream check', 'GET', 'skills/writer/upstream', undefined],
+    ['reimport', 'POST', 'skills/writer/reimport', {}],
+  ] as const)(
+    'the %s answers a source the server may not fetch with URL_NOT_ALLOWED',
+    async (_, method, path, body) => {
+      const { skills } = createBrainSkillsPublicApi({
+        websiteTransport: { fetch: globalThis.fetch },
+        projectId: 'local',
+        stores: () => {
+          throw skillSourceProblem(new SourceNotAvailableError(GIT_URL_NOT_ALLOWED));
+        },
+        authorize: async () => ({
+          outcome: 'resolved',
+          context: { workspaceId: 'local', actor: { kind: 'principal', id: 'person' } },
+          principal: { id: 'person', source: 'test' },
+        }),
+      });
+      const response = await call(skills, method, path, body);
+      expect(response?.status).toBe(400);
+      expect(await response?.json()).toMatchObject({
+        code: 'URL_NOT_ALLOWED',
+        message: GIT_URL_NOT_ALLOWED,
+      });
+    },
+  );
+
   test('answer a storage failure that committed nothing with Retry-After', async () => {
     const { skills } = createBrainSkillsPublicApi({
       namespace: pathIds,
@@ -970,8 +1000,7 @@ describe('skill contract over /v1', () => {
       ...real,
       async listServedSkillsWithContent(options) {
         readFor.push(options.names === undefined ? undefined : [...options.names]);
-        const listing = await (real.listServedSkillsWithContent?.(options) ??
-          Promise.reject(new Error('no content reads')));
+        const listing = await real.listServedSkillsWithContent(options);
         return listing.kind === 'listed' && behindHead ? { ...listing, atHead: false } : listing;
       },
     };
@@ -1164,7 +1193,7 @@ describe('skill contract over /v1', () => {
       ...base,
       listServedSkillsWithContent: async (options) => {
         expanded.push(options.folderPath);
-        return await base.listServedSkillsWithContent?.(options);
+        return await base.listServedSkillsWithContent(options);
       },
     };
     const read = await answered(

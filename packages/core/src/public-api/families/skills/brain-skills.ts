@@ -41,7 +41,6 @@ import {
   keyedChangeErrors,
   notFoundError,
   operationTooLarge,
-  readErrors,
   skillFilesAction,
 } from '../shared.ts';
 
@@ -341,7 +340,7 @@ export const listSkills = procedure(
     mcp: { omit: ['includeContent'] },
   },
 )
-  .errors(readErrors)
+  .errors({ NOT_FOUND: notFoundError, ...causes('BRAIN_BUSY') })
   .input(
     z.strictObject({
       ...brainRef,
@@ -370,7 +369,7 @@ export const getSkill = procedure(
     effect: 'read',
   },
 )
-  .errors({ ...readErrors, ...causes('CONCURRENT_OPERATION') })
+  .errors({ NOT_FOUND: notFoundError, ...causes('BRAIN_BUSY', 'CONCURRENT_OPERATION') })
   .input(
     z.strictObject({
       ...skillRef,

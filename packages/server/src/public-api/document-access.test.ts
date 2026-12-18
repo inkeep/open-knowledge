@@ -359,13 +359,6 @@ it.each([
     },
   ],
   [
-    'SHARING_CONFLICT',
-    409,
-    'CONFLICT',
-    { reason: 'sharing_conflict' },
-    { code: 'sharing-conflict', retryable: false },
-  ],
-  [
     'UNAUTHORIZED',
     401,
     'UNAUTHORIZED',
@@ -411,6 +404,34 @@ it.each([
     expect(apiCallFailed(error, true).structuredContent.error).toMatchObject(relayed);
   },
 );
+
+it('preserves a typed SHARING_CONFLICT refusal of a change through HTTP and MCP', async () => {
+  const f = fixture();
+  const message = 'Wait, then read current access before retrying a change.';
+  f.setGeneralAccess.mockRejectedValue(new ORPCError('SHARING_CONFLICT', { message }));
+  const error = await f.api.brains.documents.access
+    .update({
+      brainId: projectId,
+      documentId,
+      ifMatch: '"setting"',
+      generalAccess: 'workspace',
+    })
+    .then(
+      () => {
+        throw new Error('Expected sharing refusal');
+      },
+      (refused: unknown) => refused,
+    );
+  expect(error).toMatchObject({ code: 'SHARING_CONFLICT', message });
+  expect(classifyPublicApiError(error)).toMatchObject({
+    code: 'CONFLICT',
+    data: { reason: 'sharing_conflict' },
+  });
+  expect(apiCallFailed(error, true).structuredContent.error).toMatchObject({
+    code: 'sharing-conflict',
+    retryable: false,
+  });
+});
 
 it('serializes a stale share removal as a typed 412 with the current etag', async () => {
   const f = fixture();

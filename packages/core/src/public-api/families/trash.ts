@@ -20,10 +20,10 @@ import {
   changeSummary,
   notFoundError,
   PUBLIC_API_HOST_COVERAGE,
-  readErrors,
 } from './shared.ts';
 
 const trashBase = `${brainBase}/trash`;
+const trashReadErrors = { NOT_FOUND: notFoundError, ...causes('BRAIN_BUSY') } as const;
 const hostCoverage = PUBLIC_API_HOST_COVERAGE['local-server-and-cloud'];
 const TrashEntryIdSchema = z.string().min(1).meta({
   description:
@@ -53,7 +53,7 @@ export const listTrash = procedure(
     pagination: PAGE_PAGINATION,
   },
 )
-  .errors(readErrors)
+  .errors(trashReadErrors)
   .input(
     z.strictObject({
       ...brainRef,
@@ -79,7 +79,7 @@ export const getTrashEntry = procedure(
     effect: 'read',
   },
 )
-  .errors(readErrors)
+  .errors(trashReadErrors)
   .input(z.strictObject({ ...brainRef, entryId: TrashEntryIdSchema }))
   .output(PublicTrashEntrySchema);
 

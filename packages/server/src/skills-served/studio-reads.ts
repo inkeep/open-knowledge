@@ -194,8 +194,6 @@ async function withContent(
     readonly maxBytes: number;
   },
 ) {
-  if (!catalog.listServedSkillsWithContent)
-    throw operationProblem(501, 'not-implemented', 'Skill content is unavailable.');
   const listing = await catalog.listServedSkillsWithContent(options);
   if (listing.kind === 'too-large')
     throw operationProblem(

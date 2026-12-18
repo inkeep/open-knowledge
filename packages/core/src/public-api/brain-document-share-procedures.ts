@@ -9,7 +9,6 @@ import {
   memberKindDescription,
   PublicDocumentDirectRoleSchema,
 } from './document-access.ts';
-import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from './list-count.ts';
 import { brainRelationAction } from './permission.ts';
@@ -110,7 +109,7 @@ export const listBrainDocumentShares = procedure(
     pagination: PAGE_PAGINATION,
   },
 )
-  .errors({ NOT_FOUND: {}, ...BRAIN_ACCESS_CAUSES, ...causes('CONCURRENT_OPERATION') })
+  .errors({ NOT_FOUND: {}, ...causes('CONCURRENT_OPERATION') })
   .input(
     z.strictObject({
       brainId: BrainPathIdSchema,

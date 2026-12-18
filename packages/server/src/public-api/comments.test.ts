@@ -253,7 +253,8 @@ const providerFailures: Record<
     code: 'PAYLOAD_TOO_LARGE',
     message: 'Comment text is longer than a comment accepts',
     data: { committed: false, type: 'urn:openknowledge:error:payload-too-large' },
-    procedures: ['list', 'get', 'messages.get', 'create', 'messages.create', 'messages.update'],
+    writesOnly: true,
+    procedures: ['create', 'messages.create', 'messages.update'],
   },
   'invalid-cursor': {
     failure: { ok: false, reason: 'invalid-cursor' },

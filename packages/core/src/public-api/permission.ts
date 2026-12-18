@@ -364,12 +364,14 @@ export function renderPermissionDescription(
   return `${description}\n\n${PERMISSIONS_HEADING}\n\n${text}${scope === undefined ? '' : `\n\n${scope}`}`;
 }
 
-export function brainRelationAction(permission: BrainActionPermission) {
+export function brainRelationAction<const Relation extends BrainActionPermission>(
+  permission: Relation,
+) {
   return {
     kind: 'brain-relation',
     workspace: { object: 'workspace', relation: 'can_discover' },
     brain: { object: 'brain', relation: permission },
-  } as const satisfies PublicApiPermissionRequirement;
+  } as const;
 }
 
 export const brainTransfer = {
@@ -378,11 +380,11 @@ export const brainTransfer = {
   target: { object: 'workspace', relation: 'can_create_brains' },
 } as const satisfies PublicApiPermissionRequirement;
 
-export function documentAction(permission: DocumentPermission) {
+export function documentAction<const Relation extends DocumentPermission>(permission: Relation) {
   return {
     kind: 'document-relation',
     document: { object: 'document', relation: permission },
-  } as const satisfies PublicApiPermissionRequirement;
+  } as const;
 }
 
 const MEMBERSHIP_PENDING = 'membership_pending' satisfies ReasonOf<'workspace'>;
