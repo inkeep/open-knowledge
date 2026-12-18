@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
@@ -144,7 +145,7 @@ test.skipIf(process.platform === 'win32')(
 test.skipIf(process.platform === 'win32')(
   'a host that died without cleaning up is not trusted again, so a squatter on its port gets no token',
   async () => {
-    const host = startHostProcess(hostHome);
+    const host = startHostProcess(hostHome, ['--port', '0']);
     hosts.push(host);
     const { discovery, control } = await host.confirmed();
     control.close();
@@ -158,7 +159,8 @@ test.skipIf(process.platform === 'win32')(
       seen.push(String(request.headers.authorization));
       response.end('{}');
     });
-    await new Promise<void>((resolve) => squatter.listen(discovery.port, '127.0.0.1', resolve));
+    squatter.listen(discovery.port, '127.0.0.1');
+    await once(squatter, 'listening');
     try {
       expect(await gateways.live()).toBeNull();
       expect(seen).toEqual([]);

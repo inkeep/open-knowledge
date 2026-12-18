@@ -13,7 +13,10 @@ async function clickMascot() {
   await userEvent.click(mascot);
 }
 
-afterEach(cleanup);
+afterEach(async () => {
+  await document.activeViewTransition?.finished;
+  cleanup();
+});
 
 describe('OkBlobRunnerEasterEgg', () => {
   test('shows only the resting mascot, with no track, score, or hint', () => {
