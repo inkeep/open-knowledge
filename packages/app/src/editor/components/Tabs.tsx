@@ -14,13 +14,9 @@ import { REPEAT_ANCHOR_NAV_EVENT } from '../anchor-navigation-event.ts';
 import { useEditorDocumentName } from '../document-activity-context.tsx';
 import { getEditorView } from '../utils/get-editor-view.ts';
 import { isYSyncTransaction } from '../ysync-positions.ts';
+import type { TabsProps } from './default-components.tsx';
 import { InlineTextEdit } from './InlineTextEdit.tsx';
 import { type JsxChildHandle, useJsxComponentHost } from './jsx-host-context.tsx';
-
-interface TabsProps {
-  id?: string;
-  children?: React.ReactNode;
-}
 
 interface TabSummary {
   index: number;

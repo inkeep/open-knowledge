@@ -14,6 +14,7 @@ describe('Tab — strip-label contract', () => {
   });
 
   test('omitted label falls back to "Tab"', () => {
+    // @ts-expect-error -- Markdown can leave out the required label.
     const html = renderToString(<Tab>body</Tab>);
     expect(html).toContain('data-tab-label="Tab"');
   });

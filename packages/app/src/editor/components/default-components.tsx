@@ -121,7 +121,7 @@ interface VideoProps {
   align?: Alignment;
 }
 
-interface AudioProps {
+export interface AudioProps {
   /** The path or URL of the audio file. */
   src: string;
   /** Shows the player controls. */
@@ -172,7 +172,7 @@ interface EmbedProps {
   align?: Alignment;
 }
 
-interface AccordionProps {
+export interface AccordionProps {
   /** The heading that readers click to open or close the section. */
   title: string;
   /** Starts the section open. */
@@ -188,13 +188,13 @@ interface AccordionProps {
   children?: ReactNode;
 }
 
-interface TabsProps {
+export interface TabsProps {
   /** An HTML id for links to the tab group, such as `#install-tabs`. */
   id?: string;
   children?: ReactNode;
 }
 
-interface TabProps {
+export interface TabProps {
   /** The text on the tab. */
   label: string;
   /** An HTML id for links to the tab, such as `#tab-npm`. */
@@ -202,7 +202,7 @@ interface TabProps {
   children?: ReactNode;
 }
 
-interface MathProps {
+export interface MathProps {
   /** The LaTeX source of the equation. KaTeX renders it. */
   formula: string;
   /** An HTML id for links to the equation, such as `#eq-pythagoras`. */

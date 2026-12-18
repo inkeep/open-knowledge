@@ -1,15 +1,11 @@
 import { Suspense } from 'react';
 import { lazyWithPreload } from '@/lib/lazy-with-preload';
-
-interface MathProps {
-  formula?: string;
-  id?: string;
-}
+import type { MathProps } from './default-components.tsx';
 
 const KatexRender = lazyWithPreload(async () => {
   const { default: katex } = await import('katex');
 
-  function KatexRenderInner(props: { formula: string; id?: string }) {
+  function KatexRenderInner(props: MathProps) {
     const html = katex.renderToString(props.formula, {
       displayMode: true,
       throwOnError: false,
@@ -30,7 +26,7 @@ const KatexRender = lazyWithPreload(async () => {
   return { default: KatexRenderInner };
 });
 
-function MathPlaceholder(props: { formula: string; id?: string }) {
+function MathPlaceholder(props: MathProps) {
   return (
     <div className="math math-placeholder" data-component-type="math" id={props.id}>
       {props.formula || ' '}
@@ -38,14 +34,12 @@ function MathPlaceholder(props: { formula: string; id?: string }) {
   );
 }
 
-export function MathView(props: MathProps) {
-  const formula = props.formula ?? '';
-  if (!formula) {
-    return <MathPlaceholder formula={formula} id={props.id} />;
-  }
+export function MathView({ formula = '', id }: MathProps) {
+  const placeholder = <MathPlaceholder formula={formula} id={id} />;
+  if (!formula) return placeholder;
   return (
-    <Suspense fallback={<MathPlaceholder formula={formula} id={props.id} />}>
-      <KatexRender formula={formula} id={props.id} />
+    <Suspense fallback={placeholder}>
+      <KatexRender formula={formula} id={id} />
     </Suspense>
   );
 }

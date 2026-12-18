@@ -3,16 +3,7 @@ import { MediaNotShared, MediaUnavailable } from '@/components/MediaUnavailable'
 import { useMediaRecovery } from '@/hooks/use-media-recovery';
 import { useFramedAssetRender, useLocalCopyAttempt } from './asset-render-source';
 import { useAssetFileName, useAssetRequest } from './asset-upload-view';
-
-interface AudioProps {
-  src?: string;
-  controls?: boolean;
-  autoplay?: boolean;
-  title?: string;
-  muted?: boolean;
-  loop?: boolean;
-  preload?: 'none' | 'metadata' | 'auto';
-}
+import type { AudioProps } from './default-components.tsx';
 
 function resolveControls(controls: boolean | undefined): boolean {
   return controls !== false;

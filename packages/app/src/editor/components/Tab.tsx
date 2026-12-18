@@ -1,10 +1,5 @@
 import { useId } from 'react';
-
-interface TabProps {
-  label?: string;
-  id?: string;
-  children?: React.ReactNode;
-}
+import type { TabProps } from './default-components.tsx';
 
 function shownTabLabel(label: string | undefined): string {
   return label?.trim() || 'Tab';

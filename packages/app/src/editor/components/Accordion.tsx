@@ -6,18 +6,9 @@
 
 import { useLingui } from '@lingui/react/macro';
 import { ChevronRight } from 'lucide-react';
+import type { AccordionProps } from './default-components.tsx';
 import { InlinePropText } from './InlineTextEdit.tsx';
 import { resolveLucideIcon } from './lucide-icon-allowlist.ts';
-
-interface AccordionProps {
-  title?: string;
-  defaultOpen?: boolean;
-  icon?: string;
-  description?: string;
-  id?: string;
-  name?: string;
-  children?: React.ReactNode;
-}
 
 export function Accordion(props: AccordionProps) {
   const { t } = useLingui();
