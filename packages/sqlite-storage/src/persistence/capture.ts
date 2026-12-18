@@ -92,6 +92,22 @@ export class MalformedUpdateError extends Error {
   }
 }
 
+export interface UnresolvableItemReference {
+  readonly item: Y.ID;
+  readonly field: 'origin' | 'rightOrigin' | 'parent';
+  readonly reference: Y.ID;
+}
+
+export class UnresolvableItemReferenceError extends Error {
+  constructor(cause: UnresolvableItemReference) {
+    super(
+      'received a Yjs update whose item refers to its own clock or a later clock of its own client',
+    );
+    this.name = 'UnresolvableItemReferenceError';
+    this.cause = cause;
+  }
+}
+
 export interface DocLineageResolver {
   lookupForLoad(name: DocumentPath): { readonly id: DocId; readonly epoch: string } | undefined;
 }
@@ -159,6 +175,65 @@ export function resolveSocketActorFromContext(context: unknown): SocketEditWrite
 }
 
 type DecodedUpdate = ReturnType<typeof Y.decodeUpdate>;
+
+type ItemReferenceValue = Y.Item['origin'] | Y.Item['rightOrigin'] | Y.Item['parent'];
+
+function ownLaterReference(item: Y.Item): UnresolvableItemReference | undefined {
+  const references = [
+    ['origin', item.origin],
+    ['rightOrigin', item.rightOrigin],
+    ['parent', item.parent],
+  ] as const;
+  for (const [field, reference] of references) {
+    if (
+      reference instanceof Y.ID &&
+      reference.client === item.id.client &&
+      reference.clock >= item.id.clock
+    )
+      return { item: item.id, field, reference };
+  }
+  return undefined;
+}
+
+function sameReference(left: ItemReferenceValue, right: ItemReferenceValue): boolean {
+  if (left instanceof Y.ID && right instanceof Y.ID) return Y.compareIDs(left, right);
+  return left === right;
+}
+
+function heldPendingItems(document: Y.Doc): readonly Y.Item[] {
+  const pending = document.store.pendingStructs;
+  if (pending === null) return [];
+  return Y.decodeUpdateV2(pending.update).structs.filter(
+    (struct): struct is Y.Item => struct instanceof Y.Item,
+  );
+}
+
+function isHeldPending(held: readonly Y.Item[], item: Y.Item): boolean {
+  return held.some(
+    (pending) =>
+      pending.id.client === item.id.client &&
+      pending.id.clock === item.id.clock &&
+      pending.length >= item.length &&
+      sameReference(pending.origin, item.origin) &&
+      sameReference(pending.rightOrigin, item.rightOrigin) &&
+      sameReference(pending.parent, item.parent),
+  );
+}
+
+function unresolvableItemReference(
+  document: Y.Doc,
+  update: DecodedUpdate,
+): UnresolvableItemReference | undefined {
+  let held: readonly Y.Item[] | undefined;
+  for (const struct of update.structs) {
+    if (!(struct instanceof Y.Item)) continue;
+    const found = ownLaterReference(struct);
+    if (found === undefined) continue;
+    held ??= heldPendingItems(document);
+    if (!isHeldPending(held, struct)) return found;
+  }
+  return undefined;
+}
 
 function decodeFrame(bytes: Uint8Array): DecodedUpdate {
   try {
@@ -231,6 +306,8 @@ export function createSocketCaptureHook(
         ? { id: bound.docId, epoch: bound.epoch }
         : residentLineage(frame.document, registry.lookupForLoad(name));
     const logFields = lineage ? { doc: lineage.id } : { documentName: name };
+    const unresolvable = unresolvableItemReference(frame.document, update);
+    if (unresolvable !== undefined) throw new UnresolvableItemReferenceError(unresolvable);
     if (isProvablyRedundant(frame.document, update, logFields)) {
       incrementLedgerAppendRedundantSkip();
       log.debug(logFields, 'skipped a redundant socket frame the document already contains');
