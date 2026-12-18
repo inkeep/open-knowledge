@@ -61,7 +61,7 @@ export function UserMessageActions({
         'mt-1 flex items-center justify-end gap-1 text-muted-foreground',
         alwaysVisible
           ? null
-          : 'opacity-0 transition-opacity focus-within:opacity-100 group-hover/user-message:opacity-100 has-data-copy-state:opacity-100 [@media(hover:none)]:opacity-100 motion-reduce:transition-none',
+          : 'opacity-0 transition-opacity focus-within:opacity-100 group-hover/user-message:opacity-100 has-data-copy-state:opacity-100 [@media(hover:none)]:opacity-100 any-pointer-coarse:opacity-100 motion-reduce:transition-none',
       )}
       data-testid="agent-thread-user-message-actions"
     >
