@@ -101,8 +101,8 @@ export {
   type LocalSettingsThemeList,
   LocalSettingsThemeListReader,
   LocalSettingsThemeListSchema,
-  type LocalSettingsThemeUpdate,
-  LocalSettingsThemeUpdateSchema,
+  type LocalSettingsThemeReplace,
+  LocalSettingsThemeReplaceSchema,
 } from './local-api/me-settings-themes.ts';
 export {
   INSTANCE_SECRET_HEADER,

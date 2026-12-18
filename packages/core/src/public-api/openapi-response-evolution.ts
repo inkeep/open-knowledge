@@ -400,7 +400,6 @@ export function acceptUnknownKinds(
     operations.flatMap(({ requestBody, parameters }) => [requestBody, parameters]),
     schemas,
   );
-  const unknowns = new Map<string, string>();
   const unions = Object.entries(schemas)
     .filter(([, schema]) => isRecord(schema) && schema[OPEN_UNION_KEY] === true)
     .sort(([a], [b]) => a.length - b.length || a.localeCompare(b, 'en'));
@@ -408,15 +407,9 @@ export function acceptUnknownKinds(
     const branches = branchesOf(schema);
     if (!isRecord(schema) || branches === undefined) continue;
     if (requested.has(name)) throw new Error(`The open union ${name} is part of a request`);
-    const fallback = unknownKindSchema(name, schema, schemas);
-    const key = JSON.stringify(fallback);
-    let unknown = unknowns.get(key);
-    if (unknown === undefined) {
-      unknown = `Unknown${name}`;
-      if (Object.hasOwn(schemas, unknown)) throw new Error(`${unknown} is already a component`);
-      schemas[unknown] = fallback;
-      unknowns.set(key, unknown);
-    }
+    const unknown = `Unknown${name}`;
+    if (Object.hasOwn(schemas, unknown)) throw new Error(`${unknown} is already a component`);
+    schemas[unknown] = unknownKindSchema(name, schema, schemas);
     branches.push({ $ref: `${COMPONENT_SCHEMA_REF}${unknown}` });
   }
 }

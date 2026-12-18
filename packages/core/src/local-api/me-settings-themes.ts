@@ -61,12 +61,12 @@ export const LocalSettingsThemeListReader = z.object({
 
 export const {
   get: LocalSettingsThemeGetSchema,
-  replace: LocalSettingsThemeUpdateSchema,
+  replace: LocalSettingsThemeReplaceSchema,
   remove: LocalSettingsThemeDeleteSchema,
   deleteInput: LocalSettingsThemeDeleteInputSchema,
 } = settingsThemeInputs(ThemeIdParamSchema);
 
-export type LocalSettingsThemeUpdate = z.infer<typeof LocalSettingsThemeUpdateSchema>;
+export type LocalSettingsThemeReplace = z.infer<typeof LocalSettingsThemeReplaceSchema>;
 
 export type LocalSettingsThemeDelete = z.infer<typeof LocalSettingsThemeDeleteSchema>;
 
@@ -196,7 +196,7 @@ export const replaceLocalMySettingsTheme = procedure(
     ...causes('SETTINGS_UNREADABLE'),
     GATEWAY_TIMEOUT: {},
   })
-  .input(LocalSettingsThemeUpdateSchema)
+  .input(LocalSettingsThemeReplaceSchema)
   .output(LocalSettingsThemeResourceSchema);
 
 export const deleteLocalMySettingsTheme = procedure(

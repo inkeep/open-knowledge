@@ -17,7 +17,7 @@ import {
   SettingsThemeCreateSchema,
   SettingsThemeIfMatchSchema,
   SettingsThemeListInputSchema,
-  SettingsThemeUpdateSchema,
+  SettingsThemeReplaceSchema,
 } from '@inkeep/openknowledge-core/user-settings-api';
 import {
   type PublicApiErrorData,
@@ -31,7 +31,7 @@ const THEMES_PATH = '/v1/me/settings/themes';
 
 const ME_ROUTES_BODY_BYTES = 16 * 1024;
 
-const UpdateBody = SettingsThemeUpdateSchema.extend({ ifMatch: SettingsThemeIfMatchSchema });
+const ReplaceBody = SettingsThemeReplaceSchema.extend({ ifMatch: SettingsThemeIfMatchSchema });
 
 const DeleteQuery = z.strictObject({ ifMatch: SettingsThemeIfMatchSchema });
 
@@ -186,7 +186,7 @@ export function savedThemesInTheCloud(accountId: string): SavedThemesInTheCloud 
       }
       const etag = record(themeId, current).etag;
       if (call.method === 'PUT') {
-        const input = UpdateBody.safeParse(bodyOf(call));
+        const input = ReplaceBody.safeParse(bodyOf(call));
         if (!input.success) return refuse(reply, 'BAD_REQUEST', 'Input validation failed');
         if (input.data.ifMatch !== etag)
           return refuse(reply, 'PRECONDITION_FAILED', 'Precondition Failed', { etag });

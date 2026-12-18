@@ -1072,6 +1072,7 @@ describe('public API OpenAPI snapshot', () => {
       AcceptedDocumentInvitationForYou: file,
       UnknownSentInvitation: workspace,
       UnknownInvitationForYou: workspace,
+      UnknownInvitationCreation: workspace,
       UnknownInvitationResend: workspace,
     })) {
       const schema = document.components?.schemas?.[name];

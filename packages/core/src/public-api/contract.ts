@@ -50,12 +50,12 @@ import {
 } from '../schemas/api/tags-search.ts';
 import { SLIDE_ASSET_TAG_HEADER, SlideSourceETagSchema } from '../slide-preview-diagnostic.ts';
 import {
-  DeletedSettingsThemeSchema,
   SETTINGS_THEMES_DEFAULT_ORDER,
   SETTINGS_THEMES_PAGING,
   SETTINGS_THEMES_PER_ACCOUNT,
   SettingsThemeCreateInputSchema,
   SettingsThemeCurrentEtagSchema,
+  SettingsThemeDeletedSchema,
   SettingsThemeIdSchema,
   SettingsThemeListInputSchema,
   SettingsThemeListSchema,
@@ -704,7 +704,7 @@ export const deleteMySettingsTheme = procedure(
     ...causes('SETTINGS_UNREADABLE'),
   })
   .input(themeInputs.deleteInput)
-  .output(DeletedSettingsThemeSchema);
+  .output(SettingsThemeDeletedSchema);
 
 const OpenedBrainIdSchema = BrainIdSchema.meta({
   description: `${BRAIN_ID_DESCRIPTION} For a local server, use its own brain ID or \`${LOCAL_BRAIN_ALIAS}\`.`,

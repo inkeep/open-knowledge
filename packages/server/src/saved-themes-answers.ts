@@ -14,7 +14,7 @@ import {
   SETTINGS_THEME_SCHEMA_VERSION,
   type SettingsThemeCreate,
   SettingsThemeIdSchema,
-  type SettingsThemeUpdate,
+  type SettingsThemeReplace,
 } from '@inkeep/openknowledge-core/user-settings-api';
 import { z } from 'zod';
 import { lookupSavedTheme, type SavedThemeEntry, scanSavedThemes } from './saved-themes-store.ts';
@@ -85,7 +85,7 @@ export type SavedThemeRow = ThemeRow<
 
 type ListedThemeRow = ThemeRow<LocalSettingsThemeRecord, LocalSettingsThemeUnusableAnswer>;
 
-export type SavedThemeChange = SettingsThemeUpdate & {
+export type SavedThemeChange = SettingsThemeReplace & {
   readonly themeId: string;
   readonly ifMatch: string;
 };

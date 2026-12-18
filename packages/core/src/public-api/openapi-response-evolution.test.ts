@@ -495,21 +495,16 @@ describe.each(DOCUMENTS)(
   },
 );
 
-it('names a shared unknown kind after the shortest union regardless of registration order', () => {
+it('names each unknown kind after its own union, even when two unions have the same fallback', () => {
   const union = () => ({
     [OPEN_UNION_KEY]: true,
     oneOf: [{ type: 'object', properties: { kind: { const: 'known' } } }],
   });
-  for (const names of [
-    ['AcceptedInvite', 'Invite'],
-    ['Invite', 'AcceptedInvite'],
-  ]) {
-    const schemas = Object.fromEntries(names.map((name) => [name, union()]));
-    acceptUnknownKinds({}, schemas);
-    expect(schemas).not.toHaveProperty('UnknownAcceptedInvite');
-    for (const name of names)
-      expect(schemas[name]?.oneOf.at(-1)).toEqual({ $ref: '#/components/schemas/UnknownInvite' });
-  }
+  const names = ['InviteCreation', 'InviteResend'];
+  const schemas = Object.fromEntries(names.map((name) => [name, union()]));
+  acceptUnknownKinds({}, schemas);
+  for (const name of names)
+    expect(schemas[name]?.oneOf.at(-1)).toEqual({ $ref: `#/components/schemas/Unknown${name}` });
 });
 
 it('keeps runtime inputs strict where requests share open response models', async () => {
@@ -678,7 +673,7 @@ describe('the public OpenAPI document after a later release', () => {
   });
 
   it.each([
-    ['DeletedSettingsTheme', freshPublicApiDocument],
+    ['SettingsThemeDeleted', freshPublicApiDocument],
     ['LocalSettingsThemeDeleted', buildLocalApiDocument],
   ] as const)('requires the deleted theme ID for a later kind of %s', async (name, build) => {
     const accepts = compiler(await build())({ $ref: `#/components/schemas/${name}` });
