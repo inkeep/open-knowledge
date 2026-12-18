@@ -10,6 +10,12 @@ const OK_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 export class AppMajorReadError extends Error {}
 
+export const V1_BETA_LAUNCH_WINDOW = true;
+
+export function isV1BetaLaunchWindow(releasedMajor, launchWindow = V1_BETA_LAUNCH_WINDOW) {
+  return launchWindow && releasedMajor === 1;
+}
+
 function describeRun(run) {
   if (run.error) return `could not start: ${run.error.message}`;
   const outcome = run.signal ? `was stopped by ${run.signal}` : `exited ${run.status}`;
@@ -89,7 +95,7 @@ export function appMajorsAt(base, log, root = OK_ROOT) {
   log(
     `The newest stable release is ${released.tag}, app major ${majors.baseMajor}; this change is app major ${majors.headMajor}${majors.declaresBreak ? ` and adds a \`${breakingBump(majors.baseMajor)}\` changeset, which declares a break` : ''}.`,
   );
-  return majors;
+  return { ...majors, launchWindow: V1_BETA_LAUNCH_WINDOW };
 }
 
 export function undeclaredBreakAdvice(baseMajor) {
