@@ -1,6 +1,9 @@
 import { posix, resolve } from 'node:path';
 import { AGENT_ASKS_USER, selectedCloudServer } from '@inkeep/openknowledge-core/brain-discovery';
-import { currentCloudBrainUrl } from '@inkeep/openknowledge-core/cloud-brain-url';
+import {
+  currentCloudBrainUrl,
+  parseCloudBrainUrl,
+} from '@inkeep/openknowledge-core/cloud-brain-url';
 import {
   CLOUD_FOLDER_COMMAND_FAILURE_REASONS,
   CLOUD_FOLDER_UPLOAD_RECHECK_RESULTS,
@@ -41,6 +44,7 @@ import {
   folderSyncRecordsText,
 } from '../background-host/sync/folder-sync-records.ts';
 import {
+  commandWord,
   FOLDER_SYNC_NOT_RUNNING,
   FOLDER_SYNC_NOT_RUNNING_APP_ACCOUNT,
   NO_FOLDER_KEPT_IN_STEP,
@@ -78,6 +82,13 @@ const folderSyncCommandLine = () => `${brainCliProduct().cliCommandName} ${FOLDE
 
 const firstSync = () =>
   `Start syncing a folder with \`${brainCliProduct().cliCommandName} brains create_from_folder\` for a new Cloud brain or \`${brainCliProduct().cliCommandName} brains bind_folder\` for an existing one, or from the app.`;
+
+function linkFolderStep(brainUrl: string): string {
+  const { cliCommandName, productName } = brainCliProduct();
+  const address = parseCloudBrainUrl(brainUrl);
+  const brain = address === null ? '<ID or scope/name>' : commandWord(address.projectId);
+  return `To sync a folder with this brain, choose one in the ${productName} app or run \`${cliCommandName} brains bind_folder --brain ${brain} --op.folder <folder>\`.`;
+}
 
 const BRANCH_REF_PREFIX = 'refs/heads/';
 
@@ -885,28 +896,26 @@ export function cloudFolderSyncCommands(deps: FolderSyncDeps): {
       const binding = listed.find((entry) => matches(entry, selector)) ?? null;
       if (binding !== null) return { projectUrl: binding.projectUrl, binding };
       if (/^https?:\/\//.test(selector)) return { projectUrl: selector, binding: null };
-      const notBound = () =>
-        fail(
-          json,
-          'brain-not-found',
-          `No synced folder belongs to ${selector}. Pass the cloud brain URL to see a folder whose sync is off. ${firstSync()}`,
-          EXIT.usage,
-        );
       const lookup = await deps.lookupName(selector);
       switch (lookup.kind) {
         case 'failed':
           return fail(
             json,
             lookup.code,
-            `Could not confirm ${selector} with Cloud. ${asSentence(lookup.message)} Use the synced brain's URL or ID to select it locally.`,
+            `Could not confirm ${selector} with Cloud. ${asSentence(lookup.message)} A brain URL selects the brain without asking Cloud.`,
             lookup.exit,
           );
         case 'missing':
-          return notBound();
+          return fail(
+            json,
+            'brain-not-found',
+            `${selector} is not the ID or \`scope/name\` of a Cloud brain you can open. ${firstSync()}`,
+            EXIT.usage,
+          );
         case 'found': {
           const current = await listFolders();
-          const bound = current.find((entry) => sameBrain(entry, lookup.projectUrl));
-          return bound ? { projectUrl: bound.projectUrl, binding: bound } : notBound();
+          const bound = current.find((entry) => sameBrain(entry, lookup.projectUrl)) ?? null;
+          return { projectUrl: bound?.projectUrl ?? lookup.projectUrl, binding: bound };
         }
         default:
           return lookup satisfies never;
@@ -995,7 +1004,7 @@ export function cloudFolderSyncCommands(deps: FolderSyncDeps): {
     return fail(
       json,
       'not-bound',
-      `Folder sync is off for ${target.projectUrl}. Turn it on in the ${brainCliProduct().productName} app by choosing a folder.`,
+      `Folder sync is off for ${target.projectUrl}. ${linkFolderStep(target.projectUrl)}`,
       EXIT.refused,
     );
   };
@@ -1056,8 +1065,13 @@ export function cloudFolderSyncCommands(deps: FolderSyncDeps): {
             safety: null,
             review: null,
             retired: retired.map(retiredJson),
+            next: linkFolderStep(target.projectUrl),
           },
-          [`Folder sync is off for ${target.projectUrl}.`, ...retiredText(retired)].join('\n'),
+          [
+            `Folder sync is off for ${target.projectUrl}.`,
+            ...retiredText(retired),
+            linkFolderStep(target.projectUrl),
+          ].join('\n'),
         );
         return;
       }

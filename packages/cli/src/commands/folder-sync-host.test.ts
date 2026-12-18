@@ -151,6 +151,9 @@ test('folder-sync reads a real background host: an unbound brain reads as off an
     safety: null,
     review: null,
     retired: [],
+    next: expect.stringContaining(
+      'brains bind_folder --brain 44444444-4444-4444-8444-444444444444 --op.folder <folder>',
+    ),
   });
   const reconnect = await cli([
     'folder-sync',

@@ -477,10 +477,22 @@ describe('folder-sync status', () => {
           resultsPending: false,
         },
       ],
+      next: expect.stringContaining('brains bind_folder --brain cccc --op.folder <folder>'),
     });
     expect(methods(host.calls)).toEqual(['retiredFolders']);
     const text = await run(['status', '--brain', URL_C], host);
     expect(text.out).toContain('previous operation results pending');
+  });
+
+  test('a URL that carries no brain ID leaves the brain to fill in, since bind_folder takes no URL', async () => {
+    const result = await run(
+      ['status', '--brain', 'https://app.openknowledge.com/acme/handbook', '--format', 'json'],
+      fakeHost(),
+    );
+    expect(result.code).toBe(0);
+    expect(json(result.out).next).toContain(
+      'brains bind_folder --brain <ID or scope/name> --op.folder <folder>',
+    );
   });
 });
 
@@ -982,14 +994,16 @@ describe('folder-sync off and on', () => {
     });
   });
 
-  test('on for a brain with no active folder explains how to turn it on and sends nothing', async () => {
+  test('on for a brain with no active folder explains how to link one and sends nothing', async () => {
     const host = fakeHost();
     const result = await run(['on', '--brain', URL_C, '--format', 'json'], host);
     expect(result.code).toBe(65);
     expect(json(result.out)).toMatchObject({
       error: {
         code: 'not-bound',
-        message: `Folder sync is off for ${URL_C}. Turn it on in the OpenKnowledge app by choosing a folder.`,
+        message: expect.stringContaining(
+          `Folder sync is off for ${URL_C}. To sync a folder with this brain, choose one in the OpenKnowledge app or run \`openknowledge brains bind_folder --brain cccc --op.folder <folder>\`.`,
+        ),
       },
     });
     expect(host.calls).toEqual([]);

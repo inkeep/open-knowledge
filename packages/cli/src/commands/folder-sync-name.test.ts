@@ -116,12 +116,15 @@ function cloud(home: string, accountOrigin: string) {
       if (pagedWorkspaces && cursor === 'page-2')
         return Response.json({ items: [{ ...workspace, kind: 'organization' }], nextCursor: null });
     }
-    if (
-      url.origin === accountOrigin &&
-      ['/v1/workspaces/lab/brains/notes', `/v1/workspaces/${workspace.id}/brains/notes`].includes(
-        url.pathname,
-      )
-    ) {
+    const brainPath = /^\/v1\/(?:workspaces\/(lab|workspace-lab)\/)?brains\/([^/]+)$/.exec(
+      url.pathname,
+    );
+    if (url.origin === accountOrigin && brainPath !== null) {
+      const [, scope, brain] = brainPath;
+      if (scope === undefined ? brain !== holder : brain !== 'notes') {
+        const { status, headers, body } = publicApiErrorEnvelope('NOT_FOUND', 'No such brain.');
+        return new Response(body, { status, headers });
+      }
       if (brainAnswer !== undefined) return brainAnswer();
       return Response.json(detail());
     }
@@ -315,7 +318,7 @@ test('status by scoped name reads a Cloud that answers the brain by brainId alon
   });
 });
 
-test('status by scoped name reports a folder turned off while Cloud answered', async () => {
+test('status by scoped name reports a folder turned off while Cloud answered as off, as its URL does', async () => {
   const f = fixture();
   const served = vi.fn(async () => {
     await f.turnOff(secondUrl);
@@ -324,11 +327,11 @@ test('status by scoped name reports a folder turned off while Cloud answered', a
   f.remote.answerBrain(served);
   const named = await f.cli(['status'], qualified);
   expect(served).toHaveBeenCalled();
-  expect(named).toMatchObject({ code: 64, body: { error: { code: 'brain-not-found' } } });
-  expect(await f.cli(['status'], secondUrl)).toMatchObject({
+  expect(named).toMatchObject({
     code: 0,
-    body: { folder: null, sync: 'off' },
+    body: { brainUrl: secondUrl, folder: null, sync: 'off' },
   });
+  expect(await f.cli(['status'], secondUrl)).toEqual(named);
 });
 
 test('a local brain name in any scope spelling is not a Cloud binding, and is refused without asking Cloud', async () => {
@@ -523,18 +526,57 @@ test('a former brain name at the root selects its bound folder after a rename', 
   });
 });
 
-test('status requires an explicit URL to inspect a confirmed brain after its folder is unbound', async () => {
+test('status by URL, ID or scoped name reports a Cloud brain with no folder on this computer as off, with the step that links one to that brain', async () => {
   const f = fixture();
   expect(await f.remote.lookup()).toMatchObject({ id: secondId });
   expect(await f.cli(['off'], secondUrl)).toMatchObject({ code: 0, body: { sync: 'off' } });
-  expect(await f.cli(['status'], secondUrl)).toMatchObject({
+  const byUrl = await f.cli(['status'], secondUrl);
+  expect(byUrl).toMatchObject({
     code: 0,
     body: { brainUrl: secondUrl, folder: null, sync: 'off', retired: [{ folder: f.second }] },
   });
-  expect(await f.cli(['status'], qualified)).toMatchObject({
-    code: 64,
-    body: { error: { code: 'brain-not-found' } },
-  });
+  expect(byUrl.body.next).toContain(`brains bind_folder --brain ${secondId} --op.folder`);
+  expect(await f.cli(['status'], secondId)).toEqual(byUrl);
+  expect(await f.cli(['status'], qualified)).toEqual(byUrl);
+  const text = await f.text(['status'], secondId);
+  expect(text.code).toBe(0);
+  expect(text.out).toContain(`Folder sync is off for ${secondUrl}.`);
+  expect(text.out).toContain(byUrl.body.next);
+});
+
+test('a command that acts on a folder refuses a Cloud brain with no folder here as not bound, by ID and scoped name alike', async () => {
+  const f = fixture();
+  await f.turnOff(secondUrl);
+  const byUrl = await f.cli(['on'], secondUrl);
+  expect(byUrl).toMatchObject({ code: 65, body: { error: { code: 'not-bound' } } });
+  expect(byUrl.body.error.message).toContain(`brains bind_folder --brain ${secondId}`);
+  expect(await f.cli(['on'], secondId)).toEqual(byUrl);
+  expect(await f.cli(['on'], qualified)).toEqual(byUrl);
+});
+
+test('an ID or scoped name Cloud has no brain for is not found', async () => {
+  const f = fixture();
+  for (const selector of ['66666666-6666-4666-8666-666666666666', 'lab/elsewhere'])
+    expect(await f.cli(['status'], selector)).toMatchObject({
+      code: 64,
+      body: { error: { code: 'brain-not-found' } },
+    });
+});
+
+test('an ID lookup that cannot finish reports its cause, not a missing brain', async () => {
+  const f = fixture();
+  await f.turnOff(secondUrl);
+  f.remote.answerBrain(async () => Response.json({ ...f.remote.detail(), status: 'pending' }));
+  for (const selector of [secondId, qualified])
+    expect(await f.cli(['status'], selector)).toMatchObject({
+      code: 69,
+      body: { error: { code: 'brain-unavailable' } },
+    });
+  f.remote.disconnect();
+  const offline = await f.cli(['status'], secondId);
+  expect(offline.code).toBe(69);
+  expect(offline.body.error.code).not.toBe('brain-not-found');
+  expect(offline.body.error.message).toContain('Could not reach OpenKnowledge Cloud');
 });
 
 test('a workspace ID accepted by the API is not a folder-sync name scope', async () => {
