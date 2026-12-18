@@ -1,4 +1,6 @@
+import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import {
   access,
   chmod,
@@ -15,8 +17,10 @@ import {
   utimes,
   writeFile,
 } from 'node:fs/promises';
+import { createServer, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import {
   AttachmentPutBackError,
   isContentTrashPutError,
@@ -35,7 +39,7 @@ import {
 } from '@inkeep/openknowledge-sqlite-storage/registry/registry';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { LocalByteJournal, type LocalByteJournalOptions } from './byte-journal.ts';
-import { type OsTrash, osTrashUsing } from './os-trash.ts';
+import { type OsTrash, type OsTrashOutcome, osTrashUsing } from './os-trash.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LIFETIME_MS = 30 * DAY_MS;
@@ -1470,31 +1474,101 @@ describe('LocalByteJournal', () => {
     });
   });
 
-  describe.skipIf(process.platform === 'win32')('osTrashUsing', () => {
-    test('a descendant holding the helper pipes cannot postpone the timeout', async () => {
+  describe('osTrashUsing', () => {
+    test('a descendant holding the helper pipes cannot postpone the timeout', async ({
+      signal,
+    }) => {
+      await using tether = createServer();
+      await once(tether.listen({ host: '127.0.0.1', port: 0, signal }), 'listening', { signal });
+      const address = tether.address();
+      assert(address && typeof address === 'object');
+
+      const startDescendant = `
+        const { spawn } = require('node:child_process');
+        spawn(process.execPath, ['--input-type=commonjs', '-e', process.argv[1], process.argv[2]], {
+          stdio: ['ignore', 'inherit', 'inherit'],
+          env: { SystemRoot: process.env.SystemRoot },
+        });
+      `;
+      const holdPipes = `
+        const { writeSync } = require('node:fs');
+        const { createConnection, Socket } = require('node:net');
+        if (!(process.stdout instanceof Socket) || !(process.stderr instanceof Socket)) {
+          throw new Error('Expected inherited helper output pipes');
+        }
+        writeSync(1, 'stdout');
+        writeSync(2, 'stderr');
+        createConnection({ host: '127.0.0.1', port: Number(process.argv[1]) }).resume();
+      `;
+      const command = process.execPath;
+      const timeoutMs = 200;
       const trash = osTrashUsing(
-        { command: '/bin/sh', args: () => ['-c', '/bin/sleep 3 & wait'] },
-        200,
+        {
+          command,
+          args: () => [
+            '--input-type=commonjs',
+            '-e',
+            startDescendant,
+            holdPipes,
+            String(address.port),
+          ],
+        },
+        timeoutMs,
       );
-      expect(await trash('/x')).toMatchObject({ kind: 'timed-out', helper: '/bin/sh' });
+
+      const connected = once(tether, 'connection', { signal });
+      let outcome: OsTrashOutcome | undefined;
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const completed = trash('/x').then((result) => {
+        outcome = result;
+        return result;
+      });
+      const [descendant] = await Promise.race([
+        connected,
+        completed.then(({ kind }) => {
+          throw new Error(`Trash helper settled before the descendant was ready (${kind})`);
+        }),
+      ]).finally(() => {
+        vi.advanceTimersByTime(timeoutMs);
+        vi.useRealTimers();
+      });
+
+      assert(descendant instanceof Socket);
+      const onSocketError = vi.fn();
+      descendant.once('error', onSocketError);
+      const closed = new Promise<void>((resolve) => {
+        descendant.once('close', () => resolve());
+      });
+      try {
+        await setImmediate();
+        expect(onSocketError).not.toHaveBeenCalled();
+        expect(descendant.destroyed).toBe(false);
+        expect(outcome).toMatchObject({ kind: 'timed-out', helper: command });
+      } finally {
+        descendant.destroy();
+        await closed;
+      }
     }, 2_000);
 
-    test('a helper reports moved, failed, unavailable or timed out', async () => {
-      expect(await osTrashUsing({ command: '/usr/bin/true', args: () => [] }, 5_000)('/x')).toEqual(
-        {
+    test.skipIf(process.platform === 'win32')(
+      'a helper reports moved, failed, unavailable or timed out',
+      async () => {
+        expect(
+          await osTrashUsing({ command: '/usr/bin/true', args: () => [] }, 5_000)('/x'),
+        ).toEqual({
           kind: 'moved',
-        },
-      );
-      expect(
-        await osTrashUsing({ command: '/usr/bin/false', args: () => [] }, 5_000)('/x'),
-      ).toMatchObject({ kind: 'failed', helper: '/usr/bin/false' });
-      expect(await osTrashUsing(undefined, 200)('/x')).toEqual({ kind: 'unavailable' });
-      expect(
-        await osTrashUsing({ command: '/nonexistent/trash', args: (path) => [path] }, 200)('/x'),
-      ).toEqual({ kind: 'unavailable' });
-      expect(
-        await osTrashUsing({ command: '/bin/sleep', args: () => ['30'] }, 200)('/x'),
-      ).toMatchObject({ kind: 'timed-out', helper: '/bin/sleep' });
-    });
+        });
+        expect(
+          await osTrashUsing({ command: '/usr/bin/false', args: () => [] }, 5_000)('/x'),
+        ).toMatchObject({ kind: 'failed', helper: '/usr/bin/false' });
+        expect(await osTrashUsing(undefined, 200)('/x')).toEqual({ kind: 'unavailable' });
+        expect(
+          await osTrashUsing({ command: '/nonexistent/trash', args: (path) => [path] }, 200)('/x'),
+        ).toEqual({ kind: 'unavailable' });
+        expect(
+          await osTrashUsing({ command: '/bin/sleep', args: () => ['30'] }, 200)('/x'),
+        ).toMatchObject({ kind: 'timed-out', helper: '/bin/sleep' });
+      },
+    );
   });
 });

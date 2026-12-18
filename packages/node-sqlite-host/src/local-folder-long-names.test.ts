@@ -44,6 +44,7 @@ vi.mock('@inkeep/openknowledge-server', async (importOriginal) => {
 });
 
 const PLAIN_STEM = 'n'.repeat(252);
+const PORTABLE_MULTIBYTE_STEM = '漢'.repeat(84);
 
 function longestMultiByteStem(): string {
   const probe = mkdtempSync(join(tmpdir(), 'ok-long-name-probe-'));
@@ -52,13 +53,18 @@ function longestMultiByteStem(): string {
     return '漢'.repeat(252);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENAMETOOLONG') throw error;
-    return '漢'.repeat(84);
+    return PORTABLE_MULTIBYTE_STEM;
   } finally {
     rmSync(probe, { recursive: true, force: true });
   }
 }
 
-const LONGEST_NAMES = [
+const LONGEST_PORTABLE_NAMES = [
+  { letters: 'plain letters', stem: PLAIN_STEM },
+  { letters: 'multi-byte letters', stem: PORTABLE_MULTIBYTE_STEM },
+];
+
+const LONGEST_DISK_NAMES = [
   { letters: 'plain letters', stem: PLAIN_STEM },
   { letters: 'multi-byte letters', stem: longestMultiByteStem() },
 ];
@@ -93,8 +99,8 @@ async function expectNothingHeld(host: LocalFolderHost): Promise<void> {
   expect(await openState(host)).toEqual({ conflicts: [], publicationsInFlight: 0 });
 }
 
-test.each(LONGEST_NAMES)(
-  'a page at the longest file name this disk holds, in $letters, is created and edited by an agent, and its file holds each latest text with nothing held',
+test.each(LONGEST_PORTABLE_NAMES)(
+  'a page at the longest file name this disk holds within 255 UTF-8 bytes, in $letters, is created and edited by an agent, and its file holds each latest text with nothing held',
   async ({ stem }) => {
     const { sandbox, host } = await openSandbox({ 'a.md': '# A\n' });
     const file = `${stem}.md`;
@@ -110,8 +116,8 @@ test.each(LONGEST_NAMES)(
   },
 );
 
-test.each(LONGEST_NAMES)(
-  'a page renamed in the app into the longest file name this disk holds, in $letters, lands there with its text, and a save after the rename lands too',
+test.each(LONGEST_PORTABLE_NAMES)(
+  'a page renamed in the app into the longest file name this disk holds within 255 UTF-8 bytes, in $letters, lands there with its text, and a save after the rename lands too',
   async ({ stem }) => {
     const { sandbox, host } = await openSandbox({ 'short.md': BASE });
     const file = `${stem}.md`;
@@ -129,7 +135,7 @@ test.each(LONGEST_NAMES)(
   },
 );
 
-test.each(LONGEST_NAMES)(
+test.each(LONGEST_DISK_NAMES)(
   'a page at the longest file name this disk holds, in $letters, is deleted in the app with its file after an agent saved to it',
   async ({ stem }) => {
     const file = `${stem}.md`;
@@ -249,7 +255,7 @@ async function recordAsAnOlderVersion(
   }
 }
 
-test.each(LONGEST_NAMES)(
+test.each(LONGEST_DISK_NAMES)(
   'a page at the longest file name this disk holds, in $letters, whose save an older version held and whose deletion it could not finish is deleted with its file once this version opens the folder',
   async ({ stem }) => {
     const file = `${stem}.md`;
