@@ -79,10 +79,7 @@ export async function main() {
       `::error::Forbidden 'major' bump in changeset(s): ${violations.sort().join(' ')}`,
     );
     console.error(
-      "OpenKnowledge is pre-1.0 — declare 'minor' for breaking changes, 'patch' for fixes.",
-    );
-    console.error(
-      'See .changeset/README.md. 1.0.0 is a deliberate team decision, not a single changeset.',
+      'A new major release requires a team decision, not a single changeset. See .changeset/README.md.',
     );
     return 1;
   }

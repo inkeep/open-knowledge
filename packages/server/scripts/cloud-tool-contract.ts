@@ -30,7 +30,9 @@ import {
   AppMajorReadError,
   appMajorsAt,
   breakingBump,
+  isV1BetaLaunchWindow,
   undeclaredBreakAdvice,
+  V1_BETA_LAUNCH_WINDOW,
 } from '../../../scripts/app-majors.mjs';
 import { preMovePath } from '../../../scripts/pre-move-path.mjs';
 import { pathspecArgs } from '../../core/src/git-pathspec';
@@ -60,6 +62,8 @@ import {
 } from './open-union-compat.ts';
 import { GROUP_DEADLINE_EXIT, GROUP_DEADLINE_RUNNER } from './run-with-group-deadline.mjs';
 
+export { V1_BETA_LAUNCH_WINDOW };
+
 type Schema = Record<string, unknown>;
 
 export interface ToolContract {
@@ -75,6 +79,7 @@ export interface CloudToolContract {
 
 export interface AppMajors {
   readonly baseMajor: number;
+  readonly launchWindow?: boolean;
   readonly declaresBreak: boolean;
   readonly countsCommittedChangesets: boolean;
 }
@@ -571,6 +576,7 @@ function compareSchema(
 
 const COMPONENT_REF = '#/components/schemas/';
 const UNFOLLOWED_REF = `: this check does not follow references outside ${COMPONENT_REF}`;
+const MISPLACED_REF = ': this check cannot use a schema reference at this position';
 
 function inlineRefs(
   schema: unknown,
@@ -762,14 +768,115 @@ function contentOf(body: unknown): Schema {
   return isSchema(body) && isSchema(body.content) ? body.content : {};
 }
 
-function unsupportedRefs(value: unknown, found: Set<string> = new Set()): Set<string> {
-  if (Array.isArray(value)) for (const entry of value) unsupportedRefs(entry, found);
-  else if (isSchema(value))
-    for (const [key, entry] of Object.entries(value))
-      if (key === '$ref' && typeof entry === 'string' && !entry.startsWith(COMPONENT_REF))
-        found.add(entry);
-      else unsupportedRefs(entry, found);
-  return found;
+const OPENAPI_MAPS = new Set(['responses', 'headers', 'callbacks', 'content', 'encoding']);
+
+function collectRefs(
+  value: unknown,
+  visit: (ref: unknown, inSchema: boolean) => void,
+  schema = true,
+): void {
+  if (Array.isArray(value)) {
+    for (const entry of value) collectRefs(entry, visit, schema);
+    return;
+  }
+  if (!isSchema(value)) return;
+  for (const [key, entry] of Object.entries(value)) {
+    if (key === '$ref') visit(entry, schema);
+    else if (key === 'example') continue;
+    else if (key === 'examples' || (!schema && key === 'links')) {
+      if (!schema && isSchema(entry))
+        for (const member of Object.values(entry))
+          if (isSchema(member) && Object.hasOwn(member, '$ref')) visit(member.$ref, false);
+    } else if (schema && ['default', 'const', 'enum'].includes(key)) continue;
+    else if (
+      isSchema(entry) &&
+      (schema ? SCHEMA_MAPS.has(key) || key === 'dependentSchemas' : OPENAPI_MAPS.has(key))
+    ) {
+      if (!schema && typeof entry.$ref === 'string') visit(entry.$ref, false);
+      for (const child of Object.values(entry)) collectRefs(child, visit, schema);
+    } else collectRefs(entry, visit, schema || key === 'schema' || key === 'itemSchema');
+  }
+}
+
+function validateStableSnapshot(api: PublicApiDocument): void {
+  function object(value: unknown, at: string): Schema {
+    if (!isSchema(value)) throw new ContractReadError(`invalid ${at}`);
+    return value;
+  }
+  const paths = object(object(api, 'document').paths, 'paths');
+  const components: Schema = api.components ?? {};
+  const refs = new Set<unknown>();
+  const collectSchema = (node: unknown) => collectRefs(node, (ref) => refs.add(ref));
+  function resolve(
+    value: unknown,
+    at: string,
+    kind?: 'parameters' | 'responses' | 'headers' | 'schemas',
+  ): Schema {
+    let node = object(value, at);
+    const seen = new Set<string>();
+    while (Object.hasOwn(node, '$ref')) {
+      const ref = node.$ref;
+      const prefix = `#/components/${kind}/`;
+      if (!kind || typeof ref !== 'string' || !ref.startsWith(prefix))
+        throw new ContractReadError(`unsupported reference ${String(ref)} at ${at}`);
+      if (seen.has(ref)) throw new ContractReadError(`circular reference ${ref} at ${at}`);
+      seen.add(ref);
+      const name = ref.slice(prefix.length);
+      const group = components[kind];
+      if (
+        !name ||
+        name.includes('/') ||
+        !isSchema(group) ||
+        !Object.hasOwn(group, name) ||
+        !isSchema(group[name])
+      )
+        throw new ContractReadError(`unresolved reference ${ref} at ${at}`);
+      node = group[name];
+      if (kind === 'schemas') collectSchema(node);
+    }
+    return node;
+  }
+  function content(holder: Schema, at: string): void {
+    if (holder.schema !== undefined) collectSchema(object(holder.schema, `schema at ${at}`));
+    if (holder.content === undefined) return;
+    for (const [type, value] of Object.entries(object(holder.content, `content at ${at}`))) {
+      const media = resolve(value, `${at} ${type}`);
+      for (const key of ['schema', 'itemSchema'])
+        if (media[key] !== undefined) collectSchema(object(media[key], `${key} at ${at} ${type}`));
+    }
+  }
+  function parameters(holder: Schema, at: string): void {
+    if (holder.parameters === undefined) return;
+    if (!Array.isArray(holder.parameters))
+      throw new ContractReadError(`invalid parameters at ${at}`);
+    for (const value of holder.parameters) {
+      const parameter = resolve(value, at, 'parameters');
+      if (typeof parameter.name !== 'string' || typeof parameter.in !== 'string')
+        throw new ContractReadError(`invalid parameter at ${at}`);
+      content(parameter, at);
+    }
+  }
+  for (const [path, value] of Object.entries(paths)) {
+    const item = resolve(value, `path item at ${path}`);
+    parameters(item, path);
+    for (const [method, entry] of Object.entries(item)) {
+      if (!HTTP_METHODS.has(method)) continue;
+      const at = `${method.toUpperCase()} ${path}`;
+      const op = resolve(entry, `operation at ${at}`);
+      parameters(op, at);
+      if (op.requestBody !== undefined) content(resolve(op.requestBody, `request at ${at}`), at);
+      if (op.responses === undefined) continue;
+      for (const [status, response] of Object.entries(object(op.responses, `responses at ${at}`))) {
+        const where = `response ${status} at ${at}`;
+        const reply = resolve(response, where, 'responses');
+        content(reply, where);
+        if (reply.headers !== undefined)
+          for (const header of Object.values(object(reply.headers, `headers at ${where}`)))
+            content(resolve(header, where, 'headers'), where);
+      }
+    }
+  }
+  for (const ref of refs) resolve({ $ref: ref }, 'schema', 'schemas');
 }
 
 export function publicApiBreaks(
@@ -779,8 +886,20 @@ export function publicApiBreaks(
   const before = inlineSharedComponents(sharedBefore);
   const after = inlineSharedComponents(sharedAfter);
   const breaks: string[] = [];
-  for (const document of [before, after])
-    for (const ref of unsupportedRefs(document.paths)) breaks.push(`${ref}${UNFOLLOWED_REF}`);
+  for (const document of [before, after]) {
+    const unresolved = new Set<string>();
+    collectRefs(
+      document.paths,
+      (ref, inSchema) => {
+        const text = String(ref).replaceAll(/[\r\n]/g, ' ');
+        if (typeof ref !== 'string' || !ref.startsWith(COMPONENT_REF))
+          unresolved.add(text + UNFOLLOWED_REF);
+        else if (!inSchema) unresolved.add(text + MISPLACED_REF);
+      },
+      false,
+    );
+    breaks.push(...unresolved);
+  }
   const compare = (old: unknown, next: unknown, direction: Direction, path: string): void =>
     compareSchema(
       publicApiSchema(old, before, direction),
@@ -902,6 +1021,8 @@ const RETIRE_ADVICE = `To retire an operation, declare it with procedure({ ..., 
 export type BreakMode = 'refuse' | 'report';
 
 const REPORTED_NOT_REFUSED = 'Reported, not refused: a change that lands on main refuses them.';
+const LAUNCH_REPORT =
+  'Reported, not refused, during the temporary v1-beta launch window. Older clients may be incompatible.';
 
 export type AcceptedBreaks = Readonly<Record<string, readonly string[]>>;
 
@@ -933,7 +1054,7 @@ function reportedBeforeV1(tag: string, base: string | undefined): string {
 }
 
 function alreadyOnBase(lines: readonly string[], base: string, tag: string): string {
-  return `${lines.length} Cloud API (/v1) changes already on ${base} break ${tag}, so this change is not refused for them:\n${bullet(lines)}\nA run with no base, such as Inertia's on main or a local pnpm check, compares the whole tree and refuses them once a v1.x stable tag exists.`;
+  return `${lines.length} Cloud API (/v1) changes already on ${base} break ${tag}, so this change is not refused for them:\n${bullet(lines)}\nA run with no base, such as Inertia's on main or a local pnpm check, compares the whole tree.`;
 }
 
 export interface PublicApiBase {
@@ -1119,6 +1240,7 @@ export function checkPublicApi(
   intentional: readonly string[] = [],
   newestStable?: () => NewestStable,
   base?: PublicApiBase,
+  { launchWindow = false } = {},
 ): { readonly status: 'current' | 'reported' | 'breaking'; readonly message: string } {
   if (typeof accepted === 'string') return { status: 'breaking', message: accepted };
   if (release.kind === 'failed') return { status: 'breaking', message: release.message };
@@ -1136,21 +1258,45 @@ export function checkPublicApi(
       message: `${PUBLIC_API_SNAPSHOT_PATH} at ${release.tag} is not valid JSON (${(error as Error).message}), so the Cloud API could not be compared with that release.`,
     };
   }
+  if (release.baseline === 'stable') {
+    const snapshots: [string, PublicApiDocument][] = [
+      [release.tag, document],
+      ['working tree', current],
+    ];
+    if (base) snapshots.push([base.ref, base.document]);
+    for (const [source, api] of snapshots) {
+      try {
+        validateStableSnapshot(api);
+      } catch (failure) {
+        if (!(failure instanceof ContractReadError)) throw failure;
+        return {
+          status: 'breaking',
+          message:
+            `Cannot compare ${PUBLIC_API_SNAPSHOT_PATH} at ${source}: ${failure.message}.`.replaceAll(
+              /[\r\n]/g,
+              ' ',
+            ),
+        };
+      }
+    }
+  }
   const acknowledged = new Set([...(accepted[release.tag] ?? []), ...intentional]);
   const found = publicApiBreaks(document, current);
   const baseAcknowledged =
     base === undefined ? new Set<string>() : acknowledgedOnBase(base, release.tag);
-  const onBase = new Set(
-    base === undefined
-      ? []
-      : publicApiBreaks(document, base.document).filter((entry) => !baseAcknowledged.has(entry)),
-  );
+  const baseFindings = base === undefined ? [] : publicApiBreaks(document, base.document);
+  const onBase = new Set(baseFindings.filter((entry) => !baseAcknowledged.has(entry)));
   const introduced = found.filter((entry) => !onBase.has(entry));
-  const uncompared = introduced.filter((entry) => entry.endsWith(UNFOLLOWED_REF));
+  const mustCompare =
+    release.baseline === 'stable' ? [...new Set([...found, ...baseFindings])] : introduced;
+  const uncompared = mustCompare.filter(
+    (entry) => entry.endsWith(UNFOLLOWED_REF) || entry.endsWith(MISPLACED_REF),
+  );
+  const scope = base && release.baseline === 'stable' ? ` (working tree and base ${base.ref})` : '';
   if (uncompared.length > 0)
     return {
       status: 'breaking',
-      message: `Refused: part of the Cloud API could not be compared with ${release.tag}, whatever the newest stable tag is and whatever ${ACCEPTED_BREAKS_PATH} or a greenfield record acknowledges:\n${bullet(uncompared)}\nPoint each reference into ${COMPONENT_REF} so the comparison completes.`,
+      message: `Refused: part of the Cloud API could not be compared with ${release.tag}${scope}, whatever the newest stable tag is and whatever ${ACCEPTED_BREAKS_PATH} or a greenfield record acknowledges:\n${bullet(uncompared)}\nInline unsupported references. Use ${COMPONENT_REF} only for schemas.`,
     };
   const breaks = introduced.filter((entry) => !acknowledged.has(entry));
   const inheritedLines = found.filter((entry) => onBase.has(entry) && !acknowledged.has(entry));
@@ -1167,6 +1313,13 @@ export function checkPublicApi(
     const refusal = `${listing}\n${advice}`;
     if (newestStable === undefined) return { status: 'breaking', message: withInherited(refusal) };
     const stable = newestStable();
+    if (
+      stable.kind === 'read' &&
+      release.baseline === 'stable' &&
+      stable.tag === release.tag &&
+      isV1BetaLaunchWindow(stable.major, launchWindow)
+    )
+      return { status: 'reported', message: withInherited(`${listing}\n${LAUNCH_REPORT}`) };
     if (stable.kind === 'read' && stable.major === 0)
       return {
         status: 'reported',
@@ -1276,10 +1429,11 @@ export function checkContract(
     const { baseMajor, countsCommittedChangesets } = majors;
     if (!majors.declaresBreak) {
       const listing = `These ${subject} changes break older apps, and this change declares no break:\n${bullet(breaks)}`;
-      return mode === 'report'
+      const inWindow = isV1BetaLaunchWindow(baseMajor, majors.launchWindow ?? false);
+      return inWindow || mode === 'report'
         ? {
             status: 'reported',
-            message: `${listing}\n${REPORTED_NOT_REFUSED}\nRun: ${regenerate}`,
+            message: `${listing}\n${inWindow ? LAUNCH_REPORT : REPORTED_NOT_REFUSED}\nRun: ${regenerate}`,
           }
         : {
             status: 'breaking',
@@ -2669,6 +2823,7 @@ function main(): 0 | 1 {
           approval?.apiBreaks,
           newestStable,
           release.kind === 'found' ? publicApiBaseFor(ref) : undefined,
+          { launchWindow: V1_BETA_LAUNCH_WINDOW },
         );
   if (approval)
     process.stdout.write(

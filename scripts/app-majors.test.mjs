@@ -3,13 +3,33 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { AppMajorReadError, addedChangesets, appMajors } from './app-majors.mjs';
+import {
+  AppMajorReadError,
+  addedChangesets,
+  appMajors,
+  breakingBump,
+  isV1BetaLaunchWindow,
+} from './app-majors.mjs';
 import { gitCleanEnv } from './git-clean-env.mjs';
 import { OK_ROOT_PATH, preMovePath } from './pre-move-path.mjs';
 
 describe('the app major a change is held to', () => {
   const changeset = (name, type) => ({ releases: [{ name, type }] });
   const declaresBreakAt = (releasedMajor, added) => appMajors(releasedMajor, added).declaresBreak;
+
+  test.each([0, 1, 2])('the launch exception is confined to v1 (released %i)', (major) => {
+    expect(isV1BetaLaunchWindow(major, true)).toBe(major === 1);
+    expect(isV1BetaLaunchWindow(major, false)).toBe(false);
+    expect(breakingBump(major)).toBe(major === 0 ? 'minor' : 'major');
+  });
+
+  test('a minor alongside a patch does not raise the app major or declare a break', () => {
+    const added = [
+      changeset('@inkeep/openknowledge', 'minor'),
+      changeset('@inkeep/openknowledge', 'patch'),
+    ];
+    expect(appMajors(1, added)).toEqual({ baseMajor: 1, headMajor: 1, declaresBreak: false });
+  });
 
   test('while the newest stable release is 0.x, a break is refused unless the change adds a minor changeset', () => {
     expect(declaresBreakAt(0, [])).toBe(false);
@@ -62,6 +82,7 @@ describe('the app major a change is held to', () => {
         'README.md': '# x',
       });
       writeFileSync(join(root, '.changeset', 'this-change.md'), body('patch'));
+      writeFileSync(join(root, '.changeset', 'pending-major.md'), `${body('major')}Edited.\n`);
 
       const added = addedChangesets(base, { root, env: gitCleanEnv() });
 

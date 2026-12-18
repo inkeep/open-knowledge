@@ -59,6 +59,7 @@ import {
   resolveServedFragmentFormat,
   serializeContract,
   showAtRevision,
+  V1_BETA_LAUNCH_WINDOW,
   writeCheckOutcomes,
 } from './cloud-tool-contract.ts';
 
@@ -774,14 +775,17 @@ function writeToolSnapshotPreload(
     preload,
     `import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
+import { join } from 'node:path';
 
-const { existsSync, readFileSync, writeFileSync } = fs;
+const { existsSync, readFileSync, readdirSync, writeFileSync } = fs;
 const paths = new Map([
   [${JSON.stringify(checkoutSnapshot)}, ${JSON.stringify(fixtureSnapshot)}],
   [${JSON.stringify(checkoutLedger)}, ${JSON.stringify(fixtureLedger)}],
   [${JSON.stringify(checkoutApproval)}, ${JSON.stringify(fixtureApproval)}],
 ]);
 const fixturePath = (path) => paths.get(path) ?? path;
+const notes = join(${JSON.stringify(OK_ROOT)}, '.changeset');
+fs.readdirSync = (path, options) => path === notes ? [] : readdirSync(path, options);
 fs.existsSync = (path) => existsSync(fixturePath(path));
 fs.readFileSync = (path, options) => readFileSync(fixturePath(path), options);
 fs.writeFileSync = (path, ...args) => writeFileSync(fixturePath(path), ...args);
@@ -4170,6 +4174,31 @@ describe('where a change does not land on main', () => {
   const staleSnapshot =
     'cloud-tool-contract.json is stale. Run: pnpm --dir packages/server run cloud-contract:write';
 
+  test.each([
+    [0, true, false],
+    [1, false, false],
+    [1, true, true],
+    [2, true, false],
+  ] as const)('Cloud tools at major %i with launchWindow %s', (major, launchWindow, pass) => {
+    const read = () => ({ ...releasedMajor(major)(), launchWindow });
+    const snapshot = serializeContract(baseline);
+    const base = { ref: 'start', snapshot };
+    const { result, report } = gateResult(serializeContract(broken), broken, read, base);
+    expect(runCheck(result, undefined, true).passes).toBe(pass);
+    expect((report ?? result).message).toContain('brains: tool removed or renamed');
+    if (pass) {
+      expect(report?.status).toBe('reported');
+      expect(report?.message).toContain('temporary v1-beta launch window');
+      expect(report?.message).not.toContain('lands on main refuses');
+      const stale = runCheck(gateResult(snapshot, broken, read).result, undefined, true);
+      expect(stale.passes).toBe(false);
+      expect(stale.stdout).toContain('::warning::');
+      expect(stale.stderr).toContain(staleSnapshot);
+      expect(gateResult(undefined, broken, read, base).result.status).toBe('stale');
+      expect(() => gateResult('{', broken, read, base)).toThrow();
+    }
+  });
+
   test('a stale or missing tool snapshot still fails the gate', () => {
     const regenerated = edited((c) => {
       c.tools.exec.inputSchema.properties.cwd = { type: 'string' };
@@ -4333,6 +4362,252 @@ describe('a break against the latest Cloud release where a change lands on main,
       delete d.paths['/v1/brains'].post;
     });
     const addedLine = '  - POST /v1/brains: operation removed or moved';
+
+    const stable = { ...found, tag: 'v1.0.0', baseline: 'stable' } as const;
+    const compareStable = (head: PublicApiDocument, base?: PublicApiDocument) =>
+      checkPublicApi(
+        stable,
+        head,
+        {},
+        [],
+        stableAt(stable.tag, 1),
+        base ? { ref: 'base0001', document: base, accepted: {} } : undefined,
+        { launchWindow: true },
+      );
+
+    test('rejects malformed responses before attributing a removal to the change or its base', () => {
+      for (const responses of [
+        null,
+        { '200': null },
+        { '200': { content: null } },
+        { '200': { $ref: '#/components/responses/Page' } },
+      ]) {
+        const invalid = apiEdited((d) => {
+          d.components.responses = { Page: null };
+          d.paths['/v1/workspaces'].get.responses = responses;
+        });
+        const badRelease = { ...stable, document: JSON.stringify(invalid) };
+        const fromRelease = checkPublicApi(
+          badRelease,
+          removed,
+          {},
+          [],
+          stableAt(stable.tag, 1),
+          undefined,
+          { launchWindow: true },
+        );
+        expect(fromRelease.status).toBe('breaking');
+        expect(fromRelease.message).toContain('at v1.0.0:');
+        expect(compareStable(invalid).status).toBe('breaking');
+        expect(compareStable(removed, invalid).message).toContain('at base0001:');
+      }
+      const deleted = apiEdited((d) => {
+        const responses = d.paths['/v1/workspaces'].get.responses;
+        responses['201'] = responses['200'];
+        delete responses['200'];
+      });
+      expect(compareStable(deleted).status).toBe('reported');
+    });
+
+    test('stable comparisons cannot subtract or acknowledge an unfollowed link on any input', () => {
+      const link = { $ref: 'other.json#/Next' };
+      const addLink = (d: Json) => {
+        d.paths['/v1/workspaces'].get.responses['200'].links = { example: link };
+      };
+      const linked = apiEdited(addLink);
+      const mixed = apiEdited((d) => {
+        addLink(d);
+        delete d.paths['/v1/brains'].post;
+      });
+      const linkedRelease = { ...stable, document: JSON.stringify(linked) };
+      const acknowledgement = publicApiBreaks(released, linked);
+      for (const result of [
+        compareStable(mixed, linked),
+        compareStable(removed, linked),
+        checkPublicApi(
+          linkedRelease,
+          removed,
+          { [stable.tag]: acknowledgement },
+          [],
+          stableAt(stable.tag, 1),
+          onBase,
+          { launchWindow: true },
+        ),
+      ]) {
+        expect(result.status).toBe('breaking');
+        expect(result.message).toContain('other.json#/Next');
+        expect(result.message).toContain('base0001');
+      }
+    });
+
+    test('default responses and named example references are not literal schema data', () => {
+      const ref = { $ref: 'other.json#/Error' };
+      const withDefault = apiEdited((d) => {
+        d.paths['/v1/workspaces'].get.responses.default = {
+          content: { 'application/json': { schema: ref } },
+        };
+      });
+      expect(checkPublicApi(found, withDefault, {}, [], stableAt('v0.9.0', 0)).status).toBe(
+        'breaking',
+      );
+      const withExamples = (example: Json) =>
+        apiEdited((d) => {
+          const media = d.paths['/v1/workspaces'].get.responses['200'].content['application/json'];
+          media.examples = { default: example };
+          media.schema.default = ref;
+          media.schema.examples = [ref];
+        });
+      expect(compareStable(withExamples(ref)).status).toBe('breaking');
+      expect(compareStable(withExamples({ $ref: '#/components/schemas/Workspace' })).status).toBe(
+        'breaking',
+      );
+      expect(compareStable(withExamples({ value: ref })).status).not.toBe('breaking');
+      expect(publicApiBreaks(released, withExamples({ value: ref }))).not.toContainEqual(
+        expect.stringContaining('other.json#/Error'),
+      );
+    });
+
+    test('preserves fallback refusals and checks streamed item fields without reading literal link payloads', () => {
+      const ref = { $ref: 'other.json#/Item' };
+      const malformed = apiEdited((d) => {
+        d.paths['/v1/workspaces'].get.responses = ref;
+      });
+      expect(checkPublicApi(found, malformed, {}, [], stableAt('v0.9.0', 0)).status).toBe(
+        'breaking',
+      );
+      const streamed = apiEdited((d) => {
+        d.paths['/v1/workspaces'].get.responses['200'].content['application/jsonl'] = {
+          itemSchema: { type: 'object', properties: { example: ref } },
+        };
+      });
+      expect(compareStable(streamed).status).toBe('breaking');
+      const literal = apiEdited((d) => {
+        d.paths['/v1/workspaces'].get.responses['200'].links = {
+          next: { operationId: 'next', requestBody: { default: ref } },
+        };
+      });
+      expect(compareStable(literal).status).toBe('current');
+    });
+
+    test('schema references cannot stand in for a path, request or response', () => {
+      const ref = { $ref: '#/components/schemas/Workspace' };
+      const edits: ApiEdit[] = [
+        (d) => {
+          d.paths['/v1/workspaces'] = ref;
+        },
+        (d) => {
+          d.paths['/v1/brains'].post.requestBody = ref;
+        },
+        (d) => {
+          d.paths['/v1/workspaces'].get.responses['200'] = ref;
+        },
+      ];
+      for (const edit of edits)
+        expect(compareStable(apiEdited(edit))).toMatchObject({
+          status: 'breaking',
+          message: expect.stringContaining('unsupported reference'),
+        });
+    });
+
+    test('accepts recursive schemas and literal $ref data, not inherited targets or cyclic aliases', () => {
+      const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+      const schema = (name: string) =>
+        apiEdited((d) => {
+          d.components.schemas.A = ref('B');
+          d.components.schemas.B = ref('A');
+          d.components.schemas.Workspace.properties.child = ref(name);
+          d.components.schemas.Workspace.properties.$ref = { type: 'string' };
+          d.components.schemas.Workspace.example = { $ref: 1 };
+          d.paths['/v1/workspaces'].get.responses['200'].content['application/json'].schema =
+            ref('Workspace');
+        });
+      expect(compareStable(schema('Workspace')).status).toBe('reported');
+      expect(compareStable(schema('__proto__')).message).toContain('unresolved reference');
+      expect(compareStable(schema('A')).message).toContain('circular reference');
+      const literal = apiEdited((d) => {
+        const media = d.paths['/v1/workspaces'].get.responses['200'].content['application/json'];
+        media.example = { $ref: 1 };
+        media.schema.properties.$ref = { $ref: 'other.json#/Name' };
+      });
+      expect(publicApiBreaks(released, literal)).toContainEqual(
+        expect.stringContaining('other.json#/Name'),
+      );
+    });
+
+    test('malformed operations and missing or nested external references are not removals', () => {
+      const invalid = apiEdited((d) => {
+        d.paths['/v1/workspaces'].get = null;
+      });
+      expect(compareStable(invalid)).toMatchObject({
+        status: 'breaking',
+        message: expect.stringContaining('working tree: invalid operation at GET /v1/workspaces'),
+      });
+      const missing = apiEdited((d) => {
+        d.paths['/v1/workspaces'].get.responses['200'].content['application/json'].schema = {
+          $ref: '#/components/schemas/Missing',
+        };
+      });
+      expect(compareStable(missing)).toMatchObject({
+        status: 'breaking',
+        message: expect.stringContaining('unresolved reference #/components/schemas/Missing'),
+      });
+      const external = apiEdited((d) => {
+        d.components.schemas.Workspace.properties.name = { $ref: 'other.json#/Name' };
+        d.paths['/v1/workspaces'].get.responses['200'].content['application/json'].schema = {
+          $ref: '#/components/schemas/Workspace',
+        };
+      });
+      expect(compareStable(removed, external)).toMatchObject({
+        status: 'breaking',
+        message: expect.stringContaining('base0001: unsupported reference other.json#/Name'),
+      });
+      const mixed = structuredClone(external);
+      delete mixed.paths?.['/v1/brains'];
+      expect(compareStable(mixed, external)).toMatchObject({
+        status: 'breaking',
+        message: expect.stringContaining('working tree: unsupported reference other.json#/Name'),
+      });
+    });
+    test.each([false, true])(
+      'v1 stable with and without a base, launchWindow %s',
+      (launchWindow) => {
+        for (const base of [undefined, onBase]) {
+          const api = checkPublicApi(stable, renamed, {}, [], stableAt(stable.tag, 1), base, {
+            launchWindow,
+          });
+          expect(api.status).toBe(launchWindow ? 'reported' : 'breaking');
+          expect(api.message).toContain(addedLine);
+          expect(api.message).toContain(breakLine);
+          if (base) expect(api.message).toContain('already on base0001');
+          const run = outcomes(api);
+          expect(run.passes).toBe(launchWindow);
+          if (launchWindow) {
+            expect(run.stdout).toContain('::warning::');
+            expect(run.stdout).toContain('temporary v1-beta launch window');
+            expect(run.stdout).not.toContain('refuses them once');
+          }
+        }
+      },
+    );
+
+    test('the launch window requires a readable, fully compared v1 stable', () => {
+      const unsupported = apiEdited((d) => {
+        d.paths['/v1/brains'].post.requestBody = { $ref: '#/components/requestBodies/Brain' };
+      });
+      const v2 = { ...stable, tag: 'v2.0.0' };
+      const read = stableAt(stable.tag, 1);
+      const window = { launchWindow: true };
+      for (const api of [
+        checkPublicApi(stable, removed, {}, [], unreadable, undefined, window),
+        checkPublicApi({ ...stable, document: '{' }, removed, {}, [], read, undefined, window),
+        checkPublicApi(stable, unsupported, {}, [], read, undefined, window),
+        checkPublicApi(stable, {}, {}, [], read, undefined, window),
+        checkPublicApi(v2, removed, {}, [], stableAt(v2.tag, 2), undefined, window),
+      ]) {
+        expect(api.status).toBe('breaking');
+        expect(outcomes(api).passes).toBe(false);
+      }
+    });
 
     test('a break already on the base is reported, not refused, once the newest public stable is 1.x', () => {
       const notRead = (): NewestStable => {
@@ -4775,6 +5050,25 @@ describe('a break against the latest Cloud release where a change lands on main,
 describe('the check where a change lands', () => {
   const route = '/v1/report-only-fixture';
   const breakLine = `  - GET ${route}: operation removed or moved`;
+  const expectV1Break = (
+    run: { status: number | null; stdout: string; stderr: string },
+    actions = true,
+  ) => {
+    if (V1_BETA_LAUNCH_WINDOW) {
+      expect(run.status, run.stderr).toBe(0);
+      expect(run.stdout).toContain(`\n${breakLine}\n`);
+      expect(run.stdout).toContain('temporary v1-beta launch window');
+      if (actions) expect(run.stdout).toContain('::warning::');
+      expect(run.stderr).not.toContain(breakLine);
+      return run.stdout;
+    }
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain(`\n${breakLine}\n`);
+    expect(run.stderr).toContain('the newest public stable tag is v1.0.0');
+    expect(run.stderr).toContain('ship a stable OpenKnowledge release built from that change');
+    expect(run.stdout).not.toContain('::warning::');
+    return run.stderr;
+  };
   const releasedApi = () => {
     const current = JSON.parse(
       readFileSync(new URL('../../core/openapi/public-api.v1.json', import.meta.url), 'utf8'),
@@ -4944,6 +5238,45 @@ describe('the check where a change lands', () => {
     },
   );
 
+  test('the CLI applies the v1 policy to a tool removed since base with a current snapshot', async (context) => {
+    const api = readFileSync(
+      new URL('../../core/openapi/public-api.v1.json', import.meta.url),
+      'utf8',
+    );
+    await withScratchRepo(api, async (repo) => {
+      const before = buildCloudToolContract();
+      before.tools.retired = { inputSchema: {}, outputSchema: null, annotations: {} };
+      const blob = repo.git(['hash-object', '-w', '--stdin'], serializeContract(before));
+      const tree = (entries: string) => repo.git(['mktree'], `${entries}\n`);
+      const server = tree(`100644 blob ${blob}\tcloud-tool-contract.json`);
+      const core = repo.git(['rev-parse', `${repo.commits.main}:packages/core`]);
+      const packages = tree(`040000 tree ${core}\tcore\n040000 tree ${server}\tserver`);
+      const base = repo.git([
+        'commit-tree',
+        tree(`040000 tree ${packages}\tpackages`),
+        '-m',
+        'old tools',
+      ]);
+      const run = await check(
+        context,
+        repo,
+        {
+          ...pullRequestInto('main'),
+          ...publicStable(repo, 'v1.0.0'),
+        },
+        `--base=${base}`,
+      );
+      expect(run.status, run.stderr).toBe(V1_BETA_LAUNCH_WINDOW ? 0 : 1);
+      const output = V1_BETA_LAUNCH_WINDOW ? run.stdout : run.stderr;
+      expect(output).toContain('retired: tool removed or renamed');
+      if (V1_BETA_LAUNCH_WINDOW) {
+        expect(output).toContain('::warning::');
+        expect(output).toContain('temporary v1-beta launch window');
+        expect(output).toContain('cloud-tool-contract.json is current');
+      }
+    });
+  });
+
   test('with --base on a commit that already carries the break, a pull request into main passes under a 1.x stable and lists the break as already there', async (context) => {
     await withScratchRepo(releasedApi(), async (repo) => {
       const current = readFileSync(
@@ -4970,8 +5303,7 @@ describe('the check where a change lands', () => {
       expect(inherited.stdout).toContain(`already on ${broken} break v1.0.0`);
       expect(inherited.stdout).toContain(`${breakLine}\n`);
       const own = await check(context, repo, scenario, `--base=${repo.commits.main}`);
-      expect(own.status).toBe(1);
-      expect(own.stderr).toContain(
+      expect(expectV1Break(own)).toContain(
         `since ${repo.commits.main} break v1.0.0, the newest stable OpenKnowledge release`,
       );
     });
@@ -5014,8 +5346,7 @@ describe('the check where a change lands', () => {
       expect(run.stdout).toContain(`already on ${broken} break v1.0.0`);
       repo.checkout('pull-9-merge', repo.commits.cloudIntoMain);
       const own = await check(context, repo, scenario);
-      expect(own.status).toBe(1);
-      expect(own.stderr).toContain(`since ${repo.commits.main} break v1.0.0`);
+      expect(expectV1Break(own)).toContain(`since ${repo.commits.main} break v1.0.0`);
     });
   });
 
@@ -5033,8 +5364,7 @@ describe('the check where a change lands', () => {
         },
         '--base=',
       );
-      expect(run.status).toBe(1);
-      expect(run.stderr).toContain(`${breakLine}\n`);
+      expectV1Break(run);
       expect(run.stdout).not.toContain('already on');
     });
   });
@@ -5052,12 +5382,11 @@ describe('the check where a change lands', () => {
         },
         `--base=${repo.commits.cloud}`,
       );
-      expect(run.status).toBe(1);
+      expectV1Break(run);
       expect(run.stdout).toContain(
         'Breaks against v1.0.0 are checked because this pull request merges into main.\n',
       );
       expect(run.stderr).not.toContain('Could not list the OpenKnowledge Cloud release tags');
-      expect(run.stderr).toContain('ship a stable OpenKnowledge release built from that change');
     });
   });
 
@@ -5091,7 +5420,7 @@ describe('the check where a change lands', () => {
     });
   });
 
-  test('a pull request into feature/preview passes without reading the latest release, and one into main reports its break before v1.0.0 and fails on it from v1.0.0', async (context) => {
+  test('only a pull request into main checks the release and applies the stable policy', async (context) => {
     await withScratchRepo(releasedApi(), async (repo) => {
       const cloud = await check(context, repo, {
         ...pullRequestInto('feature/preview'),
@@ -5124,10 +5453,7 @@ describe('the check where a change lands', () => {
         ...pullRequestInto('main'),
         ...publicStable(repo, 'v1.0.0'),
       });
-      expect(stable.stderr).toContain(`\n${breakLine}\n`);
-      expect(stable.stderr).toContain('the newest public stable tag is v1.0.0');
-      expect(stable.stdout).not.toContain('::warning::');
-      expect(stable.status).toBe(1);
+      expectV1Break(stable);
     });
   });
 
@@ -5152,7 +5478,7 @@ describe('the check where a change lands', () => {
     });
   });
 
-  test('a local checkout agrees with its pull request into main: a branch cut from main, or from the retired feature/preview, fails on its break from v1.0.0', async (context) => {
+  test('a local checkout from either branch applies the same v1 policy as a pull request into main', async (context) => {
     await withScratchRepo(releasedApi(), async (repo) => {
       for (const [branch, at] of [
         ['fix/cloud-thing', repo.commits.onCloud],
@@ -5160,13 +5486,12 @@ describe('the check where a change lands', () => {
       ] as const) {
         repo.checkout(branch, at);
         const run = await check(context, repo, publicStable(repo, 'v1.0.0'));
-        expect(run.stderr, branch).toContain(`\n${breakLine}\n`);
-        expect(run.status, branch).toBe(1);
+        expectV1Break(run, false);
       }
     });
   });
 
-  test('a local checkout of feature/preview merged into main fails on the break from v1.0.0 like its pull request into main once OK_CLOUD_LANDING_BRANCH names main', async (context) => {
+  test('a local merge applies the v1 policy when OK_CLOUD_LANDING_BRANCH names main', async (context) => {
     await withScratchRepo(releasedApi(), async (repo) => {
       repo.checkout('cloud-into-main', repo.commits.cloudIntoMain);
       const run = await check(context, repo, {
@@ -5176,9 +5501,7 @@ describe('the check where a change lands', () => {
       expect(run.stdout).toContain(
         'Breaks against v1.0.0 are checked because OK_CLOUD_LANDING_BRANCH names main.\n',
       );
-      expect(run.stderr).toContain(`\n${breakLine}\n`);
-      expect(run.stdout).not.toContain('::warning::');
-      expect(run.status).toBe(1);
+      expectV1Break(run, false);
     });
   });
 
