@@ -878,6 +878,7 @@ async function openLocalFolderBrain(
         ),
       ),
       onDrained: async () => {
+        closeSteps.runSync('local.asset-hashing.stop', () => local.assets.close());
         closeSteps.runSync('local.writes-first.close', () => {
           log.info(writesFirst.stats(), 'background work waited for agent writes');
           writesFirst.close();

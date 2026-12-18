@@ -16,6 +16,7 @@ import {
   docMappings,
   keptDocuments,
   type LiveFolder,
+  liveAssetParents,
   liveDocuments,
   liveFolders,
   type NativeBindingChoice,
@@ -278,6 +279,7 @@ export async function exportLocalBrainForCloud(
             kept: movingFiles.map((attachment) => attachment.relPath),
             local: [...localOnlyAttachments, ...keptAttachments],
           },
+          await liveAssetParents(db),
         );
         const plan = await planCloudImport(db, {
           documents: keptDocuments(allDocuments, exclusions),

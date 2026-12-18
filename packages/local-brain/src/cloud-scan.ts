@@ -119,8 +119,7 @@ export function isOversizedPageFile(
 
 export type StoredFileVerdict =
   | { readonly kind: 'asset'; readonly assetClass: string }
-  | { readonly kind: 'document' }
-  | { readonly kind: 'too-large' };
+  | { readonly kind: 'document' };
 
 interface StoredFileFacts {
   readonly skillFile?: boolean;
@@ -129,7 +128,6 @@ interface StoredFileFacts {
 export async function storedFileVerdict(
   absPath: string,
   relPath: string,
-  size: number,
   { skillFile = false }: StoredFileFacts = {},
 ): Promise<StoredFileVerdict> {
   const docClass = lexicalDocClass(relPath);
@@ -139,7 +137,6 @@ export async function storedFileVerdict(
     (await fileHoldsDocumentBytes(absPath, relPath))
   )
     return { kind: 'document' };
-  if (size > CLOUD_INTAKE_MAX_ASSET_BYTES) return { kind: 'too-large' };
   if (skillFile) return { kind: 'asset', assetClass: SKILL_FILE_ASSET_EXT };
   return { kind: 'asset', assetClass: await cloudAssetClassFor(relPath, await readHead(absPath)) };
 }

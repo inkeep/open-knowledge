@@ -1,4 +1,13 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  realpath,
+  rm,
+  truncate,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { HocuspocusProvider } from '@hocuspocus/provider';
@@ -25,6 +34,7 @@ const LATE_INVALID = Buffer.concat([
 ]);
 const NUL_PAGE = Buffer.from('# Nul\n\nbefore\0after\n');
 const TEXT_PNG = Buffer.from('this is not an image\n');
+const MOV_HEAD = Buffer.from([0x00, 0x00, 0x00, 0x14, 0x66, 0x74, 0x79, 0x70, 0x71, 0x74]);
 
 const roots: string[] = [];
 const hosts: LocalFolderHost[] = [];
@@ -36,7 +46,12 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
-async function bootFolder(files: Record<string, string | Buffer>) {
+const SPARSE_TAIL = Buffer.from([0x0b, 0x0e, 0x0e, 0x0f]);
+
+async function bootFolder(
+  files: Record<string, string | Buffer>,
+  sparse: Record<string, number> = {},
+) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-every-file-')));
   roots.push(root);
   await writeFile(join(root, LOCAL_HOST_SANDBOX_MARKER), '');
@@ -46,6 +61,21 @@ async function bootFolder(files: Record<string, string | Buffer>) {
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(folder, path)), { recursive: true });
     await writeFile(join(folder, path), content);
+  }
+  for (const [path, size] of Object.entries(sparse)) {
+    await truncate(join(folder, path), size);
+    const handle = await open(join(folder, path), 'r+');
+    try {
+      const { bytesWritten } = await handle.write(
+        SPARSE_TAIL,
+        0,
+        SPARSE_TAIL.length,
+        size - SPARSE_TAIL.length,
+      );
+      expect(bytesWritten).toBe(SPARSE_TAIL.length);
+    } finally {
+      await handle.close();
+    }
   }
   const host = await startLocalFolderHost({
     diagnosticsRecord: DEFAULT_DIAGNOSTICS_RECORD,
@@ -223,6 +253,41 @@ test('every file the folder holds is listed, as a page or as an asset of class t
   for (const [path, content] of Object.entries(files))
     expect(await readFile(join(folder, path)), path).toEqual(Buffer.from(content));
 });
+
+test('a local brain admits, lists and serves files past the cloud size limit, at first import and when added later', async () => {
+  const GIB = 1024 ** 3;
+  const MIB = 1024 ** 2;
+  const { host, folder } = await bootFolder(
+    { 'welcome.md': '# Welcome\n', 'media/huge.mov': MOV_HEAD },
+    { 'media/huge.mov': GIB },
+  );
+  await expect
+    .poll(() => catalogued(host, 'media/huge.mov'), { ...POLL, timeout: 90_000 })
+    .toBe(true);
+
+  const later = Buffer.alloc(21 * MIB, 7);
+  await writeFile(join(folder, 'media', 'later.zip'), later);
+  await expect.poll(() => catalogued(host, 'media/later.zip'), POLL).toBe(true);
+
+  expect(await listedEntries(host)).toEqual(
+    expect.arrayContaining(['asset:media/huge.mov', 'asset:media/later.zip']),
+  );
+  const whole = await served(host, 'media/later.zip');
+  expect(whole.status).toBe(200);
+  expect(whole.bytes.equals(later)).toBe(true);
+  const tail = await fetch(
+    `${host.url}/v1/brains/local/assets/download?path=${encodeURIComponent('media/huge.mov')}`,
+    {
+      headers: { 'openknowledge-connection-type': 'cli', range: `bytes=${GIB - 4}-${GIB - 1}` },
+    },
+  );
+  if (tail.status !== 206) await tail.body?.cancel();
+  expect({ status: tail.status, range: tail.headers.get('content-range') }).toEqual({
+    status: 206,
+    range: `bytes ${GIB - 4}-${GIB - 1}/${GIB}`,
+  });
+  expect(Buffer.from(await tail.arrayBuffer()).equals(SPARSE_TAIL)).toBe(true);
+}, 120_000);
 
 test('opening a text file whose bytes are not text is refused as not text, as on the Node server', async () => {
   const { host, folder } = await bootFolder({

@@ -194,6 +194,14 @@ export interface LiveFolder {
   readonly path: string;
 }
 
+export async function liveAssetParents(db: BrainDb): Promise<(string | null)[]> {
+  return (
+    await db.query<{ parent_folder_id: string | null }>(
+      'SELECT parent_folder_id FROM assets WHERE deleted_at IS NULL',
+    )
+  ).rows.map((row) => row.parent_folder_id);
+}
+
 export async function liveFolders(db: BrainDb): Promise<LiveFolder[]> {
   const rows = (
     await db.query<{ folder_id: string; parent_folder_id: string | null; name: string }>(
@@ -277,6 +285,7 @@ export function cloudExclusions(
   folders: readonly LiveFolder[],
   admitsDocument: (path: string) => boolean,
   files: CloudFolderFiles = { kept: [], local: [] },
+  assetParents: readonly (string | null)[] = [],
 ): CloudExclusions {
   const docIds = new Set<string>();
   const keptPaths: string[] = [];
@@ -305,8 +314,7 @@ export function cloudExclusions(
     childDecrements.set(key, (childDecrements.get(key) ?? 0) + 1);
   };
   for (const doc of documents) if (docIds.has(doc.docId)) decrement(doc.parentFolderId);
-  for (const folder of folders)
-    if (folderIds.has(folder.folderId)) decrement(folder.parentFolderId);
+  for (const parent of assetParents) decrement(parent);
   return { docIds, folderIds, childDecrements, documentPaths: documentPaths.sort() };
 }
 

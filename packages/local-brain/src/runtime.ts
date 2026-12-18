@@ -515,6 +515,7 @@ export async function openLocalBrainRuntime(
           );
           await checking?.catch(() => undefined);
           stopEraseWakes();
+          assets.close();
           await activeEraser.close();
           await activeJournal.close();
           await activeFiles.close();

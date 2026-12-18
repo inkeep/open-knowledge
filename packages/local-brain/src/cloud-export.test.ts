@@ -1583,3 +1583,27 @@ test('a brain moved to Cloud without its history names a private git repository 
   expect(JSON.stringify(exported.batches)).not.toContain(secret);
   await applyIntoScratch(exported.manifest, exported.batches);
 });
+
+test('files are left out of the exported folder child count, since Cloud adds moved files when the import seals', async () => {
+  await writeFile(join(folder, 'media/page.md'), '# Page\n');
+  await startRuntime();
+  await stopRuntime();
+
+  const exported = await exportLocalBrainForCloud({
+    maxFileBytes: MOVE_LIMIT_BYTES,
+    contentDir: folder,
+    projectDir: folder,
+    stateRoot,
+    ownerLocalIds: [OWNER],
+    include: { history: false, comments: false, attachments: true, settings: false },
+  });
+
+  const rows = (table: string) =>
+    exported.batches.filter((batch) => batch.table === table).flatMap((batch) => batch.rows);
+  const media = rows('folders').find((row) => row.name === 'media');
+  expect(exported.localOnlyAttachments).toEqual(['media/huge.zip']);
+  expect(
+    rows('directory_revisions').find((row) => row.parent_folder_key === media?.folder_id)
+      ?.child_count,
+  ).toBe(1);
+});
