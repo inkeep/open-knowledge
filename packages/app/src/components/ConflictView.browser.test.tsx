@@ -1,0 +1,670 @@
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import axe from 'axe-core';
+import { describe, expect, test, vi } from 'vitest';
+import { documentScrollports } from '@/editor/document-scrollports';
+import { pierreShadow } from '@/test-utils/pierre-shadow';
+import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
+import { ConflictView } from './ConflictView';
+
+withAppStylesheet();
+
+const OUR_CONTENT = 'Our version of the line.\n';
+const BASE_CONTENT = 'Original line.\n';
+const THEIR_CONTENT = 'Their version of the line.\n';
+
+async function renderConflictView(onResolve = vi.fn()) {
+  renderWithI18n(
+    <ConflictView
+      fileName="notes/sync-engine.md"
+      ours={OUR_CONTENT}
+      base={BASE_CONTENT}
+      theirs={THEIR_CONTENT}
+      onResolve={onResolve}
+    />,
+  );
+  await screen.findByRole('button', { name: /^Accept current/ });
+  return onResolve;
+}
+
+async function resolveWith(btnName: string, onResolve = vi.fn()) {
+  await renderConflictView(onResolve);
+  await act(async () => screen.getByRole('button', { name: new RegExp(`^${btnName}`) }).click());
+  await act(async () => screen.getByRole('button', { name: 'Apply changes' }).click());
+  return onResolve;
+}
+
+async function resolveFixture(
+  fixture: { ours: string; base: string; theirs: string },
+  selections: readonly ['current' | 'incoming' | 'both', ...('current' | 'incoming' | 'both')[]],
+): Promise<string> {
+  const onResolve = vi.fn();
+  renderWithI18n(<ConflictView {...fixture} fileName="notes/raw.txt" onResolve={onResolve} />);
+  const labels = {
+    current: 'Accept current',
+    incoming: 'Accept incoming',
+    both: 'Accept both',
+  } as const;
+  for (const selection of selections) {
+    const [button] = await screen.findAllByRole('button', {
+      name: new RegExp(`^${labels[selection]}`),
+    });
+    if (!button) throw new Error(`missing ${labels[selection]} button`);
+    await act(async () => button.click());
+  }
+  await act(async () => screen.getByRole('button', { name: 'Apply changes' }).click());
+  return onResolve.mock.calls[0]?.[0] as string;
+}
+
+describe('ConflictView', () => {
+  test('the file header shows the real document name', async () => {
+    await renderConflictView();
+
+    const root = await pierreShadow(document.body);
+    expect(root.textContent).toContain('sync-engine.md');
+    expect(root.textContent).not.toContain('conflict.md');
+    expect(root.querySelector('[data-merge-conflict="marker-start"]')?.textContent).toBe(
+      '<<<<<<< ours',
+    );
+    expect(root.querySelector('[data-merge-conflict="marker-end"]')?.textContent).toBe(
+      '>>>>>>> theirs',
+    );
+  });
+
+  test('base section is hidden by default', async () => {
+    await renderConflictView();
+
+    const root = await pierreShadow(document.body);
+    expect(root.querySelector('[data-merge-conflict="marker-base"]')).toBeNull();
+  });
+
+  test('Show original reveals the base section', async () => {
+    await renderConflictView();
+
+    await act(async () => screen.getByRole('button', { name: 'Show original' }).click());
+
+    const root = await pierreShadow(document.body);
+    await vi.waitFor(() =>
+      expect(root.querySelector('[data-merge-conflict="marker-base"]')).not.toBeNull(),
+    );
+    const toggle = screen.getByRole('button', { name: 'Show original' });
+    expect(toggle.textContent).toBe('Hide original');
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('conflict bodies wrap instead of scrolling horizontally', async () => {
+    await renderConflictView();
+
+    const root = await pierreShadow(document.body);
+
+    const overflowed = root.querySelector('[data-overflow]');
+    expect(overflowed?.getAttribute('data-overflow')).toBe('wrap');
+  });
+
+  test('resolution buttons land in the document light DOM, not in a shadow root', async () => {
+    await renderConflictView();
+
+    const btn = screen.getByRole('button', { name: /^Accept current/ });
+    expect(btn.getRootNode()).toBe(document);
+  });
+
+  test('clicking Accept current fires onResolve with conflict-marker-free content', async () => {
+    const onResolve = vi.fn();
+    await renderConflictView(onResolve);
+
+    const btn = screen.getByRole('button', { name: /^Accept current/ });
+    await act(async () => btn.click());
+
+    await act(async () => screen.getByRole('button', { name: 'Apply changes' }).click());
+
+    expect(onResolve).toHaveBeenCalledOnce();
+    const resolved = onResolve.mock.calls[0][0] as string;
+    expect(resolved).not.toContain('<<<<<<<');
+    expect(resolved).toContain('Our version');
+  });
+  test('Pierre paints from the app theme, not its bundled palette', async () => {
+    await renderConflictView();
+
+    const root = await pierreShadow(document.body);
+    const themeCSS = Array.from(root.querySelectorAll('style'))
+      .map((node) => node.textContent ?? '')
+      .join('');
+
+    expect(themeCSS).toContain('--diffs-fg:var(--foreground)');
+    expect(themeCSS).toContain('--diffs-bg:var(--background)');
+    expect(themeCSS).not.toContain('--diffs-light');
+    expect(themeCSS).not.toContain('--diffs-dark');
+    expect(themeCSS).not.toContain('--diffs-addition-color');
+    expect(themeCSS).not.toContain('--diffs-modified-color');
+    expect(themeCSS).not.toContain('--diffs-deletion-color');
+  });
+});
+
+describe('ConflictView resolution sweep — byte-exact readback', () => {
+  test('current resolution reproduces ours byte-exactly', async () => {
+    const onResolve = await resolveWith('Accept current');
+    expect(onResolve).toHaveBeenCalledOnce();
+    expect(onResolve.mock.calls[0][0]).toBe(OUR_CONTENT);
+  });
+
+  test('incoming resolution reproduces theirs byte-exactly', async () => {
+    const onResolve = await resolveWith('Accept incoming');
+    expect(onResolve).toHaveBeenCalledOnce();
+    expect(onResolve.mock.calls[0][0]).toBe(THEIR_CONTENT);
+  });
+
+  test('both resolution concatenates ours and theirs without a separator', async () => {
+    const onResolve = await resolveWith('Accept both');
+    const resolved = onResolve.mock.calls[0][0] as string;
+    expect(resolved).toBe(`${OUR_CONTENT}${THEIR_CONTENT}`);
+  });
+
+  test('base section absent from every resolved output', async () => {
+    for (const btnName of ['Accept current', 'Accept incoming', 'Accept both'] as const) {
+      cleanup();
+      const onResolve = await resolveWith(btnName);
+      const resolved = onResolve.mock.calls[0][0] as string;
+      expect(resolved).not.toContain('|||||||');
+      expect(resolved).not.toContain(BASE_CONTENT.trim());
+    }
+  });
+
+  test('base section absent from every resolved output WITH the base shown', async () => {
+    for (const btnName of ['Accept current', 'Accept incoming', 'Accept both'] as const) {
+      cleanup();
+      const onResolve = vi.fn();
+      await renderConflictView(onResolve);
+
+      await act(async () => screen.getByRole('button', { name: 'Show original' }).click());
+
+      await act(async () =>
+        screen.getByRole('button', { name: new RegExp(`^${btnName}`) }).click(),
+      );
+      await act(async () => screen.getByRole('button', { name: 'Apply changes' }).click());
+
+      const resolved = onResolve.mock.calls[0][0] as string;
+      expect(resolved).not.toContain('|||||||');
+      expect(resolved).not.toContain('<<<<<<<');
+      expect(resolved).not.toContain('=======');
+      expect(resolved).not.toContain('>>>>>>>');
+      expect(resolved).not.toContain(BASE_CONTENT.trim());
+    }
+  });
+
+  test('CRLF line endings preserved through current resolution', async () => {
+    const oursCrlf = 'Our CRLF line.\r\n';
+    const baseCrlf = 'Original.\r\n';
+    const theirsCrlf = 'Their CRLF line.\r\n';
+    const onResolve = vi.fn();
+    renderWithI18n(
+      <ConflictView
+        fileName="notes/raw.txt"
+        ours={oursCrlf}
+        base={baseCrlf}
+        theirs={theirsCrlf}
+        onResolve={onResolve}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Accept current/ }));
+    await act(async () => screen.getByRole('button', { name: 'Apply changes' }).click());
+    expect(onResolve.mock.calls[0][0]).toBe(oursCrlf);
+  });
+
+  test('CRLF line endings preserved through incoming resolution', async () => {
+    const oursCrlf = 'Our CRLF line.\r\n';
+    const baseCrlf = 'Original.\r\n';
+    const theirsCrlf = 'Their CRLF line.\r\n';
+    const onResolve = vi.fn();
+    renderWithI18n(
+      <ConflictView
+        fileName="notes/raw.txt"
+        ours={oursCrlf}
+        base={baseCrlf}
+        theirs={theirsCrlf}
+        onResolve={onResolve}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Accept incoming/ }));
+    await act(async () => screen.getByRole('button', { name: 'Apply changes' }).click());
+    expect(onResolve.mock.calls[0][0]).toBe(theirsCrlf);
+  });
+
+  test('leading tabs and trailing spaces survive current resolution', async () => {
+    const oursTabbed = '\tindented line   \n';
+    const baseTabbed = '\toriginal   \n';
+    const theirsTabbed = '\ttheirs   \n';
+    const onResolve = vi.fn();
+    renderWithI18n(
+      <ConflictView
+        fileName="notes/sync-engine.md"
+        ours={oursTabbed}
+        base={baseTabbed}
+        theirs={theirsTabbed}
+        onResolve={onResolve}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Accept current/ }));
+    await act(async () => screen.getByRole('button', { name: 'Apply changes' }).click());
+    expect(onResolve.mock.calls[0][0]).toBe(oursTabbed);
+  });
+
+  test.each([
+    { selection: 'current', expected: '\uFEFFalpha\r\n\tcurrent 😀' },
+    { selection: 'incoming', expected: '\uFEFFalpha\r\n\tincoming 😁' },
+    {
+      selection: 'both',
+      expected: '\uFEFFalpha\r\n\tcurrent 😀\r\n\tincoming 😁',
+    },
+  ] as const)(
+    '$selection preserves BOM, CRLF, tabs, Unicode, and a missing final newline',
+    async ({ selection, expected }) => {
+      const resolved = await resolveFixture(
+        {
+          ours: '\uFEFFalpha\r\n\tcurrent 😀',
+          base: '\uFEFFalpha\r\n\toriginal',
+          theirs: '\uFEFFalpha\r\n\tincoming 😁',
+        },
+        [selection],
+      );
+      expect(resolved).toBe(expected);
+    },
+  );
+
+  test('mixed line endings survive separate current and incoming choices without a final newline', async () => {
+    const resolved = await resolveFixture(
+      {
+        ours: 'one=1\nthree=A\r\nfive=5\nseven=7\r\nnine=A',
+        base: 'one=1\nthree=3\r\nfive=5\nseven=7\r\nnine=9',
+        theirs: 'one=1\nthree=C\r\nfive=5\nseven=7\r\nnine=C',
+      },
+      ['current', 'incoming'],
+    );
+    expect(resolved).toBe('one=1\nthree=A\r\nfive=5\nseven=7\r\nnine=C');
+  });
+
+  test('both preserves mixed line endings around a non-final conflict', async () => {
+    const resolved = await resolveFixture(
+      {
+        ours: 'one=1\nthree=A\r\nfive=5',
+        base: 'one=1\nthree=3\r\nfive=5',
+        theirs: 'one=1\nthree=C\r\nfive=5',
+      },
+      ['both'],
+    );
+    expect(resolved).toBe('one=1\nthree=A\r\nthree=C\r\nfive=5');
+  });
+
+  test('both uses the current source line ending before an incoming final newline', async () => {
+    const resolved = await resolveFixture(
+      {
+        ours: 'alpha\r\ncurrent',
+        base: 'alpha\r\noriginal',
+        theirs: 'alpha\r\nincoming\r\n',
+      },
+      ['both'],
+    );
+    expect(resolved).toBe('alpha\r\ncurrent\r\nincoming\r\n');
+  });
+
+  test('2-way (null base) current resolution reproduces ours byte-exactly', async () => {
+    const onResolve = vi.fn();
+    renderWithI18n(
+      <ConflictView
+        fileName="notes/raw.txt"
+        ours={OUR_CONTENT}
+        base=""
+        theirs={THEIR_CONTENT}
+        onResolve={onResolve}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Accept current/ }));
+    await act(async () => screen.getByRole('button', { name: 'Apply changes' }).click());
+    expect(onResolve.mock.calls[0][0]).toBe(OUR_CONTENT);
+  });
+
+  test('both button is available and not suppressed for prose content', async () => {
+    await renderConflictView();
+    expect(screen.getByRole('button', { name: /^Accept both/ })).not.toBeNull();
+  });
+
+  test('preamble and postamble pass through both-modified resolution unchanged', async () => {
+    const preamble = '# Header\n\n';
+    const postamble = '\nFooter paragraph.\n';
+    const ours = `${preamble}Our paragraph.\n${postamble}`;
+    const base = `${preamble}Original paragraph.\n${postamble}`;
+    const theirs = `${preamble}Their paragraph.\n${postamble}`;
+    const onResolve = vi.fn();
+    renderWithI18n(
+      <ConflictView
+        fileName="notes/raw.txt"
+        ours={ours}
+        base={base}
+        theirs={theirs}
+        onResolve={onResolve}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Accept current/ }));
+    await act(async () => screen.getByRole('button', { name: 'Apply changes' }).click());
+    const resolved = onResolve.mock.calls[0][0] as string;
+    expect(resolved).toContain('# Header');
+    expect(resolved).toContain('Our paragraph.');
+    expect(resolved).toContain('Footer paragraph.');
+    expect(resolved).not.toContain('Their paragraph.');
+  });
+});
+
+describe('ConflictView focus management (US-009)', () => {
+  test('focus is not on body after a resolution is applied', async () => {
+    await renderConflictView();
+    await act(async () => screen.getByRole('button', { name: /^Accept current/ }).click());
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  test('focus is not on body after a resolution is undone', async () => {
+    await renderConflictView();
+    await act(async () => screen.getByRole('button', { name: /^Accept current/ }).click());
+    await act(async () => screen.getByRole('button', { name: 'Undo' }).click());
+    expect(document.activeElement).not.toBe(document.body);
+  });
+});
+
+describe('ConflictView absent-stage banners — one fixture per kind', () => {
+  test('a restored base version remains an explicit incoming choice', async () => {
+    const onResolve = vi.fn();
+    renderWithI18n(
+      <ConflictView
+        fileName="notes/sync-engine.md"
+        conflictKind="stale-external-write"
+        ours={OUR_CONTENT}
+        base={THEIR_CONTENT}
+        theirs={THEIR_CONTENT}
+        onResolve={onResolve}
+      />,
+    );
+    await act(async () => {});
+
+    expect(screen.queryByRole('button', { name: 'Apply changes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Show original' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Accept current/ })).toBeTruthy();
+    await act(async () => {
+      screen.getByRole('button', { name: /^Accept incoming/ }).click();
+    });
+    await act(async () => {
+      screen.getByRole('button', { name: 'Apply changes' }).click();
+    });
+    expect(onResolve).toHaveBeenCalledWith(THEIR_CONTENT, 'incoming');
+  });
+
+  test('Git still merges non-conflicting changes against its common base', async () => {
+    const onResolve = vi.fn();
+    renderWithI18n(
+      <ConflictView
+        fileName="notes/sync-engine.md"
+        conflictKind="git"
+        ours={OUR_CONTENT}
+        base={THEIR_CONTENT}
+        theirs={THEIR_CONTENT}
+        onResolve={onResolve}
+      />,
+    );
+    await act(async () => {});
+
+    expect(screen.queryByRole('button', { name: /^Accept current/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show original' })).toBeTruthy();
+    await act(async () => {
+      screen.getByRole('button', { name: 'Apply changes' }).click();
+    });
+    expect(onResolve).toHaveBeenCalledWith(OUR_CONTENT);
+  });
+
+  test.each([
+    { ours: '', theirs: '' },
+    { ours: 'Same content.\n', theirs: 'Same content.\n' },
+    { ours: OUR_CONTENT, theirs: THEIR_CONTENT },
+  ])('stale choice intent follows undo, replacement, and redo: %j', async ({ ours, theirs }) => {
+    const onResolve = vi.fn();
+    renderWithI18n(
+      <ConflictView
+        fileName="notes/sync-engine.md"
+        conflictKind="stale-external-write"
+        ours={ours}
+        base={theirs}
+        theirs={theirs}
+        onResolve={onResolve}
+      />,
+    );
+    const incoming = await screen.findByRole('button', { name: /^Accept incoming/ });
+    await act(async () => {
+      incoming.click();
+    });
+    await act(async () => {
+      screen.getByRole('button', { name: 'Undo' }).click();
+    });
+    expect(screen.queryByRole('button', { name: 'Apply changes' })).toBeNull();
+    expect(screen.getByText('Conflicts remaining: 1.')).toBeTruthy();
+    await act(async () => {
+      screen.getByRole('button', { name: /^Accept current/ }).click();
+    });
+    await act(async () => {
+      screen.getByRole('button', { name: 'Undo' }).click();
+    });
+    await act(async () => {
+      screen.getByRole('button', { name: 'Redo' }).click();
+    });
+    await act(async () => {
+      screen.getByRole('button', { name: 'Apply changes' }).click();
+    });
+    expect(onResolve).toHaveBeenCalledWith(ours, 'current');
+  });
+
+  test.each([
+    { ours: OUR_CONTENT, base: BASE_CONTENT, theirs: THEIR_CONTENT },
+    { ours: '', base: BASE_CONTENT, theirs: THEIR_CONTENT },
+    { ours: OUR_CONTENT, base: BASE_CONTENT, theirs: '' },
+    { ours: OUR_CONTENT, base: '', theirs: THEIR_CONTENT },
+  ])(
+    'stale saves explain the versions without Git deletion or ancestor claims: %j',
+    async (sides) => {
+      renderWithI18n(
+        <ConflictView
+          fileName="notes/sync-engine.md"
+          conflictKind="stale-external-write"
+          {...sides}
+          onResolve={vi.fn()}
+        />,
+      );
+      await act(async () => {});
+
+      const alert = screen.getByRole('status');
+      expect(alert.textContent).toContain('The file was restored to an older version.');
+      expect(alert.textContent).toContain('Current is the version OpenKnowledge protected.');
+      expect(alert.textContent).toContain('Incoming is the restored version.');
+      expect(alert.textContent).toContain('Choose which version to keep, then apply your changes.');
+      expect(screen.queryByText(/This file was deleted/)).toBeNull();
+      expect(screen.queryByText(/No common ancestor/)).toBeNull();
+    },
+  );
+
+  test('Git conflicts do not show stale-save guidance', async () => {
+    await renderConflictView();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  test('delete-modify (empty ours) shows the deleted-on-current-branch banner', async () => {
+    renderWithI18n(
+      <ConflictView
+        fileName="notes/sync-engine.md"
+        ours=""
+        base="Original shared content.\n"
+        theirs="Upstream modification.\n"
+        onResolve={vi.fn()}
+      />,
+    );
+    await act(async () => {});
+    const banner = document.body.querySelector('p');
+    expect(banner?.textContent).toContain('current branch');
+  });
+
+  test('modify-delete (empty theirs) shows the deleted-on-incoming-branch banner', async () => {
+    renderWithI18n(
+      <ConflictView
+        fileName="notes/sync-engine.md"
+        ours="Local modification.\n"
+        base="Original shared content.\n"
+        theirs=""
+        onResolve={vi.fn()}
+      />,
+    );
+    await act(async () => {});
+    const banner = document.body.querySelector('p');
+    expect(banner?.textContent).toContain('incoming branch');
+  });
+
+  test('add/add (empty base) shows the no-common-ancestor banner', async () => {
+    renderWithI18n(
+      <ConflictView
+        fileName="notes/sync-engine.md"
+        ours="Content added on current branch.\n"
+        base=""
+        theirs="Content added on incoming branch.\n"
+        onResolve={vi.fn()}
+      />,
+    );
+    await act(async () => {});
+    const banner = document.body.querySelector('p');
+    expect(banner?.textContent).toContain('No common ancestor');
+  });
+});
+
+describe('ConflictView axe accessibility scan', () => {
+  test.each(['git', 'stale-external-write'] as const)(
+    'conflict surface has no detectable WCAG violations: %s',
+    async (conflictKind) => {
+      renderWithI18n(
+        <ConflictView
+          fileName="notes/sync-engine.md"
+          conflictKind={conflictKind}
+          ours={OUR_CONTENT}
+          base={BASE_CONTENT}
+          theirs={THEIR_CONTENT}
+          onResolve={vi.fn()}
+        />,
+      );
+      await screen.findByRole('button', { name: /^Accept current/ });
+      const results = await axe.run(document.body, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+      });
+      expect(results.violations).toEqual([]);
+    },
+  );
+});
+
+describe('ConflictView — controls after undo', () => {
+  const TWO_BASE = '# Pricing\n\nLine A base.\n\nShared context line.\n\nLine B base.\n';
+  const TWO_OURS = '# Pricing\n\nLine A ours.\n\nShared context line.\n\nLine B ours.\n';
+  const TWO_THEIRS = '# Pricing\n\nLine A theirs.\n\nShared context line.\n\nLine B theirs.\n';
+
+  async function renderTwo() {
+    renderWithI18n(
+      <ConflictView
+        fileName="notes/pricing.md"
+        ours={TWO_OURS}
+        base={TWO_BASE}
+        theirs={TWO_THEIRS}
+        onResolve={vi.fn()}
+      />,
+    );
+    await screen.findByRole('button', { name: 'Accept current version for conflict 2' });
+  }
+
+  const rows = () => screen.queryAllByRole('button', { name: /^Accept current/ }).length;
+
+  test('every unresolved conflict keeps its controls after an undo', async () => {
+    await renderTwo();
+    expect(rows()).toBe(2);
+
+    const before = screen.getAllByRole('button', { name: /^Accept current/ });
+    await act(async () => before[before.length - 1].click());
+    expect(rows()).toBe(1);
+
+    await act(async () => screen.getByRole('button', { name: 'Undo' }).click());
+    expect(rows()).toBe(2);
+  });
+});
+
+describe('ConflictView — word-level highlighting inside conflicts', () => {
+  const pad = (n: number) => 'filler '.repeat(n);
+  const doc = (tier: string, n: number) => `# P\n\n${pad(n)}The ${tier} tier ships in Q4.\n`;
+
+  async function spanCount(n: number, showBase: boolean) {
+    const { container } = renderWithI18n(
+      <ConflictView
+        fileName="notes/pricing.md"
+        ours={doc('Team', n)}
+        base={doc('Base', n)}
+        theirs={doc('Pro', n)}
+        onResolve={vi.fn()}
+      />,
+    );
+    await act(async () => {});
+    if (showBase) {
+      await act(async () => screen.getByRole('button', { name: 'Show original' }).click());
+    }
+    const root = await pierreShadow(container);
+    return root.querySelectorAll('[data-diff-span]').length;
+  }
+
+  test('marks the differing words on a short line', async () => {
+    expect(await spanCount(2, false)).toBeGreaterThan(0);
+  });
+
+  test('those spans are actually styled, not just present', async () => {
+    const { container } = renderWithI18n(
+      <ConflictView
+        fileName="notes/pricing.md"
+        ours={doc('Team', 2)}
+        base={doc('Base', 2)}
+        theirs={doc('Pro', 2)}
+        onResolve={vi.fn()}
+      />,
+    );
+    const root = await pierreShadow(container);
+    const spans = [...root.querySelectorAll('[data-diff-span]')];
+    expect(spans.length).toBeGreaterThan(0);
+
+    for (const span of spans) {
+      expect(span.closest('[data-merge-conflict]')).not.toBeNull();
+    }
+    const css = [
+      ...[...root.querySelectorAll('style')].map((n) => n.textContent ?? ''),
+      ...[...root.adoptedStyleSheets].flatMap((sheet) => [...sheet.cssRules].map((r) => r.cssText)),
+    ].join(' ');
+    expect(css).toMatch(/\[data-merge-conflict="current"\]\s*\[data-diff-span\]/);
+    expect(css).toMatch(/\[data-merge-conflict="incoming"\]\s*\[data-diff-span\]/);
+    expect(css).toMatch(/\[data-diff-span\]\s*\+\s*\[data-diff-span\]/);
+  });
+
+  test("gives up past Pierre's 1000-char line cap", async () => {
+    expect(await spanCount(350, false)).toBe(0);
+  });
+
+  test('is off while the base section is shown', async () => {
+    expect(await spanCount(2, true)).toBe(0);
+  });
+});
+
+describe('ConflictView scroll compensation', () => {
+  test('the conflict scroller is enumerated by the Ask AI composer scroll compensator', async () => {
+    await renderConflictView();
+
+    const scroller = document.querySelector('.conflict-view');
+    expect(scroller).not.toBeNull();
+    expect(
+      documentScrollports(),
+      'the composer re-clamps the scrollports `documentScrollports` returns, and it finds this ' +
+        'one by class name alone. Renaming the wrapper here drops a live inset surface from that ' +
+        'set, burying the last hunks and their inline Accept/Reject controls under the card with ' +
+        'every other test still green',
+    ).toContain(scroller);
+  });
+});
