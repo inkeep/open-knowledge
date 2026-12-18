@@ -1,3 +1,4 @@
+import { trace } from '@opentelemetry/api';
 import { afterEach, expect, test, vi } from 'vitest';
 import { flushSpans, setRecordingEnabled } from './telemetry-impl';
 
@@ -9,7 +10,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('the span of a workspace deletion leaves the page without the confirmation value', async () => {
+test('a workspace deletion exports the route without identifiers or query values', async () => {
   const exported: string[] = [];
   const read = async (body: unknown) => {
     exported.push(await new Response(body as BodyInit).text());
@@ -20,23 +21,39 @@ test('the span of a workspace deletion leaves the page without the confirmation 
     await read(input instanceof Request ? await input.arrayBuffer() : init?.body);
     return new Response(null, { status: 204 });
   });
-  vi.spyOn(navigator, 'sendBeacon').mockImplementation((_url, body) => {
-    void read(body);
-    return true;
-  });
   setRecordingEnabled(true);
-
-  await fetch('/v1/workspaces/ws_acme?confirmation=Jane%20Doe&confirmation=Jane+Doe', {
-    method: 'DELETE',
+  const span = trace.getTracer('openknowledge-app').startSpan('click', {
+    attributes: {
+      target_xpath: '/private-selector',
+      'doc.name': 'private-page.md',
+      event_type: 'click',
+    },
   });
+  span.addEvent('action', { 'doc.name': 'private-event.md' });
+  span.end();
+
+  await fetch(
+    '/v1/workspaces/ws_acme?confirmation=Jane%20Doe&confirmation=Jane+Doe&other=private-value',
+    {
+      method: 'DELETE',
+    },
+  );
   await vi.waitFor(
     async () => {
       await flushSpans();
-      expect(exported.join('')).toContain('/v1/workspaces/ws_acme');
+      expect(exported.join('')).toContain('/v1/workspaces/:id');
     },
     { timeout: 5_000 },
   );
   const payload = exported.join('');
-  expect(payload).toContain('confirmation=REDACTED');
+  expect(payload).toContain('event_type');
+  expect(payload).not.toContain('target_xpath');
+  expect(payload).not.toContain('doc.name');
+  expect(payload).not.toContain('private-selector');
+  expect(payload).not.toContain('private-page.md');
+  expect(payload).not.toContain('private-event.md');
+  expect(payload).not.toContain('ws_acme');
+  expect(payload).not.toContain('private-value');
+  expect(payload).not.toContain('confirmation=');
   expect(payload).not.toContain('Jane');
 });

@@ -1,3 +1,4 @@
+import { otlpPushEnabled } from '@inkeep/openknowledge-core/constants/product';
 import { getTracer } from '@inkeep/openknowledge-server';
 import {
   type Context,
@@ -31,7 +32,7 @@ const NOOP_TRACE: BugReportSendTrace = {
 };
 
 function otelEnabled(): boolean {
-  return process.env.OTEL_SDK_DISABLED === 'false';
+  return otlpPushEnabled(process.env);
 }
 
 export function beginSendTrace(

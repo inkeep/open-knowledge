@@ -1,3 +1,4 @@
+import { otlpPushEnabled } from '@inkeep/openknowledge-core/constants/product';
 import { logs, SeverityNumber } from '@opentelemetry/api-logs';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
@@ -9,7 +10,7 @@ const LOGGER_NAME = 'openknowledge';
 let loggerProvider: LoggerProvider | null = null;
 
 function otlpLogsEnabled(): boolean {
-  return process.env.OTEL_SDK_DISABLED === 'false';
+  return otlpPushEnabled(process.env);
 }
 
 export function initLogsPipeline(): void {

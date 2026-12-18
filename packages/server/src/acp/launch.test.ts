@@ -280,8 +280,12 @@ describe('mergedEnv PATH augmentation', () => {
 
   test("keeps the host's release away from agents, whose shells may run another install of the CLI", () => {
     vi.stubEnv('OK_RELEASE_VERSION', '0.89.21-cloud.22363');
+    vi.stubEnv('OK_DESKTOP_DISABLE_OTLP', '1');
+    vi.stubEnv('OTEL_SDK_DISABLED', 'false');
     try {
       expect(mergedEnv().OK_RELEASE_VERSION).toBeUndefined();
+      expect(mergedEnv().OK_DESKTOP_DISABLE_OTLP).toBeUndefined();
+      expect(mergedEnv().OTEL_SDK_DISABLED).toBe('false');
     } finally {
       vi.unstubAllEnvs();
     }

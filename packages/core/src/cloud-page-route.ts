@@ -64,6 +64,7 @@ function accountRoute(parts: readonly string[]): string {
 }
 
 export function cloudPageRoute(pathname: string): string {
+  if (pathname === '/:reserved') return pathname;
   const parts = pathname.split('/').filter(Boolean);
   const [first, second, third] = parts;
   if (first === undefined) return '/';

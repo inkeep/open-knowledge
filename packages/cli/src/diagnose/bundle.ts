@@ -27,6 +27,7 @@ import {
 } from '@inkeep/openknowledge-core';
 import { brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import type { CloudRelease } from '@inkeep/openknowledge-core/cloud-constants';
+import { otlpPushEnabled } from '@inkeep/openknowledge-core/constants/product';
 import { createLocalApiClient, type LocalApiClient } from '@inkeep/openknowledge-core/local-api';
 import { BRAIN_ID_HEADER, classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import {
@@ -344,7 +345,7 @@ function defaultReadRuntime(): { nodeVersion: string; platform: string; arch: st
 }
 
 function defaultIsOtlpPushEnabled(): boolean {
-  return process.env.OTEL_SDK_DISABLED === 'false';
+  return otlpPushEnabled(process.env);
 }
 
 function hashContentDirPath(absolutePath: string): string {

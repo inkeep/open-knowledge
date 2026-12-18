@@ -377,6 +377,7 @@ export async function sendPreparedCloudBugReport(
   try {
     response = await request(CLOUD_BUG_REPORT_PATH, {
       method: 'POST',
+      redirect: 'error',
       body: prepared.body,
       signal: AbortSignal.timeout(prepared.timeoutMs),
     });

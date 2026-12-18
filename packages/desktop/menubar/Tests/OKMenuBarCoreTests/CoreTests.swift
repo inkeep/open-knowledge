@@ -678,8 +678,15 @@ private func quit(
   let config = Configuration(
     productName: "OpenKnowledge Beta", channel: "beta", userHomeDirName: ".openknowledge-beta", outerApp: nil,
     hostExecutable: "/h", cliEntry: "/c/cli.mjs")
-  let environment = config.hostEnvironment(["HOME": "/Users/tim"])
-  #expect(environment == ["HOME": "/Users/tim", "ELECTRON_RUN_AS_NODE": "1", "OPENKNOWLEDGE_CHANNEL": "beta"])
+  let environment = config.hostEnvironment([
+    "HOME": "/Users/tim", "OTEL_SDK_DISABLED": "false", "OK_DESKTOP_DISABLE_OTLP": "0",
+    "OPENKNOWLEDGE_BUG_REPORT_INTAKE_URL": "https://example.invalid",
+    "OPENKNOWLEDGE_FEEDBACK_INTAKE_ORIGIN": "https://example.invalid",
+  ])
+  #expect(environment == [
+    "HOME": "/Users/tim", "ELECTRON_RUN_AS_NODE": "1", "OPENKNOWLEDGE_CHANNEL": "beta",
+    "OK_DESKTOP_DISABLE_OTLP": "1", "OTEL_SDK_DISABLED": "false",
+  ])
 }
 
 let standardErrorCapture = NSLock()
@@ -927,6 +934,7 @@ private func firstCapture(_ pattern: String, in text: String) throws -> String {
   var environment = ["OK_DESKTOP_HOST_DEVICE": "1", "OK_CLOUD_ORIGIN": ""]
   let config = try #require(Configuration.from(bundle: bundle, environment: environment))
   #expect(config.hostEnvironment([:])["OK_DESKTOP_HOST_DEVICE"] == "1")
+  #expect(config.hostEnvironment([:])["OK_DESKTOP_DISABLE_OTLP"] == nil)
   environment["OK_CLOUD_ORIGIN"] = "https://other.test"
   #expect(Configuration.from(bundle: bundle, environment: environment) == nil)
 }

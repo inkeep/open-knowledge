@@ -19,6 +19,10 @@ export type PackagedDesktopProductName = (typeof PACKAGED_DESKTOP_PRODUCT_NAMES)
 export const INSTALLED_DESKTOP_PRODUCT_NAMES = [...PACKAGED_DESKTOP_PRODUCT_NAMES, 'oss'] as const;
 export type InstalledDesktopProductName = (typeof INSTALLED_DESKTOP_PRODUCT_NAMES)[number];
 
+export function otlpPushEnabled(env: Readonly<Record<string, string | undefined>>): boolean {
+  return env.OK_DESKTOP_DISABLE_OTLP !== '1' && env.OTEL_SDK_DISABLED === 'false';
+}
+
 export const DEV_CHANNEL = 'dev';
 export type DesktopProductName = InstalledDesktopProductName | typeof DEV_CHANNEL;
 

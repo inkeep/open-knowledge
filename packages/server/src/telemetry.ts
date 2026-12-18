@@ -1,3 +1,4 @@
+import { otlpPushEnabled } from '@inkeep/openknowledge-core/constants/product';
 import type { Meter, Tracer } from '@opentelemetry/api';
 import { context, metrics, propagation, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
@@ -57,7 +58,7 @@ export interface InitTelemetryOptions {
 
 export function initTelemetry(opts: InitTelemetryOptions = {}): { tracer: Tracer; meter: Meter } {
   const fileSinkEnabled = opts.localSink !== undefined;
-  const pushEnabled = process.env.OTEL_SDK_DISABLED === 'false';
+  const pushEnabled = otlpPushEnabled(process.env);
 
   if (!fileSinkEnabled && !pushEnabled) {
     return noopResult();
