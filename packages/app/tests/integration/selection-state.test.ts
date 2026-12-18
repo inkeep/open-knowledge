@@ -1,4 +1,3 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { EditorState, NodeSelection, Plugin, TextSelection } from '@tiptap/pm/state';
 import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -12,6 +11,7 @@ import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClient,
   createTestServer,
   schema,
@@ -80,7 +80,7 @@ describe('SelectionStatePlugin integration', () => {
         position: 'replace',
         documentPath: client.documentPath,
       });
-      await wait(300);
+      await awaitConvergedServerText(server, client);
 
       const editorState = fragmentToEditorState(client.fragment);
       const pos = findJsxComponentPos(editorState, 'Callout');
@@ -111,7 +111,7 @@ describe('SelectionStatePlugin integration', () => {
           documentPath: client.documentPath,
         },
       );
-      await wait(300);
+      await awaitConvergedServerText(server, client);
 
       const editorState = fragmentToEditorState(client.fragment);
       const innerPos = findJsxComponentPos(editorState, 'Accordion');
@@ -139,7 +139,7 @@ describe('SelectionStatePlugin integration', () => {
         position: 'replace',
         documentPath: client.documentPath,
       });
-      await wait(300);
+      await awaitConvergedServerText(server, client);
 
       const editorState = fragmentToEditorState(client.fragment);
       const cardPos = findJsxComponentPos(editorState, 'Callout');
@@ -168,7 +168,7 @@ describe('SelectionStatePlugin integration', () => {
         position: 'replace',
         documentPath: client.documentPath,
       });
-      await wait(300);
+      await awaitConvergedServerText(server, client);
 
       const editorState = fragmentToEditorState(client.fragment);
       const calloutPos = findJsxComponentPos(editorState, 'Callout');
@@ -195,7 +195,7 @@ describe('SelectionStatePlugin integration', () => {
         position: 'replace',
         documentPath: client.documentPath,
       });
-      await wait(300);
+      await awaitConvergedServerText(server, client);
 
       const editorState = fragmentToEditorState(client.fragment);
       const pos = findJsxComponentPos(editorState, 'Callout');

@@ -1,6 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { toBroadcasterKey } from '@inkeep/openknowledge-server';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import { agentUndo, agentWriteMdSession, createTestServer, type TestServer } from './test-harness';
@@ -76,10 +76,13 @@ describe('FR-M7 — undo of an unregistered raw-box edit at the bridge rung', ()
 
       // biome-ignore lint/style/noNonNullAssertion: asserted above
       replaceRawBoxContent(sess, xmlText!, '<Steps>RAWBOX-EDITED-BODY</Stepz>');
-      await wait(600);
-
-      expect(ytext.toString()).toContain('RAWBOX-EDITED-BODY');
-      expect(ytext.toString()).not.toContain('RAWBOX-SEED-BODY');
+      await vi.waitFor(
+        () => {
+          expect(ytext.toString()).toContain('RAWBOX-EDITED-BODY');
+          expect(ytext.toString()).not.toContain('RAWBOX-SEED-BODY');
+        },
+        { timeout: 5000 },
+      );
       expect(sess.um.undoStack.length).toBe(stackAfterSeed);
 
       // biome-ignore lint/style/noNonNullAssertion: asserted above
@@ -90,8 +93,12 @@ describe('FR-M7 — undo of an unregistered raw-box edit at the bridge rung', ()
       sess.dc.document.transact(() => {
         ytext.insert(ytext.length, '\nDIRECT-YTEXT-EDIT\n');
       }, sess.origin);
-      await wait(400);
-      expect(sess.um.undoStack.length).toBe(stackAfterSeed + 1);
+      await vi.waitFor(
+        () => {
+          expect(sess.um.undoStack.length).toBe(stackAfterSeed + 1);
+        },
+        { timeout: 5000 },
+      );
     } finally {
       await sm.closeSession(documentPath, sessionKey).catch(() => {});
     }
@@ -131,23 +138,35 @@ describe('FR-M7 — undo of an unregistered raw-box edit at the bridge rung', ()
           position: 'append',
         }),
       ).toBe(session);
-      await wait(600);
-      expect(ytext.toString()).toContain('AGENT-SECOND-EDIT');
+      await vi.waitFor(
+        () => {
+          expect(ytext.toString()).toContain('AGENT-SECOND-EDIT');
+        },
+        { timeout: 5000 },
+      );
 
       // biome-ignore lint/style/noNonNullAssertion: asserted above
       replaceRawBoxContent(sess, xmlText!, '<Steps>RAWBOX-EDITED-BODY</Stepz>');
-      await wait(600);
-      expect(ytext.toString()).toContain('RAWBOX-EDITED-BODY');
+      await vi.waitFor(
+        () => {
+          expect(ytext.toString()).toContain('RAWBOX-EDITED-BODY');
+        },
+        { timeout: 5000 },
+      );
 
       await agentUndo(server, { documentPath, sessionId: session });
-      await wait(400);
 
-      const afterUndo = ytext.toString();
-      expect(afterUndo).not.toContain('AGENT-SECOND-EDIT');
-      expect(afterUndo).toContain('RAWBOX-EDITED-BODY');
-      expect(afterUndo).toContain('# Heading');
-      expect(afterUndo).toContain('Trailing paragraph.');
-      expect(afterUndo).not.toContain('RAWBOX-SEED-BODY');
+      await vi.waitFor(
+        () => {
+          const afterUndo = ytext.toString();
+          expect(afterUndo).not.toContain('AGENT-SECOND-EDIT');
+          expect(afterUndo).toContain('RAWBOX-EDITED-BODY');
+          expect(afterUndo).toContain('# Heading');
+          expect(afterUndo).toContain('Trailing paragraph.');
+          expect(afterUndo).not.toContain('RAWBOX-SEED-BODY');
+        },
+        { timeout: 5000 },
+      );
 
       const rawBoxAfter = findRawMdxFallback(fragment);
       expect(rawBoxAfter).not.toBeNull();

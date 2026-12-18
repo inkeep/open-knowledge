@@ -8,7 +8,6 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { type DocumentContent, DocumentContentSchema } from '@inkeep/openknowledge-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { readBrainListing } from '../brain-listing.test-helper';
@@ -80,7 +79,9 @@ describe('QA-010: document read via alias', () => {
       documentPath: 'target.md',
       position: 'replace',
     });
-    await wait(300);
+    await expect
+      .poll(async () => (await readDoc('target.md')).content, { timeout: 5000 })
+      .toContain('Canonical Content');
 
     const viaCan = await readDoc('target.md');
     expect(typeof viaCan.content).toBe('string');
@@ -109,7 +110,9 @@ describe('QA-013: agent-patch via alias', () => {
       documentPath: 'target.md',
       position: 'replace',
     });
-    await wait(300);
+    await expect
+      .poll(async () => (await readDoc('target.md')).content, { timeout: 5000 })
+      .toContain('old text here');
 
     const result = await agentPatch(server.port, 'old text here', 'new text here', 'foo.md');
     expect(result).toMatchObject({ ok: false, status: 404 });
@@ -132,7 +135,9 @@ describe('QA-002: alias and canonical API reads resolve to same Y.Doc content', 
       documentPath: 'target.md',
       position: 'replace',
     });
-    await wait(300);
+    await expect
+      .poll(async () => (await readDoc('target.md')).content, { timeout: 5000 })
+      .toContain('From Canonical');
 
     expect((await readDoc('target.md')).content).toContain('From Canonical');
     await expectAliasAbsent();

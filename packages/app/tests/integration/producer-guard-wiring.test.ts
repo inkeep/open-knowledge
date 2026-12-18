@@ -1,4 +1,3 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { updateYFragment, yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
@@ -69,7 +68,6 @@ describe('producer guard (FR6) — wired, silent on a legal danger-space edit', 
   test('a legal interior edit round-trips through the guarded drain; two clients converge on the fresh bytes', async () => {
     const documentPath = `producer-guard-wiring-${crypto.randomUUID()}.md`;
     await agentWriteMd(server.port, SEED, { documentPath, position: 'replace' });
-    await wait(300);
     const [a, b] = await createTestClients(server.port, { count: 2, documentPath });
     try {
       await awaitDocQuiescence(a.doc);

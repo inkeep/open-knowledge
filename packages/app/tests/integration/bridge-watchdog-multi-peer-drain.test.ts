@@ -1,10 +1,10 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
   assertAllConverged,
+  awaitConvergedServerText,
   createTestClient,
   createTestClients,
   createTestServer,
@@ -55,7 +55,7 @@ describe('FR-31 bridge watchdog — multi-peer drain', () => {
       for (const c of clients) {
         await pollUntil(() => c.ytext.toString().includes('Baseline'), 5000);
       }
-      await wait(200);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       appendParagraph(clients[0], 'WD-MULTI-WYSIWYG');
       appendYtext(clients[1], '\n\nWD-MULTI-YTEXT\n');
@@ -93,7 +93,7 @@ describe('FR-31 bridge watchdog — multi-peer drain', () => {
         position: 'replace',
       });
       await pollUntil(() => driver.ytext.toString().includes('Seed'), 5000);
-      await wait(200);
+      await awaitConvergedServerText(server, driver);
 
       appendParagraph(driver, 'WD-RECOVER-WYSIWYG');
       appendYtext(driver, '\n\nWD-RECOVER-YTEXT\n');
@@ -109,7 +109,7 @@ describe('FR-31 bridge watchdog — multi-peer drain', () => {
           driver.ytext.toString().includes('WD-RECOVER-AGENT'),
         8000,
       );
-      await wait(500);
+      await awaitConvergedServerText(server, driver);
 
       const watcher = await createTestClient(server.port, documentPath, {
         skipInvariantWatcher: false,

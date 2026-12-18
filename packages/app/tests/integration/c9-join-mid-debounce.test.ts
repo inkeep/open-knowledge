@@ -1,12 +1,14 @@
 import { setTimeout as wait } from 'node:timers/promises';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClient,
   createTestServer,
+  getServerState,
   pollUntil,
   serializeFragment,
   type TestClient,
@@ -43,7 +45,7 @@ async function assertConverged(clients: TestClient[], markers: string[]): Promis
     }
   }
 
-  await wait(500);
+  for (const c of clients) await awaitConvergedServerText(server, c);
 
   for (const c of clients) {
     for (const marker of markers) {
@@ -169,7 +171,7 @@ describe('C9: join mid-debounce', () => {
       appendParagraph(clientA, 'C9-MIXED-WYSIWYG');
 
       await pollUntil(() => clientA.ytext.toString().includes('C9-MIXED-WYSIWYG'), 5000);
-      await wait(200);
+      await awaitConvergedServerText(server, clientA);
 
       clientA.doc.transact(() => {
         clientA.ytext.insert(clientA.ytext.length, '\n\nC9-MIXED-SOURCE\n');
@@ -202,7 +204,7 @@ describe('C9: join mid-debounce', () => {
       });
       try {
         await pollUntil(() => clientB.ytext.toString().includes('C9-JOINER-ORIGINAL'), 5000);
-        await wait(300);
+        await awaitConvergedServerText(server, clientB);
 
         appendParagraph(clientB, 'C9-JOINER-CONTRIBUTION');
 
@@ -243,7 +245,12 @@ describe('C9: join mid-debounce', () => {
         clientB1.doc.destroy();
       }
 
-      await wait(300);
+      await vi.waitFor(
+        () => {
+          expect(getServerState(server, documentPath)?.connectionCount).toBe(1);
+        },
+        { timeout: 5000 },
+      );
 
       appendParagraph(clientA, 'C9-REJOIN-PHASE2');
 

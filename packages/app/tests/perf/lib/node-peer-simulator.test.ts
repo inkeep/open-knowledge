@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createNodePeerSimulator, type NodePeerSimulatorHandle } from './node-peer-simulator.ts';
 
 const DUMMY_PORT = 1;
@@ -105,7 +105,9 @@ describe('createNodePeerSimulator — stop() teardown', () => {
       typingProfile: { kind: 'agent', writeIntervalMs: 25, chunkChars: 1 },
     });
     active.start();
-    await wait(80);
+    await vi.waitFor(() => expect(active?.getFireCounts()[0]).toBeGreaterThan(0), {
+      timeout: 2_000,
+    });
     const beforeStop = active.getFireCounts()[0] ?? 0;
     expect(beforeStop).toBeGreaterThan(0);
     await active.stop();
@@ -123,7 +125,9 @@ describe('createNodePeerSimulator — stop() teardown', () => {
       typingProfile: { kind: 'agent', writeIntervalMs: 50, chunkChars: 1 },
     });
     active.start();
-    await wait(60);
+    await vi.waitFor(() => expect(active?.getFireCounts()[0]).toBeGreaterThan(0), {
+      timeout: 2_000,
+    });
     await active.stop();
     const nextMacrotask = new Promise<'macrotask'>((resolve) =>
       setImmediate(() => resolve('macrotask')),

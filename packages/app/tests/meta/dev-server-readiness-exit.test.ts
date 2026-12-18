@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { afterEach, describe, expect, test } from 'vitest';
 import { getFreePort, waitForHttpReady } from '../stress/_helpers/server-process.ts';
 
@@ -38,7 +39,7 @@ describe('waitForHttpReady', () => {
   test('names the signal when the dev command is killed before the server binds', async () => {
     const baseURL = await unboundBaseURL();
     const proc = spawnNode('setTimeout(() => {}, 60_000)');
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await once(proc, 'spawn');
     proc.kill('SIGKILL');
 
     const started = Date.now();

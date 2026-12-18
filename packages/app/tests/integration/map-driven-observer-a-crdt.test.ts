@@ -1,4 +1,3 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
@@ -39,7 +38,7 @@ async function awaitConvergence(clients: TestClient[], markers: string[]): Promi
       await pollUntil(() => client.ytext.toString().includes(marker), 5000);
     }
   }
-  await wait(500);
+  for (const client of clients) await awaitConvergedServerText(server, client);
 }
 
 describe('map-driven Observer A — cross-CRDT integration', () => {

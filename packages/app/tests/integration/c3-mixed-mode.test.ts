@@ -1,4 +1,3 @@
-import { setTimeout as wait } from 'node:timers/promises';
 import { getMetrics } from '@inkeep/openknowledge-server';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
@@ -6,6 +5,7 @@ import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClients,
   createTestServer,
   getServerState,
@@ -45,7 +45,7 @@ async function assertConverged(clients: TestClient[], markers: string[]): Promis
     }
   }
 
-  await wait(500);
+  for (const c of clients) await awaitConvergedServerText(server, c);
 
   for (const c of clients) {
     assertBridgeInvariant(c.ytext, c.fragment);
@@ -93,7 +93,7 @@ describe('C3: mixed-mode concurrent edits', () => {
       const before = getMetrics();
       for (let i = 0; i < 4; i++) {
         appendParagraph(clients[0], `C3-MEMO-TYPED-${i}`);
-        await wait(120);
+        await awaitConvergedServerText(server, clients[0]);
       }
       const after = getMetrics();
 
@@ -121,7 +121,7 @@ describe('C3: mixed-mode concurrent edits', () => {
       await agentWriteMd(server.port, '# Shared Base\n\nSeed content.', { documentPath });
       await pollUntil(() => clients[0].ytext.toString().includes('Seed content'), 5000);
       await pollUntil(() => clients[1].ytext.toString().includes('Seed content'), 5000);
-      await wait(500);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       appendParagraph(clients[0], 'C3-MIXED-WYSIWYG');
 
@@ -131,7 +131,7 @@ describe('C3: mixed-mode concurrent edits', () => {
           serializeFragment(clients[1].fragment).includes('C3-MIXED-WYSIWYG'),
         5000,
       );
-      await wait(200);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       clients[1].doc.transact(() => {
         clients[1].ytext.insert(clients[1].ytext.length, '\n\nC3-MIXED-SOURCE\n');
@@ -239,7 +239,7 @@ describe('C3: mixed-mode concurrent edits', () => {
           clients[1].ytext.toString().includes('C3-AGENT-WYSIWYG'),
         5000,
       );
-      await wait(400);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       await agentWriteMd(server.port, '\n\nC3-AGENT-SERVER-WRITE\n', {
         documentPath,

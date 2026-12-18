@@ -1,5 +1,5 @@
 import { OBSERVER_SYNC_ORIGIN } from '@inkeep/openknowledge-server';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
@@ -73,9 +73,11 @@ function recordServerObserverWrites(documentPath: string): {
 async function seededPair(prefix: string, syncControlSecond = false): Promise<TestClient[]> {
   const documentPath = `typed-chars-${crypto.randomUUID()}.md`;
   const writer = await createTestClient(server.port, documentPath);
+  onTestFinished(() => writer.cleanup());
   const peer = await createTestClient(server.port, documentPath, {
     syncControl: syncControlSecond,
   });
+  onTestFinished(() => peer.cleanup());
   const seed = seedFor(prefix);
   writer.doc.transact(() => writer.ytext.insert(0, seed));
   for (const client of [writer, peer]) {
@@ -87,7 +89,7 @@ async function seededPair(prefix: string, syncControlSecond = false): Promise<Te
       'the seed to derive into the fragment',
     );
   }
-  await wait(300);
+  for (const client of [writer, peer]) await awaitConvergedServerText(server, client);
   return [writer, peer];
 }
 
@@ -113,7 +115,6 @@ describe('Observer A stores only the characters a WYSIWYG keystroke typed', () =
         expect(writes.bytes()).toBeLessThan(256);
       } finally {
         writes.stop();
-        for (const client of clients) await client.cleanup();
       }
     });
 
@@ -141,46 +142,41 @@ describe('Observer A stores only the characters a WYSIWYG keystroke typed', () =
         expect(writes.bytes()).toBeLessThan(512);
       } finally {
         writes.stop();
-        for (const client of clients) await client.cleanup();
       }
     });
 
     test(`${route}: a source edit made on the same line before the keystroke arrived keeps its place`, async () => {
       const clients = await seededPair(prefix, true);
       const [wysiwyg, source] = clients;
-      try {
-        await wait(PAST_SERVER_FRESHNESS_WINDOW_MS);
-        source.pauseSync();
-        typeBefore(wysiwyg, 'word1500', 'Z');
+      await wait(PAST_SERVER_FRESHNESS_WINDOW_MS);
+      source.pauseSync();
+      typeBefore(wysiwyg, 'word1500', 'Z');
+      await pollUntil(
+        async () => (await awaitConvergedServerText(server, wysiwyg)).includes('Zword1500'),
+        5000,
+        50,
+        'the server to apply the keystroke',
+      );
+
+      const offset = source.ytext.toString().indexOf('word2000');
+      source.doc.transact(() => source.ytext.insert(offset, 'Q'));
+      source.resumeSync();
+
+      for (const client of clients) {
         await pollUntil(
-          async () => (await awaitConvergedServerText(server, wysiwyg)).includes('Zword1500'),
+          () =>
+            client.ytext.toString().includes('Zword1500') &&
+            client.ytext.toString().includes('Qword2000'),
           5000,
           50,
-          'the server to apply the keystroke',
         );
-
-        const offset = source.ytext.toString().indexOf('word2000');
-        source.doc.transact(() => source.ytext.insert(offset, 'Q'));
-        source.resumeSync();
-
-        for (const client of clients) {
-          await pollUntil(
-            () =>
-              client.ytext.toString().includes('Zword1500') &&
-              client.ytext.toString().includes('Qword2000'),
-            5000,
-            50,
-          );
-        }
-        await assertAllConverged(clients, { timeout: 5000 });
-        const converged = wysiwyg.ytext.toString();
-        expect(converged).toBe(
-          seedFor(prefix).replace('word1500', 'Zword1500').replace('word2000', 'Qword2000'),
-        );
-        expect(await awaitConvergedServerText(server, source)).toBe(converged);
-      } finally {
-        for (const client of clients) await client.cleanup();
       }
+      await assertAllConverged(clients, { timeout: 5000 });
+      const converged = wysiwyg.ytext.toString();
+      expect(converged).toBe(
+        seedFor(prefix).replace('word1500', 'Zword1500').replace('word2000', 'Qword2000'),
+      );
+      expect(await awaitConvergedServerText(server, source)).toBe(converged);
     });
   }
 });

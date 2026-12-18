@@ -151,11 +151,12 @@ async function stageStaleRowsAndReseed(opts: {
 }
 
 async function assertSingleLineageEverywhere(opts: {
+  server: Awaited<ReturnType<typeof createTestServer>>;
   clientYtext: () => string;
   serverYtext: () => string;
   filePath: string;
 }): Promise<void> {
-  const { clientYtext, serverYtext, filePath } = opts;
+  const { server, clientYtext, serverYtext, filePath } = opts;
 
   const clientText = clientYtext();
   expect(countOccurrences(clientText, 'LINEAGE-ALPHA')).toBe(1);
@@ -166,7 +167,7 @@ async function assertSingleLineageEverywhere(opts: {
   expect(clientYtext()).toBe(FIXTURE_V2);
   expect(countOccurrences(serverYtext(), 'LINEAGE-ALPHA')).toBe(1);
 
-  await wait(1500);
+  await server.settleLocalFiles();
   const diskContent = readFileSync(filePath, 'utf-8');
   expect(countOccurrences(diskContent, 'LINEAGE-ALPHA')).toBe(1);
   expect(countOccurrences(diskContent, 'LINEAGE-V1-ONLY')).toBe(0);
@@ -210,7 +211,7 @@ describe('client-persisted state meets a re-seeded doc lineage (boot-window fres
     await seedPoolServerInstanceId(server, poolB);
     await settleHydrationWindow(clientYtext);
 
-    await assertSingleLineageEverywhere({ clientYtext, serverYtext, filePath });
+    await assertSingleLineageEverywhere({ server, clientYtext, serverYtext, filePath });
   }, 120_000);
 });
 
@@ -241,7 +242,7 @@ describe('client-persisted state meets a re-seeded doc lineage (record-absent pr
 
     await settleHydrationWindow(clientYtext);
 
-    await assertSingleLineageEverywhere({ clientYtext, serverYtext, filePath });
+    await assertSingleLineageEverywhere({ server, clientYtext, serverYtext, filePath });
   }, 120_000);
 });
 

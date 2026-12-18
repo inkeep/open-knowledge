@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { createRequire } from 'node:module';
@@ -1455,7 +1456,7 @@ describe('worker-server fixture budget behaviour', () => {
     const { TimeoutManagerError } = workerInternals();
     const unboundURL = `http://${LOOPBACK}:${await getFreePort()}`;
     const child = spawnStubDevCommand(IMMEDIATELY_EXITING_DEV_COMMAND);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await once(child, 'exit');
 
     const driven = await driveWorkerFixture(async (_deps, use) => {
       await waitForHttpReady(unboundURL, GENEROUS_READINESS_SHARE_MS, child);

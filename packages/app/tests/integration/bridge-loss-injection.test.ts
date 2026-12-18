@@ -163,7 +163,7 @@ describe('H3 paired-intake loss injection through public paths', () => {
     await vi.waitFor(() => {
       expect(readFileSync(filePath, 'utf-8')).toContain('Step one bod');
     });
-    await new Promise((r) => setTimeout(r, 1_000));
+    await server.settleLocalFiles();
 
     const state = getServerState(server, documentPath);
     const doc = server.hocuspocus.documents.get(documentPath) as unknown as Y.Doc;

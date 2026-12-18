@@ -74,7 +74,10 @@ describe('ProviderPool replay-buffer discard reaches the durable mirror', () => 
     if (!reopened) throw new Error('expected reopened entry');
     reopened.observerCleanup = () => {};
     reopened.provider.emit('synced', { state: true });
-    await wait(120);
+    await vi.waitFor(
+      () => expect(reopened.provider.document.getText('source').toString()).toBe(marker),
+      { timeout: 2_000 },
+    );
     expect(reopened.provider.document.getText('source').toString()).toBe(marker);
   });
 

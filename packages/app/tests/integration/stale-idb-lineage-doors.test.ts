@@ -144,7 +144,7 @@ describe('client-persisted state meets a re-seeded doc lineage (deferred-attach 
     expect(clientYtext()).toBe(FIXTURE_V2);
     expect(countOccurrences(serverYtext(), 'LINEAGE-ALPHA')).toBe(1);
 
-    await wait(1500);
+    await server.settleLocalFiles();
     const diskContent = readFileSync(filePath, 'utf-8');
     expect(countOccurrences(diskContent, 'LINEAGE-ALPHA')).toBe(1);
     expect(countOccurrences(diskContent, 'LINEAGE-V1-ONLY')).toBe(0);
@@ -220,7 +220,7 @@ describe('client-persisted state meets a re-seeded doc lineage (fresh-pool rejoi
     expect(clientYtext()).toBe(FIXTURE_V2);
     expect(countOccurrences(serverYtext(), 'LINEAGE-ALPHA')).toBe(1);
 
-    await wait(1500);
+    await server.settleLocalFiles();
     const diskContent = readFileSync(filePath, 'utf-8');
     expect(countOccurrences(diskContent, 'LINEAGE-ALPHA')).toBe(1);
     expect(countOccurrences(diskContent, 'LINEAGE-V1-ONLY')).toBe(0);

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Worker } from 'node:worker_threads';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   boundStallFrames,
   classifyPreviousLiveness,
@@ -985,7 +985,7 @@ describe('the worker witness', () => {
     blockMainThreadFor(1_500);
     markBlock('second-end');
     const second = await pollFor(() => capturedStall(watchdog, first.stallStartedAt));
-    await delay(100);
+    await vi.waitFor(() => expect(warnings).toHaveLength(2), { timeout: 10_000 });
 
     expect(second?.outcome).toBe('captured');
     expect(warnings.map((w) => w.event)).toEqual([

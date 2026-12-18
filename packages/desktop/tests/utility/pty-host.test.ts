@@ -162,10 +162,11 @@ interface Harness {
 const handles: PtyHostHandle[] = [];
 afterEach(() => {
   for (const handle of handles.splice(0)) handle.killActive();
+  vi.useRealTimers();
 });
 
 function makeHarness(opts?: {
-  pty?: FakePty;
+  pty?: PtyProcessLike;
   spawn?: SpawnPty;
   env?: Record<string, string | undefined>;
   platform?: NodeJS.Platform;
@@ -572,34 +573,39 @@ describe('setupPtyHost — streaming', () => {
     expect(pty.killCount).toBe(1);
   });
 
-  test('escalates a hung kill to SIGKILL when onExit never fires', async () => {
+  test('escalates a hung kill to SIGKILL when onExit never fires', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const pty = makeFakePty();
     const h = makeHarness({ pty });
     h.fire(CREATE());
     h.fire({ type: 'kill', ptyId: 'p1' });
     expect(pty.killCount).toBe(1);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    vi.advanceTimersByTime(249);
+    expect(pty.killCount).toBe(1);
+    vi.advanceTimersByTime(1);
     expect(pty.killCount).toBe(2);
     expect(pty.killSignals).toEqual([undefined, 'SIGKILL']);
   });
 
-  test('cancels SIGKILL escalate after onExit', async () => {
+  test('cancels SIGKILL escalate after onExit', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const pty = makeFakePty();
     const h = makeHarness({ pty });
     h.fire(CREATE());
     h.fire({ type: 'kill', ptyId: 'p1' });
     pty.emitExit({ exitCode: 0 });
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    vi.advanceTimersByTime(300);
     expect(pty.killCount).toBe(1);
   });
 
-  test('does not escalate SIGKILL after killActiveSessions', async () => {
+  test('does not escalate SIGKILL after killActiveSessions', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const pty = makeFakePty();
     const h = makeHarness({ pty });
     h.fire(CREATE());
     h.handle.killActive();
     expect(pty.killCount).toBe(1);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    vi.advanceTimersByTime(300);
     expect(pty.killCount).toBe(1);
   });
 
@@ -1890,10 +1896,6 @@ describe('setupPtyHost — containment (AC5: host survives a PTY failure)', () =
 });
 
 describe('setupPtyHost — Windows kill', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   function windowsHarness(pty: WindowsPty): Harness {
     return makeHarness({
       pty,
@@ -2208,7 +2210,8 @@ describe('setupPtyHost — concurrent sessions', () => {
     expect(exitCodes).toEqual([0]);
   });
 
-  test('shutdown exits on the host-local deadline when a deferred Windows kill never exits', async () => {
+  test('shutdown exits on the host-local deadline when a deferred Windows kill never exits', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const pty = makeFakePty();
     const exitCodes: number[] = [];
     const warnings: Record<string, unknown>[] = [];
@@ -2221,7 +2224,9 @@ describe('setupPtyHost — concurrent sessions', () => {
     h.fire(CREATE());
 
     h.fireRaw({ type: 'shutdown' });
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    vi.advanceTimersByTime(0);
+    expect(exitCodes).toEqual([]);
+    vi.advanceTimersByTime(1);
 
     expect(pty.killCount).toBe(1);
     expect(exitCodes).toEqual([0]);

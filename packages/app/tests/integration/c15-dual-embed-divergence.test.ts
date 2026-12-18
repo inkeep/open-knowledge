@@ -6,8 +6,10 @@ import {
   agentWriteMd,
   assertAllConverged,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClients,
   createTestServer,
+  getServerState,
   pollUntil,
   type TestClient,
   type TestServer,
@@ -83,7 +85,7 @@ async function awaitAllContain(clients: TestClient[], markers: string[]): Promis
       await pollUntil(() => client.ytext.toString().includes(marker), 5000);
     }
   }
-  await wait(600);
+  for (const client of clients) await awaitConvergedServerText(server, client);
 }
 
 describe('C15: dual html-preview embeds under divergence', () => {
@@ -101,14 +103,19 @@ describe('C15: dual html-preview embeds under divergence', () => {
       clients[0].pauseSync();
       appendParagraph(clients[0], 'C15-WYSIWYG-A');
       appendParagraph(clients[1], 'C15-WYSIWYG-B');
-      await wait(300);
+      const edits = ['C15-WYSIWYG-A', 'C15-WYSIWYG-B'];
+      await pollUntil(
+        () => {
+          const text = getServerState(server, documentPath)?.ytext.toString() ?? '';
+          return edits.every((marker) => text.includes(marker));
+        },
+        5000,
+        50,
+        `the server to receive ${edits.join(', ')} in ${documentPath}`,
+      );
+
       clients[0].resumeSync();
-      await awaitAllContain(clients, [
-        'C15-FIRST-SCRIPT',
-        'C15-SECOND-SCRIPT',
-        'C15-WYSIWYG-A',
-        'C15-WYSIWYG-B',
-      ]);
+      await awaitAllContain(clients, ['C15-FIRST-SCRIPT', 'C15-SECOND-SCRIPT', ...edits]);
 
       const ytexts = clients.map((c) => c.ytext.toString());
       expect(ytexts[1]).toBe(ytexts[0]);

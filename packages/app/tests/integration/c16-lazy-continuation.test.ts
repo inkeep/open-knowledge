@@ -11,6 +11,7 @@ import * as Y from 'yjs';
 import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClients,
   createTestServer,
   pollUntil,
@@ -77,7 +78,7 @@ describe('C16: lazy-continuation docs across clients', () => {
         clients[0].ytext.insert(0, LAZY_SOURCE);
       });
       await pollUntil(() => clients[1].ytext.toString().includes('Body text stays.'), 5000);
-      await wait(500);
+      for (const c of clients) await awaitConvergedServerText(server, c);
 
       const events = await captureDocEvents(
         clients[0].documentPath,
@@ -119,7 +120,7 @@ describe('C16: lazy-continuation docs across clients', () => {
         () => serializeFragment(clients[0].fragment).includes('Settled paragraph.'),
         5000,
       );
-      await wait(500);
+      await awaitConvergedServerText(server, clients[0]);
 
       const onesidedPairedOrigin = { context: { paired: true } };
       expect(() => {

@@ -70,11 +70,9 @@ describe('redo at the bridge rung on an unregistered-component doc', () => {
           position: 'append',
         }),
       ).toBe(session);
-      await wait(600);
       expect(ytext.toString()).toContain('REDO-CHAR-EDIT');
 
       await agentUndo(server, { documentPath, sessionId: session });
-      await wait(400);
       const afterUndo = ytext.toString();
       expect(afterUndo).not.toContain('REDO-CHAR-EDIT');
       expect(normalizeBridge(afterUndo)).toBe(normalizeBridge(preEdit));

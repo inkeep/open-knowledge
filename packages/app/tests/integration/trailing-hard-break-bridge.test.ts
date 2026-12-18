@@ -1,6 +1,7 @@
 import { updateYFragment } from '@tiptap/y-tiptap';
 import { afterEach, describe, expect, test } from 'vitest';
 import {
+  awaitConvergedServerText,
   awaitDocQuiescence,
   createTestClient,
   createTestServer,
@@ -22,7 +23,7 @@ describe('trailing hardBreak bridge convergence', () => {
     const documentPath = `trailing-hardbreak-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, documentPath);
     try {
-      await wait(300);
+      await awaitConvergedServerText(server, client);
 
       const pmDoc = schema.nodeFromJSON({
         type: 'doc',
@@ -66,7 +67,7 @@ describe('trailing hardBreak bridge convergence', () => {
         });
       });
       await awaitDocQuiescence(client.doc);
-      await wait(500);
+      await awaitConvergedServerText(server, client);
       const ytext2 = client.ytext.toString();
       expect(ytext2).not.toContain('\\');
       expect(ytext2).toBe('hello there<br />\n');
@@ -81,7 +82,7 @@ describe('trailing hardBreak bridge convergence', () => {
     const documentPath = `midline-hardbreak-${crypto.randomUUID()}.md`;
     const client = await createTestClient(server.port, documentPath);
     try {
-      await wait(300);
+      await awaitConvergedServerText(server, client);
       const pmDoc = schema.nodeFromJSON({
         type: 'doc',
         content: [
