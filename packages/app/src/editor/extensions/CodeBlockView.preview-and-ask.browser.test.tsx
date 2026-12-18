@@ -94,6 +94,7 @@ describe('HTML preview links', () => {
     if (!(bar instanceof HTMLElement)) throw new Error('Expected link bar');
     expect(bar.textContent).toContain('docs.example');
     expect(bar.textContent).not.toContain('trusted.test');
+    await expect.poll(() => frame.tabIndex, { timeout: 5_000 }).toBe(0);
     expect(document.activeElement).toBe(frame);
     const button = within(bar).getByRole('button', { name: 'Open' });
     bar.scrollIntoView({ block: 'center' });
@@ -202,6 +203,7 @@ describe('HTML preview links', () => {
     );
     const { container } = await preview(`https://example.org/${'a'.repeat(4096)}`);
     const open = await within(container).findByRole('button', { name: 'Open' });
+    open.scrollIntoView({ block: 'center' });
     const ready = () => open.getAttribute('aria-disabled');
     await expect.poll(ready, { timeout: 5000 }).toBe('false');
     try {
@@ -224,6 +226,7 @@ describe('HTML preview links', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const { container } = await preview('https://example.org/');
     const button = await within(container).findByRole('button', { name: 'Open' });
+    button.scrollIntoView({ block: 'center' });
     await expect.poll(() => button.getAttribute('aria-disabled'), { timeout: 5_000 }).toBe('false');
     fireEvent.keyDown(button, { key: ' ' });
     const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
