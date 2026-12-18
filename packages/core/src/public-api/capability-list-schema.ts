@@ -101,10 +101,39 @@ export function capabilityObjectMeta<Action extends string>(
   };
 }
 
+const NOT_REPORTED = 'not_reported';
+
+const NOT_REPORTED_DECISION = { allowed: false, reasons: [NOT_REPORTED] } as const;
+
+const unreportedDecisions = new WeakMap<object, Readonly<Record<string, unknown>>>();
+
+export function unreportedCapabilityDecisions(
+  schema: z.ZodType,
+): Readonly<Record<string, unknown>> | undefined {
+  return unreportedDecisions.get(schema._zod.def);
+}
+
+function readingUnreported<const S extends z.ZodType>(
+  schema: S,
+  decisions: Readonly<Record<string, unknown>>,
+): S {
+  unreportedDecisions.set(schema._zod.def, decisions);
+  return schema;
+}
+
+function refusedEach<Action extends string>(
+  actions: Readonly<Record<Action, string>>,
+): Record<string, unknown> {
+  return Object.fromEntries(Object.keys(actions).map((action) => [action, NOT_REPORTED_DECISION]));
+}
+
 export function capabilityObjectSchema<const Action extends string>(
   options: CapabilityObjectOptions<Action>,
 ) {
-  return z.looseObject(capabilityObjectShape(options)).meta(capabilityObjectMeta(options));
+  return readingUnreported(
+    z.looseObject(capabilityObjectShape(options)).meta(capabilityObjectMeta(options)),
+    refusedEach(options.actions),
+  );
 }
 
 export function capabilityObjectSchemaWith<
@@ -115,6 +144,7 @@ export function capabilityObjectSchemaWith<
   options: CapabilityObjectOptions<Action> & {
     readonly extended: Extended;
     readonly fields: Extra;
+    readonly refused: z.output<z.ZodObject<Extra>>;
     readonly agrees: {
       readonly check: (
         entry: { readonly allowed: boolean } & z.output<z.ZodObject<Extra>>,
@@ -138,10 +168,16 @@ export function capabilityObjectSchemaWith<
       { error: options.agrees.message },
     )
     .describe(actionDescription(options, options.extended));
-  return z
-    .looseObject({
-      ...capabilityObjectShape(options),
-      ...({ [options.extended]: entry } as { [A in Extended]: typeof entry }),
-    })
-    .meta(capabilityObjectMeta(options));
+  return readingUnreported(
+    z
+      .looseObject({
+        ...capabilityObjectShape(options),
+        ...({ [options.extended]: entry } as { [A in Extended]: typeof entry }),
+      })
+      .meta(capabilityObjectMeta(options)),
+    {
+      ...refusedEach(options.actions),
+      [options.extended]: { ...NOT_REPORTED_DECISION, ...options.refused },
+    },
+  );
 }

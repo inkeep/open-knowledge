@@ -81,6 +81,7 @@ const HEALTHY: SyncFacts = {
   recoveryFailed: false,
   problems: [],
   account: null,
+  accessPaused: false,
 };
 
 const pools = new Set<ProviderPool>();

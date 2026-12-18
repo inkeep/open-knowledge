@@ -2121,9 +2121,6 @@ msgstr "তাদের মুছে ফেলা গ্রহণ করুন"
 msgid "Access changes in it are still being applied, so it can't be deleted right now. Try again in a few minutes."
 msgstr "এতে অ্যাক্সেসের পরিবর্তন এখনও প্রয়োগ হচ্ছে, তাই এখন এটি মুছে ফেলা যাবে না। কয়েক মিনিট পরে আবার চেষ্টা করুন।"
 
-msgid "Access could not be checked. You can keep working."
-msgstr "অ্যাক্সেস যাচাই করা যায়নি। আপনি কাজ চালিয়ে যেতে পারেন।"
-
 msgid "Access to {0}"
 msgstr "{0}-এ অ্যাক্সেস"
 
@@ -4475,6 +4472,9 @@ msgstr "এই ব্রেইনটি কে খুলতে পারে ত�
 
 msgid "Couldn't check who's already invited."
 msgstr "কারা ইতিমধ্যে আমন্ত্রিত তা যাচাই করা যায়নি।"
+
+msgid "Couldn't check your access to this brain, so new edits haven't reached the cloud. They are kept on this device."
+msgstr "এই ব্রেইনে আপনার অ্যাক্সেস যাচাই করা যায়নি, তাই নতুন সম্পাদনাগুলো ক্লাউডে পৌঁছায়নি। এগুলো এই ডিভাইসে রাখা আছে।"
 
 msgid "Couldn't check your payment."
 msgstr "আপনার পেমেন্ট যাচাই করা যায়নি।"
@@ -14163,6 +14163,9 @@ msgstr "সিঙ্ক থেমে আছে। এই ব্রেইন ক�
 
 msgid "Sync keeps trying on its own and catches up when the cloud answers."
 msgstr "সিঙ্ক নিজে থেকেই চেষ্টা চালিয়ে যাবে এবং ক্লাউড সাড়া দিলে হালনাগাদ হয়ে যাবে।"
+
+msgid "Sync paused"
+msgstr "সিঙ্ক থেমে আছে"
 
 msgid "Sync paused because {path} became a link. Nothing syncs in either direction until you decide."
 msgstr "সিঙ্ক থেমে গেছে, কারণ {path} একটি লিংকে পরিণত হয়েছে। আপনি সিদ্ধান্ত না নেওয়া পর্যন্ত কোনো দিকেই কিছু সিঙ্ক হয় না।"

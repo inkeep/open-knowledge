@@ -28,6 +28,7 @@ const HEALTHY: SyncFacts = {
   recoveryFailed: false,
   problems: [],
   account: null,
+  accessPaused: false,
 };
 
 const START = 1_000_000;
@@ -1144,5 +1145,71 @@ describe('wake times', () => {
     expect(dot.wakeAt).not.toBeNull();
     dot.advance(SYNC_SUCCESS_SHOWN_MS);
     expect(dot.wakeAt).toBeNull();
+  });
+});
+
+describe('sync paused because access could not be checked', () => {
+  test('shows gray at once, even with nothing waiting, and raises no toast', () => {
+    const dot = rig({ accessPaused: true });
+    expect(dot.status).toEqual({ kind: 'access-paused', pages: [] });
+    expect(syncStatusTone('access-paused')).toBe('gray');
+    expect(syncAlerts(dot.issues, null)).toEqual([]);
+  });
+
+  test('turns into a red unsaved warning once an edit has waited past the stuck limit', () => {
+    const dot = rig({ accessPaused: true });
+    dot.set({ pending: ['roadmap'] });
+    expect(dot.status).toEqual({ kind: 'access-paused', pages: ['roadmap'] });
+    dot.advance(SAVE_STUCK_AFTER_MS);
+    expect(dot.status).toEqual({ kind: 'access-paused-unsaved', pages: ['roadmap'] });
+    expect(syncStatusTone('access-paused-unsaved')).toBe('red');
+  });
+
+  test('replaces the ordinary stuck warning, whose retry cannot release the pause', () => {
+    const dot = rig({ pending: ['roadmap'] });
+    dot.advance(SAVE_STUCK_AFTER_MS);
+    expect(dot.status).toEqual(STUCK_ROADMAP);
+    dot.set({ accessPaused: true });
+    expect(dot.status).toEqual({ kind: 'access-paused-unsaved', pages: ['roadmap'] });
+  });
+
+  test('raises the unsaved warning even when the brain never connected', () => {
+    const dot = rig({ accessPaused: true, connection: 'connecting' });
+    dot.set({ pending: ['roadmap'] });
+    expect(dot.wakeAt).toBe(START + SAVE_STUCK_AFTER_MS);
+    dot.advance(SAVE_STUCK_AFTER_MS);
+    expect(dot.status).toEqual({ kind: 'access-paused-unsaved', pages: ['roadmap'] });
+  });
+
+  test('does not warn about an edit discarded before its page leaves the waiting list', () => {
+    const dot = rig({ accessPaused: true });
+    dot.set({ pending: ['roadmap'] });
+    dot.advance(SAVE_STUCK_AFTER_MS - 1);
+    dot.discard('roadmap');
+    dot.advance(1);
+    expect(dot.status).toMatchObject({ kind: 'access-paused' });
+  });
+
+  test('confirms with All edits saved once the edits it warned about are saved', () => {
+    const dot = rig({ accessPaused: true });
+    dot.set({ pending: ['roadmap'] });
+    dot.advance(SAVE_STUCK_AFTER_MS);
+    expect(dot.status).toEqual({ kind: 'access-paused-unsaved', pages: ['roadmap'] });
+    dot.set({ accessPaused: false });
+    dot.commit('roadmap');
+    dot.set({ pending: [] });
+    expect(dot.status).toEqual({ kind: 'fixed' });
+  });
+
+  test('clears when the check answers', () => {
+    const dot = rig({ accessPaused: true });
+    dot.set({ accessPaused: false });
+    expect(dot.status).toEqual({ kind: 'hidden' });
+  });
+
+  test('leaves a signed-out account to its own notice', () => {
+    expect(rig({ accessPaused: true, account: 'signed-out' }).status).not.toMatchObject({
+      kind: 'access-paused',
+    });
   });
 });

@@ -19,7 +19,7 @@ import {
   settleBannerToasts,
 } from '@/components/header-banner-toast.test-helper';
 import { createClientPersistence } from '@/editor/client-persistence';
-import { brainAdmissionAllowed, registerBrainAccessRecheck } from '@/lib/brain-admission';
+import { brainAdmissionAllowed } from '@/lib/brain-admission';
 import {
   bindBrowserBrainPrincipal,
   getBrowserBrainAccess,
@@ -291,7 +291,7 @@ test('saves exact document and comment bytes before leaving a revoked brain', as
 });
 
 test.each([member, file])(
-  'keeps a shown $kind view and its connections through an unavailable recheck',
+  'keeps a shown $kind view and its connections through an unavailable recheck without a notice',
   async (access) => {
     const save = vi.fn(async () => {});
     cleanup.push(registerBrainSessionRecovery({ save, resume: () => {} }));
@@ -301,7 +301,8 @@ test.each([member, file])(
     await screen.findByText(label);
     const permissions = getBrowserBrainAccess();
     view.rerender(<App access={{ kind: 'unavailable' }} />);
-    await screen.findByText('Access could not be checked. You can keep working.');
+    await settleBannerToasts();
+    expect(screen.getByRole('region', { name: 'Notifications' }).textContent).toBe('');
     expect(screen.getByText(label)).toBeTruthy();
     expect(mounts).toHaveLength(1);
     expect(brainAdmissionAllowed()).toBe(true);
@@ -349,7 +350,6 @@ test.each(['unavailable', 'offline'] as const)(
     await screen.findByText(kind);
     await settleBannerToasts();
     expect(screen.queryByText('Editor')).toBeNull();
-    expect(screen.queryByText('Access could not be checked. You can keep working.')).toBeNull();
   },
 );
 test('mixed-role brain switches and principal changes are fresh entries', async () => {
@@ -407,32 +407,6 @@ test('offline entry preserves the cached Editor capabilities after bootstrap bin
   expect(getBrowserBrainAccess()).toEqual({ canEdit: true, canComment: true });
 });
 
-test('retry announces through a mounted status region, stays pending, and returns focus to surviving content', async () => {
-  const completed = Promise.withResolvers<void>();
-  cleanup.push(registerBrainAccessRecheck(() => completed.promise));
-  const view = renderWithI18n(<App access={member} />);
-  cleanup.push(() => view.unmount());
-  await screen.findByText('Editor');
-  const status = screen.getByRole('region', { name: 'Notifications' });
-  expect(status).toHaveAttribute('aria-live', 'polite');
-  expect(status?.textContent).toBe('');
-  view.rerender(<App access={{ kind: 'unavailable' }} />);
-  await screen.findByText('Access could not be checked. You can keep working.');
-  expect(status?.isConnected).toBe(true);
-  expect(status?.textContent).toContain('Access could not be checked');
-  const retry = screen.getByRole('button', { name: 'Try again' });
-  await userEvent.click(retry);
-  await waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('true'));
-  expect(retry.hasAttribute('disabled')).toBe(true);
-  view.rerender(<App access={member} />);
-  await act(async () => completed.resolve());
-  await waitFor(() =>
-    expect(document.activeElement?.contains(screen.getByText('Editor'))).toBe(true),
-  );
-  expect(document.activeElement).not.toBe(document.body);
-  await waitFor(() => expect(status?.textContent).toBe(''));
-});
-
 test('a fresh principal cannot retain the previous principal in the same brain', async () => {
   const view = renderWithI18n(<App access={member} />);
   cleanup.push(() => view.unmount());
@@ -458,8 +432,7 @@ test.each(['unavailable', 'offline'] as const)(
     cleanup.push(() => view.unmount());
     await screen.findByText('saved');
     view.rerender(<App access={{ kind }} />);
-    if (kind === 'unavailable')
-      await screen.findByText('Access could not be checked. You can keep working.');
+    await settleBannerToasts();
     expect(screen.getByText('saved')).toBeTruthy();
     expect(mounts).toHaveLength(1);
     expect(save).not.toHaveBeenCalled();

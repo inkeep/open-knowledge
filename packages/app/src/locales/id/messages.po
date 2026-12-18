@@ -2121,9 +2121,6 @@ msgstr "Terima penghapusan mereka"
 msgid "Access changes in it are still being applied, so it can't be deleted right now. Try again in a few minutes."
 msgstr "Perubahan akses di dalamnya masih diterapkan, jadi belum bisa dihapus sekarang. Coba lagi dalam beberapa menit."
 
-msgid "Access could not be checked. You can keep working."
-msgstr "Akses tidak dapat diperiksa. Anda dapat terus bekerja."
-
 msgid "Access to {0}"
 msgstr "Akses ke {0}"
 
@@ -4475,6 +4472,9 @@ msgstr "Tidak dapat memeriksa siapa yang dapat membuka otak ini."
 
 msgid "Couldn't check who's already invited."
 msgstr "Tidak dapat memeriksa siapa yang sudah diundang."
+
+msgid "Couldn't check your access to this brain, so new edits haven't reached the cloud. They are kept on this device."
+msgstr "Akses Anda ke otak ini tidak dapat diperiksa, jadi perubahan baru belum sampai ke cloud. Perubahan disimpan di perangkat ini."
 
 msgid "Couldn't check your payment."
 msgstr "Tidak dapat memeriksa pembayaran Anda."
@@ -14163,6 +14163,9 @@ msgstr "Sinkronisasi dijeda. Catatan otak ini tentang cabang sumber sinkronisasi
 
 msgid "Sync keeps trying on its own and catches up when the cloud answers."
 msgstr "Sinkronisasi terus mencoba secara otomatis dan akan selesai saat cloud merespons."
+
+msgid "Sync paused"
+msgstr "Sinkronisasi dijeda"
 
 msgid "Sync paused because {path} became a link. Nothing syncs in either direction until you decide."
 msgstr "Sinkronisasi dijeda karena {path} menjadi tautan. Tidak ada yang disinkronkan ke arah mana pun sampai Anda memutuskan."

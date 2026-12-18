@@ -2121,9 +2121,6 @@ msgstr "Aceptar su eliminación"
 msgid "Access changes in it are still being applied, so it can't be deleted right now. Try again in a few minutes."
 msgstr "Todavía se están aplicando cambios de acceso en él, así que no se puede eliminar ahora. Vuelve a intentarlo en unos minutos."
 
-msgid "Access could not be checked. You can keep working."
-msgstr "No se pudo comprobar el acceso. Puedes seguir trabajando."
-
 msgid "Access to {0}"
 msgstr "Acceso a {0}"
 
@@ -4475,6 +4472,9 @@ msgstr "No se pudo comprobar quién puede abrir este cerebro."
 
 msgid "Couldn't check who's already invited."
 msgstr "No se pudo comprobar quién ya tiene una invitación."
+
+msgid "Couldn't check your access to this brain, so new edits haven't reached the cloud. They are kept on this device."
+msgstr "No se pudo comprobar tu acceso a este cerebro, así que los cambios nuevos no han llegado a la nube. Se guardan en este dispositivo."
 
 msgid "Couldn't check your payment."
 msgstr "No se pudo comprobar tu pago."
@@ -14163,6 +14163,9 @@ msgstr "La sincronización está en pausa. No se puede leer el registro de la ra
 
 msgid "Sync keeps trying on its own and catches up when the cloud answers."
 msgstr "La sincronización sigue intentándolo automáticamente y se pondrá al día cuando la nube responda."
+
+msgid "Sync paused"
+msgstr "Sincronización en pausa"
 
 msgid "Sync paused because {path} became a link. Nothing syncs in either direction until you decide."
 msgstr "La sincronización se pausó porque {path} se convirtió en un enlace. No se sincroniza nada en ningún sentido hasta que decidas."

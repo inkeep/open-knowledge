@@ -2121,9 +2121,6 @@ msgstr "ان کا حذف قبول کریں"
 msgid "Access changes in it are still being applied, so it can't be deleted right now. Try again in a few minutes."
 msgstr "اس میں رسائی کی تبدیلیاں ابھی لاگو ہو رہی ہیں، اس لیے اسے ابھی حذف نہیں کیا جا سکتا۔ چند منٹ بعد دوبارہ کوشش کریں۔"
 
-msgid "Access could not be checked. You can keep working."
-msgstr "رسائی کی جانچ نہیں ہو سکی۔ آپ کام جاری رکھ سکتے ہیں۔"
-
 msgid "Access to {0}"
 msgstr "{0} تک رسائی"
 
@@ -4475,6 +4472,9 @@ msgstr "یہ جانچا نہیں جا سکا کہ یہ دماغ کون کھول 
 
 msgid "Couldn't check who's already invited."
 msgstr "یہ جانچا نہیں جا سکا کہ کون پہلے سے مدعو ہے۔"
+
+msgid "Couldn't check your access to this brain, so new edits haven't reached the cloud. They are kept on this device."
+msgstr "اس دماغ تک آپ کی رسائی کی جانچ نہیں ہو سکی، اس لیے نئی ترامیم کلاؤڈ تک نہیں پہنچیں۔ یہ اس ڈیوائس پر رکھی گئی ہیں۔"
 
 msgid "Couldn't check your payment."
 msgstr "آپ کی ادائیگی کی جانچ نہیں ہو سکی۔"
@@ -14163,6 +14163,9 @@ msgstr "مطابقت پذیری رکی ہوئی ہے۔ یہ دماغ کس برا
 
 msgid "Sync keeps trying on its own and catches up when the cloud answers."
 msgstr "مطابقت پذیری خود بخود کوشش جاری رکھے گی اور کلاؤڈ کے جواب دینے پر مکمل ہو جائے گی۔"
+
+msgid "Sync paused"
+msgstr "مطابقت پذیری رکی ہوئی ہے"
 
 msgid "Sync paused because {path} became a link. Nothing syncs in either direction until you decide."
 msgstr "مطابقت پذیری رک گئی ہے کیونکہ {path} ایک لنک بن گیا۔ آپ کے فیصلے تک کسی بھی سمت میں کچھ مطابقت پذیر نہیں ہوتا۔"

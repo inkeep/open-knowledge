@@ -2121,9 +2121,6 @@ msgstr "Accept their deletion"
 msgid "Access changes in it are still being applied, so it can't be deleted right now. Try again in a few minutes."
 msgstr "Access changes in it are still being applied, so it can't be deleted right now. Try again in a few minutes."
 
-msgid "Access could not be checked. You can keep working."
-msgstr "Access could not be checked. You can keep working."
-
 msgid "Access to {0}"
 msgstr "Access to {0}"
 
@@ -4475,6 +4472,9 @@ msgstr "Couldn't check who can open this brain."
 
 msgid "Couldn't check who's already invited."
 msgstr "Couldn't check who's already invited."
+
+msgid "Couldn't check your access to this brain, so new edits haven't reached the cloud. They are kept on this device."
+msgstr "Couldn't check your access to this brain, so new edits haven't reached the cloud. They are kept on this device."
 
 msgid "Couldn't check your payment."
 msgstr "Couldn't check your payment."
@@ -14163,6 +14163,9 @@ msgstr "Sync is paused. This brain's record of which branch it syncs from can't 
 
 msgid "Sync keeps trying on its own and catches up when the cloud answers."
 msgstr "Sync keeps trying on its own and catches up when the cloud answers."
+
+msgid "Sync paused"
+msgstr "Sync paused"
 
 msgid "Sync paused because {path} became a link. Nothing syncs in either direction until you decide."
 msgstr "Sync paused because {path} became a link. Nothing syncs in either direction until you decide."

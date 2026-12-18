@@ -28,6 +28,8 @@ import {
   createLocalEndpointStandIn,
   type LocalEndpointStandIn,
 } from './data/clients/local-endpoint-stand-in.test-helper';
+import { warnUnreadablePublicApiResponse } from './public-api-failure';
+import { recheckReleaseFloorAfterUnreadableAnswer } from './release-floor-recheck';
 import { setBrainRuntime } from './runtime-profile';
 import { useCollabUrl } from './use-collab-url';
 
@@ -313,4 +315,24 @@ test('Desktop cloud below its cloud release floor requires the update and still 
   });
   expect(fetchConfig).toHaveBeenCalledTimes(2);
   await vi.waitFor(() => expect(result.current.collabUrl).toBe(CLOUD_COLLAB_URL));
+});
+
+test('Desktop checks its release floor once at a time when a brain access answer is unreadable, and not for other unreadable answers', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const { endpoint } = desktopWindow('1.0.0-beta.10');
+  const answered = Promise.withResolvers<void>();
+  let floorReads = 0;
+  endpoint.answerLocal('cloudRelease.get', async () => {
+    floorReads += 1;
+    await answered.promise;
+    return { kind: 'outdated', appVersion: '1.0.0-beta.10', minAppVersion: '1.0.0-beta.11' };
+  });
+  warnUnreadablePublicApiResponse('document-versions', 'brains.documents.versions', null, []);
+  expect(floorReads).toBe(0);
+  const first = recheckReleaseFloorAfterUnreadableAnswer();
+  const second = recheckReleaseFloorAfterUnreadableAnswer();
+  answered.resolve();
+  await Promise.all([first, second]);
+  expect(isAppUpdateRequired()).toBe(true);
+  expect(floorReads).toBe(1);
 });

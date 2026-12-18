@@ -41,9 +41,9 @@ import { publicApiFetch, takeBrainRequestScope } from '@/lib/public-api-client';
 import { readSavedPageList } from '@/lib/saved-page-list';
 import {
   type AccessRead,
+  accessFailure,
   type BrainAccessClassification,
   type BrainMembership,
-  brainAccessFailure,
   describeAccessFailure,
   pendingBrainAccess,
   readBrainAccess,
@@ -500,7 +500,7 @@ async function checkEntryOnce(
         after: 'failed-read',
         ...describeAccessFailure(error, read),
       });
-    return { kind: brainAccessFailure(error, read) };
+    return accessFailure(error, read);
   }
 }
 
@@ -561,7 +561,7 @@ export async function checkBrainEntry(entry: BrainEntry): Promise<BrainEntryChec
     if (signal.aborted) return NO_ENTRY_CHECK;
     const saved = drawing ? savedBrainAt(brainPath) : null;
     if (saved !== null && (await Promise.race([checking, Promise.resolve(null)])) === null) {
-      noteBrainAccessChecked(brainPath, false);
+      noteBrainAccessChecked(brainPath, 'awaiting');
       return { access: saved, answered: parked.answered };
     }
   }
@@ -572,7 +572,15 @@ export async function checkBrainEntry(entry: BrainEntry): Promise<BrainEntryChec
     signal.removeEventListener('abort', onAbort),
   );
   if (access === null || signal.aborted) return NO_ENTRY_CHECK;
-  noteBrainAccessChecked(brainPath, accessPresentation(access).answer === 'definitive');
+  noteBrainAccessChecked(
+    brainPath,
+    accessPresentation(access).answer === 'definitive'
+      ? 'confirmed'
+      : access.kind === 'unavailable'
+        ? 'failed'
+        : 'awaiting',
+    access.kind === 'unavailable' ? access.retry : undefined,
+  );
   if (access.kind === 'none' || access.kind === 'file') forgetRouteBrain(brainPath);
   if (access.kind === 'signed-out') {
     if (getBrainScope().brainPath === brainPath && getBrowserBrainId() !== null)

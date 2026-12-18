@@ -2121,9 +2121,6 @@ msgstr "Akceptuj ich usunięcie"
 msgid "Access changes in it are still being applied, so it can't be deleted right now. Try again in a few minutes."
 msgstr "Zmiany dostępu w nim są jeszcze wprowadzane, więc nie można go teraz usunąć. Spróbuj ponownie za kilka minut."
 
-msgid "Access could not be checked. You can keep working."
-msgstr "Nie udało się sprawdzić dostępu. Możesz kontynuować pracę."
-
 msgid "Access to {0}"
 msgstr "Dostęp do {0}"
 
@@ -4475,6 +4472,9 @@ msgstr "Nie udało się sprawdzić, kto może otworzyć ten mózg."
 
 msgid "Couldn't check who's already invited."
 msgstr "Nie udało się sprawdzić, kto ma już zaproszenie."
+
+msgid "Couldn't check your access to this brain, so new edits haven't reached the cloud. They are kept on this device."
+msgstr "Nie udało się sprawdzić Twojego dostępu do tego mózgu, więc nowe zmiany nie trafiły do chmury. Są przechowywane na tym urządzeniu."
 
 msgid "Couldn't check your payment."
 msgstr "Nie udało się sprawdzić płatności."
@@ -14163,6 +14163,9 @@ msgstr "Synchronizacja jest wstrzymana. Nie można odczytać zapisu o tym, z kt�
 
 msgid "Sync keeps trying on its own and catches up when the cloud answers."
 msgstr "Synchronizacja ponawia próby automatycznie i nadrobi zaległości, gdy chmura odpowie."
+
+msgid "Sync paused"
+msgstr "Synchronizacja wstrzymana"
 
 msgid "Sync paused because {path} became a link. Nothing syncs in either direction until you decide."
 msgstr "Synchronizacja została wstrzymana, bo {path} stał się linkiem. Nic nie synchronizuje się w żadną stronę, dopóki nie zdecydujesz."

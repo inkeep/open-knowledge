@@ -20,6 +20,7 @@ import {
   subscribePageListRefreshes,
 } from '@/editor/page-list-cache';
 import { pushRoute } from '@/lib/app-route';
+import { resetAppUpdateRequiredForTests } from '@/lib/app-update-required';
 import { registerBrainSessionRecovery } from '@/lib/brain-session-ended';
 import { clients } from '@/lib/data/clients/installed-clients';
 import type { LocalEndpointStandIn } from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
@@ -27,6 +28,7 @@ import { queryClient } from '@/lib/data/query-client';
 import { SETTINGS_API_ACCOUNT } from '@/lib/data/settings-api.test-helper';
 import { answerAsAnEmptyCloudBrain } from '@/lib/desktop-cloud-host.test-helper';
 import { pageExtensionOf } from '@/lib/listed-entry';
+import { recheckReleaseFloorAfterUnreadableAnswer } from '@/lib/release-floor-recheck';
 import { documentItem, filesAnswer } from '@/test-utils/file-items.test-helper';
 import { withCleanup } from '../../../tests/with-cleanup.test-helper';
 import { takePlaceInNavigationOrder } from '../brain-switch';
@@ -241,6 +243,44 @@ test('when the Cloud cannot be reached the window says it could not open the bra
     .poll(() => window.bridge.requests.reports.at(-1))
     .toEqual({ view: { kind: 'signed-out-cloud-brain', brain: TEAM_PLANS }, toasts: null });
 });
+
+test.each(['main', 'note'] as const)(
+  'when the first brain read is unreadable and this build is under the release floor, a %s window offers the update once',
+  async (windowKind) => {
+    readsWithoutWaiting();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const verdict = Promise.withResolvers<void>();
+    const floorReads: string[] = [];
+    onTestFinished(async () => {
+      verdict.resolve();
+      if (floorReads.length > 0) await recheckReleaseFloorAfterUnreadableAnswer();
+      resetAppUpdateRequiredForTests();
+      warn.mockRestore();
+    });
+    const window = await openDesktopWindow({
+      windowKind,
+      startTarget: { kind: 'brain', brain: TEAM_PLANS },
+      prepare: (endpoint) => {
+        signedInThisComputer(endpoint);
+        frameReadsUnanswered(endpoint);
+        endpoint.answerCloud('brains.get', () => Response.json({ id: BRAIN_ID, createdAt: 42 }));
+        endpoint.answerLocal('cloudRelease.get', async () => {
+          floorReads.push('read');
+          await verdict.promise;
+          return { kind: 'outdated', appVersion: '1.0.0-beta.10', minAppVersion: '1.0.0-beta.11' };
+        });
+      },
+    });
+
+    await window.shownAt(AT_TEAM_PLANS);
+    await screen.findByRole('heading', { name: "Couldn't open this brain" });
+    expect(screen.queryByTestId('app-update-required-banner')).toBeNull();
+    await expect.poll(() => floorReads.length).toBeGreaterThan(0);
+    verdict.resolve();
+    const banner = await screen.findByTestId('app-update-required-banner');
+    expect(banner.textContent).toContain("This version can't save to the cloud anymore.");
+  },
+);
 
 test('when this computer cannot say who is signed in the window says the account could not be loaded, never that it is signed out', async () => {
   readsWithoutWaiting();

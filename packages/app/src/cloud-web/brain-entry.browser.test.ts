@@ -282,7 +282,7 @@ test('a brain access recheck never reuses a membership read that started before 
 test('an answer other than membership is read again on the next entry', async () => {
   const normal = answer;
   answer = (url) => (isBrainRead(url) ? new Response(null, { status: 503 }) : normal(url));
-  expect((await entry()).access).toEqual({ kind: 'unavailable' });
+  expect((await entry()).access).toMatchObject({ kind: 'unavailable' });
   answer = normal;
   requests = [];
   expect((await entry()).access).toMatchObject({ kind: 'member' });
@@ -330,7 +330,7 @@ test.each(['account', 'project', 'file'])(
         return new Response('Gateway refusal', { status: 401 });
       return normal(url);
     };
-    expect((await entry()).access).toEqual({ kind: 'unavailable' });
+    expect((await entry()).access).toMatchObject({ kind: 'unavailable' });
     answer = normal;
     expect((await entry()).access).toMatchObject({ kind: 'member' });
   },
@@ -354,7 +354,7 @@ test.each([200, 401])('an account change discards a delayed brain answer (%i)', 
   await vi.waitFor(() => expect(requests.some(({ url }) => isBrainRead(url))).toBe(true));
   reportPageAccountChanged('signed-in-account');
   delayed.resolve(status === 200 ? Response.json(editorBrain) : new Response(null, { status }));
-  expect((await pending).access).toEqual({ kind: 'unavailable' });
+  expect((await pending).access).toMatchObject({ kind: 'unavailable' });
 });
 test.each(['account', 'brain'] as const)(
   'switching from brain A to B to C ends on brain C when the shell shows B while C is still checked (%s read)',
@@ -420,7 +420,7 @@ test.each(['account', 'brain'] as const)(
 test('a page bound to another account does not request brain access and logs why', async () => {
   bindPageAccount('previous-account');
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  expect((await entry()).access).toEqual({ kind: 'unavailable' });
+  expect((await entry()).access).toMatchObject({ kind: 'unavailable' });
   expect(requests).toHaveLength(1);
   expect(warn).toHaveBeenCalledWith(
     '[brain-entry] access check interrupted',
@@ -435,7 +435,7 @@ test('a brain read that fails without a refusal logs which read failed and its s
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const normal = answer;
   answer = (url) => (isBrainRead(url) ? new Response(null, { status: 503 }) : normal(url));
-  expect((await entry()).access).toEqual({ kind: 'unavailable' });
+  expect((await entry()).access).toMatchObject({ kind: 'unavailable' });
   expect(structuredConsoleLines(warn)).toContainEqual(
     expect.objectContaining({ event: 'project-access-unavailable', read: 'project', status: 503 }),
   );
@@ -614,7 +614,7 @@ test('a brain opened before on this device is not drawn when the account read fa
   brainOpenedBefore();
   answer = (url) =>
     isAccountRead(url) ? new Response(null, { status: 503 }) : Response.json(editorBrain);
-  expect(await entry()).toEqual({ access: { kind: 'unavailable' }, answered: null });
+  expect(await entry()).toMatchObject({ access: { kind: 'unavailable' }, answered: null });
 });
 
 test('a brain opened before on this device is not drawn for a signed-out session, which goes to the account login', async () => {
@@ -703,7 +703,7 @@ test('a recheck of a brain drawn from saved data after its check failed checks a
     url.pathname === '/v1/me' ? Response.json(account) : new Response(null, { status: 503 });
   const drawn = await drawSavedBrain();
   await drawn.answered;
-  expect((await entry()).access).toEqual({ kind: 'unavailable' });
+  expect((await entry()).access).toMatchObject({ kind: 'unavailable' });
   answer = (url) => Response.json(url.pathname === '/v1/me' ? account : editorBrain);
   const answerReads = holdBrainReads();
   forgetBrainEntryAnswers();
@@ -951,7 +951,7 @@ test('a check before entry cancelled while its brain read is out leaves the reco
   cancel.abort();
   brainRead.release();
 
-  expect(await checked).toEqual({ kind: 'unavailable' });
+  expect(await checked).toMatchObject({ kind: 'unavailable' });
   expect(readPendingBrains(account.id)).toMatchObject([{ brainId: cloudBrainId, phase: 'ready' }]);
 });
 
@@ -964,7 +964,7 @@ test('a check before entry cancelled while its account read is out reads no brai
   cancel.abort();
   accountRead.release();
 
-  expect(await checked).toEqual({ kind: 'unavailable' });
+  expect(await checked).toMatchObject({ kind: 'unavailable' });
   expect(brainReads()).toBe(0);
 });
 

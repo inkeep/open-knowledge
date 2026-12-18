@@ -45,6 +45,7 @@ export interface SyncFacts {
   readonly recoveryFailed: boolean;
   readonly problems: readonly SyncProblem[];
   readonly account: SyncAccountProblem | null;
+  readonly accessPaused: boolean;
 }
 
 export type SyncAccountProblem = 'signed-out' | 'other-account';
@@ -73,6 +74,8 @@ export type SyncDotStatus =
   | { readonly kind: 'brain-ready' }
   | { readonly kind: 'fixed' }
   | { readonly kind: 'stuck'; readonly pages: readonly string[]; readonly unreadable: boolean }
+  | { readonly kind: 'access-paused'; readonly pages: readonly string[] }
+  | { readonly kind: 'access-paused-unsaved'; readonly pages: readonly string[] }
   | { readonly kind: 'server-stopped' }
   | { readonly kind: 'edits-kept'; readonly documentPaths: readonly string[] }
   | { readonly kind: 'recovery-failed' }
@@ -147,6 +150,8 @@ const RESOLVED_WITH_SUCCESS: Readonly<Record<SyncDotStatusKind, boolean>> = {
   'brain-ready': false,
   fixed: false,
   stuck: false,
+  'access-paused': false,
+  'access-paused-unsaved': false,
   'server-stopped': true,
   'update-required': false,
   'recovery-failed': false,
@@ -174,12 +179,14 @@ export function syncStatusTone(kind: SyncDotStatusKind): SyncTone {
     case 'setting-up':
     case 'moving-to-cloud':
     case 'restarting':
+    case 'access-paused':
       return 'gray';
     case 'back-online':
     case 'brain-ready':
     case 'fixed':
       return 'green';
     case 'stuck':
+    case 'access-paused-unsaved':
     case 'server-stopped':
     case 'update-required':
     case 'recovery-failed':
@@ -204,6 +211,7 @@ export function syncStatusToast(kind: SyncDotStatusKind): SyncToastDecision {
     case 'setting-up':
     case 'moving-to-cloud':
     case 'restarting':
+    case 'access-paused':
     case 'back-online':
     case 'brain-ready':
     case 'fixed':
@@ -215,6 +223,7 @@ export function syncStatusToast(kind: SyncDotStatusKind): SyncToastDecision {
       return 'non-dismissible';
     case 'recovery-failed':
     case 'stuck':
+    case 'access-paused-unsaved':
     case 'save-refused':
     case 'edits-kept':
     case 'create-failed':
@@ -336,6 +345,8 @@ export function syncStatusWakeAt(model: SyncDotModel): number | null {
     if (model.owed === null) candidates.push(oldest + SAVING_SLOW_AFTER_MS);
     candidates.push(oldest + SAVE_STUCK_AFTER_MS);
   }
+  const held = oldestHeldForAccess(model);
+  if (held !== null) candidates.push(held + SAVE_STUCK_AFTER_MS);
   const creating = oldestCreating(model);
   if (creating !== null) candidates.push(creating + SAVING_SLOW_AFTER_MS);
   const pending = candidates.filter((at) => at > model.settledAt);
@@ -446,6 +457,12 @@ function oldestUnconfirmed(model: SyncDotModel): number | null {
   return Math.max(first, model.connectedSince);
 }
 
+function oldestHeldForAccess(model: SyncDotModel): number | null {
+  if (!model.facts.accessPaused) return null;
+  const held = Array.from(model.waits.values()).filter((wait) => !wait.discarded);
+  return held.length === 0 ? null : Math.min(...held.map((wait) => wait.since));
+}
+
 function pagesLongestWaitingFirst(model: SyncDotModel): readonly string[] {
   return [...model.waits]
     .toSorted(([, first], [, second]) => first.since - second.since)
@@ -529,6 +546,13 @@ function connectionStatus(model: SyncDotModel, now: number): SyncDotStatus {
     };
   }
   const oldest = oldestUnconfirmed(model);
+  if (facts.accessPaused && facts.account === null) {
+    const pages = pagesLongestWaitingFirst(model);
+    const held = oldestHeldForAccess(model);
+    return held !== null && now - held >= SAVE_STUCK_AFTER_MS
+      ? { kind: 'access-paused-unsaved', pages }
+      : { kind: 'access-paused', pages };
+  }
   if (oldest !== null && now - oldest >= SAVE_STUCK_AFTER_MS && facts.account === null) {
     const pages = pagesLongestWaitingFirst(model);
     return {
@@ -578,6 +602,10 @@ function owedAfter(
     if (stuckPageSaved) return { kind: 'fixed' };
     return Array.from(previousWaits.values()).some((wait) => !wait.discarded) ? previous : owed;
   }
+  if (previous.kind === 'access-paused-unsaved' && syncStatusTone(next.kind) !== 'red')
+    return Array.from(previousWaits.values()).some((wait) => !wait.discarded)
+      ? { kind: 'stuck', pages: previous.pages, unreadable: false }
+      : owed;
   if (previous.kind === 'setting-up' && syncStatusTone(next.kind) !== 'red')
     return facts.setupFailed ? null : { kind: 'brain-ready' };
   return owed;

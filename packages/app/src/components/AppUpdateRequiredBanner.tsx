@@ -8,6 +8,7 @@ import type { ComponentProps } from 'react';
 import { HeaderBanner } from '@/components/HeaderBanner';
 import { NoticeActionControl } from '@/components/notice-card';
 import { Button, buttonVariants } from '@/components/ui/base-button';
+import { useAppUpdateRequired } from '@/lib/app-update-required';
 import { useUpdateChecksAvailable } from '@/lib/desktop-about-watch';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
 import { dispatchExternalLinkClick } from '@/lib/external-link';
@@ -115,4 +116,8 @@ export function AppUpdateRequiredBanner() {
       <AppUpdateRequiredMessage desktop={bridge !== undefined} />
     </HeaderBanner>
   );
+}
+
+export function AppUpdateRequiredBannerWhenRequired() {
+  return useAppUpdateRequired() ? <AppUpdateRequiredBanner /> : null;
 }

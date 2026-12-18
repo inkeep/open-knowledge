@@ -2,6 +2,8 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { useRouter } from '@tanstack/react-router';
 import { CloudOffIcon, LockIcon } from 'lucide-react';
 import { useEffect } from 'react';
+import { AppUpdateRequiredBannerWhenRequired } from '@/components/AppUpdateRequiredBanner';
+import { useInsideHeaderBannerArea } from '@/components/HeaderBanner';
 import { clients } from '@/lib/data/clients/installed-clients';
 import { requestArrivalFocus } from '../brain-switch';
 import { ShellUnavailablePage } from '../ShellUnavailablePage';
@@ -50,6 +52,7 @@ export function CloudBrainArrivalPage({
   namesPage: boolean;
 }) {
   const { t } = useLingui();
+  const insideFrame = useInsideHeaderBannerArea();
   const router = useRouter();
   const tryAgain = () => {
     requestArrivalFocus(arrivalPath);
@@ -99,15 +102,18 @@ export function CloudBrainArrivalPage({
       return <DoorwayWaitsForBackgroundProcessPage arrivalPath={arrivalPath} />;
     case 'unreachable':
       return (
-        <ShellUnavailablePage
-          icon={<CloudOffIcon aria-hidden="true" />}
-          arrivalPath={arrivalPath}
-          title={t`Couldn't open this brain`}
-          description={<Trans>Check your connection and try again.</Trans>}
-          workspaceAlias={null}
-          onRetry={tryAgain}
-          onReconnect={() => void router.invalidate()}
-        />
+        <>
+          {insideFrame ? null : <AppUpdateRequiredBannerWhenRequired />}
+          <ShellUnavailablePage
+            icon={<CloudOffIcon aria-hidden="true" />}
+            arrivalPath={arrivalPath}
+            title={t`Couldn't open this brain`}
+            description={<Trans>Check your connection and try again.</Trans>}
+            workspaceAlias={null}
+            onRetry={tryAgain}
+            onReconnect={() => void router.invalidate()}
+          />
+        </>
       );
     case 'cannot-say':
       return (

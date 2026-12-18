@@ -2,6 +2,7 @@ import { Trans, useLingui } from '@lingui/react/macro';
 import { useRouter, useRouterState } from '@tanstack/react-router';
 import { CloudOffIcon, LockIcon } from 'lucide-react';
 import { useEffect } from 'react';
+import { AppUpdateRequiredBannerWhenRequired } from '@/components/AppUpdateRequiredBanner';
 import { routeOfBrainAddress } from '@/lib/app-route';
 import type { BrainUnavailableReason } from '@/lib/brain-admission';
 import { queryClient } from '@/lib/data/query-client';
@@ -73,29 +74,32 @@ function BrainCouldNotConnect({
   const router = useRouter();
   const { workspaceAlias, brainPath } = usePresentedRoute();
   return (
-    <ShellUnavailablePage
-      icon={<CloudOffIcon aria-hidden="true" />}
-      arrivalPath={brainPath}
-      title={scope === 'file' ? t`Couldn't open document` : t`Couldn't open this brain`}
-      description={<Trans>Check your connection and try again.</Trans>}
-      workspaceAlias={workspaceAlias}
-      retryPending={retryPending}
-      onRetry={() => {
-        if (onRetry !== undefined) {
-          onRetry('manual');
-          return;
-        }
-        if (brainPath !== null) requestArrivalFocus(brainPath);
-        void router.invalidate();
-      }}
-      onReconnect={() => {
-        if (onRetry !== undefined) {
-          onRetry('reconnect');
-          return;
-        }
-        void router.invalidate();
-      }}
-    />
+    <>
+      <AppUpdateRequiredBannerWhenRequired />
+      <ShellUnavailablePage
+        icon={<CloudOffIcon aria-hidden="true" />}
+        arrivalPath={brainPath}
+        title={scope === 'file' ? t`Couldn't open document` : t`Couldn't open this brain`}
+        description={<Trans>Check your connection and try again.</Trans>}
+        workspaceAlias={workspaceAlias}
+        retryPending={retryPending}
+        onRetry={() => {
+          if (onRetry !== undefined) {
+            onRetry('manual');
+            return;
+          }
+          if (brainPath !== null) requestArrivalFocus(brainPath);
+          void router.invalidate();
+        }}
+        onReconnect={() => {
+          if (onRetry !== undefined) {
+            onRetry('reconnect');
+            return;
+          }
+          void router.invalidate();
+        }}
+      />
+    </>
   );
 }
 

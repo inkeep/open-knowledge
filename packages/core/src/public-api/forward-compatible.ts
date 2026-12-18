@@ -7,6 +7,7 @@ import {
 import { getOpenAPIMeta } from '@orpc/openapi';
 import * as z from 'zod';
 import { WriteOutcomeUnknownSchema } from './brain-request-refusal.ts';
+import { unreportedCapabilityDecisions } from './capability-list-schema.ts';
 import { getPublicApiMeta } from './define.ts';
 import { CAUSES, isCauseCode } from './errors/causes/index.ts';
 import {
@@ -115,6 +116,19 @@ const addedFieldReader = schemaRewriter({
     return rewritten.clone(z.core.util.mergeDefs(rewritten._zod.def, { options: separated }));
   },
 });
+
+const unreportedCapabilityReader = schemaRewriter({
+  select: unreportedCapabilityDecisions,
+  replace: (_schema, decisions, withRewrittenChildren) =>
+    z.preprocess(
+      (value) => (isRecord(value) && !Array.isArray(value) ? { ...decisions, ...value } : value),
+      withRewrittenChildren(),
+    ),
+});
+
+function readingUnreportedCapabilities(schema: AnySchema): AnySchema {
+  return schema instanceof z.ZodType ? unreportedCapabilityReader(schema) : schema;
+}
 
 function readingAddedFields(schema: AnySchema): AnySchema {
   return schema instanceof z.ZodType ? addedFieldReader(schema) : schema;
@@ -296,7 +310,10 @@ export function withForwardCompatibleResponses(
       outputSchemas:
         validation === 'full'
           ? definition.outputSchemas?.map((schema) =>
-              readingEarlierAnswer(readingAddedFields(readingOpenUnions(schema)), earlierAnswer),
+              readingEarlierAnswer(
+                readingUnreportedCapabilities(readingAddedFields(readingOpenUnions(schema))),
+                earlierAnswer,
+              ),
             )
           : (definition.outputSchemas ?? []).flatMap((schema) => {
               const decoding = decodingOpenUnions(schema);

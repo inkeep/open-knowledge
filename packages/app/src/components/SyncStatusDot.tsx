@@ -50,6 +50,7 @@ import {
 } from '@/editor/recovery-failure';
 import { focusEditorWithin } from '@/editor/utils/focus-editor-within';
 import { useBrainSyncStatus } from '@/hooks/use-brain-sync-status';
+import { recheckBrainAccess } from '@/lib/brain-admission';
 import { resolveStorageNamespace } from '@/lib/brain-capabilities';
 import { getBrainScopeSignal, registerBrainScopeReset } from '@/lib/brain-scope';
 import {
@@ -186,6 +187,10 @@ function useStatusTitle(status: ShownSyncStatus | null, brain: SyncBrainKind): s
     case 'fixed':
       return t`All edits saved`;
     case 'stuck':
+      return t`Edits not saved yet`;
+    case 'access-paused':
+      return t`Sync paused`;
+    case 'access-paused-unsaved':
       return t`Edits not saved yet`;
     case 'server-stopped':
       return t`This brain's server stopped`;
@@ -367,6 +372,19 @@ function StatusBody({ status, brain }: { status: ShownSyncStatus; brain: SyncBra
               <Trans>They are kept on this device. Trying again usually fixes this.</Trans>
             )}
           </p>
+        </>
+      );
+    case 'access-paused':
+    case 'access-paused-unsaved':
+      return (
+        <>
+          <span>
+            <Trans>
+              Couldn't check your access to this brain, so new edits haven't reached the cloud. They
+              are kept on this device.
+            </Trans>
+          </span>
+          {status.pages.length > 0 ? <WaitingPages documentPaths={status.pages} /> : null}
         </>
       );
     case 'server-stopped':
@@ -592,6 +610,9 @@ function StatusActions({
           <StuckSaveTryAgainAction pool={pool} pages={status.pages} />
         </>
       );
+    case 'access-paused':
+    case 'access-paused-unsaved':
+      return <AccessRecheckTryAgainAction />;
     case 'server-stopped':
       return <RestartServerButton className="font-sans normal-case" />;
     case 'update-required': {
@@ -796,6 +817,19 @@ function accountToast(account: SyncAccountProblem, signInUrl: string | null): Sy
       main: { kind: 'owned', control: <AccountAction account={account} signInUrl={signInUrl} /> },
     },
   };
+}
+
+function AccessRecheckTryAgainAction() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <SyncNoticeRetry
+      busy={busy}
+      onClick={() => {
+        setBusy(true);
+        void recheckBrainAccess().finally(() => setBusy(false));
+      }}
+    />
+  );
 }
 
 function SyncNoticeRetry({ onClick, busy = false }: { onClick: () => void; busy?: boolean }) {
