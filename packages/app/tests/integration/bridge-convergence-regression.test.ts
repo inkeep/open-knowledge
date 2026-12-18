@@ -7,11 +7,13 @@ import { HARNESS_BOOT_TIMEOUT_MS } from './harness-boot-timeout';
 import {
   agentWriteMd,
   assertBridgeInvariant,
+  awaitConvergedServerText,
   createTestClient,
   createTestServer,
   mdManager,
   pollUntil,
   schema,
+  serializeFragment,
   type TestClient,
   type TestServer,
   testReset,
@@ -49,7 +51,7 @@ describe('Bridge convergence regression', () => {
         position: 'append',
       });
 
-      await wait(800);
+      await awaitConvergedServerText(server, client);
 
       const finalYtext = client.ytext.toString();
       expect(finalYtext).toContain('edited by user');
@@ -74,7 +76,7 @@ describe('Bridge convergence regression', () => {
         });
       }
 
-      await wait(1200);
+      await awaitConvergedServerText(server, client);
 
       const finalYtext = client.ytext.toString();
 
@@ -127,18 +129,25 @@ describe('Bridge convergence regression', () => {
       applyMarkdownToFragment(clientA, 'shared baseline AAA from A\n');
       applyMarkdownToFragment(clientB, 'shared baseline BBB from B\n');
 
-      await wait(1000);
+      await pollUntil(
+        () =>
+          serializeFragment(clientA.fragment).includes('BBB from B') &&
+          serializeFragment(clientB.fragment).includes('AAA from A'),
+        5000,
+        50,
+        'both peers to receive the other edit',
+      );
 
-      const { yXmlFragmentToProseMirrorRootNode: toRootNode } = await import('@tiptap/y-tiptap');
-      const aMd = mdManager.serialize(toRootNode(clientA.fragment, schema).toJSON());
-      const bMd = mdManager.serialize(toRootNode(clientB.fragment, schema).toJSON());
+      const aMd = serializeFragment(clientA.fragment);
+      const bMd = serializeFragment(clientB.fragment);
       expect(aMd).toContain('AAA from A');
       expect(aMd).toContain('BBB from B');
       expect(bMd).toContain('AAA from A');
       expect(bMd).toContain('BBB from B');
 
       await agentWriteMd(server.port, 'reconcile marker\n', { documentPath, position: 'append' });
-      await wait(800);
+      expect(await awaitConvergedServerText(server, clientA)).toContain('reconcile marker');
+      expect(await awaitConvergedServerText(server, clientB)).toContain('reconcile marker');
 
       assertBridgeInvariant(clientA.ytext, clientA.fragment);
       assertBridgeInvariant(clientB.ytext, clientB.fragment);
