@@ -91,6 +91,12 @@ function seed() {
 
 type Seeded = ReturnType<typeof seed>;
 
+function seedEmptyRegistry(fixture: Seeded): void {
+  const registryDir = openKnowledgeAgentsDir(smokeUserHomeDir(fixture.home));
+  mkdirSync(registryDir, { recursive: true });
+  writeFileSync(join(registryDir, 'acp-registry-cache.json'), '{"agents":[]}', { flag: 'wx' });
+}
+
 async function launchWithBrain(
   captureStderrFor: SmokeFixtures['captureStderrFor'],
   prepare?: (seeded: Seeded) => void,
@@ -157,8 +163,8 @@ async function attachOnHome(page: Page, files: readonly string[]): Promise<void>
 async function sendWhileTheAgentIsGone(
   page: Page,
   seeded: Seeded,
-  brainId: string,
-  observeWithdrawal?: () => Promise<void>,
+  brainId: DeviceBrainId,
+  restoreAgent: typeof restoreAttachmentAgentInBrain = putAgentsBack,
 ): Promise<WithdrawnAgents> {
   const withdrawn = withdrawAgents(page, seeded.agentsFile);
   await page.getByTestId('home-composer').getByRole('textbox').press('Enter');
@@ -166,12 +172,23 @@ async function sendWhileTheAgentIsGone(
   await expect(page.getByTestId('create-prompt-card').getByRole('alert')).toBeVisible({
     timeout: 60_000,
   });
-  if (observeWithdrawal === undefined) {
-    await putAgentsBack(page, withdrawn);
-    return withdrawn;
-  }
+  await restoreAgent(page, withdrawn, brainId);
+  return withdrawn;
+}
 
-  await observeWithdrawal();
+async function restoreAttachmentAgentInBrain(
+  page: Page,
+  withdrawn: WithdrawnAgents,
+  brainId: DeviceBrainId,
+): Promise<void> {
+  const attachmentAgent = expect.objectContaining({ source: 'custom', id: ATTACHMENT_AGENT_ID });
+  const attachmentLauncher = page
+    .getByTestId('create-with-agent')
+    .filter({ hasText: ATTACHMENT_AGENT_NAME });
+  const catalog = await readBrainAgentCatalog(page, brainId, 'withdrawn');
+  expect(catalog.agents).not.toContainEqual(attachmentAgent);
+  await expect(attachmentLauncher).toBeHidden();
+
   await expect
     .poll(() => withdrawn.listReadsOpen(), {
       timeout: 40_000,
@@ -190,7 +207,48 @@ async function sendWhileTheAgentIsGone(
       { timeout: 15_000 },
     )
     .toBe(true);
-  return withdrawn;
+
+  const restoredCatalog = await readBrainAgentCatalog(page, brainId, 'restored');
+  expect(restoredCatalog.agents).toContainEqual(attachmentAgent);
+  await expect(attachmentLauncher).toBeVisible();
+  const brainAddress = localBrainAddress(brainId);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          ({ brainAddress, agentId }) => {
+            if (!location.href.startsWith(brainAddress)) return false;
+            const registration: unknown = JSON.parse(
+              localStorage.getItem('ok-acp-registered-agents-v1') ?? 'null',
+            );
+            if (
+              typeof registration !== 'object' ||
+              registration === null ||
+              !('agents' in registration)
+            ) {
+              return false;
+            }
+            const { agents } = registration;
+            return (
+              Array.isArray(agents) &&
+              agents.some(
+                (agent: unknown) =>
+                  typeof agent === 'object' &&
+                  agent !== null &&
+                  'source' in agent &&
+                  agent.source === 'custom' &&
+                  'id' in agent &&
+                  agent.id === agentId &&
+                  'supported' in agent &&
+                  agent.supported === true,
+              )
+            );
+          },
+          { brainAddress, agentId: ATTACHMENT_AGENT_ID },
+        ),
+      { message: 'the brain renderer applies the restored catalog to Attachment Echo' },
+    )
+    .toBe(true);
 }
 
 function observeCatalogConsumption(page: Page, brainId: DeviceBrainId, catalogPath: string) {
@@ -372,11 +430,16 @@ test.describe('Attachments picked on Home', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const { seeded, page, brainId } = await launchWithBrain(captureStderrFor);
+    const { seeded, page, brainId } = await launchWithBrain(captureStderrFor, seedEmptyRegistry);
     const ask = await chooseTheBrainOnHome(page);
     await attachOnHome(page, [seeded.notes, seeded.plan]);
     await ask.fill('Compare the notes and the plan');
-    const withdrawn = await sendWhileTheAgentIsGone(page, seeded, brainId);
+    const withdrawn = await sendWhileTheAgentIsGone(
+      page,
+      seeded,
+      brainId,
+      restoreAttachmentAgentInBrain,
+    );
 
     let composer = await backToHome(page, withdrawn);
     await expect(composer.getByRole('textbox')).toHaveText('Compare the notes and the plan');
@@ -483,64 +546,16 @@ test.describe('Attachments picked on Home', () => {
     captureStderrFor,
   }) => {
     test.setTimeout(sumOfDeclaredBoundsMs(test.info()));
-    const { seeded, page, brainId } = await launchWithBrain(captureStderrFor, (fixture) => {
-      const registryDir = openKnowledgeAgentsDir(smokeUserHomeDir(fixture.home));
-      mkdirSync(registryDir, { recursive: true });
-      writeFileSync(join(registryDir, 'acp-registry-cache.json'), '{"agents":[]}', { flag: 'wx' });
-    });
+    const { seeded, page, brainId } = await launchWithBrain(captureStderrFor, seedEmptyRegistry);
     const ask = await chooseTheBrainOnHome(page);
     await attachOnHome(page, [seeded.notes]);
     await ask.fill('Summarize the notes');
-    const attachmentAgent = expect.objectContaining({ source: 'custom', id: ATTACHMENT_AGENT_ID });
-    const attachmentLauncher = page
-      .getByTestId('create-with-agent')
-      .filter({ hasText: ATTACHMENT_AGENT_NAME });
-    const withdrawn = await sendWhileTheAgentIsGone(page, seeded, brainId, async () => {
-      const catalog = await readBrainAgentCatalog(page, brainId, 'withdrawn');
-      expect(catalog.agents).not.toContainEqual(attachmentAgent);
-      await expect(attachmentLauncher).toBeHidden();
-    });
-    const restoredCatalog = await readBrainAgentCatalog(page, brainId, 'restored');
-    expect(restoredCatalog.agents).toContainEqual(attachmentAgent);
-    await expect(attachmentLauncher).toBeVisible();
-    const brainAddress = localBrainAddress(brainId);
-    await expect
-      .poll(
-        () =>
-          page.evaluate(
-            ({ brainAddress, agentId }) => {
-              if (!location.href.startsWith(brainAddress)) return false;
-              const registration: unknown = JSON.parse(
-                localStorage.getItem('ok-acp-registered-agents-v1') ?? 'null',
-              );
-              if (
-                typeof registration !== 'object' ||
-                registration === null ||
-                !('agents' in registration)
-              ) {
-                return false;
-              }
-              const { agents } = registration;
-              return (
-                Array.isArray(agents) &&
-                agents.some(
-                  (agent: unknown) =>
-                    typeof agent === 'object' &&
-                    agent !== null &&
-                    'source' in agent &&
-                    agent.source === 'custom' &&
-                    'id' in agent &&
-                    agent.id === agentId &&
-                    'supported' in agent &&
-                    agent.supported === true,
-                )
-              );
-            },
-            { brainAddress, agentId: ATTACHMENT_AGENT_ID },
-          ),
-        { message: 'the brain renderer applies the restored catalog to Attachment Echo' },
-      )
-      .toBe(true);
+    const withdrawn = await sendWhileTheAgentIsGone(
+      page,
+      seeded,
+      brainId,
+      restoreAttachmentAgentInBrain,
+    );
 
     let composer = await backToHome(page, withdrawn);
     await expect(composer.getByRole('button', { name: removeFile(seeded.notes) })).toBeVisible({
