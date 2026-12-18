@@ -50,7 +50,7 @@ export async function GET(): Promise<Response> {
   <channel>
     <title>${escapeXml(`${SITE_NAME} Changelog`)}</title>
     <link>${PAGE_URL}</link>
-    <description>${escapeXml(`Stable releases of ${SITE_NAME}.`)}</description>
+    <description>${escapeXml(`Stable releases of ${SITE_NAME}, v1 and later.`)}</description>
     <language>en</language>
     <atom:link href="${FEED_URL}" rel="self" type="application/rss+xml" />
 ${items}
