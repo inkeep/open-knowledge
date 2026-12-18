@@ -2,6 +2,7 @@ import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DocMutationAttribution } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import * as Y from 'yjs';
 import { ARCHIVE_UNAVAILABLE, type ArchiveStore } from '../archive/archive.ts';
 import { FaultInjectingArchive } from '../archive/fault-injecting-archive.ts';
 import { SqliteLease } from '../lease/lease.ts';
@@ -156,6 +157,42 @@ describe('a live document is sealed by the first pass at or after the moment a t
     });
     expect(await nextDue()).toBeNull();
   });
+});
+
+test('an oversized write session leaves the page writable and its edits sealable', async ({
+  onTestFinished,
+}) => {
+  const doc = await edited(storedDocumentPath('notes.md'), [[16, T0]]);
+  onTestFinished(() => doc.source.destroy());
+  const before = Y.encodeStateVector(doc.source);
+  doc.source.getText('source').insert(0, 'Next edit\n');
+  const bytes = Y.encodeStateAsUpdate(doc.source, before);
+  const append = (session: string, policy: 'fail-fast' | 'retain') =>
+    fixture.appender.append(
+      {
+        epoch: doc.epoch,
+        bytes,
+        metadata: {
+          actor: 'person',
+          session,
+          workspace: fixture.brainId,
+          doc: doc.docId,
+          timestamp: T0 + 1,
+          summary: undefined,
+        },
+      },
+      policy,
+    );
+  await expect(append(`tab-${'x'.repeat(70 * KIB)}`, 'fail-fast')).rejects.toThrow(/session/i);
+  await expect(append('é'.repeat(513), 'retain')).rejects.toThrow(/session/i);
+  await expect(append('é'.repeat(512), 'retain')).resolves.toMatchObject({ lastSeq: 2 });
+  const recent = await fixture.db.query(
+    'SELECT session FROM recent_writes WHERE doc_id = ? ORDER BY actor_timestamp',
+    [doc.docId],
+  );
+  expect(recent.rows).toEqual([{ session: 'session-seal' }, { session: 'é'.repeat(512) }]);
+  expect(outcomeOf(await passAt(T0 + DAY))).toBe('ran:committed');
+  expect(await sealState(doc)).toMatchObject({ head: 2, archivedThrough: 2 });
 });
 
 test('passes run at each next due time seal every live, unblocked document within 24 h of its oldest pending row, one document per pass', async () => {

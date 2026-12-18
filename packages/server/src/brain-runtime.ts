@@ -1463,6 +1463,10 @@ export async function createBrainRuntime(options: BrainRuntimeOptions) {
         },
         async onAuthenticate(payload) {
           const parsed = parseHocuspocusAuthToken(payload.token);
+          if (payload.token && parsed === undefined) {
+            setActiveSpanAttributes({ 'auth.reason': 'invalid-token' });
+            throw new Error('Invalid collaboration token.');
+          }
           if (
             parsed?.expectedBrainId &&
             options.projectId !== undefined &&

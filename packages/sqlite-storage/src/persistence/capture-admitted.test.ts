@@ -12,7 +12,12 @@ import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { openNodeSqliteDb } from '../db/open.ts';
 import { readLogHead } from '../doclog/log-state.ts';
 import { UpdateAppender } from './append.ts';
-import { type AgentWriteCapture, captureAgentWrite, UnadmittedAgentWriteError } from './capture.ts';
+import {
+  type AgentWriteCapture,
+  captureAgentWrite,
+  captureUndoWrite,
+  UnadmittedAgentWriteError,
+} from './capture.ts';
 import { readBinaryPayload } from './payloads.ts';
 import { DocumentSizeLimitError, PageGrowthLimitError } from './size-limit.ts';
 import { recordMeasuredState } from './state-size.ts';
@@ -116,6 +121,29 @@ test('after one measured write, an admitted agent write edits the live page with
     h.dispose();
   }
 });
+
+test.each(['write', 'undo'])(
+  'an oversized session cannot change the live page on %s',
+  async (action) => {
+    const h = await admittedHarness();
+    onTestFinished(h.dispose);
+    await captureAgentWrite(h.capture, h.appendLine('first\n'));
+    const capture = {
+      ...h.capture,
+      attribution: { ...h.capture.attribution, session: 'x'.repeat(70 * 1024) },
+    };
+    const change =
+      action === 'write'
+        ? captureAgentWrite(capture, h.appendLine('second\n'))
+        : captureUndoWrite(capture, () => {
+            h.live.getText('source').delete(SEED.length, 'first\n'.length);
+            return true;
+          });
+    await expect(change).rejects.toThrow(/session/i);
+    expect(h.live.getText('source').toString()).toBe(`${SEED}first\n`);
+    expect(await h.head()).toBe(1);
+  },
+);
 
 test('an admitted write over the page size cap is refused before it touches the live page', async () => {
   const h = await admittedHarness({ maxDocBytes: 64 });

@@ -35,7 +35,13 @@ export interface LogAppendResult {
 }
 
 const COLUMNS_PER_ROW = 15;
+const MAX_LIVE_SESSION_BYTES = 1024;
 const INSERT_HEAD = `INSERT INTO doc_updates (doc_id, epoch, seq, bytes0, total_bytes, chunk_count, session, brain_id, actor_timestamp, summary, ${WRITER_ATTRIBUTION_SQL_COLUMNS}) VALUES `;
+
+export function assertLiveSessionSize(session: string): void {
+  if (Buffer.byteLength(session) > MAX_LIVE_SESSION_BYTES)
+    throw new RangeError(`Write session exceeds ${MAX_LIVE_SESSION_BYTES} UTF-8 bytes.`);
+}
 
 function insertRows(
   tx: BrainTransaction,
@@ -80,6 +86,7 @@ function appendRows(
   updates: readonly LogUpdate[],
   maxRows: number,
 ): number {
+  for (const update of updates) assertLiveSessionSize(update.session);
   const firstSeq = allocateLogSeqs(
     tx,
     lineage.docId,
