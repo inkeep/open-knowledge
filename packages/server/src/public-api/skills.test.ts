@@ -32,6 +32,7 @@ import { type BrainSkillsPublicApiOptions, createBrainSkillsPublicApi } from './
 
 const pathIds = {
   fileById: async (_kind: string, id: string) => ({ kind: 'folder', id, path: id }),
+  fileAtPath: async (_kind: string, path: string) => ({ kind: 'folder', id: path, path }),
 } as unknown as BrainSkillsPublicApiOptions['namespace'];
 
 const writer: ServedSkill = {
@@ -766,9 +767,13 @@ function readOnlyApi() {
   });
 }
 
-function apiOverCatalog(catalog: SkillCatalog, flush: () => void = () => {}) {
+function apiOverCatalog(
+  catalog: SkillCatalog,
+  flush: () => void = () => {},
+  namespace: BrainSkillsPublicApiOptions['namespace'] = pathIds,
+) {
   return createBrainSkillsPublicApi({
-    namespace: pathIds,
+    namespace,
     websiteTransport: { fetch: globalThis.fetch },
     projectId: 'local',
     catalog,
@@ -797,13 +802,18 @@ function apiOverCatalog(catalog: SkillCatalog, flush: () => void = () => {}) {
   });
 }
 
-function forkedApi(files: Record<string, string> = FORKED_FILES) {
+function forkedApi(
+  files: Record<string, string> = FORKED_FILES,
+  namespace: BrainSkillsPublicApiOptions['namespace'] = pathIds,
+) {
   return apiOverCatalog(
     createSkillCatalog(
       memoryStore(files, ['.claude/skills/writer/assets'], {
         assets: { '.claude/skills/writer/assets/logo.png': { byteLength: 3 } },
       }),
     ),
+    () => {},
+    namespace,
   );
 }
 
@@ -1118,6 +1128,43 @@ describe('skill contract over /v1', () => {
     ]);
     expect(items).toHaveLength(1);
     expect(await answered(api.skills, 'skills/writer')).toEqual(items[0]);
+  });
+
+  test('each fork carries the folder ID that reads that copy', async () => {
+    const api = forkedApi();
+    const { items } = await answered(api.skills, 'skills');
+    const [fork] = items[0].forks;
+    expect(fork).toMatchObject({ host: 'claude', folderId: '.claude/skills/writer' });
+    const read = await answered(api.skills, `skills/writer?folderId=${fork.folderId}`);
+    expect(read).toMatchObject({
+      path: '.claude/skills/writer/SKILL.md',
+      forks: [{ host: 'agents', folderId: '.agents/skills/writer' }],
+    });
+  });
+
+  test('a fork whose folder path now resolves to another folder has a null folder ID', async () => {
+    const linked = {
+      ...pathIds,
+      fileAtPath: async (_kind: string, path: string) => ({
+        kind: 'folder',
+        id: 'fld_agents',
+        path: path.replace('.claude', '.agents'),
+      }),
+    } as unknown as BrainSkillsPublicApiOptions['namespace'];
+    const { items } = await answered(forkedApi(FORKED_FILES, linked).skills, 'skills');
+    expect(items[0].forks).toEqual([expect.objectContaining({ host: 'claude', folderId: null })]);
+  });
+
+  test('a fork read after the selected copy moved into its folder has a null folder ID', async () => {
+    const movedIntoFork = {
+      ...pathIds,
+      fileAtPath: async (_kind: string, path: string) =>
+        path === '.claude/skills/writer' ? undefined : { kind: 'folder', id: 'fld_claude', path },
+    } as unknown as BrainSkillsPublicApiOptions['namespace'];
+    const api = forkedApi(FORKED_FILES, movedIntoFork);
+    const read = await answered(api.skills, 'skills/writer?folderId=.claude/skills/writer');
+    expect(read.path).toBe('.claude/skills/writer/SKILL.md');
+    expect(read.forks).toEqual([expect.objectContaining({ host: 'agents', folderId: null })]);
   });
 
   test('includeContent adds the files of the preferred copy to the list and the read alike', async () => {

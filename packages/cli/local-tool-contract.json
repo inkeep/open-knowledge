@@ -59023,6 +59023,17 @@
                               }
                             ]
                           },
+                          "folderId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-openknowledge-omitted-when": "not_supported"
+                          },
                           "host": {
                             "minLength": 1,
                             "type": "string"
@@ -59327,6 +59338,17 @@
                         }
                       ]
                     },
+                    "folderId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-openknowledge-omitted-when": "not_supported"
+                    },
                     "host": {
                       "minLength": 1,
                       "type": "string"
@@ -59757,6 +59779,17 @@
                         }
                       ]
                     },
+                    "folderId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-openknowledge-omitted-when": "not_supported"
+                    },
                     "host": {
                       "minLength": 1,
                       "type": "string"
@@ -60186,6 +60219,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "folderId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-openknowledge-omitted-when": "not_supported"
                     },
                     "host": {
                       "minLength": 1,
@@ -60632,6 +60676,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "folderId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-openknowledge-omitted-when": "not_supported"
                     },
                     "host": {
                       "minLength": 1,
@@ -61109,6 +61164,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "folderId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-openknowledge-omitted-when": "not_supported"
                     },
                     "host": {
                       "minLength": 1,
@@ -83650,15 +83716,15 @@
     "cli skill_registry get": "10cea0c322bb5507",
     "cli skill_registry list": "ff571742f35572d1",
     "cli skill_registry search": "5655cf8b229a10fe",
-    "cli skills": "25ce072f1ecb386a",
-    "cli skills get_upstream": "a08569c48a27e684",
+    "cli skills": "9f44e571b163c402",
+    "cli skills get_upstream": "097e318b2dc4ca32",
     "cli skills import": "6a2bf4c70184a6fa",
     "cli skills installed": "c4b15bb83330fd41",
     "cli skills list": "0f3b3ae4463d0201",
-    "cli skills reimport": "b81ac10eeba1ea38",
-    "cli skills replace": "d6c97e71a3163580",
-    "cli skills revert": "2ba33498438a2a61",
-    "cli skills update": "21cebf50e339fc75",
+    "cli skills reimport": "e265413ca05d06bd",
+    "cli skills replace": "2a6fa10a53b31fb0",
+    "cli skills revert": "f74f13ceb161a6e5",
+    "cli skills update": "f20ad871650b0196",
     "cli start-at-login": "bd65b3a0806004dd",
     "cli start-at-login app": "16a062166d679f5a",
     "cli start-at-login background": "558a4aec0ca889bb",
@@ -83711,7 +83777,7 @@
     "mcp shared_with_me": "86aba0a29b500391",
     "mcp single-brain brains": "bf33b7b6942b536a",
     "mcp skill_registry": "c51c98f7ad01c6fb",
-    "mcp skills": "1503b632501149d6",
+    "mcp skills": "0a18aee8b70dc2f1",
     "mcp trash": "e975aa5729404600",
     "mcp upload": "1d50a1c5f5a61529",
     "mcp versions": "da1cdf1543cb22ca",
@@ -84108,35 +84174,35 @@
     },
     "cli skills": {
       "input": "426263d1534f2b2e",
-      "output": "cf31fd8a538db8aa"
+      "output": "e7f28813139f7555"
     },
     "cli skills get_upstream": {
       "input": "f80f72aa57411db0",
-      "output": "cf31fd8a538db8aa"
+      "output": "e7f28813139f7555"
     },
     "cli skills import": {
       "input": "e3b2d9bdc7265d00",
-      "output": "cf31fd8a538db8aa"
+      "output": "e7f28813139f7555"
     },
     "cli skills list": {
       "input": "9d5f311af85ad7ca",
-      "output": "cf31fd8a538db8aa"
+      "output": "e7f28813139f7555"
     },
     "cli skills reimport": {
       "input": "3c691cadd726d368",
-      "output": "cf31fd8a538db8aa"
+      "output": "e7f28813139f7555"
     },
     "cli skills replace": {
       "input": "a53ff2b8840a65f1",
-      "output": "cf31fd8a538db8aa"
+      "output": "e7f28813139f7555"
     },
     "cli skills revert": {
       "input": "48235f48fecec5c1",
-      "output": "cf31fd8a538db8aa"
+      "output": "e7f28813139f7555"
     },
     "cli skills update": {
       "input": "607c8455936f593c",
-      "output": "cf31fd8a538db8aa"
+      "output": "e7f28813139f7555"
     },
     "cli trash": {
       "input": "d6695ff1853510a4",

@@ -3335,6 +3335,19 @@
           "description": {
             "description": "The copy’s `description` from frontmatter, or `null` if absent.",
             "type": ["string", "null"]
+          },
+          "folderId": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "description": "Folder ID of that copy, to pass as `folderId` to read or change it, or `null` when the server keeps no folder IDs or the copy moved during the read. Omitted for Global skills, which pick a copy by `host`.",
+            "anyOf": [
+              {
+                "type": "string",
+                "description": "Folder ID. Stays the same after a move or rename. Opaque; new IDs start with `fld_`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["host", "path", "description"],

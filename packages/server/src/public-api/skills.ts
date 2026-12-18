@@ -178,6 +178,26 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
     return copy.folder;
   };
   const inCopy = (folder: string | undefined) => (folder === undefined ? {} : { folder });
+  const folderIdAt = async (path: string) => {
+    if (options.namespace === undefined) return null;
+    const folder = path.replace(/\/SKILL\.md$/, '');
+    const row = await options.namespace.fileAtPath('folder', folder);
+    return row?.path === folder ? row.id : null;
+  };
+  const withForkFolderIds = (records: BrainSkillRecord[]) =>
+    Promise.all(
+      records.map(async (record) => {
+        if (record.forks.length === 0) return record;
+        const forks = await Promise.all(
+          record.forks.map(async (fork) => ({ ...fork, folderId: await folderIdAt(fork.path) })),
+        );
+        const unmoved = (await folderIdAt(record.path)) !== null;
+        return {
+          ...record,
+          forks: unmoved ? forks : forks.map((fork) => ({ ...fork, folderId: null })),
+        };
+      }),
+    );
   const named = async (
     name: string,
     folder?: string,
@@ -190,7 +210,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
       { name, scope, ...inCopy(folder) },
       listOptions(skills, includeContent, signal),
     );
-    return skillRecords(entries)[0];
+    return (await withForkFolderIds(skillRecords(entries)))[0];
   };
   const trashEntriesOf = async (ids: readonly string[]) => {
     if (ids.length === 0 || options.catalogTrash === undefined) return [];
@@ -254,7 +274,10 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
               listOptions(options.catalog, input.includeContent, signal),
             );
             const records = new Map(
-              skillRecords(listed.skills).map((skill) => [skill.name, skill]),
+              (await withForkFolderIds(skillRecords(listed.skills))).map((skill) => [
+                skill.name,
+                skill,
+              ]),
             );
             return {
               items: names.flatMap((name) => records.get(name) ?? []),

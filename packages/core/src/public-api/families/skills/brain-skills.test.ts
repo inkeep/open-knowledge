@@ -19,7 +19,17 @@ const skill = {
   hosts: ['agents', 'claude'],
   symlinkedHosts: ['claude'],
   forks: [
-    { host: 'codex', path: '.codex/skills/trip-log/SKILL.md', description: 'An older trip log.' },
+    {
+      host: 'codex',
+      path: '.codex/skills/trip-log/SKILL.md',
+      description: 'An older trip log.',
+      folderId: 'fld_codex',
+    },
+    {
+      host: 'cursor',
+      path: '.cursor/skills/trip-log/SKILL.md',
+      description: 'A trip log from a server that sends no folder IDs.',
+    },
   ],
   filePaths: ['references/route.md'],
   size: null,
