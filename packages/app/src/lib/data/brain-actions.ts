@@ -25,6 +25,7 @@ import {
   requireReadAfterEveryOutcome,
 } from '@/lib/data/pending-action-inputs';
 import { resourceFamilyKey } from '@/lib/data/resource';
+import { forgetMentionPeople } from '@/lib/data/resources/mention-people';
 import { type BrainAction, settingsAccessReads } from '@/lib/data/settings-access';
 import {
   readKey,
@@ -186,6 +187,7 @@ async function listedRoles(
 const PEOPLE_ACTION = {
   staleReads: brainPeopleReads,
   refreshesOnFailure: true,
+  storeLanded: async () => forgetMentionPeople(),
 } as const;
 
 const MEMBER_WRITE = {
@@ -194,6 +196,7 @@ const MEMBER_WRITE = {
     ...workspaceReads(scope.accountId),
   ],
   refreshesOnFailure: true,
+  storeLanded: async () => forgetMentionPeople(),
 } as const;
 
 export interface BrainMemberAssignment {
@@ -307,12 +310,14 @@ export const brainMemberRemoval: BrainActionDefinition<BrainMemberTarget> = {
     }),
   landed: async (reads, { userId }) => !(await listedRoles(reads)).has(userId),
   notFoundMayNameInput: true,
-  storeLanded: (client, scope, { userId, memberEtag }) =>
-    unlistMember(
+  storeLanded: async (client, scope, { userId, memberEtag }) => {
+    await unlistMember(
       client,
       scope,
       (member) => member.user.id === userId && member.etag === memberEtag,
-    ),
+    );
+    forgetMentionPeople();
+  },
 };
 
 export interface BrainLeave {

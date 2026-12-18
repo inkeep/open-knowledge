@@ -35,6 +35,7 @@ import {
   endAccountRoots,
   type SessionAnswerAtSignOut,
 } from './query-roots';
+import { readAgain } from './read-again';
 import { ResourceError } from './resource-error';
 import type { V1Source } from './sources';
 
@@ -378,6 +379,12 @@ export function invalidateResource<T, P extends readonly ResourceParam[]>(
   return params.length === 0
     ? queryClient.invalidateQueries({ predicate: isQueryOf(resource.name) })
     : queryClient.invalidateQueries({ queryKey: resourceKey(resource, params), exact: true });
+}
+
+export function readResourceAgain<T, P extends readonly ResourceParam[]>(
+  resource: Resource<T, P>,
+): Promise<void> {
+  return readAgain(queryClient, { predicate: isQueryOf(resource.name) });
 }
 
 export function resetObservedResource<T, P extends readonly ResourceParam[]>(

@@ -20,7 +20,13 @@ import {
 } from '@/lib/pending-brain-presentation';
 import { connectPublicApi } from '@/lib/public-api-client';
 import { walkEveryPage } from '../page-walk';
-import { days, defineResource, type ResourceFetchContext, seconds } from '../resource';
+import {
+  days,
+  defineResource,
+  type ResourceFetchContext,
+  readResourceAgain,
+  seconds,
+} from '../resource';
 import { ResourceError } from '../resource-error';
 import { readEveryoneWithBrainAccess, readWorkspaceBrainAccess } from '../settings-reads';
 import { retryAfterOf, v1Failure } from '../sources';
@@ -234,3 +240,8 @@ export const workspaceMentionIds = defineResource({
     schema: z.array(z.string()),
   },
 });
+
+export function forgetMentionPeople(): void {
+  void readResourceAgain(mentionPeople);
+  void readResourceAgain(workspaceMentionIds);
+}
