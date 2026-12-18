@@ -9,7 +9,11 @@ import { afterEach, beforeEach, expect, test } from 'vitest';
 import { ARCHIVE_UNAVAILABLE, type ArchiveStore } from '../archive/archive.ts';
 import { pruneArchive } from './archive-prune.ts';
 import { runArchivePrunePass } from './archive-prune-pass.ts';
+import { DEFAULT_ARCHIVE_PRUNE_PASS_SETTINGS } from './archive-prune-settings.ts';
 import { sealArchive } from './archive-seal.ts';
+import { DEFAULT_ARCHIVE_BACKOFF } from './archive-settings.ts';
+import { recordPassOutage } from './attempts.ts';
+import { runCleanupPass } from './cleanup-pass.ts';
 import { writeReplayedKeyframe } from './keyframes.ts';
 import { readLogHead } from './log-state.ts';
 import {
@@ -207,26 +211,140 @@ test('an archive that cannot answer is a refused prune span', async () => {
   }
 });
 
-test('idle maintenance passes still expose scheduling duration', async () => {
+test('unchanged idle maintenance omits the pass spans', async () => {
   const { spans, tracing } = recorder();
   const options = {
     db: fixture.db,
     archive: fixture.archive,
     brainId: fixture.brainId,
     leaseKey: fixture.brainId,
+    files: { deleteStoredFile: async () => ({ ok: true as const }) },
   };
+  await runCleanupPass(options);
   await withOperationTracing(tracing, async () => {
     expect((await runSealPass(options)).outcome).toBe('idle');
     expect((await runArchivePrunePass({ ...options, mode: 'seal-and-prune' })).prune.outcome).toBe(
       'idle',
     );
+    expect((await runCleanupPass(options)).run.outcome).toBe('idle');
   });
-  expect(spans.map((span) => span.name)).toEqual(['doclog.seal.pass', 'doclog.prune.pass']);
-  for (const span of spans)
-    expect(span).toMatchObject({
-      ended: 1,
-      attributes: { 'ok.doclog_result': 'idle', 'ok.duration_ms': expect.any(Number) },
+  expect(spans).toEqual([]);
+});
+
+test('seal and prune waits stay quiet unless the retry schedule needs writing', async () => {
+  const first = await sealedWithKeyframe(storedDocumentPath('first.md'));
+  const second = await sealedWithKeyframe(storedDocumentPath('second.md'));
+  try {
+    const { db, brainId, archive } = fixture;
+    await db.transaction((tx) => {
+      for (const { docId, epoch } of [first, second]) {
+        for (const pass of ['seal', 'prune'] as const)
+          recordPassOutage(tx, { brainId, docId, epoch, pass }, at + 2, DEFAULT_ARCHIVE_BACKOFF);
+      }
     });
+    const options = { db, brainId, archive, leaseKey: brainId, now: () => at + 3 };
+    const { spans, tracing } = recorder();
+    await withOperationTracing(tracing, async () => {
+      expect((await runSealPass(options)).outcome).toBe('waiting');
+      const result = await runArchivePrunePass({ ...options, mode: 'seal-and-prune' });
+      expect(result.prune.outcome).toBe('waiting');
+      expect(spans).toEqual([]);
+      const checking = await runArchivePrunePass({ ...options, mode: 'seal-only' });
+      expect(checking.prune.outcome).toBe('waiting');
+      expect(checking.dueAt).toBeGreaterThan(at);
+    });
+    expect(spans).toMatchObject([
+      { name: 'doclog.prune.pass', attributes: { 'ok.doclog_result': 'waiting' }, ended: 1 },
+    ]);
+  } finally {
+    first.source.destroy();
+    second.source.destroy();
+  }
+});
+
+test('an over-budget report emits a single refused span across repeated polls', async () => {
+  const doc = await createSealDoc(fixture, storedDocumentPath('unsealed.md'));
+  try {
+    await appendEdit(fixture, doc, (source) => source.getText('source').insert(0, 'content'), {
+      at,
+    });
+    const { db, brainId, archive } = fixture;
+    const pass = () =>
+      runArchivePrunePass({
+        db,
+        archive,
+        brainId,
+        leaseKey: brainId,
+        mode: 'seal-and-prune',
+        now: () => at + 1,
+        settings: { ...DEFAULT_ARCHIVE_PRUNE_PASS_SETTINGS, budgetBytes: 1 },
+      });
+    const { spans, tracing } = recorder();
+    await withOperationTracing(tracing, async () => {
+      expect((await pass()).prune).toEqual({ outcome: 'over-budget', reported: true });
+      expect(spans).toMatchObject([
+        { name: 'doclog.prune.pass', attributes: { 'ok.outcome': 'refused' }, ended: 1 },
+      ]);
+      expect((await pass()).prune).toEqual({ outcome: 'over-budget', reported: false });
+      expect(spans).toHaveLength(1);
+    });
+  } finally {
+    doc.source.destroy();
+  }
+});
+
+test('a cleanup schedule write and an archive check stay visible even without a deletion', async () => {
+  const doc = await sealedWithKeyframe(storedDocumentPath('archive-check.md'));
+  try {
+    const { spans, tracing } = recorder();
+    const options = {
+      db: fixture.db,
+      archive: fixture.archive,
+      brainId: fixture.brainId,
+      leaseKey: fixture.brainId,
+    };
+    await withOperationTracing(tracing, async () => {
+      await runCleanupPass({ ...options, files: { deleteStoredFile: async () => ({ ok: true }) } });
+      const pass = await runArchivePrunePass({ ...options, mode: 'seal-only' });
+      expect(pass.prune.outcome).toBe('idle');
+      expect(pass.check?.outcome).toBe('match');
+    });
+    expect(spans.map((span) => span.name)).toEqual(['doclog.cleanup.pass', 'doclog.prune.pass']);
+  } finally {
+    doc.source.destroy();
+  }
+});
+
+test('a failed maintenance check records the pass error and rethrows the original error', async () => {
+  const { spans, tracing } = recorder();
+  const error = new RangeError('private failure details');
+  await expect(
+    withOperationTracing(tracing, () =>
+      runSealPass({
+        db: {
+          now: fixture.db.now,
+          transaction: async () => {
+            throw error;
+          },
+        },
+        archive: fixture.archive,
+        brainId: fixture.brainId,
+        leaseKey: fixture.brainId,
+      }),
+    ),
+  ).rejects.toBe(error);
+  expect(spans).toMatchObject([
+    {
+      name: 'doclog.seal.pass',
+      ended: 1,
+      attributes: {
+        'ok.outcome': 'error',
+        'ok.error_kind': 'range',
+        'ok.duration_ms': expect.any(Number),
+      },
+    },
+  ]);
+  expect(JSON.stringify(spans)).not.toContain(error.message);
 });
 
 test('a seal pass the archive answers unavailable is a refused pass span', async () => {
@@ -254,8 +372,13 @@ test('a seal pass the archive answers unavailable is a refused pass span', async
     expect(result.outcome).toBe('backed-off');
     expect(spans.find((span) => span.name === 'doclog.seal.pass')).toMatchObject({
       ended: 1,
-      attributes: { 'ok.doclog_result': 'backed-off', 'ok.outcome': 'refused' },
+      attributes: {
+        'ok.doclog_result': 'backed-off',
+        'ok.outcome': 'refused',
+        'ok.duration_ms': expect.any(Number),
+      },
     });
+    expect(spans.find((span) => span.name === 'doclog.seal')?.parent).toBe('doclog.seal.pass');
   } finally {
     doc.source.destroy();
   }

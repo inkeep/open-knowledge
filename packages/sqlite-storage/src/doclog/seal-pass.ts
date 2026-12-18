@@ -1,6 +1,7 @@
 import {
   classifyOperationError,
-  traceOperation,
+  type OperationWork,
+  traceDeferredOperation,
 } from '@inkeep/openknowledge-server/operation-tracing';
 import { type DocId, getLogger } from '@inkeep/openknowledge-server/storage-core';
 import type { ArchiveStore } from '../archive/archive.ts';
@@ -112,20 +113,19 @@ export interface SealPassOptions {
 }
 
 export async function runSealPass(options: SealPassOptions): Promise<SealPass> {
-  return traceOperation('doclog.seal.pass', {}, async (span) => {
-    const result = await runSealPassInner(options);
-    span.set({ doclog_result: result.outcome, outcome: doclogSpanOutcome(result.outcome) });
-    return result;
-  });
+  return traceDeferredOperation(
+    'doclog.seal.pass',
+    (work) => runSealPassInner(options, work),
+    ({ outcome }) => ({ doclog_result: outcome, outcome: doclogSpanOutcome(outcome) }),
+  );
 }
 
-async function runSealPassInner(options: SealPassOptions): Promise<SealPass> {
+async function runSealPassInner(options: SealPassOptions, work: OperationWork): Promise<SealPass> {
   const { db, brainId } = options;
   const now = options.now ?? db.now;
-  const backoffSettings = options.backoff ?? DEFAULT_ARCHIVE_BACKOFF;
   const at = now();
   const thresholds = options.thresholds ?? DEFAULT_SEAL_THRESHOLDS;
-  const plan = () =>
+  const read = () =>
     db.transaction(
       (tx) => ({
         applied: sealThresholdsApplied(tx, thresholds),
@@ -135,17 +135,20 @@ async function runSealPassInner(options: SealPassOptions): Promise<SealPass> {
       }),
       { mode: 'deferred' },
     );
-  let planned = await plan();
+  const backoffSettings = options.backoff ?? DEFAULT_ARCHIVE_BACKOFF;
+  let planned = await read();
   const wakeDue = planned.wake !== null && planned.wake <= at;
   if (!planned.applied || wakeDue) {
-    await db.transaction(
-      (tx) => {
-        if (!planned.applied) applySealThresholds(tx, thresholds);
-        if (wakeDue) wakeDueHolds(tx, at);
-      },
-      { mode: 'immediate' },
+    await work(() =>
+      db.transaction(
+        (tx) => {
+          if (!planned.applied) applySealThresholds(tx, thresholds);
+          if (wakeDue) wakeDueHolds(tx, at);
+        },
+        { mode: 'immediate' },
+      ),
     );
-    planned = await plan();
+    planned = await read();
   }
   const { pacing, due } = planned;
   const pacedUntil = pacedUntilOf(pacing);
@@ -155,16 +158,18 @@ async function runSealPassInner(options: SealPassOptions): Promise<SealPass> {
   const site = { brainId, pass: 'seal', docId, epoch } as const;
   let run: ArchiveSealRun;
   try {
-    run = await sealArchive({
-      db,
-      archive: options.archive,
-      leaseKey: options.leaseKey,
-      docId,
-      epoch,
-      now,
-      onStep: options.onStep,
-      settings: options.settings,
-    });
+    run = await work(() =>
+      sealArchive({
+        db,
+        archive: options.archive,
+        leaseKey: options.leaseKey,
+        docId,
+        epoch,
+        now,
+        onStep: options.onStep,
+        settings: options.settings,
+      }),
+    );
   } catch (error) {
     const failed = await recordSealFailure(db, site, now(), backoffSettings).catch(
       (bookkeepingError: unknown) => {

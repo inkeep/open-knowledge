@@ -1,6 +1,7 @@
 import {
   classifyOperationError,
-  traceOperation,
+  type OperationWork,
+  traceDeferredOperation,
 } from '@inkeep/openknowledge-server/operation-tracing';
 import { type DocId, getLogger, parseDocId } from '@inkeep/openknowledge-server/storage-core';
 import type { ArchiveStore } from '../archive/archive.ts';
@@ -548,23 +549,20 @@ async function checkCandidate(
 export async function runArchivePrunePass(
   options: ArchivePrunePassOptions,
 ): Promise<ArchivePrunePass> {
-  return traceOperation('doclog.prune.pass', {}, async (span) => {
-    const result = await runArchivePrunePassInner(options);
-    span.set({
-      doclog_result: result.prune.outcome,
-      outcome: doclogSpanOutcome(result.prune.outcome),
-    });
-    return result;
-  });
+  return traceDeferredOperation(
+    'doclog.prune.pass',
+    (work) => runArchivePrunePassInner(options, work),
+    ({ prune }) => ({ doclog_result: prune.outcome, outcome: doclogSpanOutcome(prune.outcome) }),
+  );
 }
 
 async function runArchivePrunePassInner(
   options: ArchivePrunePassOptions,
+  work: OperationWork,
 ): Promise<ArchivePrunePass> {
   const { db, brainId } = options;
   const now = options.now ?? db.now;
   const settings = options.settings ?? DEFAULT_ARCHIVE_PRUNE_PASS_SETTINGS;
-  const backoff = options.backoff ?? DEFAULT_ARCHIVE_BACKOFF;
   const at = now();
   const read = () =>
     db.transaction(
@@ -580,9 +578,10 @@ async function runArchivePrunePassInner(
       },
       { mode: 'deferred' },
     );
+  const backoff = options.backoff ?? DEFAULT_ARCHIVE_BACKOFF;
   let found = await read();
   if (found.wake !== null && found.wake <= at) {
-    await db.transaction((tx) => wakeDueHolds(tx, at), { mode: 'immediate' });
+    await work(() => db.transaction((tx) => wakeDueHolds(tx, at), { mode: 'immediate' }));
     found = await read();
   }
   const { budget } = found.scan;
@@ -594,7 +593,7 @@ async function runArchivePrunePassInner(
       check: undefined,
       waitingForKeyframe: found.scan.waitingForKeyframe,
       ...(found.planned.changed
-        ? await settleSchedule(options, settings, now(), undefined)
+        ? await work(() => settleSchedule(options, settings, now(), undefined))
         : unchanged),
     };
   }
@@ -602,12 +601,14 @@ async function runArchivePrunePassInner(
   let prune: ArchivePrunePassPrune = { outcome: 'idle' };
   let reported: number | undefined;
   if (due !== undefined) {
-    prune = await pruneCandidate(options, due, {
-      overBudget: budget.overBudget,
-      settings,
-      backoff,
-      now,
-    });
+    prune = await work(() =>
+      pruneCandidate(options, due, {
+        overBudget: budget.overBudget,
+        settings,
+        backoff,
+        now,
+      }),
+    );
   } else if (budget.overBudget && found.scan.candidates.length === 0) {
     const last = found.schedule.reportedAt;
     const reportDue = last === null || at >= last + settings.reportIntervalMs;
@@ -642,7 +643,8 @@ async function runArchivePrunePassInner(
         prune.epoch === candidate.epoch
       ),
   );
-  if (unchecked !== undefined) check = await checkCandidate(options, unchecked, { backoff, now });
+  if (unchecked !== undefined)
+    check = await work(() => checkCandidate(options, unchecked, { backoff, now }));
   const quiet =
     check === undefined &&
     reported === undefined &&
@@ -654,6 +656,6 @@ async function runArchivePrunePassInner(
     prune,
     check,
     waitingForKeyframe,
-    ...(await settleSchedule(options, settings, now(), reported)),
+    ...(await work(() => settleSchedule(options, settings, now(), reported))),
   };
 }

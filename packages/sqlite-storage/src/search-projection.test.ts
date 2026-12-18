@@ -219,9 +219,10 @@ test('the head mirror projection refreshes an edited head without touching its o
 test('the head mirror projection repairs a corrupt stored head on retry before completing its job', async () => {
   const text = '# Plan\n\nfirstneedle';
   const doc = await createDoc('Plan', text);
-  const projection = new HeadMirrorProjection(db);
+  const projection = new HeadMirrorProjection(db, { jobLog: 'failures' });
   clock = await nextAvailableAt();
   await projection.alarm();
+  expect(infos).toEqual([]);
   await db.transaction((tx) => {
     tx.query('UPDATE doc_md_heads SET chunk_count=2 WHERE doc_id=?', [doc]);
     SearchProjection.enqueue(tx, doc, EPOCH, 1, clock);
@@ -229,6 +230,9 @@ test('the head mirror projection repairs a corrupt stored head on retry before c
 
   clock = await nextAvailableAt();
   await expect(projection.alarm()).rejects.toThrow('failed validation');
+  expect(warnings.map(({ message }) => message)).toContain(
+    'search projection job failed and was rescheduled',
+  );
   expect(await job(doc)).toMatchObject({ attempts: 1 });
   clock = await nextAvailableAt();
   await projection.alarm();

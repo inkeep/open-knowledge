@@ -74,6 +74,7 @@ const categories = {
   ],
   doclog_mode: ['prune', 'dry-run'],
   index_verdict: ['ok', 'resync'],
+  index_role: ['search', 'read'],
   index_answer: ['ok', 'not-built', 'stalled', 'waiting', 'budget-exceeded', 'deadline'],
   index_method: ['search', 'candidates', 'openReadSession'],
   budget_reason: SEARCH_BUDGET_REASONS,
@@ -198,6 +199,7 @@ const numericKeys = [
   'rows',
   'parts',
   'lag_ms',
+  'index_generation',
   'chunk_checks',
   'terms',
   'negated_terms',
@@ -213,6 +215,7 @@ type NumericAttribute = (typeof numericKeys)[number];
 export type OperationAttributes = CategoryAttributes &
   Partial<Record<NumericAttribute, number>> & {
     connection_present?: boolean;
+    backfill_complete?: boolean;
     dangling?: boolean;
     exec_awaited_open?: boolean;
   };
@@ -297,7 +300,7 @@ export function boundedAttributes<
 const operationAttributes = boundedAttributes({
   categories,
   numeric: numericKeys,
-  booleans: ['connection_present', 'dangling', 'exec_awaited_open'],
+  booleans: ['connection_present', 'backfill_complete', 'dangling', 'exec_awaited_open'],
 });
 
 function bestEffort(operation: () => void): void {
@@ -336,8 +339,8 @@ function operationHandle(
   attributes: OperationAttributes,
   scope: TracingScope | undefined,
   span?: OperationSpan,
+  started = Date.now(),
 ) {
-  const started = Date.now();
   let ended = false;
   let outcome: NonNullable<OperationAttributes['outcome']> = 'ok';
   let errorKind: OperationAttributes['error_kind'];
@@ -370,19 +373,48 @@ function operationHandle(
   };
 }
 
-export function startOperation(phase: OperationPhase, attributes: OperationAttributes = {}) {
+export type OperationWork = <R>(run: () => R) => R;
+
+export async function traceDeferredOperation<T>(
+  phase: OperationPhase,
+  operation: (work: OperationWork) => Promise<T>,
+  attributes: (result: T) => OperationAttributes,
+): Promise<T> {
+  const started = Date.now();
+  let span: ReturnType<typeof startOperation> | undefined;
+  const begin = () => {
+    span ??= startOperation(phase, {}, started);
+    return span;
+  };
+  try {
+    const result = await operation((run) => begin().run(run));
+    span?.set(attributes(result));
+    return result;
+  } catch (error) {
+    begin().set({ error_kind: classifyOperationError(error), outcome: 'error' });
+    throw error;
+  } finally {
+    span?.end();
+  }
+}
+
+export function startOperation(
+  phase: OperationPhase,
+  attributes: OperationAttributes = {},
+  started = Date.now(),
+) {
   const scope = tracingContext.getStore();
   let handle: ReturnType<typeof operationHandle> | undefined;
   let resume: ReturnType<typeof AsyncLocalStorage.snapshot> | undefined;
   if (scope?.open)
     bestEffort(() =>
       scope.tracing.startActiveSpan(phase, (span) => {
-        handle = operationHandle(phase, attributes, scope, span);
+        handle = operationHandle(phase, attributes, scope, span, started);
         resume = AsyncLocalStorage.snapshot();
       }),
     );
   return {
-    ...(handle ?? operationHandle(phase, attributes, scope)),
+    ...(handle ?? operationHandle(phase, attributes, scope, undefined, started)),
     run<T>(operation: () => T): T {
       return resume ? resume(operation) : operation();
     },

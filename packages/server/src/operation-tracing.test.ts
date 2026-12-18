@@ -10,9 +10,45 @@ import {
   type OperationAttributes,
   type OperationErrorKind,
   startOperation,
+  traceDeferredOperation,
   traceOperation,
   withOperationTracing,
 } from './operation-tracing.ts';
+
+test('a deferred span includes planning time and all work, even when the plan fails', async () => {
+  const { records, tracing } = recordingOperations();
+  using clock = vi.spyOn(Date, 'now').mockReturnValue(100);
+  await withOperationTracing(tracing, async () => {
+    await traceDeferredOperation(
+      'doclog.seal.pass',
+      async (work) => {
+        clock.mockReturnValue(120);
+        expect(records).toHaveLength(0);
+        work(() => clock.mockReturnValue(130));
+        return work(() => clock.mockReturnValue(141));
+      },
+      () => ({ outcome: 'ok' }),
+    );
+    const failure = new Error('private-plan');
+    await expect(
+      traceDeferredOperation(
+        'doclog.seal.pass',
+        async () => {
+          clock.mockReturnValue(166);
+          throw failure;
+        },
+        () => ({}),
+      ),
+    ).rejects.toBe(failure);
+  });
+  expect(
+    records.map((r) => [r.attributes['ok.duration_ms'], r.attributes['ok.outcome'], r.ended]),
+  ).toEqual([
+    [41, 'ok', 1],
+    [25, 'error', 1],
+  ]);
+  expect(JSON.stringify(records)).not.toContain('private-plan');
+});
 
 describe('bounded attributes', () => {
   test('keeps a category value only when the table lists it under that key', () => {
@@ -331,6 +367,9 @@ describe('runtime operation tracing', () => {
     const { tracing, records } = recordingOperations();
     const unsafe = {
       tool: 'private-command-token',
+      index_role: 'private-command-token',
+      index_generation: -1,
+      backfill_complete: 'private-command-token',
       principal: 'private-command-token',
       path: 'private-command-token',
       authorization: 'private-command-token',
@@ -351,6 +390,7 @@ describe('runtime operation tracing', () => {
     expect(records[0]?.attributes).toMatchObject({ 'ok.queue_depth': 4, 'ok.outcome': 'error' });
     expect(records[0]?.attributes).not.toHaveProperty('ok.bytes');
     expect(records[0]?.attributes).not.toHaveProperty('ok.wait_ms');
+    expect(records[0]?.attributes).not.toHaveProperty('ok.index_generation');
     expect(records[0]?.exceptions).toEqual([{ name: 'OperationError' }]);
     expect(JSON.stringify(records)).not.toContain('private-command-token');
     expect(records[0]?.ended).toBe(1);

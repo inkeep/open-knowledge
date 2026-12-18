@@ -48,25 +48,44 @@ export async function instrumentAppend(
   run: () => Promise<AppendResult>,
   agentRoute?: AgentAppendRoute,
 ): Promise<AppendResult> {
-  return withSpan(SPAN_NAME, { attributes: appendSpanAttributes(path) }, async (span) => {
-    const labelRoute = (): void => {
-      if (agentRoute !== undefined) span.setAttribute('persistence.cloud.append.route', agentRoute);
-    };
+  const append = async () => {
     try {
       const result = await run();
       if (result.rows > 0) {
-        labelRoute();
         const accepted = typeof acceptedAt === 'number' ? acceptedAt : acceptedAt();
         const lagMs = Math.max(0, Date.now() - accepted);
         lagHistogram().record(lagMs, { path });
         recordLedgerAppendLagMs(lagMs);
       }
-      span.setAttribute('persistence.cloud.append.rows', result.rows);
       return result;
     } catch (err) {
-      labelRoute();
       if (!(err instanceof SegmentRefusedError)) incrementLedgerAppendError(path);
       throw err;
+    }
+  };
+  if (path !== 'agent') {
+    const startTime = Date.now();
+    try {
+      return await append();
+    } catch (err) {
+      const attributes = {
+        ...appendSpanAttributes(path),
+        'ok.duration_ms': Math.max(0, Date.now() - startTime),
+      };
+      return withSpan(SPAN_NAME, { attributes, startTime }, () => {
+        throw err;
+      });
+    }
+  }
+  return withSpan(SPAN_NAME, { attributes: appendSpanAttributes(path) }, async (span) => {
+    let result: AppendResult | undefined;
+    try {
+      result = await append();
+      span.setAttribute('persistence.cloud.append.rows', result.rows);
+      return result;
+    } finally {
+      if (agentRoute !== undefined && result?.rows !== 0)
+        span.setAttribute('persistence.cloud.append.route', agentRoute);
     }
   });
 }

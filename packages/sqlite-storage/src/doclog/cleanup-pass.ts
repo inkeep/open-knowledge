@@ -1,6 +1,7 @@
 import {
   classifyOperationError,
-  traceOperation,
+  type OperationWork,
+  traceDeferredOperation,
 } from '@inkeep/openknowledge-server/operation-tracing';
 import { type DocId, getLogger, parseDocId } from '@inkeep/openknowledge-server/storage-core';
 import type { ArchivePrefixDelete } from '../archive/archive.ts';
@@ -436,29 +437,34 @@ function settleError(
 }
 
 export async function runCleanupPass(options: CleanupPassOptions): Promise<CleanupPass> {
-  return traceOperation('doclog.cleanup.pass', {}, async (span) => {
-    const result = await runCleanupPassInner(options);
-    span.set({ doclog_result: result.run.outcome, outcome: doclogSpanOutcome(result.run.outcome) });
-    return result;
-  });
+  return traceDeferredOperation(
+    'doclog.cleanup.pass',
+    (work) => runCleanupPassInner(options, work),
+    ({ run }) => ({ doclog_result: run.outcome, outcome: doclogSpanOutcome(run.outcome) }),
+  );
 }
 
-async function runCleanupPassInner(options: CleanupPassOptions): Promise<CleanupPass> {
+async function runCleanupPassInner(
+  options: CleanupPassOptions,
+  work: OperationWork,
+): Promise<CleanupPass> {
   const { db, brainId } = options;
   const now = options.now ?? db.now;
   const backoff = options.backoff ?? DEFAULT_ARCHIVE_BACKOFF;
   const at = now();
-  const gate = options.eraseGate;
-  const quiet = await db.transaction((tx) => unchangedIdleSchedule(tx, brainId, at, gate), {
-    mode: 'deferred',
-  });
-  if (quiet !== undefined) return { run: { outcome: 'idle' }, dueAt: quiet.dueAt };
-  const objectDeletes = await deleteDueObjects(
-    { db, files: options.files, brainId, now, backoff },
-    at,
+  const quiet = await db.transaction(
+    (tx) => unchangedIdleSchedule(tx, brainId, at, options.eraseGate),
+    { mode: 'deferred' },
   );
-  const pass = await cleanupDueWork(options, now, backoff, at);
-  return objectDeletes === undefined ? pass : { ...pass, objectDeletes };
+  if (quiet !== undefined) return { run: { outcome: 'idle' }, dueAt: quiet.dueAt };
+  return work(async () => {
+    const objectDeletes = await deleteDueObjects(
+      { db, files: options.files, brainId, now, backoff },
+      at,
+    );
+    const pass = await cleanupDueWork(options, now, backoff, at);
+    return objectDeletes === undefined ? pass : { ...pass, objectDeletes };
+  });
 }
 
 async function cleanupDueWork(

@@ -213,7 +213,7 @@ export interface HeadMirrorProjectionBatching {
   readonly jobsPerAlarm?: number;
   readonly jobBatch?: number;
   readonly mirrorWriteBatch?: number;
-  readonly jobLog?: 'per-job' | 'per-batch';
+  readonly jobLog?: 'per-job' | 'per-batch' | 'failures';
   readonly sliceMs?: number;
   readonly stopOnMirrorSlice?: boolean;
 }
@@ -245,7 +245,7 @@ export class HeadMirrorProjection {
   private readonly jobsPerAlarm: number;
   private readonly jobBatch: number;
   private readonly mirrorWriteBatch: number;
-  private readonly jobLog: 'per-job' | 'per-batch';
+  private readonly jobLog: NonNullable<HeadMirrorProjectionBatching['jobLog']>;
   private readonly sliceMs: number | undefined;
   private readonly stopOnMirrorSlice: boolean;
   private readonly derivedCommits: boolean;
