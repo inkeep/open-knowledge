@@ -57,11 +57,6 @@ name: Linear Release
 #   4. Coverage: issues are attached by scanning commit text for Linear
 #      identifiers (e.g. PRD-1234). A ticketed fix whose PR title lacks the
 #      identifier will not be attached — put PRD-#### in the PR title.
-#
-# VALIDATION
-#   After adding the secret, dry-run against a recent tag before trusting it:
-#   run this workflow via workflow_dispatch with a real release_tag and read
-#   the CLI output. (linear-release-action also supports dry_run for the CLI.)
 
 on:
   repository_dispatch:
@@ -89,35 +84,80 @@ jobs:
   stamp:
     runs-on: ubuntu-26.04
     cache-mode: none
-    timeout-minutes: 10
+    timeout-minutes: 22
     env:
       # Secrets are unavailable in step/job `if` on some event types, so map
       # presence to a plain string once and gate steps on that.
       HAS_KEY: ${{ secrets.LINEAR_ACCESS_KEY != '' }}
       RELEASE_TAG: ${{ github.event.client_payload.release_tag || inputs.release_tag }}
+      GIT_HTTP_LOW_SPEED_LIMIT: '1024'
+      GIT_HTTP_LOW_SPEED_TIME: '30'
     steps:
       - name: Skip when access key is not configured
         if: env.HAS_KEY != 'true'
         run: |
           echo "::notice::LINEAR_ACCESS_KEY is not set on this repo — skipping Linear release stamping. Add the OpenKnowledge pipeline access key as a repo secret to enable."
 
-      - name: Checkout at the release tag
+      - name: Reserve time for failure reporting
         if: env.HAS_KEY == 'true'
+        run: echo "STAMP_DEADLINE_MS=$(( ($(date +%s) + 1200) * 1000 ))" >> "$GITHUB_ENV"
+
+      - name: Checkout at the release tag
+        id: checkout
+        if: env.HAS_KEY == 'true'
+        continue-on-error: true
+        timeout-minutes: 3
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          path: release
           ref: ${{ github.event.client_payload.release_tag || inputs.release_tag }}
           # Full history + tags so the commit scan and previous-tag lookup work.
           fetch-depth: 0
           fetch-tags: true
+          filter: blob:none
+
+      - name: Retry release checkout
+        if: steps.checkout.outcome == 'failure'
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: retry
+          ref: ${{ github.event.client_payload.release_tag || inputs.release_tag }}
+          fetch-depth: 0
+          fetch-tags: true
+          filter: blob:none
+
+      - name: Select the successful checkout
+        if: env.HAS_KEY == 'true'
+        env:
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+        run: |
+          set -euo pipefail
+          root=release
+          if [[ "$CHECKOUT_OUTCOME" == failure ]]; then root=retry; fi
+          cp "$root/.node-version" .node-version
+          echo "STAMP_ROOT=$root" >> "$GITHUB_ENV"
 
       - name: Restore stamping scripts from workflow revision
         if: env.HAS_KEY == 'true'
+        working-directory: ${{ env.STAMP_ROOT }}
+        timeout-minutes: 1
         env:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
-        run: git restore --source "$WORKFLOW_SHA" --worktree .github/scripts/
+        run: |
+          set -euo pipefail
+          missing=$(git rev-list --objects --no-object-names --missing=print "$WORKFLOW_SHA:.github/scripts" | sed -n 's/^?//p')
+          if [[ -n "$missing" ]]; then
+            fetch_scripts() {
+              git fetch --no-tags --no-write-fetch-head --filter=blob:none --stdin origin <<< "$missing"
+            }
+            fetch_scripts || fetch_scripts
+          fi
+          git restore --source "$WORKFLOW_SHA" --worktree .github/scripts/
 
       - name: Set up Node
         if: env.HAS_KEY == 'true'
+        timeout-minutes: 1
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
         with:
           node-version-file: .node-version
@@ -127,6 +167,8 @@ jobs:
       - name: Derive channel, version, and scan range
         if: env.HAS_KEY == 'true'
         id: derive
+        working-directory: ${{ env.STAMP_ROOT }}
+        timeout-minutes: 3
         env:
           GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/derive-release-stamp.mjs "${RELEASE_TAG}"
@@ -135,7 +177,12 @@ jobs:
       # Linear issues referenced in <base_ref>..HEAD. Runs on both channels;
       # idempotent.
       - name: Sync issues into the Linear release
+        id: sync
         if: env.HAS_KEY == 'true'
+        timeout-minutes: 2
+        env:
+          GIT_DIR: ${{ github.workspace }}/${{ env.STAMP_ROOT }}/.git
+          GIT_WORK_TREE: ${{ github.workspace }}/${{ env.STAMP_ROOT }}
         uses: linear/linear-release-action@c0cb8354a362c24c6d3e0948f37fd66d07588e3f # v0.14.5
         with:
           access_key: ${{ secrets.LINEAR_ACCESS_KEY }}
@@ -156,6 +203,10 @@ jobs:
       # every stable. Nothing is left half-finished.
       - name: Advance to Beta stage (beta cut)
         if: env.HAS_KEY == 'true' && steps.derive.outputs.channel == 'beta'
+        timeout-minutes: 2
+        env:
+          GIT_DIR: ${{ github.workspace }}/${{ env.STAMP_ROOT }}/.git
+          GIT_WORK_TREE: ${{ github.workspace }}/${{ env.STAMP_ROOT }}
         uses: linear/linear-release-action@c0cb8354a362c24c6d3e0948f37fd66d07588e3f # v0.14.5
         with:
           access_key: ${{ secrets.LINEAR_ACCESS_KEY }}
@@ -168,6 +219,10 @@ jobs:
       # Linear status automations.
       - name: Complete the release (stable only)
         if: env.HAS_KEY == 'true' && steps.derive.outputs.channel == 'stable'
+        timeout-minutes: 2
+        env:
+          GIT_DIR: ${{ github.workspace }}/${{ env.STAMP_ROOT }}/.git
+          GIT_WORK_TREE: ${{ github.workspace }}/${{ env.STAMP_ROOT }}
         uses: linear/linear-release-action@c0cb8354a362c24c6d3e0948f37fd66d07588e3f # v0.14.5
         with:
           access_key: ${{ secrets.LINEAR_ACCESS_KEY }}
@@ -191,10 +246,11 @@ jobs:
             echo "configured=true" >> "$GITHUB_OUTPUT"
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::OK_RELEASE_BRIDGE_APP_ID not set — private-monorepo fix commits cannot be resolved, so the containment pass fails rather than mis-stamping."
+            echo "::warning::OK_RELEASE_BRIDGE_APP_ID not set. Inaccessible private PRs can return 404 and leave tickets unresolved without failing the job."
           fi
 
       - name: Mint cross-repo read token (bridge App)
+        timeout-minutes: 1
         if: steps.derive.outputs.channel == 'stable' && steps.bridge-check.outputs.configured == 'true'
         id: bridge-token
         uses: actions/create-github-app-token@1b10c78c7865c340bc4f6099eb2f838309f1e8c3 # v3.1.1
@@ -210,7 +266,9 @@ jobs:
       - name: Correct the stable stamp by containment
         if: steps.derive.outputs.channel == 'stable'
         id: containment
+        working-directory: ${{ env.STAMP_ROOT }}
         env:
+          LINEAR_RELEASE_ID: ${{ steps.sync.outputs.release-id }}
           GH_TOKEN: ${{ github.token }}
           LINEAR_API_KEY: ${{ secrets.LINEAR_API_KEY }}
           CROSS_REPO_TOKEN: ${{ steps.bridge-token.outputs.token }}
@@ -227,14 +285,6 @@ jobs:
       # step, since the useful signal is that stamping did not happen, not which
       # line of it stopped first — and the no-key path skips every step above
       # without failing, so an unconfigured repo stays silent.
-      #
-      # `failure() || cancelled()`, not bare `failure()`: the job carries
-      # `timeout-minutes`, and a timeout kill CANCELS the job rather than
-      # failing it, so a run that hangs on the Linear API or on the full-history
-      # checkout would otherwise be the one path that pages nobody. That also
-      # picks up an operator-initiated cancel, which is the right call here —
-      # stamping did not happen either way, and `cancel-in-progress: false`
-      # means no run is ever preempted by a newer one.
       - name: Alert on failed stamping
         if: failure() || cancelled()
         env:
@@ -255,7 +305,7 @@ jobs:
           else
             OUTCOME="failed"
           fi
-          TEXT="Linear release stamping ${OUTCOME} for ${TAG}${CHANNEL:+ (${CHANNEL})}. The release itself is unaffected; Linear is now out of sync with what shipped. Re-running is safe for transient failures. After a stamping-code fix reaches main, dispatch linear-release.yml fresh on main with release_tag=${TAG}; re-running the old run keeps its old code. Stable dispatches re-verify every stable release's stamps, not just this one. ${RUN_URL}"
+          TEXT="Linear release stamping ${OUTCOME} for ${TAG}${CHANNEL:+ (${CHANNEL})}. The release itself is unaffected; Check the release and issue links in Linear before retrying: a timed-out write may already have succeeded. After a stamping-code fix reaches main, dispatch linear-release.yml fresh on main with release_tag=${TAG}; re-running the old run keeps its old code. Stable dispatches re-verify every stable release's stamps, not just this one. ${RUN_URL}"
           if [[ "${LINEAR_KEY_REJECTED:-}" == "true" ]]; then
             TEXT="Linear release stamping failed for ${TAG}${CHANNEL:+ (${CHANNEL})}: Linear rejected the LINEAR_API_KEY secret on ${GITHUB_REPOSITORY} with HTTP 401, so the key has expired or been revoked. Re-running will not help and no code fix is needed. Create a new key in Linear (Settings > Security & access > Personal API keys) on a shared account, with Read and Write permissions (Admin is not needed) on all teams, store it with gh secret set LINEAR_API_KEY -R ${GITHUB_REPOSITORY}, then dispatch linear-release.yml fresh on main with release_tag=${TAG}. Reporter write-back uses the same key, so it is failing too. ${RUN_URL}"
           fi
