@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse as parseYaml } from 'yaml';
 
-// UPSTREAM(electron@45.8.0, electron-updater@6.8.4): Electron 45 requires macOS 13 (Darwin 22). The updater compares `minimumSystemVersion` with the Darwin version from `os.release()`.
+// UPSTREAM(electron@45.8.2, electron-updater@6.8.4): Electron 45 requires macOS 13 (Darwin 22). The updater compares `minimumSystemVersion` with the Darwin version from `os.release()`.
 export const MAC_UPDATE_MINIMUM_DARWIN_VERSION = '22.0.0';
 
 export function withMacMinimumSystemVersion(

@@ -1,25 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-    UPSTREAM(electron@45.8.0): Electron uses the ` Helper` suffix of the
+    UPSTREAM(electron@45.8.2): Electron uses the ` Helper` suffix of the
       executable path from `_NSGetExecutablePath()` to locate the outer app.
       Naming the clone `<productName> Server` instead causes SIGTRAP with empty
       stderr during Node startup. Keep `CFBundleExecutable` aligned with the
       `<productName> Helper` clone in `scripts/afterPack.mjs`.
       Runtime guard: `scripts/assert-packaged-helper-runs-as-node.mjs`, run in CI against the
       packaged app.
-
-    `LSUIElement=true` is the Dock-suppression key that PR #1290 was
-    written to introduce — without it, LaunchServices keys on the spawn
-    binary path and pins a stuck "exec" Dock placeholder for the lifetime
-    of the detached server.
-
-    `LSEnvironment.MallocNanoZone=0` and `NSSupportsAutomaticGraphicsSwitching`
-    mirror the keys Electron ships in its own helper Info.plists. They are
-    NOT load-bearing for the SIGTRAP fix (verified empirically — the trap
-    persisted with these set when the executable basename was wrong), but
-    they bring this bundle structurally closer to the sibling Helper
-    bundles for forward compatibility.
 -->
 <plist version="1.0">
 <dict>
