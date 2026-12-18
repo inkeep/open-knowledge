@@ -11,9 +11,8 @@ Use the OpenClaw gateway to schedule tasks such as importing meeting notes into 
 ## Install
 
 <McpInstall editor="OpenClaw">
-  After the entry is added, restart the OpenClaw gateway so running agents pick up the
-  entry — `openclaw mcp reload` refreshes the current CLI process only. `openknowledge start` isn't needed
-  here, since OpenClaw manages its own server lifecycle.
+  Restart the gateway so running agents see the new server. `openclaw mcp reload` refreshes only the current CLI process.
+
 </McpInstall>
 
 Connecting OpenClaw from the desktop app writes the OpenKnowledge server into `~/.openclaw/openclaw.json` under `mcp.servers`.
@@ -33,7 +32,10 @@ To add the entry by hand, put it in the same place:
 If the gateway can't find `openknowledge`, set `command` to the full path that `which openknowledge` prints.
 
 <Callout type="info">
-  The managed entry doesn't pin a brain. For `exec`, `search` and other ordinary brain operations, pass `brain` as the short name or `scope/name` from `brains`. Omit it only for the `pinned` brain. [Deleting a brain](/docs/reference/mcp) requires an explicit `brain`. [Device settings](/docs/reference/mcp#brain-settings) take none. Leave entries you write by hand unpinned too.
+  This connection works across the account. Use the name or `scope/name` from `brains` to select a brain. Only a pinned brain lets you omit the name.
+
+  [Deleting a brain](/docs/reference/mcp) always requires its name. [Device settings](/docs/reference/mcp#brain-settings) take none.
+
 </Callout>
 
 ## Verify
@@ -63,9 +65,9 @@ See [Ingest meetings](../workflows/meeting-ingestion.mdx) to schedule imports an
 
 ## Skill folder
 
-OpenKnowledge puts new Global skills in `~/.agents/skills` by default. OpenClaw can read them there.
+Launch OpenClaw once to create `~/.openclaw`. In **Agent connections**, choose **Connect** to install the skill in `~/.agents/skills/openknowledge`.
 
-In the desktop app, **Connect** for OpenClaw, under **Settings → This Mac → Agent connections** (the group is **This PC** on Windows and **This computer** on Linux), can add the `openknowledge` skill to `~/.agents/skills/openknowledge` once OpenClaw has created `~/.openclaw`. OpenKnowledge sets up OpenClaw's default profile only: a session under a named `OPENCLAW_PROFILE` or a custom `OPENCLAW_STATE_DIR` does not load skills from `~/.agents/skills`.
+Only the default profile reads that folder. Named profiles and sessions with a custom `OPENCLAW_STATE_DIR` don't load it.
 
 ## Troubleshooting
 

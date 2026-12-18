@@ -10,13 +10,18 @@ icon: custom/OpenCode
 
 <McpInstall editor="OpenCode" />
 
-The desktop app writes the `openknowledge` server under `mcp` in the global `opencode.json`. On macOS and Linux it uses `~/.config/opencode/opencode.json` by default, or `$XDG_CONFIG_HOME/opencode/opencode.json` when set. On Windows it writes to `%APPDATA%\opencode\opencode.json`. To configure it manually, add the entry below under `mcp` in your global file or in `opencode.json` at the brain root.
+The desktop app adds the server under `mcp` in your global `opencode.json`.
+
+- On macOS and Linux, look in `~/.config/opencode/` or `$XDG_CONFIG_HOME/opencode/`.
+- On Windows, look in `%APPDATA%\opencode`.
+
+For manual setup, add the `mcp` section below to the global file or to `opencode.json` in the brain folder.
 
 OpenKnowledge Beta registers as `openknowledge-beta` instead; see [Beta uses its own entry](/docs/reference/what-openknowledge-writes#beta-uses-its-own-entry).
 
 ## Use a local model
 
-OpenCode is model-agnostic and talks to any OpenAI-compatible endpoint, so you can pair OpenKnowledge with a model running entirely on your machine — no cloud round-trip. Point OpenCode at [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), or a self-hosted server in the same `opencode.json` that holds the OpenKnowledge MCP entry:
+You can run a model locally with [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) or another OpenAI-compatible server. This example connects OpenCode to Ollama and OpenKnowledge.
 
 ```jsonc
 {
@@ -36,7 +41,7 @@ OpenCode is model-agnostic and talks to any OpenAI-compatible endpoint, so you c
 }
 ```
 
-Pick the model in OpenCode with `/models`. **The model must support tool/function calling**: that's how it drives OpenKnowledge's tools; a chat-only model will connect but never call them. See OpenCode's [models](https://opencode.ai/docs/models/), [providers](https://opencode.ai/docs/providers/), and [MCP servers](https://opencode.ai/docs/mcp-servers/) docs for the authoritative provider schema.
+Use `/models` to pick a model that supports tool calls. See OpenCode's guides to [models](https://opencode.ai/docs/models/), [providers](https://opencode.ai/docs/providers/) and [MCP servers](https://opencode.ai/docs/mcp-servers/).
 
 ## Verify
 
@@ -44,4 +49,6 @@ Open the brain in OpenCode and ask:
 
 <VerifyExec subject="OpenCode" />
 
-If you connected over MCP and OpenCode doesn't use the OpenKnowledge `exec` tool, restart it so it picks up the new MCP entry, and make sure the model you selected supports tool calling. If it's still missing and connecting OpenCode from the desktop app says OpenKnowledge left the file alone because it could not parse it safely, OpenKnowledge declined to edit your `opencode.json`, for example because it is unreadable, has a duplicate `mcp` block, or is too large to edit safely. Fix the file by hand, then connect OpenCode again from **Settings → This Mac → Agent connections** (the group is **This PC** on Windows and **This computer** on Linux).
+If OpenCode doesn't call `exec`, restart it and check that the model supports tool calls.
+
+If OpenKnowledge couldn't edit `opencode.json`, check for invalid JSON or duplicate `mcp` sections. Fix the file and reconnect OpenCode under **Agent connections** in Settings.

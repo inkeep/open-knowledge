@@ -1,191 +1,226 @@
 ---
 title: Folder sync
 icon: LuFolderSync
-description: Keep a cloud brain in a folder on your computer, and how folder sync protects the brain during branch switches, bulk changes and interrupted syncs.
+description: Review changes, switch Git branches and restart a paused folder sync.
 ---
 
-The OpenKnowledge desktop app can keep a [cloud brain](./cloud-brains.mdx) in a folder on your computer, so you can edit it with local editors, scripts and Git. Open **Brain settings → Folder sync**, then select **Choose folder**. Use the suggested folder, pick an empty folder, or pick one this brain was linked to before. Edits sync both ways while the app is open or its menu bar app or tray is running, even with the window closed. Turning its icon on opens the menu bar app or tray: turn it on with **Show icon in the menu bar** in **Settings → This Mac → Startup and background** (**Show icon in the system tray**, under **This PC** on Windows and **This computer** on Linux, or **Keep running in the background** on a Linux desktop with no system tray). While the icon is off and a folder is linked, **Brain settings → Folder sync** shows **Background sync**, where **Manage** opens **Startup and background**. With the app closed and the icon off, the folder is not kept in step, apart from about two minutes after each folder command an AI tool runs and while `brains sync_folder --watch` runs, and an AI tool's call on the brain says so in its answer. An AI tool can also start syncing a folder without the app; see [From the command line](#from-the-command-line). To start a new cloud brain from a folder that already holds your notes, use **Open folder** on a workspace's **Home**, as [cloud brains](./cloud-brains.mdx#files-in-a-cloud-brain) describes.
+[Sync a folder](/docs/app/folder-sync) to edit a [cloud brain](./cloud-brains.mdx) with local tools. To start a new brain with existing files, choose **Open folder** on your workspace's **Home** page.
 
-Once a folder is linked, new tabs in the [docked terminal](./editor.mdx#terminal) start in it. A shell that is already running keeps its current directory, so open a new tab to work in the folder.
-
-Folder sync keeps ordinary work automatic. It pauses for changes that need review, Git branch changes, a missing or replaced folder, and problems with access, compatibility or saved sync state. While it is paused, nothing moves in either direction for that folder, and collaborators keep editing the brain in the cloud. One thing can still happen when a review is the only reason for the pause: a held save can get its conflict recorded (see [Reviewing large changes](#reviewing-large-changes)).
-
-The bold status titles on this page are from the desktop app. Tray and command-line wording can differ. Some pauses clear automatically; others need an update, a recovery action or support. Follow each reported reason: resolving one does not clear the others.
+New [terminal tabs](./editor.mdx#terminal) open in the linked folder. Existing tabs keep their current directory.
 
 ## The folder in the window header
 
-A folder button shows in the window header only when folder sync needs you, and it names what needs you: **Paused** or **Review changes** when sync is paused, **Needs attention** when a file needs you or has stopped retrying, and **Folder not found**, **Folder can't be read**, **Folder was replaced** or **Folder sync stopped** when the folder can't sync at all. While the folder is in sync, while it syncs and while this computer is offline, the header shows nothing. A plain folder icon with a dot shows instead while there is a notice you haven't seen about a decision folder sync made on your files, such as keeping both copies, or a warning that unsaved edits may have been lost. It goes once you open **Brain settings → Folder sync**, where the notices are, and a warning about lost edits stays until you dismiss it there.
+Click the folder button to see what needs attention. Choose **Folder settings** to open **Brain settings > Folder sync**.
 
-Select the button to see the folder, one status line, a sentence on what needs you, **Open folder**, which shows the folder in your file manager, and **Folder settings**, which opens **Brain settings → Folder sync**. When the folder is not found, can't be read or was replaced, the popover instead says what the app saw when it last looked and offers **Fix in folder settings**. Every fix is in **Brain settings → Folder sync**.
+| Status | What to do |
+| --- | --- |
+| **Paused** or **Review changes** | Check every reason listed. Fixing one doesn't clear the others. |
+| **Needs attention** | Check the affected file and its retry options. |
+| **Folder not found**, **Folder can't be read** or **Folder was replaced** | Choose **Fix in folder settings** to [reconnect the folder](#when-the-folder-is-missing-or-replaced). |
+| Folder icon with a dot | Read the notice in folder settings. Warnings about lost edits stay until you dismiss them. |
+
+The button stays hidden during normal sync and while offline. A pause stops uploads and downloads for this folder. Other people can keep editing in the cloud.
 
 ## Folder sync settings
 
-**Brain settings → Folder sync** shows:
+In **Brain settings > Folder sync**, use **Choose folder** to check the [suggested location](./cloud-brains.mdx#folder-location) or choose another folder. Pick an empty folder or one this brain synced with before.
 
-- **No folder linked**: **Choose folder** suggests a folder and shows its full path before creating anything, as [Folder location](./cloud-brains.mdx#folder-location) describes. Choosing a folder this brain synced with before resumes it, unless folder sync couldn't use its sync records (see [Access, updates and saved sync state](#access-updates-and-saved-sync-state)).
-- **A linked folder**: **File path** shows the folder, with a button that opens it, and its status. **Change folder** links the brain to another folder, which must be empty or one this brain was linked to before; the folder you leave keeps its files. **Stop syncing** asks you to confirm, then stops syncing (see [Stopping syncing](#stopping-syncing)).
-- **A folder that can't be found**: see [When the folder is missing or replaced](#when-the-folder-is-missing-or-replaced).
-- **A folder whose sync records can't be used or rebuilt**: **Choose new folder** takes the place of **Change folder** (see [Access, updates and saved sync state](#access-updates-and-saved-sync-state)).
+- **File path** opens the folder. For a local brain, this is the brain itself.
+- **Change folder** leaves the old files in place.
+- **Choose new folder** appears if OpenKnowledge [can't recover the sync records](#access-updates-and-saved-sync-state).
 
-The page also lists each reason sync is paused with its fix, the files that aren't syncing with what you can do about each, and notices about decisions folder sync made on your files. When folder sync stops, it offers **Restart folder sync**, or **Retry now** while it keeps trying on its own.
+### Keep syncing with the window closed
 
-These places can't be used as a brain folder:
+Under **Background sync**, choose **Manage**. Turn on **Show icon in the menu bar** on macOS or **Show icon in the system tray** on Windows and Linux. On Linux without a tray, enable **Keep running in the background**.
 
-- your home folder
-- the top of a drive
-- a system folder
-- the top of a mounted disk, disk image or network share (on Linux, one mounted under `/media`, `/run/media` or `/mnt`)
-- an app or a folder inside one (on macOS)
-- a folder in the Trash or Recycle Bin
-- OpenKnowledge's own folders in your home folder, such as `~/.openknowledge`, or any folder inside one
-- a folder of settings or keys in your home folder, or any folder inside one: `~/.ssh`, `~/.aws`, `~/.azure`, `~/.gnupg`, `~/.kube`, `~/.docker` and `~/.config`, and on macOS `~/Library` (iCloud Drive and folders in `~/Library/CloudStorage` can still be used), and on Windows `AppData`
+If you quit the app and its background process, only [folder commands](#from-the-command-line) run sync.
 
-Folder sync also can't use a folder on a drive that can't add a file without risking replacing another, such as an exFAT or FAT32 drive on a Mac. When you pick one, the folder isn't linked and nothing syncs, and the app says `The drive containing <folder> can't safely save pages. Choose a folder on an APFS, ext4, or NTFS drive.` Select **Choose another folder** and pick a folder on a different drive.
+### Choose a supported folder
 
-A brain kept on this computer has the same page in its settings in the desktop app. It shows the brain's folder as **File path**, with a button to reveal it: **Reveal in Finder** (**Reveal in File Explorer** on Windows, **Open containing folder** on Linux). That brain is its folder, so there is nothing to change or stop syncing.
+Use a folder for your files, such as a folder inside Documents. OpenKnowledge won't sync these locations.
+
+- Your home folder, system folders or the root of a drive, disk image or network share.
+- The Trash, Recycle Bin or a macOS app bundle.
+- OpenKnowledge data folders such as `~/.openknowledge`.
+- Settings and key folders such as `~/.ssh`, `~/.aws`, `~/.azure`, `~/.gnupg`, `~/.kube`, `~/.docker`, `~/.config` and their contents.
+
+Windows also excludes `AppData`. On macOS, `~/Library` is off limits except for iCloud Drive and folders in `~/Library/CloudStorage`.
+
+If the drive can't save pages safely, choose a folder on an APFS, ext4 or NTFS drive. On a Mac, avoid exFAT and FAT32.
 
 ## Ordinary changes
 
-Saving, adding, renaming or deleting a few files syncs on its own, and a collaborator's changes arrive in your folder. Conflicts open the usual conflict view. A file renamed while folder sync is stopped so that only the form of its accents changes, as some sync and archive tools do, stays connected to its page. A new page whose name, or the name of a folder it is in that the cloud doesn't have yet, has decomposed accents (a letter followed by a separate accent mark) stays on this computer and is listed as a name the cloud won't accept; **Copy details** names the part. Rename that part with composed accents and the page syncs on its own. A page listed this way also leaves the list once you delete it. Other files, such as images, sync with composed accents in the cloud, including when you rename them, and keep their spelling in your folder. If the cloud won't accept the name of one of those files, its row says so; rename the file or its folder to sync it. If the cloud rejects one of those files for another reason, folder sync lists it as **Couldn't sync this file** right away, without retrying, and keeps syncing the rest. A new file is tried again when you edit it or select **Retry** on its row. A change to a file the cloud already has resumes when the cloud copy changes, and the row goes away if you put the file back as it was or reject the change in a review. While that change is held, deleting the file in your folder doesn't delete the cloud copy, and a file you edited and then moved uploads as a separate file while the cloud copy keeps its old name. A copy you move without changing it, or a move that changes only letter case, renames the cloud copy. **Try again** on the file in the Files sidebar sends the change once more: an edit is sent again, and if the file is no longer at its old name, the cloud copy under that name is deleted for everyone. If the cloud rejects it again, the file is held again. If the cloud rejects renaming a file it already has without naming the new name, the file keeps its new name in your folder, the cloud copy keeps its old name, and the file is listed as **Couldn't sync this file**. Renaming it again or **Try again** sends the rename once more, and moving it back to its old name clears the row and syncs any edit, unless your app saved the edit as a new file and another file now has the new name. If you edit the file under its new name, it uploads as a separate file and the cloud copy keeps its old name, and if you delete it, the cloud copy isn't deleted; either way **Try again** then deletes the cloud copy under the old name for everyone. If the new name differs from the old one only in letter case, an edit saved into the same file waits with the rename instead, and **Try again** sends both. If your app saves that edit as a new file, it doesn't upload: the cloud won't accept its name because it differs from the cloud copy's only in letter case, its row says so, and the cloud copy keeps its old name and contents. Select **Report problem** on a **Couldn't sync this file** row to tell us about it.
+OpenKnowledge waits for one second without changes before uploading. Ignored files don't count. While **Waiting for changes to finish** appears, check folder settings for the file that's still changing.
 
-If you create a symbolic link to a file or folder in your synced folder, or point an existing link somewhere else there, Cloud may refuse the change because your account lacks edit access. Folder sync settings list the affected link. The link keeps the target you chose, and what it points to stays intact. Once you regain edit access, select “**Retry**” for that link to try it again right away, or wait for folder sync to try again on its own.
+Cloud changes still download to files you haven't edited. Changes to files you're editing wait.
 
-Folder sync waits until the whole folder has been quiet for one second before it uploads anything. While files are still changing, the status says **Waiting for changes to finish**, and every upload from the folder waits, including attachments and files that stopped changing earlier. In **Brain settings → Folder sync**, the status says since when the folder has been waiting and, after a few seconds, names a file that is still changing. A program that keeps writing keeps the folder waiting for as long as it writes; there is no time limit after which a half-finished change is uploaded. Changes to files folder sync does not sync, such as ignored and secret files, do not make it wait.
+### A file won't sync
 
-Cloud changes to files you have not changed locally still arrive while the folder waits. A file you are changing is not overwritten; its cloud change waits.
+Other files keep syncing. Check the file in folder settings.
+
+- If the cloud rejects a name, choose **Copy details**. Rename the file or folder it identifies. For accents, use a single character such as `é` instead of a letter and a separate accent mark.
+- For a new file marked **Couldn't sync this file**, edit it or choose **Retry**. Use **Report problem** if it keeps failing.
+- If a symbolic link needs edit access, regain access and choose **Retry**. The link and its target stay intact.
+
+### An edit or rename failed
+
+If the cloud rejects a rename, move the file back to undo it or rename it again to retry. Editing the renamed file can upload a separate copy.
+
+**Check the original path before clicking Try again.** If you edited the renamed file, retrying can delete the original cloud copy for everyone, even while the renamed file is still on disk.
+
+The same risk applies if you delete a file while its edit is on hold.
 
 ## Reviewing large changes
 
-When the changes made in one go look like a bulk change, folder sync uploads none of them and asks for a review instead. Until you decide, nothing syncs in either direction, with one exception. If the review is the only reason folder sync is paused, folder sync was holding back a save to a page, you save that file again, and the page has since changed or moved in the cloud, the conflict is recorded while the review waits, so you see it without resolving the review first. The file keeps what you saved and nothing is sent. The status shows **Changes are waiting for review**. A set of changes needs review when 50 or more files that were already synced are deleted or edited in it. Any change to an existing file's content counts as an edit, from a one-character fix to a full rewrite.
+Editing or deleting 50 or more previously synced files at once pauses sync. Each file counts once. Additions, renames, automatic link updates and the first sync of a new folder don't trigger a review.
 
-Each document or attachment counts once. Added files, renamed files and the links a rename updates in other documents don't count, however many there are. The first sync of a new folder is not held for review.
+1. Open **Review changes** and select **Show details**.
+2. Check deletions and link updates, including links outside this folder. If a page moved in the cloud, applying its deletion removes it at the new location.
+3. To leave out a change, undo it locally and wait for the review to refresh. You must approve or reject the whole review.
 
-**Review changes** says why sync paused and sums up what changed in one line, such as **22 deleted · 40 edited**, with a warning when applying deletes files from the cloud. **Show details** lists every addition, edit, rename and deletion, with document differences and attachment details. It includes link updates in other cloud documents, even outside the folder, that point to renamed files. A deleted file whose document was moved in the cloud is shown as "moved in the cloud to" its new path, and applying the review deletes it there. When folder sync knows which cloud document a deleted file was and the cloud reports that document already deleted, the deletion is not reviewed. If folder sync holds no unsent change from the file, it also stops tracking the file, without changing anything in the cloud. A review that is waiting leaves such a deletion out, and when folder sync holds no unsent change from the file, it stops tracking the file once the review is resolved. Any other deletion whose document is already gone from the cloud, or whose document was moved to a path this folder does not sync, cannot be applied, and one such deletion stops the whole review from being applied; reject the review to clear it, which changes nothing in the cloud. Then choose:
+| Action | Result |
+| --- | --- |
+| **Apply changes** | Sends the reviewed changes one at a time. |
+| **Reject changes** | Restores the cloud versions locally and removes additions. Replaced and removed files go to the sync trash. The cloud stays unchanged. |
+| **Keep paused** | Leaves everything as it is. |
+| **Resume sync** | Clears the review pause when there are no changes left. |
 
-- **Apply changes** applies exactly the changes in the review, one at a time, and nothing else.
-- **Reject changes** puts the folder back the way the cloud has it, after you confirm: added files are removed, edited and renamed files go back to their cloud versions, and deleted files come back. Files it removes or replaces are kept in the sync trash. Nothing is sent to the cloud, staged conflict choices stay staged, and sync resumes. Changes in the cloud since the review was built do not stop a rejection, and neither do new changes in the folder that the review does not include. Changes such as an edit to a file the review lists, a change to a staged conflict choice, or the folder being moved or becoming unavailable do.
-- **Keep paused** leaves the folder paused and changes nothing.
-- **Resume sync** appears when the review has nothing left to apply, for example after you undo the changes in the folder. It clears only this pause.
+An open review refreshes when files change. Closing it or restarting the app never approves it. If a held save conflicts with a cloud edit while only the review is pending, the app can record the conflict without uploading the file.
 
-While the review is open in the app, it updates on its own when the folder changes. It waits up to 15 seconds for local changes to stop, then builds the review again from the folder as it is now; if the folder is still changing, it tries again once the folder is quiet. Updating approves nothing. If the review still cannot be updated, choose **Check again** in the review. The command line does not update a review on its own; run `folder-sync review refresh`, its equivalent of **Check again**.
+### If you can't apply a review
 
-A review is all or nothing. To leave some changes out, undo them in the folder and review the rest once the review updates. If files in the folder change after the review was built, or a reviewed document or attachment changes in the cloud, the review says it is out of date and cannot be applied until it updates. Unrelated changes in the cloud do not make it out of date. Closing the window, updating or restarting never applies a review. The cloud applies a review as one batch of at most 20,000 changes and 16 MiB of change descriptions; a larger review cannot be applied, and nothing is sent. Reduce the changes in the folder and the review updates.
-
-A reviewed file that cannot be read safely is named in the review, whether it is a document or an attachment. Remove that file from the synced folder or exclude it before reviewing again. Saved `.gitignore` changes apply while sync runs. After removing or excluding the file, choose **Check again** in the review dialog to rebuild the review. See [Ignore rules for folder sync](/docs/features/cloud-brains#ignore-rules-for-folder-sync) for readmission and the Git configuration changes that still require restarting sync. A missing file is reported as a local change instead.
-
-If a reviewed document is not valid UTF-8 text, save it as UTF-8 before reviewing again. If an attachment has an unsupported file type, use a supported type or remove it from the synced folder. Checking again alone does not fix unsafe paths, invalid text or unsupported types.
+- Choose **Check again** to refresh an outdated review. In a terminal, run `openknowledge folder-sync review refresh`.
+- If a deletion targets a missing page or one outside the synced paths and blocks the review, back up local edits before choosing **Reject changes**.
+- Move unreadable files out of the folder or [exclude them](/docs/app/folder-sync#ignore-rules-and-limits). Save documents as UTF-8 and remove unsupported files.
+- Reduce the batch if it exceeds 20,000 changes or 16 MiB of change descriptions.
 
 ## This folder couldn't be scanned
 
-After three failed classification passes, folder sync pauses in both directions because it cannot determine a safe plan. This is a scan failure, not evidence that saved sync state is damaged. The status shows which scan failed and a bounded error. Read the reported scan and error: `cloud-refresh` can fail because of connectivity or server errors, `folder-observation` can fail because an unexpected read error prevents observing the folder or saved state, and `settled-plan` can fail while comparing the observed state. Address the reported cause; scans retry with a backoff capped at one minute, and the scan hold clears after a successful scan. Other independent holds remain until their own causes clear.
+After three failed scans, uploads and downloads pause. [Check the reported error](/docs/app/folder-sync#this-folder-couldnt-be-scanned). The app retries automatically.
 
-A file that cannot be read because of permissions, or that resolves outside the synced folder, is reported on that file while the rest of the folder keeps syncing. It is not treated as a deletion.
-
-Both uploads and downloads pause while the folder cannot be scanned. Unsent app edits are retained for recovery rather than discarded.
+If only one file is unreadable or points outside the folder, the app flags that file and keeps syncing the rest. It won't treat the file as deleted.
 
 ## Git branches
 
-When the folder contains Git repositories, folder sync syncs each one from the branch it has checked out when you link a folder, when you make a cloud brain from it with **Open folder** on a workspace's **Home**, or when you move a local brain to a cloud workspace with **Move to cloud**. When you link a folder or use **Move to cloud**, setup shows it as "Syncs from" that branch and asks you to choose nothing; it never assumes `main`. A folder without Git needs no branch. A repository that appears later, such as one you create with `git init` or clone into the folder, is taken the same way. Folder sync never checks out, creates or changes branches, and never runs other Git commands that change the repository.
+OpenKnowledge tracks the branch checked out in each repository when it first sees it. It never changes your Git checkout.
 
-A local brain's folder pauses and resumes the same way, with these differences. Opening a folder as a local brain for the first time is refused while it is on a detached HEAD, holds a submodule, has a Git operation in progress or has Git data that can't be read. Switch its branch with **Sync `<branch>` instead** in the popover of the **Folder sync paused** button in the window header; the `openknowledge` command cannot. It asks you to confirm, then applies the switch with no bulk-change review. If that popover says the brain's branch record can't be read, check out a branch if none is, then choose **Sync from `<branch>`** there (**Sync from the checked-out branches** when the folder holds several repositories). To work on a second branch, create a worktree with `git worktree add` and open its folder as a separate brain.
+Switching branches in one repository pauses the entire folder. Switch back to resume automatically. To work on two branches independently, create a worktree with `git worktree add` and open it as a separate brain.
 
-Switching any repository to another branch pauses the whole folder in both directions, including files outside that repository. Your cloud brain is not changed to match the other branch. When every repository is back on the branch the brain syncs from, folder sync compares the folder with the cloud again and resumes on its own; changes made in the meantime sync, or wait for review if they are a bulk change. Renaming that branch, or moving between branches that have no commits yet, is followed without a pause, except in a repository that stores its branches in Git's reftable format: there a rename pauses, and switching the brain to the new name resumes sync. If the branch is deleted, the folder pauses until it is back or you switch the brain to the checked-out branch.
+**Check for missing files before switching the synced branch.** OpenKnowledge adds new files and removes pages absent from the branch, except pages edited in the brain during the pause. Back up outside edits that [might not merge safely](./timeline-and-recovery.mdx#external-file-conflicts).
 
-To keep working on the branch that is checked out, switch the brain to it with **Sync `<branch>` instead** under **Git branches** in **Brain settings → Folder sync**, or with `openknowledge folder-sync branch` in the folder (see the [CLI reference: cloud brains and sync](../reference/cloud-cli.mdx)). While sync is paused for a branch, that button is not shown: the pause itself offers **Sync `<branch>` instead**. Only each repository's checked-out branch can be chosen. The brain takes that branch's files. Pages changed on both sides are merged, and where they conflict both versions are kept. Files only on the branch are added as new pages, and pages that are not on the branch are removed from the brain, except a page someone edited in the cloud while sync was paused: it stays in the brain and is written back into the folder. The bulk-change review still applies to what the switch uploads.
+| Brain | How to sync the checked-out branch |
+| --- | --- |
+| Local | In the window header, open **Folder sync paused**, choose **Sync `<branch>` instead** and confirm. There's no bulk review or CLI switch. |
+| Cloud | Choose **Sync `<branch>` instead** in the pause message or under **Git branches** in folder settings. You can also run `openknowledge folder-sync branch`. Large changes still require review. |
 
-Folder sync also pauses while a repository has no branch checked out (a detached HEAD), while a merge, rebase, cherry-pick, revert or bisect is still in progress, while the repositories cannot be read, and while the folder holds a Git submodule, until the submodule is removed. A Git operation finishing or files settling lets the check retry and sync resume on its own. A repository removed from the folder, or a `.git` folder deleted, is let go and sync continues with the folder as it is, and a repository replaced by a different one is synced from its checked-out branch, unless sync was already paused. In that case the folder stays paused until you restore the repository, or, for a replaced one, switch the brain to its checked-out branch, or, for a removed one, choose **Resume sync** on the pause to sync the folder as it is; pages missing from the folder are then removed from the brain, except pages edited while sync was paused. A folder on a detached HEAD when you add it syncs nothing until a branch is checked out.
+If OpenKnowledge can't read a local brain's branch record, check out a branch and choose **Sync from `<branch>`** in **Folder sync paused**. For multiple repositories, choose **Sync from the checked-out branches**.
 
-Persistent Git check failures need action before sync can resume:
+Before opening a folder as a local brain for the first time, check out a branch, finish any Git operation and fix unreadable Git data. Folders with submodules aren't supported.
 
-- **Git unavailable:** install Git or repair its installation.
-- **Unsafe ownership:** fix repository ownership, or mark the repository safe in Git only after confirming you trust it.
-- **Check limits exceeded:** reduce the included folders or add exclusions to `.gitignore`. Saved ignore-file changes apply while sync runs; see [Ignore rules for folder sync](/docs/features/cloud-brains#ignore-rules-for-folder-sync). Resolve any remaining pause before syncing resumes. Checks allow at most 25,000 included folders, 256 repositories and 128 directory levels, and stop after two minutes. Exceeding a limit leaves sync paused.
-- **Git data or folders unreadable:** fix permissions or repair the repository's Git data. A malformed repository does not repair itself.
-- **Git monitoring limit exceeded:** reduce the included repositories or add exclusions to `.gitignore`. Saved ignore-file changes apply while sync runs; see [Ignore rules for folder sync](/docs/features/cloud-brains#ignore-rules-for-folder-sync). Resolve any remaining pause before syncing resumes. Monitoring allows at most 512 watched directories and 512 polled paths.
-- **Git watcher unavailable:** check permissions and the system's file watcher limit, then restart the app.
+### Other Git pauses
 
-The status identifies the reason. Sync remains paused until the Git check succeeds. The status names each affected repository and the action its cause needs.
+- Finish any merge, rebase, cherry-pick, revert or bisect. If HEAD is detached, check out a branch.
+- If you deleted a branch, restore it or choose the current branch. A branch rename normally carries over automatically. With Git's reftable format, select the new name.
+- If you removed a repository while paused, restore it or choose **Resume sync**. Resuming can remove missing pages from the cloud. If you replaced the repository, choose its checked-out branch.
 
-Git submodules are not supported. A folder that includes a submodule, or that lies inside one, cannot be set up, and an existing folder sync pauses instead. Nothing is deleted and Git is not changed.
+### Fix a Git error
+
+| Message | What to do |
+| --- | --- |
+| **Git unavailable** | Install or repair Git. |
+| **Unsafe ownership** | Fix ownership. Mark a repository safe only if you trust it. |
+| **Check limits exceeded** | [Reduce the number of folders](../app/folder-sync.mdx#limits-that-pause-sync) or exclude large folders in `.gitignore`. |
+| **Git monitoring limit exceeded** | Exclude repositories you don't need. Check the [monitoring limits](../app/folder-sync.mdx#limits-that-pause-sync). |
+| **Git data or folders unreadable** | Check permissions or repair the repository. |
+| **Git watcher unavailable** | Check permissions and the system's file watcher limit, then restart the app. |
+
+Changes to [ignore rules](./cloud-brains.mdx#ignore-rules-for-folder-sync) in `.gitignore` take effect when you save. Resolve each remaining pause before syncing again.
+
+Git submodules aren't supported. Choose a folder that neither contains a submodule nor sits inside one.
 
 ## When the folder is missing or replaced
 
-If the linked folder is moved, renamed or deleted, can't be read, or is on a drive that isn't connected, folder sync pauses in both directions and the status shows **Folder not found** (**Folder can't be read** when it is there but unreadable). Nothing is deleted in the cloud while the folder is missing. **Brain settings → Folder sync** keeps showing where the folder was. What it says is what the app saw when it last looked: the folder may be back since then, or a different folder may be at that location now. It offers:
+A missing or unreadable folder pauses sync without deleting cloud files. Open **Brain settings > Folder sync** to see the last known path.
 
-- **Check again**: look now, for example after you reconnect the folder's drive. If the folder is back, syncing resumes. If a different folder is there, you are asked before it is used.
-- **Locate folder**: pick the folder where it is now. It accepts the same folder after it was moved or renamed on the same drive, and sync resumes where it left off. It also accepts an empty folder, and the brain's files download into it. A folder with other files in it is refused and nothing changes; a copy of the folder, or one restored from a backup, is a different folder and is refused too.
-- **Stop syncing**: as [Stopping syncing](#stopping-syncing) describes.
-
-Putting the folder back or restarting the app does not resume syncing on its own; choose **Check again**, or **Restart folder sync** if the status offers it because the folder was already missing when folder sync started. None of these approves a deletion or clears another pause.
-
-If a different folder now sits at that location, the status shows **Folder was replaced**, or **Check again** finds it and asks **Use this folder instead?**. **Use this folder** links the brain to the folder that is there now; files missing from it are restored from the cloud rather than deleted there, and large differences still wait for review.
+| What happened | How to resume |
+| --- | --- |
+| You reconnected a drive or restored access | Click **Check again** or **Restart folder sync** if offered. |
+| You moved or renamed the folder on the same drive | Choose **Locate folder** and select the original folder. A copy or backup doesn't qualify. |
+| You need a new copy | Choose **Locate folder** and select an empty folder to download the files. |
+| Another folder replaced it at the same path | Check its contents before selecting **Use this folder**. Missing files download from the cloud. Large changes still need review. |
 
 ## Access, updates and saved sync state
 
-**Folder sync needs edit access** means you need edit access to sync a folder with this brain. If you have view access, you can still read the brain in the cloud while the folder is paused. Ask a brain Owner or Editor for edit access. This pause clears the next time the folder registers successfully.
+| Message | What to do |
+| --- | --- |
+| **Folder sync needs edit access** | Ask a brain Owner or Editor for edit access. With view access you can still read the cloud copy. |
+| **Access to this brain is unavailable** | Sign in with the account that synced the folder and check its access. OpenKnowledge checks again within 10 minutes. |
+| **Update OpenKnowledge to keep syncing** | Install the latest app before resuming. |
+| **This folder needs a fresh copy from the cloud** or **This folder's sync records are damaged** | [Download a fresh copy](../app/folder-sync.mdx#get-a-fresh-copy-from-the-cloud) and compare the folders before copying edits. |
 
-**Access to this brain is unavailable** means the account that synced the folder cannot reach the brain. Sign in with that account and confirm it still has access. A staged conflict choice does not bypass this sign-in pause.
+OpenKnowledge can rebuild records for an unpaused folder outside Git if it can verify that the folder contains no repositories and every file matches the cloud. It backs up the old records.
 
-While the brain stays unavailable, folder sync checks for access less often, waiting up to 10 minutes between checks, and resumes on its own once access returns. Linking or changing the folder, or signing in again in the app or the CLI, checks right away.
+### Sync state needs repair
 
-**Update OpenKnowledge to keep syncing** means the cloud requires a newer client, or the folder's saved state was written by a newer version. Update the app before resuming.
+Keep local files, unsent edits and saved sync records. Don't delete records to clear a pause.
 
-**This folder needs a fresh copy from the cloud** means the folder’s sync records are incompatible with this version of OpenKnowledge. **This folder's sync records are damaged** means the file that holds them can't be read. When enough of the records can be read to show that folder sync wasn't paused for the folder, and OpenKnowledge can confirm that the folder isn't in a Git repository and holds none, and that every file in the folder matches the cloud brain, it keeps a backup of the records, rebuilds them and keeps syncing, so neither message appears. Otherwise folder sync is off for that folder, its files and the cloud brain stay as they are, and OpenKnowledge keeps a backup of the records. Click **Choose new folder** and pick a new, empty folder somewhere other than the original folder's location for the cloud copy, then copy over changes that never reached the cloud. OpenKnowledge refuses to sync this brain with the original folder, or with any other folder at its location, again. [Get a fresh copy from the cloud](../app/folder-sync.mdx#get-a-fresh-copy-from-the-cloud) has the steps and shows how to compare the folders.
-
-**Sync state needs repair** includes several causes. Follow the reported cause and preserve local files, retained edits and saved state:
-
-- If saved state cannot be read or saved, check disk space and folder permissions, then restart the app.
-- If saved state is missing or damaged, contact support before resuming. Do not delete the saved state to dismiss the pause.
-- If the setup belongs to a different brain address, open the original brain.
-- If the sync registration was revoked, conflicts with a replacement, or was returned after being refused, contact support to repair it before replacing the setup.
-- For another reported cause, keep the folder paused and ask support before changing its saved state.
-
-An unrecognized pause remains closed until a compatible app can identify its cause. Updating or repairing one cause does not clear an independent branch, folder or review pause.
+- For read or write errors, check disk space and folder permissions, then restart the app.
+- For a different brain address, open the original brain.
+- For missing or damaged records, registration problems or an unknown cause, leave sync paused and contact support.
 
 ## When applying stops partway
 
-Folder sync applies reviewed changes one at a time and records each result before starting the next. If one is refused, for example because a collaborator changed that document in the cloud after your review, it stops there. The status shows **Applying changes stopped partway**, and the review lists each change as:
+OpenKnowledge stops at the first refused change. It keeps the changes that already reached the cloud.
 
-- **Applied**: it reached the cloud and stays applied. Nothing is rolled back.
-- **Not applied**: the cloud refused it and nothing changed. A collaborator's newer version is kept.
-- **Checking outcome**: it was sent, but its result has not arrived yet.
-- **Not attempted**: folder sync stopped before it.
+| Status | What happens next |
+| --- | --- |
+| **Applied** | The change stays in the cloud. A rename can succeed even if some link updates still need review. |
+| **Not applied** or **Not attempted** | Review these changes again. |
+| **Checking outcome** | Wait while OpenKnowledge checks the result. It won't send the change twice. |
 
-**Not applied** and **Not attempted** changes need a fresh review. A rename stays applied even if updating links to it stopped; the remaining link updates appear in the next review.
-
-If a local conflict choice had already landed before a restart but its file cannot be read, restore file access. Folder sync checks again and can finish recording that choice without another Cloud operation. Other recovery failures stay paused while folder sync checks again; the status names the affected file. If the pause persists, check your Cloud sign-in and file access, then contact support. These failures do not necessarily imply a local permission problem. A choice that never landed still needs a fresh review once its file can be read.
-
-When a change was sent but its result never arrived, for example because the connection dropped, the status shows **Checking whether earlier changes were applied**. Ask a brain Owner or Editor for edit access if Settings also shows “To sync this folder, you need edit access to this brain.” Folder sync asks the cloud for the result on its own, also after a restart, and waits until it knows. It does not send the change again, and it does not treat a missing answer as a change that was not applied.
-
-Before any changes in a batch are sent, the cloud must confirm its registration. If that answer is missing and no sent operation outcomes are pending, the status shows **Waiting for the cloud to register changes**. That waiting batch has sent or applied no changes, and registration retries automatically. If the cloud no longer accepts this version of OpenKnowledge, registration waits until you update instead. When sent operation outcomes are also pending, the status continues to show **Checking whether earlier changes were applied**; those changes may already have applied.
+**Waiting for the cloud to register changes** means the batch hasn't sent any changes yet. Registration retries automatically. If prompted, update the app or ask for edit access.
 
 ## Conflicts while sync is paused
 
-You can still open a conflict while folder sync is paused. The choice you make is staged rather than applied, and the conflict view says so. The next review includes it with its exact effect on this computer and in the cloud, and **Apply changes** applies it with the rest. A staged **Use the cloud version** changes only this computer, but it still needs **Apply changes**. Staging never bypasses a branch, folder or sign-in pause.
+Choose a version in the conflict view. OpenKnowledge saves your choice for the next review. Click **Apply changes** even if you chose **Use the cloud version**. Rejecting the review leaves the choice pending.
 
-A staged **Keep both** creates an editable page named `<name> (local).md` (or `.mdx`). If that name is taken, it tries `(local 2)`, `(local 3)`, and so on. An ordinary **Keep both** creates a read-only `.sync-conflict-` file instead.
+During a pause, **Keep both** creates an editable `<name> (local).md` or `.mdx` page when applied. Outside a pause, it creates a read-only `.sync-conflict-` file.
 
 ## Stopping syncing
 
-In **Brain settings → Folder sync**, select **Stop syncing** and confirm. Syncing stops even offline, the folder keeps its files, and the brain stays in the cloud. Changes that haven't synced yet stay in the folder and sync when you choose it again. Changes that were already sent to the cloud cannot be called back. To sync the folder again, choose **Choose folder** and pick the same folder: syncing resumes at once, and changes made while it was not syncing sync too, or wait for review if together they are a bulk change (see [Reviewing large changes](#reviewing-large-changes)). A pending review or any other earlier pause still applies until you resolve it. If the status says **Syncing was stopped for this folder**, the folder is still linked but paused: choose **Stop syncing** to release it, then **Choose folder** and pick the same folder to resume syncing.
+Choose **Brain settings > Folder sync > Stop syncing** and confirm. This works offline. Both copies stay in place. You can't recall changes already sent.
+
+To reconnect, select **Choose folder** and pick the same folder. Local edits will sync, subject to any pauses and reviews. If you see **Syncing was stopped for this folder**, select **Stop syncing** before reconnecting.
 
 ## Removing the synced folder from this device
 
-In the desktop app, open **Brain settings → Folder sync → Danger zone** and choose **Remove from this device**. Check the folder path and confirm. Syncing stops and the folder moves to the system Trash (Recycle Bin on Windows). Files with changes that haven’t synced move with it. The brain and its pages stay in the cloud, and everyone keeps their access.
+Choose **Brain settings > Folder sync > Danger zone > Remove from this device**. Check the path before confirming. The folder moves to the Trash or Recycle Bin, including unsynced edits. Everyone keeps access to the cloud brain.
 
-To sync the folder again, restore it from the Trash to its original location. In **Brain settings → Folder sync**, select **Choose folder** and choose the restored folder.
+To reconnect, restore the folder to its original location and select it with **Choose folder**.
 
 ## Deleting a cloud brain that syncs to this computer
 
-In the desktop app, when you delete a cloud brain from **Brain settings → General → Danger zone** while it syncs to a folder on this computer, the confirmation offers **Keep a copy on this computer**, selected by default:
+Check that the folder is up to date before deleting the brain under **Brain settings > General > Danger zone**. If you choose **Delete anyway**, your local copy may lack recent cloud edits.
 
-- **Selected**: folder sync turns off, then the brain is deleted. The folder is kept on this computer as an ordinary folder with no link to the cloud. To use it as a local brain, open it with **File → Open folder…**, as you would any other folder. For a brain moved to the cloud from this computer, this is the way back to a local brain; if the app cannot free that folder right away, restart OpenKnowledge before you open it. When the folder may not be up to date with the cloud brain, for example because folder sync is paused, offline or still sending changes, the confirmation says so, and you select **Delete anyway** before you can delete. Changes made in the cloud that haven't reached the folder are not in your copy.
-- **Cleared**: folder sync turns off, the brain is deleted, and then the folder moves to the system Trash (Recycle Bin on Windows). If the folder cannot move to the Trash, the brain stays deleted, the folder stays on this computer, and the message says so. If the app cannot confirm whether the folder moved, the brain stays deleted, and the message asks you to check the folder's location and the Trash. For a brain moved to the cloud from this computer, when the folder stays or may still be on this computer and the app cannot free it right away, the message says to restart OpenKnowledge before you open it.
+- Leave **Keep a copy on this computer** selected to keep an ordinary folder. Open it with **File > Open folder…** to use it as a local brain.
+- Clear it to move the folder to the Trash after deletion. If the move fails, the cloud brain stays deleted. Check both the original location and the Trash.
 
-If folder sync cannot turn off, the brain is not deleted. If folder sync turns off but the brain is then not deleted, or the app cannot confirm whether it was deleted, folder sync turns back on for the same folder, nothing moves to the Trash, and the confirmation says so. Turning folder sync back on needs a connection to OpenKnowledge. If it cannot turn back on, the confirmation says folder sync is off; when the brain was not deleted, you can turn it on again in **Brain settings → Folder sync**. If the folder is linked again but folder sync cannot start, the confirmation says that instead, and [When folder sync can't start](./cloud-brains.mdx#when-folder-sync-cant-start) says whether OpenKnowledge tries again on its own and how to start folder sync yourself. If you moved the brain to the cloud from this computer and its folder sync is already off, deleting the brain in the desktop app on this computer lets that folder open as a local brain again; deleting it in a web browser or on another computer does not. Other people who sync the brain to a folder keep their files either way.
+Other people keep their local files. If you originally moved this brain to the cloud here, delete it in the desktop app on this computer to release its local folder. Restart the app if prompted.
+
+If sync can't stop, deletion fails. If deletion fails or the app can't confirm it, the folder stays in place. Check whether sync restarted and [restart it if needed](./cloud-brains.mdx#when-folder-sync-cant-start).
 
 ## From the command line
 
-For a person at a terminal, `openknowledge folder-sync` reports the same pauses and offers the same pause and review actions as the app, including reviewing, approving or rejecting one exact review. `folder-sync status` also lists the files that are not syncing and whether each retries on its own. Instead of updating a review on its own, the command rebuilds one when you run `folder-sync review refresh`. There is no way to approve future changes in advance. Removing the folder from this device is done in the desktop app. See [Folder sync commands](../reference/cloud-cli.mdx#folder-sync).
+Run `openknowledge folder-sync status` to see pauses and files waiting to sync. See [folder sync commands](../reference/cloud-cli.mdx#folder-sync) to review changes.
 
-`openknowledge brains create_from_folder` makes a cloud brain from a folder and syncs the two, `brains bind_folder` syncs a folder with an existing cloud brain, and `brains sync_folder` runs one sync pass; agents reach all three through the local MCP too. They work without the app: while it is closed and its icon is off, folder sync runs for about two minutes after each such call, or until Ctrl-C under `brains sync_folder --watch`. Before `create_from_folder` and `bind_folder` upload a folder's files, they say who will be able to open them and ask for consent. With the CLI from npm, use `openknowledge login` to sign in while the desktop app is signed out. If the desktop app is signed in on this computer, the npm CLI refuses these folder commands and asks you to open the app. A folder another OpenKnowledge app on this computer already syncs is refused, so one folder is synced by one app at a time. See [CLI reference: cloud brains and sync](../reference/cloud-cli.mdx).
+The CLI and local MCP also support these operations.
+
+| Command | Action |
+| --- | --- |
+| `openknowledge brains create_from_folder` | Create a cloud brain from a folder. |
+| `openknowledge brains bind_folder` | Link a folder to an existing cloud brain. |
+| `openknowledge brains sync_folder` | Sync once. Add `--watch` to keep syncing until you press Ctrl+C. |
+
+Before uploading, check who will have access. Only one app can sync a folder at a time. If you're signed in on desktop, use that app. Otherwise, sign in with `openknowledge login` for the npm CLI.
+
+Without the app running, sync continues for about two minutes after each folder command unless you use `--watch`. See the [CLI reference](../reference/cloud-cli.mdx).

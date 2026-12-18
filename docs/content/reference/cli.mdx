@@ -1,117 +1,99 @@
 ---
 title: CLI & web app
 icon: LuTerminal
-description: Install the OpenKnowledge CLI and run the OpenKnowledge web app in your browser — on any platform, including Intel Macs and servers.
+description: Install the OpenKnowledge CLI and open a local folder in the browser editor.
 ---
 
 <PublicOnly>
 
-For the smoothest experience, use the [desktop app](/docs/get-started/quickstart) — it ships for **macOS 13 or later**, **Windows**, and **Linux**. Anywhere else (an **Intel Mac**, a server), or when you'd rather stay in the terminal, install the `openknowledge` CLI from npm and run the **same editor as a local web app** in your browser.
+Use the CLI to edit a local brain in your browser, including on an Intel Mac or a server. If you have the [desktop app](/docs/get-started/quickstart), you can [enable its bundled command](/docs/ai-tools/cli#install) instead.
 
-<Callout type="info" title="Prerequisites — Verify Node is installed">
-Open a terminal and run:
-```
-node --version
-```
-OpenKnowledge requires Node.js 24.2 or higher. Download from [nodejs.org](https://nodejs.org/en/download/).
-</Callout>
+For the npm package, run `node --version` first. You'll need [Node.js](https://nodejs.org/en/download/) 24.2 or later.
 
 </PublicOnly>
-
 
 ## Install
 
 <PublicInstall>
 
-Install the OpenKnowledge CLI globally so you can run `openknowledge` from anywhere:
+Install the CLI globally. Run the same command to update it.
 
 ```bash
 npm install -g @inkeep/openknowledge
 ```
 
-Run the same command again to update it.
-
 </PublicInstall>
 
-From v1.0.0 onward, stored brain data is preserved and migrated across updates, while CLI flags and `--json` output shapes are in beta during early v1 (including on Stable) and may change across 1.x releases (called out in release notes).
+Updates preserve stored brain data. During early v1, flags and `--json` output can change between releases, including on Stable. Check the release notes before updating scripts.
 
 ## Set up a brain
 
-A local brain uses a folder of Markdown files. To make a folder a brain, open it in the OpenKnowledge desktop app, or run this in the folder:
+Open a folder of Markdown files in the desktop app or run these commands in a terminal. If you're upgrading a v0 brain, read the [migration guide](../migrate/v0-to-v1.mdx) first.
 
 ```bash
 cd my-brain
 openknowledge brains create_local --op.source existing --op.folder .
-```
-
-The Markdown files in that folder become the brain's documents. OpenKnowledge keeps its local records and server locks under `~/.openknowledge/folders/`, outside your notes. You can still keep shared settings in `.openknowledge/config.yml` in the folder. Running it in a folder that is already a brain answers with that brain and changes nothing. `brains create_local` starts OpenKnowledge's background process if it is not running, from the desktop app's `openknowledge` command or from the npm package.
-
-OpenKnowledge refuses to make a brain in your home directory, at the top of a drive (`/`, `C:\`, a network share root), in a system folder such as `/usr`, `C:\Windows` or the folder that holds your home directory, at the top of a mounted disk, disk image or network share (on Linux, one mounted under `/media`, `/run/media` or `/mnt`), in an app (`.app`) or a folder inside one on macOS, in a folder of settings or keys in your home folder or a folder inside one, such as `~/.ssh`, `~/.config`, `~/Library` on macOS (iCloud Drive and folders in `~/Library/CloudStorage` can still be used) or `AppData` on Windows, or in the Trash or Recycle Bin. Make a folder for the brain and set that up instead; a folder inside a mounted disk is fine. The desktop app's **Open folder** refuses the same folders.
-
-Your AI tools can now use the brain through `openknowledge mcp`. Even with only the npm package installed, the background process starts the brain’s server when a tool needs it or reuses the running server.
-
-Use `openknowledge start` to run the server in the foreground. It uses the nearest enclosing brain when you run it from a subfolder. If the folder isn’t part of a brain, the command exits with status 1 and shows how to set one up with `brains create_local`.
-
-```bash
 openknowledge start
 ```
 
-One server on one port serves everything — the editor, the API, the MCP endpoint, and real-time collaboration. In an interactive terminal, the editor normally opens in your browser. Pass `--no-open-browser` to skip that step. Running `openknowledge start` again for the same brain while its server is already up prints the running server's URL and exits.
+`brains create_local` registers the folder as a local brain. Running it again returns the existing brain. OpenKnowledge keeps local records under `~/.openknowledge/folders/`. Use `.openknowledge/config.yml` for [shared settings](./configuration.mdx).
 
-`openknowledge start` refuses a brain in your home directory, at the top of a drive or in a system folder, and exits with status 1. Move its notes into a folder of their own, then set that folder up as a brain.
+Choose a dedicated folder. OpenKnowledge refuses your home directory, drive or share roots, system and credential folders, app bundles and the Trash. A subfolder on a mounted drive is fine.
 
-On a folder's first open, pages are readable while OpenKnowledge checks its copy of each page it imported, and `openknowledge start` prints `Ready for editing.` when the check passes. If the check fails, the server keeps serving pages read-only; see [When the import check fails](/docs/reference/local-host-upgrade#when-the-import-check-fails).
+### Start the browser editor
 
-If the brain's folder is moved, renamed or removed while the server runs, or another folder is put in its place, the server stops and `openknowledge start` exits `66`. From then on no page is removed, and edits that had not reached the folder's files are there when the folder is opened again at the same place.
+`openknowledge start` uses the nearest enclosing brain. It runs the editor, API and MCP endpoint on one port and normally opens your browser. If a server is already running, the command prints its URL and exits.
 
-Without `-p/--port`, a brain starts on the port it last listened on when that port is free, and on a new port otherwise. The editor keeps its open tabs and layout per address, so they carry over a restart only while the port does. Passing `-p/--port` also makes that port the one the next start returns to.
+When you first open a folder, pages stay read-only until you see `Ready for editing.` If that check fails, follow [the import recovery steps](/docs/reference/local-host-upgrade#when-the-import-check-fails).
 
-`openknowledge start` also takes `-p/--port` to pick the port, `--idle-shutdown` (`off` or a duration like `30m`) to control when an unused server exits, `--only server` to run without the editor UI, and `--mode app` to hand off to the desktop app instead of running a server in the terminal (with the desktop app installed).
+| Option | What it changes |
+| --- | --- |
+| `--no-open-browser` | Start the editor without opening a tab. |
+| `-p <port>` or `--port <port>` | Pick a port. Otherwise OpenKnowledge reuses the last port if it's free. The browser remembers tabs and layout per address. |
+| `--idle-shutdown 30m` | Stop after 30 minutes without connected clients, the default. Use another duration or `off`. |
+| `--only server` | Run without the editor. |
+| `--mode app` | Open the installed desktop app. |
 
-`openknowledge start` serves the browser editor by default. Bare `openknowledge`, with no subcommand, opens the desktop app when it is installed and otherwise runs the same browser server; it falls back to the browser server over SSH, on Linux without `DISPLAY` or `WAYLAND_DISPLAY`, or when stdout is not an interactive terminal (except outside SSH and CI on Linux with a display, or on Windows when stdout has no TTY flag), unless `OK_FORCE_DESKTOP=1` is set. Set `OK_FORCE_BROWSER=1` or run `openknowledge start` to always run the browser server. On macOS, the desktop app's `openknowledge` command prints its help instead; pass a file to open it.
+The bare npm command opens the installed app when possible. It normally starts the browser server over SSH or on a headless machine. The macOS desktop command alone prints help. Use [environment variables](./configuration.mdx#environment-variables) to override the default.
 
-Idle shutdown is on by default at 30 minutes — a server with no connected clients exits so it doesn't linger. If you keep a session open for a long time without interacting, pass `--idle-shutdown off` (or a longer duration) to keep it running.
-
-For a complete list of every file OpenKnowledge creates or changes — during install, at runtime, and in the desktop app — see [What OpenKnowledge writes to your system](/docs/reference/what-openknowledge-writes).
+If you move, rename, remove or replace the folder while the server runs, it stops with status `66`. Reopen the original folder at the same location to recover pending edits.
 
 ### Overlapping brains and previews
 
-A second brain or single-file preview cannot start over content already owned by another server. A verified refusal names the existing live session; close it before opening the overlapping brain or preview. An unverified refusal protects only overlapping content. A failed lease probe names the affected content, lease path and underlying failure; an unsupported ownership protocol instead names the compatibility problem. Check access and retry a temporary read failure; unsupported ownership protocols require compatible runtimes, not deleting another runtime's record. In particular, close a loose-file preview before turning its containing folder into an OpenKnowledge brain. [Single-file sessions](/docs/features/editor#open-a-single-file) otherwise remain independent when they edit different files.
+Only one server can control a given set of files. Close any [single-file preview](/docs/features/editor#open-a-single-file) before making its folder a brain. If startup names a live session, close it first. For a read error, check access and retry.
 
-A nested brain with its own local records or `.openknowledge/config.yml` belongs to its own server. The parent cannot read or write the nested brain's documents; explicit API requests return 403. If a nested brain is created while the parent is running, restart the parent before opening the child. Removing a nested brain's marker does not expand a running parent's scope either: restart the parent to adopt that content.
+A nested brain with its own records or `.openknowledge/config.yml` runs separately. Its parent can't access the nested documents. Restart the parent after adding or removing a nested brain to update which files it can open.
 
-Restart all existing OpenKnowledge servers after updating so every runtime uses the same ownership protection. The protection is local to one OS account and requires a writable home registered for that account; changing `HOME` or a brain's config does not select a separate ownership registry.
+After updating, restart all OpenKnowledge servers under your account. If versions disagree, update them before trying again. Don't delete another server's records.
 
 ### Ownership registry recovery
 
-If startup reports a registry version mismatch, update all OpenKnowledge runtimes to compatible versions. For a permissions error, make the OS account's home writable; protection is never silently disabled. The shared registry must be on a local filesystem that honors SQLite file locks. Network-mounted homes and filesystems with broken locks do not provide this protection.
+After a crash or restart, the next server normally recovers automatically. The ownership registry needs a writable home folder on a local filesystem with working SQLite locks. Changing `HOME` doesn't select a separate registry.
 
-After a server crashes, is forcibly terminated or the computer restarts, its released filesystem lease lets the next server recover ownership automatically on macOS, Windows and Linux. Recovery never depends on a PID, hostname or timeout. A missing or damaged lease leaves only its recorded content protected; disjoint brains can still open. A corrupt registry affects the whole registry and needs manual recovery. <PublicOnly otherwise="Stop the internal profile’s brains and separately stop every other edition’s servers">Run `openknowledge stop all` to stop the brains the background process runs (`openknowledge-beta stop all` for Beta's)</PublicOnly>, close any single-file preview windows, and stop any other server yourself: Ctrl+C in the terminal that runs `openknowledge start`, or end the process of one an AI tool started. Confirm **every OpenKnowledge server under that OS account** has exited, including desktop, terminal, MCP-spawned and preview sessions, and keep the apps and AI tools that could start one closed until the recovery is done. Then back up and remove the registry file named in the error (`~/.openknowledge/local/server-authority.sqlite`) together with its `-journal` sidecar if present, keeping them together as one backup, and restart the desired brains. Never remove or replace the registry while a server is running: doing so would discard its ownership claim.
+**Stop every OpenKnowledge server under your account before removing a corrupt registry.** Removing it while a server runs lets another server claim the same files.
+
+1. <PublicOnly otherwise="Stop every edition's managed servers, including this internal profile.">Run `openknowledge stop all` for Stable and `openknowledge-beta stop all` for Beta. Stop other editions' managed servers too.</PublicOnly>
+2. Close preview windows. Press `Ctrl+C` in terminals running `openknowledge start`. Close apps and AI tools that could restart a server.
+3. Confirm that all servers have stopped, including any that AI tools started. Keep the apps closed.
+4. Back up `~/.openknowledge/local/server-authority.sqlite` and its `-journal` file if present. Keep them together. Remove the original files named in the error, then reopen the brains you need.
 
 ## Open a file
 
-Pass a Markdown file to open it:
-
 ```bash
-openknowledge <path-to-your-file.md>
+openknowledge notes/plan.md
 ```
 
-What happens depends on where the file is:
+Inside a brain, the file opens in the installed desktop app or the running browser editor. If neither is available, run `openknowledge start` first. A loose Markdown file opens in its own session without version history.
 
-- **A file inside a brain** opens on its page in the desktop app when the app is installed, and otherwise in the brain's editor in your browser. With neither the app nor the brain's editor running (a server started with `--only server` has none), the command says so and exits non-zero; run `openknowledge start` in the brain first. The output names the absolute brain root OpenKnowledge resolved for the file, and names the enclosing brain too when that root sits inside another one. To choose the brain yourself, pass `--brain <dir>` or `--brain=<dir>`, before or after the file. If it cannot be honored, the command exits non-zero with a message saying why instead of quietly resolving somewhere else. When the brain leaves the file out under its [excluded paths](/docs/reference/configuration#excluded-paths), such as a file in a `node_modules` folder or one a Git ignore rule matches, the command opens nothing, prints which kind of rule leaves it out, and exits non-zero.
-- **A file that is not in a brain** opens in a session of its own, which the command starts: in the desktop app when it is installed, and otherwise in your browser. The file opens directly in the WYSIWYG/source editor without any of the version history or `open with AI` frills.
+The command prints the brain root it selected. Pass `--brain <dir>` before or after the file to select the folder explicitly. An invalid selection or [excluded path](./configuration.mdx#excluded-paths) stops the command and reports why.
 
-On Windows, when the file or brain is on another computer, the desktop app asks before opening it, unless you chose to always open from that computer (see [Computers that open without asking](./configuration.mdx#computers-that-open-without-asking)). The command has already printed that it opened, so if you pick **Cancel** in the app, the file or brain doesn't open.
-
-To open a brain in the desktop app by name, run `openknowledge --brain <name> open`, adding a file's path inside that brain, with its extension (`.md` or `.mdx` for a page), or a folder path to open it there, as in `openknowledge --brain notes open specs/`; see [Manage local servers](#manage-local-servers).
+On Windows, the app asks before opening a file on [another computer](./configuration.mdx#computers-that-open-without-asking). Canceling there prevents opening even if the CLI already reported success.
 
 ## Git credentials
 
-OpenKnowledge does not sign in to Git hosts. Git authenticates with its own credential helper, which `gh auth setup-git` configures for GitHub hosts. To work on a repository, clone it with Git or the GitHub CLI, then open its folder in OpenKnowledge.
+Clone a repository with Git or the GitHub CLI, then open its folder. Git handles authentication. For GitHub, `gh auth setup-git` configures the credential helper.
 
 ## Work with brains
-
-The same command reads and changes brains from a terminal or a script, with the tools agents use:
 
 ```bash
 openknowledge brains
@@ -120,90 +102,131 @@ openknowledge search --brain my-brain --query onboarding
 openknowledge exec --help
 ```
 
-Generated brain commands print YAML by default or JSON with `--json`, except that `exec` defaults to shell output. `skills installed` prints a list and `upload` prints a path unless you pass `--json`. In a local brain folder without a selected or pinned brain, `skills import` prints text even with `--json`, unless you pass `--scope global`. For generated commands, `--output-schema` describes the JSON result.
+Use `openknowledge login` to include cloud brains. See the [cloud CLI reference](./cloud-cli.mdx) for account selection, folder sync and retries.
 
-`openknowledge login` signs in to OpenKnowledge, after which `brains` also lists the cloud brains you can access. [CLI reference: cloud brains and sync](./cloud-cli.mdx) documents every command and its sign-in.
+Generated commands print YAML by default. Use `--json` for JSON or `--output-schema` to inspect the result format. By default, `exec` prints shell output, `skills installed` prints a list and `upload` prints a path.
+
+In a local folder without a selected or pinned brain, `skills import` prints text even with `--json` unless you pass `--scope global`.
 
 ## Manage local servers
 
-Each local folder brain runs its own local server, which OpenKnowledge's background process starts and stops. With the desktop app, the app runs that process. With only the npm package, the first command that needs it, such as `brains` or `exec`, starts it, and so does a tool call that needs it through `openknowledge mcp`, the server your AI tools run. It ends after ten minutes with nothing using it. The `openknowledge` command (`openknowledge-beta` for Beta) works on the brains the background process runs, by brain name:
+Each local folder brain has a server. The desktop app manages them through a background process. With only npm installed, the first command or MCP tool that needs the process starts it. It exits after ten idle minutes.
 
 | Command | What it does |
 | --- | --- |
-| `openknowledge stop <brain>` | Stop that local brain's server, including one an earlier run of the background process left behind. It starts again the next time an agent uses it |
-| `openknowledge stop all` | Stop every local brain's server the background process runs on this computer, including one an earlier run left behind. A server started another way, such as with `openknowledge start`, keeps running unless the background process is using it |
-| `openknowledge ps` | Show the background process and what keeps it running, synced folders, running local brains, the MCP server with its connection count, and the app's chats. For the desktop app it shows Start at login as chosen and as the system reports it, or `system not asked` with nothing running. `--json` prints one JSON object |
-| `openknowledge start-at-login <off\|background\|app\|status>` | With the desktop app installed, choose what opens at login or read the current choice and what the system registered. See [Start at login](./configuration.mdx#start-at-login) |
-| `openknowledge status` | Show sign-in and this install's compatibility with OpenKnowledge, as [CLI reference: cloud brains and sync](./cloud-cli.mdx#sign-in) describes. It does not report a folder's server |
-| `openknowledge --brain <name> open [path]` | Open a brain in the app, or a file in it by its path with its extension (`.md` or `.mdx` for a page), or a folder by its path; a trailing `/` means a folder |
+| `openknowledge ps` | List the background process, synced folders, servers, MCP connections and chats. Use `--json` for one JSON object. |
+| `openknowledge stop <brain>` | Stop a managed server. The next agent request can restart it. |
+| `openknowledge stop all` | Stop all local servers this edition's background process manages. |
+| `openknowledge start-at-login status` | Check [what starts at login](./configuration.mdx#start-at-login). |
+| `openknowledge status` | Check [sign-in and compatibility](./cloud-cli.mdx#sign-in). |
+| `openknowledge --brain notes open specs/` | Open a folder in the desktop app. Omit the path for the brain or include a filename and extension for a file. |
 
-`stop` takes only a brain name or `all`. To stop just the brain named `all`, run `openknowledge stop this-device/all`. In scripts, pass the `brain.qualifiedName` returned by `brains create_local` to stop one brain. After a rename, that earlier name keeps selecting the brain until another brain takes it; from then on it selects the new owner. When two imported folders have the same name, pass the full saved alias from `brain.alias`, including its suffix.
+For one brain, pass its current `brain.qualifiedName` or saved alias, including any suffix. Use `this-device/all` for a brain named `all`. Old names can select a different brain after a rename.
 
-To stop a server the background process does not run, such as one started with `openknowledge start`, press Ctrl+C in the terminal that runs it, or end its process. A local folder brain's `folder-sync branches` and `folder-sync branch` are not available from this command. In the app, **Git branches** under **Brain settings → Folder sync** lists the brain's branches, and while sync is paused, **Sync `<branch>` instead** in the popover of the **Folder sync paused** button in the window header switches it, as [Git branches](/docs/features/folder-sync#git-branches) describes.
+For a foreground server, press `Ctrl+C` in its terminal. To switch the branch a local brain syncs, use [**Folder sync paused** in the app](../features/folder-sync.mdx#git-branches).
 
-When the background process is from an earlier OpenKnowledge, `openknowledge ps`, `stop` and `rotate-token` exit with code 69 and report `The OpenKnowledge background process (pid <pid>) is older than this CLI, so this build cannot control it.` Update OpenKnowledge and open the app, which replaces that process; without the app, it ends by itself once nothing has used it for ten minutes. Then try again. An agent call that meets it answers `server-outdated`, as [MCP](./mcp.mdx#where-openknowledge-mcp-runs-a-tool-call) describes.
-
-A lock left by a crash normally needs no cleanup. After the server exits, the next start replaces the stale lock.
+If `ps`, `stop` or `rotate-token` exits `69` because the background process is older, update and open the app. Without the app, wait ten idle minutes and retry. Agent calls report [`server-outdated`](./mcp.mdx#where-openknowledge-mcp-runs-a-tool-call).
 
 ### How a server's process is confirmed
 
-`openknowledge stop` and `uninstall` refuse to signal a process they cannot confirm is the server. Keep `~/.openknowledge/folders/` writable only by accounts you trust. Cleanup also checks for earlier `.openknowledge/local/server.lock` files inside notes folders. Review those files if you cloned or synced the folder. On a shared machine, `uninstall` can find servers run by other accounts. Preview the list with `--dry-run` or review the interactive plan before confirming. `uninstall --yes` and the macOS app’s **Uninstall OpenKnowledge…** can stop servers without listing them.
+`stop` and `uninstall` refuse to stop an unverified process. Restrict write access to `~/.openknowledge/folders/` and review any `.openknowledge/local/server.lock` files in cloned or synced folders.
 
-If a command refuses to stop a server, check the reason in the error, or run `openknowledge diagnose process <pid> --no-inspector` with the process ID the error names. `--no-inspector` collects metadata only and sends the process no signal. When diagnostics detects an unconfirmed holder, its `metadata.json` records the cause under `lockInfo.identityCause`. If that field is absent after a removal refusal (for example, “started after the server lock”), treat the original refusal as authoritative and confirm the PID before removing the lock file.
+On shared machines, uninstall can find servers running under other accounts. Preview with `--dry-run`. Both `--yes` and the macOS app's uninstall command can stop servers without listing them first.
 
-- **Cannot read the process start.** On macOS, retry from a shell that can run `ps`. On Linux, restore read access to `/proc/<pid>/stat` and `/proc/stat`. On Windows, reinstall OpenKnowledge if its native component could not load. If Windows refused the query, retry from an account that can inspect the process.
-- **Different account, home folder or machine.** Stop the server where you started it, using the same account and home folder (`HOME`, or `USERPROFILE` on Windows). For a server started with `openknowledge start`, press Ctrl+C in its terminal.
-- **Missing or inconsistent ownership or start time.** Confirm the process named in the error is an OpenKnowledge server before stopping it yourself. Never remove a lock while the server is running. Once you confirm no server is running for that brain, remove the lock file named in the error and retry.
+To inspect a process without signaling it, use the process ID in the error.
+
+```sh
+openknowledge diagnose process <pid> --no-inspector
+```
+
+Check `lockInfo.identityCause` in `metadata.json`. If absent, follow the original refusal.
+
+| Problem | What to do |
+| --- | --- |
+| Can't read the process start | Check access to `ps` on macOS or `/proc/<pid>/stat` and `/proc/stat` on Linux. On Windows, check permissions or reinstall a missing native component. |
+| Wrong account, home or machine | Stop the server where you started it, under the original account and home folder. |
+| Ownership or start time doesn't match | Verify the process before stopping it. Only remove the named lock after confirming no server is running for that brain. |
 
 ## More commands
 
-Upgrading a v0 brain? Give your agent the [v0 to v1 migration guide](../migrate/v0-to-v1.mdx) before opening the folder. The Notion importer below is for Notion exports only.
-
 | Command | What it does |
 | --- | --- |
-| `openknowledge diagnose` | Run `diagnose health` to check your environment, `diagnose process <pid>` to inspect a process, or `diagnose bundle` to collect a support ZIP. |
-| `openknowledge preview` | Show what content the watcher will track (read-only) — the quick check after a `.gitignore` change |
-| `openknowledge migrate notion [dir]` | Preview [Notion cleanup](../migrate/notion.mdx). Add `--strip-ids` to simplify names and `--apply` to write changes. Exit `3` means review the report, even if no files changed. |
-| `openknowledge skills installed` | List Global and current-folder skills across detected agents |
-| `openknowledge skills import <source>` | Import a skill as versioned content from skills.sh, a GitHub `owner/repo`, a git URL, or a local path |
-| `openknowledge bug-report` | Package a support bundle — recent app logs, the brain's server logs and lock diagnostics, the history of your recent bug reports from any brain, including their secret-scrubbed notes, and system info — as an auto-redacted zip under `~/.openknowledge/bug-reports/` (`~/.openknowledge-beta/bug-reports/` for `openknowledge-beta`), revealed in your file manager when it's done (`--no-reveal` to skip). Collects the same `standard` set as the desktop app's **Help → Report a bug…**; `openknowledge diagnose bundle` is a different export, written under `~/.openknowledge/folders/<hash>/.openknowledge/local/diagnostics/`: it adds telemetry spans and live server state, and on every run the crash reports macOS recorded for this app and the past week of the operating system's records of this app being ended from outside, but leaves out the app logs, the update-helper log and the report history |
+| `openknowledge diagnose health` | Check the environment and settings. |
+| `openknowledge preview` | List a sample of the Markdown files in scope after an ignore rule changes. |
+| `openknowledge migrate notion [dir]` | Preview [Notion cleanup](../migrate/notion.mdx). Add `--strip-ids` to simplify names or `--apply` to write changes. Review the report on exit `3`. |
+| `openknowledge skills installed` | List Global and current-folder skills across detected agents. |
+| `openknowledge skills import <source>` | Import a versioned skill from skills.sh, GitHub, a Git URL or a local path. |
+
+### Collect diagnostics
+
+`openknowledge bug-report` creates a redacted ZIP under `~/.openknowledge/bug-reports/` for Stable. It includes recent app and server logs, lock diagnostics, system details and recent report history across brains. Use `--no-reveal` to skip opening the file manager.
+
+`openknowledge diagnose bundle` collects server state and telemetry under `~/.openknowledge/folders/<hash>/.openknowledge/local/diagnostics/`. It includes macOS crash and termination records but omits app logs, update-helper logs and report history.
 
 ## Global flags
 
-Every command takes `--cwd <path>` to run from another directory, `--log-level <level>` (`silent`, `error`, `warn`, `info`, `debug`, or `trace`), and `--no-color` to disable color output. For the commands `openknowledge` runs itself, such as `brains`, `exec` and `ps`, put them before the command name, as in `openknowledge --no-color ps`; this holds for the desktop app's command and the npm package's. There, an explicit `--log-level` sends the diagnostics it turns on to stderr, and the command's result stays on stdout. `openknowledge start` runs quiet by default; `--log-level debug` turns everything on.
+Put global flags before the command, as in `openknowledge --no-color ps`.
+
+- `--cwd <path>` sets the working directory.
+- `--log-level <level>` accepts `silent`, `error`, `warn`, `info`, `debug` or `trace`. Diagnostics go to stderr. Use `debug` for detailed startup logs.
+- `--no-color` disables color output.
 
 ## Commands that run for you
 
-The rest of the CLI exists mostly for tooling and automation. Your AI editor spawns `openknowledge mcp` to talk to the knowledge base. `openknowledge start` leaves your editor's MCP settings and installed skills unchanged. To add or repair OpenKnowledge's skill in your AI tools, use **Settings → This Mac → Agent connections** in the desktop app (the group is **This PC** on Windows and **This computer** on Linux); without the desktop app, follow [Built-in skills](../features/skills/built-in-skills.mdx). `openknowledge diagnose` and `openknowledge bug-report` produce support bundles when something goes wrong. Run `openknowledge --help` for an overview of all commands.
+Your AI editor runs `openknowledge mcp` to connect to a brain. Starting a browser server leaves MCP settings and skills unchanged. To repair the bundled skill, open **Agent connections** in the desktop app or follow [Built-in skills](../features/skills/built-in-skills.mdx).
 
 ## Remove OpenKnowledge
 
-**Uninstall affects the whole installation**, even when you specify just one folder. To preview the plan for this computer and two folders, run
+**Uninstall affects the entire installation**, even when you select a single folder. Back up unsynced work first. Preview the plan before confirming.
 
 ```sh
 openknowledge uninstall --dry-run --brain-path ./notes --brain-path "/path/to/Team docs"
 ```
 
-Repeat `--brain-path <path>` for each folder. Relative paths resolve from the working directory, honoring `--cwd`. An explicit path selects that exact folder. You can also choose folders interactively, or use `--all-brains` to include the current, recent and running brain folders. Choose either explicit paths or `--all-brains`. With `--yes` alone, uninstall skips folder cleanup. If an explicit path is invalid, `--dry-run` exits `64` and lists any valid folders that would still be cleaned. Global cleanup stays blocked until you correct or omit the invalid path.
+- Repeat `--brain-path <path>` for each exact folder. Relative paths use the working directory, including `--cwd`.
+- Alternatively, use `--all-brains` for current, recent and running folders.
+- `--dry-run` makes no changes. An invalid path exits `64` and blocks global cleanup until corrected.
+- Without `--yes`, review the plan and confirm. `--yes` skips both steps. Used alone, it skips folder cleanup.
 
 <PublicOnly internal="uninstall">
 
-For each selected folder, uninstall stops this edition's server and removes **this edition’s brain ID**. If another edition is actively serving a selected folder, uninstall refuses to clean that folder and leaves global cleanup untouched until you stop the server from that edition. Other editions keep their IDs and can reopen the same brain. Uninstall removes the shared records under `~/.openknowledge/folders/` when the last edition releases the folder. Even with `--purge-content`, it keeps the records for unselected folders. It also removes the selected folder's `.openknowledge/` directory (unless it still holds another edition’s brain ID), editor MCP entries, launch settings, Git exclude lines and **shadow Git history from before the upgrade**. It preserves Markdown files and unrelated editor settings. Save any old comments or skills you still need [before cleanup](./local-host-upgrade.mdx#carry-over-a-folder-from-an-earlier-version).
+### What uninstall removes
 
-`openknowledge uninstall` removes the global footprint: this edition's running servers and background process (leaving other editions' running servers untouched), its Start at login registration, credentials, the PATH shim, OpenKnowledge's editor MCP entries and bundled skills, app data, and `~/.openknowledge`. It keeps the `~/.openknowledge` entries every product shares: `~/.openknowledge/folders/` for unselected folders, `~/.openknowledge/machine-id`, the legacy skills store `~/.openknowledge/skills`, `~/.openknowledge/skills-lock.json`, the Global-scope skill bookkeeping in `~/.openknowledge/local/installed-skills.json`, `~/.openknowledge/local/skill-placements.json`, and `~/.openknowledge/local/skill-move-retained.json`, plus the shared ownership registry `~/.openknowledge/local/server-authority.sqlite`, its `-journal` file, and `~/.openknowledge/local/server-authority-leases/`. These coordination files stay even with `--purge-content`. It also keeps local brain databases (by default in `~/.openknowledge/brains/`) and [their backups](/docs/reference/local-host-upgrade#recover-a-page-after-a-local-database-rebuild) in `~/.openknowledge/backups/`. Beta removes its own credentials, app data and local brain databases in `~/.openknowledge-beta/brains/`. It keeps the shared `~/.openknowledge` folder and its own local backups in `~/.openknowledge-beta/backups/`. No product's uninstall removes `~/.openknowledge/machine-id`. With `--purge-content`, uninstall also removes that product's own local brain databases and backups and the shared `~/.openknowledge/skills`, unless an earlier uninstall step failed. Only Stable's uninstall removes Stable's brains and backups in `~/.openknowledge`; Beta never does. See [Stable and Beta home folders](/docs/reference/what-openknowledge-writes#stable-and-beta-home-folders). Your markdown and other skills in your editors' skill directories stay, and so does an OpenKnowledge skill folder outside a brain whose contents differ from what OpenKnowledge installs (for example, one you edited) or that another product wrote. For a selected folder, uninstall also removes the `openknowledge` skill and the skills recorded in `~/.openknowledge/folders/<hash>/.openknowledge/local/installed-skills.json` from editor skill directories, even if edited, as [Opt-outs in one place](./what-openknowledge-writes.mdx#opt-outs-in-one-place) lists (including real skill folders under `.agents/skills/` when an editor skills directory is symlinked to it). A skill folder reached through a symlinked skills folder that leads outside your home folder, or outside a configured `XDG_CONFIG_HOME` or `PI_CODING_AGENT_DIR`, is not removed and is reported as a failure. The CLI binary stays installed; the command ends by printing how to remove it (`npm uninstall -g @inkeep/openknowledge` for the install above).
+Copy any files you need from `~/.openknowledge/edit-backups/` and the cloud sync trash first. Normal Stable cleanup removes both.
 
-`openknowledge uninstall` waits for servers to exit before deleting their state. If cleanup fails in one folder, uninstall still tries the other selected folders and keeps global settings and integrations for retry. If a server cannot be safely stopped or an integration cannot be cleaned up, the command reports the problem and retains state needed for repair and retry. Applied cleanup exits `1` when anything remains unresolved. With `--yes --json`, inspect `failed[]` for those items and their reasons; `skipped[]` covers intentionally preserved entries and a [GitHub token from an earlier release](./what-openknowledge-writes.mdx#github-tokens-from-earlier-releases) in an OS credential store that could not be opened, which does not count as a failure. Repair the reported problem and retry with only the folders that still need cleanup. Omit any `--brain-path` that already succeeded. If all folders were cleaned, retry without `--brain-path` to finish global cleanup.
+Uninstall stops this edition's managed servers and background process. It removes its startup registration, credentials, terminal links, app data, managed MCP entries and bundled skills.
 
-If removal says a process “started after the server lock” or “was not signalled”, follow the [server verification steps](#how-a-servers-process-is-confirmed) before retrying cleanup.
+| Edition | Default treatment of local content |
+| --- | --- |
+| Stable | Keeps local brain databases in `~/.openknowledge/brains/` and [backups](/docs/reference/local-host-upgrade#recover-a-page-after-a-local-database-rebuild) in `~/.openknowledge/backups/`. |
+| Beta and the separate invitation app | Each deletes its own local databases and keeps its backups. |
+| OpenKnowledge-OSS | Keeps databases, backups, user skills, legacy data, `custody.db` and pending cloud and folder work. |
 
-Remove any retained Pi trust entry manually using its reported exact key and file, as described in [installation details](./what-openknowledge-writes.mdx#pi-folder-trust).
+**`--purge-content` deletes this edition's local databases and backups and the shared `~/.openknowledge/skills` store.** For OpenKnowledge-OSS, it removes the entire `~/.openknowledge-oss` folder. Beta never removes Stable's databases or backups.
 
-Global-only uninstall can leave brain state in place when ownership is uncertain. Selecting a brain for cleanup requires verified ownership. In JSON, `failed[]` includes both direct failures and operations blocked by them. `blocked[]` lists just the blocked operations.
+### What happens to selected folders
 
-Without `--yes`, uninstall prints the plan and asks before acting; `--yes` skips both the plan and the question. `--dry-run` previews without changing anything. Once `openknowledge uninstall` has finished successfully, an interactive run also asks one optional question about why you're leaving — you can skip it, and `--yes`, `--json`, and non-interactive runs never ask. Anything you do answer is [sent to us](/docs/reference/what-openknowledge-writes#what-leaves-your-machine).
+Markdown files stay on disk. Uninstall removes this edition's brain ID, launch settings, Git exclusions and old shadow Git history. It removes the folder's `.openknowledge/` directory if no other edition retains a brain ID there. [Save older comments and skills](./local-host-upgrade.mdx#carry-over-a-folder-from-an-earlier-version) before cleanup.
 
-On the macOS desktop app, **App menu → Uninstall OpenKnowledge…** lets you select folders to clean up, confirm removal, and answer or skip the optional "why are you leaving?" screen. The progress window stays visible while the original app quits and cleanup runs, so shutdown cannot recreate its settings. The same window then reports the result: successful cleanup guides you through dragging the app to the Trash; incomplete cleanup points to a retained log so you can repair the problem and retry.
+Uninstall also removes the selected folder's managed skills, **even if edited**. This includes real skill folders reached through symlinked editor directories. Check the [skill locations](./what-openknowledge-writes.mdx#opt-outs-in-one-place) first.
 
-To remove the desktop app on the other platforms: on **Windows**, uninstall OpenKnowledge from **Settings → Apps → Installed apps**; on **Linux**, remove the package with your package manager. `openknowledge uninstall` (`openknowledge-oss uninstall` on OpenKnowledge-OSS) prints the command for the package that is actually installed. Both the deb and the rpm are named `openknowledge` for Stable, `openknowledge-beta` for Beta and `openknowledge-oss` for OpenKnowledge-OSS: `sudo apt remove openknowledge` on Debian/Ubuntu, `sudo dnf remove openknowledge` on Fedora/RHEL, `sudo zypper remove openknowledge` on openSUSE. Run that uninstall command first if you also want the rest of the footprint cleaned up — it works the same on every platform. On OpenKnowledge-OSS, ordinary uninstall removes disposable logs, settings and integrations while preserving local brain databases, backups, user-authored skills, legacy `projects` and `daemon` folders, `custody.db`, undrained Cloud staging/handoff files and undrained folder bindings so local work is not lost; passing `--purge-content` removes `~/.openknowledge-oss` including all of those preserved items as well as the shared `~/.openknowledge/skills` store.
+Other editions keep their IDs. The shared folder records remain until the last edition releases the folder. Even with `--purge-content`, unselected folder records, the machine ID and shared ownership registry stay. See [Stable and Beta home folders](/docs/reference/what-openknowledge-writes#stable-and-beta-home-folders).
+
+### Finish cleanup
+
+If another edition is serving a folder, stop that server first. A folder failure leaves global cleanup pending. Exit `1` means something remains unresolved. Check [server verification](#how-a-servers-process-is-confirmed) before removing a lock.
+
+With `--yes --json`, inspect `failed[]` for errors, `blocked[]` for dependent steps and `skipped[]` for preserved entries. Fix the problem and retry only the remaining folders. If all succeeded, retry without folder paths for global cleanup. Remove any retained [Pi trust entry](./what-openknowledge-writes.mdx#pi-folder-trust) manually.
+
+After a successful interactive uninstall, you can skip the optional [feedback question](/docs/reference/what-openknowledge-writes#what-leaves-your-machine).
+
+### Remove the program
+
+| Installation | Final step |
+| --- | --- |
+| npm | Run `npm uninstall -g @inkeep/openknowledge`. |
+| macOS | Choose **Uninstall OpenKnowledge…** in the app menu. Follow the instructions to move the app to Trash. If cleanup fails, review the log before retrying. |
+| Windows | Open **Settings**, then **Apps** and **Installed apps**. Uninstall OpenKnowledge. |
+| Linux | Run the package removal command printed by your edition's uninstall command. For Stable, use `sudo apt remove openknowledge`, `sudo dnf remove openknowledge` or `sudo zypper remove openknowledge`. |
 
 </PublicOnly>

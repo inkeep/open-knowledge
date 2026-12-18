@@ -2,76 +2,74 @@
 title: Comments
 sidebarTitle: Comments in depth
 icon: LuMessageSquare
-description: Annotate your knowledge base with comments and ask your agent about them
+description: Control who can read a thread, move a comment to new text, or ask an agent to respond.
 ---
 
-For the basics, see [how to start a thread, reply and mention people](/docs/app/comments).
-
-<Callout type="info">
-For comments you want to keep *inside* a markdown file using `<!-- … -->` or `%%…%%`, see [markdown comments](/docs/features/editor#markdown-comments).
-</Callout>
+For the basics, see [Start a thread](../app/comments.mdx#start-a-thread). To keep a note inside the file, use a [Markdown comment](./editor.mdx#markdown-comments).
 
 ## Write a comment
 
-Select text, a code block, or a diagram, then press `Cmd+Shift+M` on macOS or `Ctrl+Shift+M` on Windows and Linux, or click **Comment** in the selection toolbar.
+Select text, a code block or a diagram and choose **Comment**. The shortcut is `Cmd+Shift+M` on macOS or `Ctrl+Shift+M` on Windows and Linux.
 
-In a local brain, a new comment is saved privately on this computer. In a cloud brain, edit access includes comment access, even when it comes through the workspace. Viewers without edit access can't read comments. Choose **Everyone** to share with people who can comment or **Only me** for a private thread.
+Local comments are private to this computer. In a cloud brain, you need edit access to read or write comments, including access granted through the workspace.
 
-A comment you haven't added yet is saved on this device as you type. If it can't be saved there, the comment says **Unfinished text could not be saved on this device.**, and the desktop app asks before you close the window or quit: **Close this window?** or **Quit OpenKnowledge?**, with **Stay**, which keeps the window and your comment, and **Leave anyway**, which closes or quits and loses the unfinished comment. Going to another page asks **Couldn't save your unfinished comment** instead, as [Sync status](/docs/features/cloud-brains#sync-status) describes.
+| Visibility | Who can read the thread |
+| --- | --- |
+| **Everyone** | People with comment access |
+| **Only me** | Only you |
+
+Drafts save on this device. If you see "Unfinished text could not be saved on this device", choose **Stay** and copy the text before leaving. **Leave anyway** loses the draft. See [Sync status](./cloud-brains.mdx#sync-status).
+
+[Offline comments](./cloud-brains.mdx#comments-waiting-to-post) wait on this device until you reconnect. Before signing out, copy any unsent text you want to keep.
 
 ## Review comments
 
-Comments are highlighted in the document, and each open comment you write in the editor gets a <InlineIcon name="MessageSquare" /> marker in the right-hand margin. Click either one to open the comment in the document panel (`Cmd+Option+B` on macOS or `Ctrl+Alt+B` on Windows and Linux). Click the open comment's highlight, marker or card again to close it. Reply in the comment's card.
+Click a highlighted passage or its <InlineIcon name="MessageSquare" /> marker to open the thread. Reply in the card. Click the highlight again to close it.
 
-<Callout type="info">
-If the text a comment points to is deleted or rewritten enough that OpenKnowledge can no longer find it, the comment's card shows the original text struck through and says it is no longer in the page. If no original text was saved, the card says the original text is no longer available. The comment and its replies are kept. To reattach it, select the new text in the visual editor and click **Re-place on selected text**.
+If the passage changes or disappears, the thread and replies stay. The card shows the original quote struck through when available. If several passages match, the card tells you.
 
-If several copies match the comment equally well, the card keeps the original quote and notes that the text now appears more than once in the page. To reattach the comment, select the copy you mean in the visual editor and click **Re-place on selected text**.
-
-Re-placing works only for comments on the page you have open, from a selection in the visual editor, and only when you can edit that page.
-</Callout>
+To reattach a comment, open its page in the visual editor, select the right passage and choose **Re-place on selected text**. You need edit access.
 
 ## Comment text
 
-Comment messages support HTTP/HTTPS, email (`mailto:`), and telephone (`tel:`) links, **bold**, *emphasis*, ~~strikethrough~~, `inline code`, lists, block quotes, fenced code blocks, and Unicode emoji. `<br>` and `<br />` render line breaks. Formatting is limited to this subset. Other document features and markup may appear as literal text, including the whole message. HTML and MDX are never executed. Mention tokens are interpreted as mentions outside code; inside inline or fenced code they remain literal. Emoji reactions are not supported.
+Comments support bold, italic, strikethrough, lists, quotes, code blocks and inline code. You can include web, email and phone links. Use `<br>` for a line break. Other markup can appear as plain text. Comments don't execute HTML or MDX.
 
-A mention in a comment shows the person's name. In a cloud brain, someone who has left the workspace, or whose account was deactivated, keeps their name, greyed and marked **Deactivated**. Comments name anyone the brain has seen, including guests on single files, so a comment keeps the name of someone who left or deleted their account. A mention of an ID the brain never saw reads **Unknown user**.
+Type `@` to mention someone in a shared thread. A person without comment access won't get a notification. Mentions inside code stay literal. **Deactivated** marks someone who left or whose account is inactive. **Unknown user** means the brain can't identify the person.
 
 ## Ask your agent about a comment
 
-In a cloud brain open in the desktop app, type `@` in a comment or a reply and pick one of your in-app agents. OpenKnowledge starts that agent in a new chat with the comment, the earlier replies, and the passage the comment is on. A later reply in the same thread that mentions no one goes to the same agent.
+In the desktop app, open a cloud brain. Type `@` in a comment or reply and choose an in-app agent.
+
+The agent receives the comment, earlier replies and selected passage in a new chat. Later replies that mention nobody else go to the same agent.
 
 ## Resolve and reopen
 
-**Resolve** closes a comment when you're done with it. To see resolved comments again, use the **Show resolved** control in the Comments tab.
-
-**Reopen** puts a resolved comment back in the unresolved state.
+Choose **Resolve** to close a thread. To continue the discussion, open **Comments** in the document panel, select **Show resolved** and choose **Reopen**.
 
 ## Agent access to comments
 
-On Cloud, `can_comment` follows edit access. For agents with this permission, an MCP `exec` file read can include `commentCount`, the number of visible open threads. To read the messages, use the `comments` tool. Viewers without edit access receive no comment content, comment counts or comment notifications. Thread anchors remain in synced documents, so Viewers can identify thread IDs and the passages under discussion.
+In the cloud, agents need `can_comment` and access to the page. File-only guests can't use the brain's comment tools. Viewers without edit access can't read comments, counts or notifications. A synced document can still reveal thread IDs and the passages under discussion.
 
-Beyond reading, agents can manage comment threads through the MCP `comments` tool:
+An MCP `exec` read can include `commentCount`, the number of visible open threads. Use the [`comments` tool](../reference/mcp.mdx) to read messages or manage threads.
 
-- **Create** a thread on a document the agent can comment on. Choose `shared` or `private` visibility. In a cloud brain, the app labels these choices **Everyone** and **Only me**. Target a specific passage (with an exact quote), the whole document, or a property. The thread and its opening comment belong to the requesting person and read as written by their agent: `createdBy` is the person and `actor` names the software, so the app shows the author as, for example, "Alex's Claude" (in a local folder brain, just "Claude"). This holds when the call comes through hosted MCP, the OpenKnowledge CLI or Desktop app, or a local folder brain's `/brain-mcp` address from a client that gives its name or sends a [connection type](/docs/reference/mcp#connection-type) other than `cli`, or names its session with `openknowledge-session-name`.
-- **Reply** to an existing thread with `create_message`. Replies also belong to the person and read as written by their agent, under the same rule.
-- **Resolve** and **reopen** threads with `update`, which sets `status` to `resolved` or `open`.
-- **Edit** or **delete** a message the person or their agent wrote, and **delete** a thread the person owns (the person who started it, or for a private thread the person it belongs to), with its messages. A thread keeps at least one message, and comment text is limited to 10,000 characters.
-- **Find who to mention** with the `members` tool's `list`: on Cloud, people whose `role` is `editor` or `owner`, and everyone it lists with `accessFrom: workspace` (`accessFrom=workspace` lists them), can comment and be mentioned. Shared comments can also mention active Viewers. Only people with comment access receive mention notifications. Write a mention as `<@` followed by the person's user ID and `>`, for example `<@usr_7km2xp9qa4ls>`. Private comments cannot mention teammates. To name a mentioned person who has left the workspace, read them with `get_workspace`.
+| Task | How it works |
+| --- | --- |
+| Start a thread | Choose `shared` or `private`. Target the page, an exact quote or a property. |
+| Reply | Use `create_message`. A message can have up to 10,000 characters. |
+| Resolve or reopen | Use `update` with status `resolved` or `open`. |
+| Edit or delete | Agents can change the person's own messages or delete a thread they own. A thread must keep at least one message. |
 
-The members list names people, not agents. Only write an agent reference such as `<@a:claude-acp>` when the user supplies its ID. Posting an agent reference through CLI, MCP, or the API does not launch an agent. To launch a configured agent, post the mention from a comment in a cloud brain open in the desktop app.
+Messages belong to the requesting person. The app can credit the software too, for example, "Alex's Claude". See [connection types](../reference/mcp.mdx#connection-type).
 
-Credential-bound brain callers need `can_comment` and access to the document for all comment reads and writes; file-only guests are refused. Brain Viewers name the people mentioned in a page from the brain's members list and the workspace's members, not from comments. Unbound callers need document view access for reads and edit access for writes, subject to local ingress policy. The MCP comments tool is available on brains whose host serves the comment API; local comments use local ingress policy. Private threads are only visible to the person who created them — a private thread belonging to someone else is indistinguishable from an unknown thread.
-
-For the full tool reference, see [MCP — `comments`](/docs/reference/mcp).
+Use `members` to find a person for a shared comment. Write a mention like `<@usr_7km2xp9qa4ls>`. Private threads can't mention teammates. Posting an agent mention through the CLI, MCP or API doesn't start a chat. Use the desktop app for that.
 
 ## Where comments are kept
 
-Local comments are kept in the brain database on this computer, by default under `~/.openknowledge/brains/<brainId>/` (Beta: `~/.openknowledge-beta/brains/<brainId>/`). Git operations leave comments on this computer. Read more on [what OpenKnowledge writes to your system](/docs/reference/what-openknowledge-writes).
+[Local comments](../reference/what-openknowledge-writes.mdx) stay in the brain database on this computer. Git doesn't transfer them.
 
-When you use [**Move to cloud**](/docs/features/cloud-brains), only pages included in the move carry their comments. Excluded pages and pages converted to attachments leave their threads behind. Comments added in a local brain become **Only me** for the account that moved the brain. Threads marked **Everyone** stay visible to people with comment access.
+When you [move a brain to the cloud](./cloud-brains.mdx), comments go with the pages you move. Excluded pages and pages converted to attachments leave their threads behind. Local comments become **Only me** for the account that moved the brain. Shared threads stay shared.
 
 ## See also
 
-- [Editor](/docs/features/editor) — the selection toolbar, the Properties panel, and the rest of the editing surface.
-- [Timeline](/docs/features/timeline-and-recovery) shows what changed after an agent acted on your comments.
+- [Editor](./editor.mdx)
+- [Review changes in the timeline](./timeline-and-recovery.mdx#review-changes)

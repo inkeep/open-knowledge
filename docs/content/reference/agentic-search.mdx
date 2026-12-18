@@ -43,7 +43,7 @@ if(!matchMedia("(prefers-reduced-motion:reduce)").matches){setInterval(function(
 </script>
 ```
 
-Classic RAG embeds your question once and pastes in the nearest chunks; if they are wrong, so is the answer. Here each step is an MCP tool call and the model picks the next one: search, read, follow a backlink, reformulate. A wrong first hit costs one more step, not the whole answer.
+For example, an agent looking for a budget decision can search for the project, read the meeting notes and follow a link to the approved plan. Each result helps it choose the next step.
 
 ## What a file read can tell you
 
@@ -138,9 +138,13 @@ set("ok");
 </script>
 ```
 
-Three tools do the reading: ranked **search** across a brain's pages, folders and other files, **`exec`** (sandboxed `grep`/`ls`/`cat`/`find` and friends, pipeable), and **`links`** (the link graph: `list_backlinks`, `list_forward`, `list_dead`, `list_orphans` and `list_hubs`, as [Link reads](./mcp.mdx#link-reads) describes).
+| Tool | Use it to |
+| --- | --- |
+| `search` | Rank pages, folders and files by relevance. |
+| `exec` | List files, read a page or find matching lines. |
+| [`links`](./mcp.mdx#link-reads) | Follow links and backlinks or find missing pages. |
 
-## Writing talks back too
+## Check links after a write [#writing-talks-back-too]
 
 When an agent writes a Markdown page with `exec`, the result can include warnings and broken links.
 
@@ -184,8 +188,8 @@ set("ok");
 </script>
 ```
 
-A returned advisory for a checked Markdown page includes `brokenLinks`. An empty list means the check found no broken links unless `brokenLinkSuppression` is present. The write can succeed without a report. If the advisory is missing or you see `exec_report_failed` or `exec_advisories_omitted`, [check the links](../features/broken-links.mdx#write-responses) before assuming they resolve.
+Check `brokenLinks` in the write result. If `brokenLinkSuppression` appears or the report is missing, [check the links separately](../features/broken-links.mdx#write-responses). A successful write doesn't guarantee that links work.
 
 ## How links guide search
 
-Your links, folders, titles and properties help the agent choose what to read next. For example, it can follow a backlink from a meeting note to the decision that came out of it.
+Use specific titles and link decisions to the pages that explain them. An agent can then find the decision even when its first search returns only the meeting notes.

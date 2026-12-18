@@ -1,25 +1,20 @@
 ---
 title: Translate the interface
 icon: LuLanguages
-description: Community driven translations
+description: Check a translation, suggest a correction or request another language.
 ---
-
-OpenKnowledge's interface is available in many languages. Choose **Settings → Appearance and editing → Language** in the desktop app or the hosted web app.
-
-This changes the interface, not the languages used to check your writing. Desktop [spelling settings](/docs/features/editor#right-click-menu-and-spell-check) are separate.
-
-Your [appearance and editing preferences](/docs/features/cloud-brains#preferences-that-follow-your-account) follow your OpenKnowledge account while you are signed in.
 
 ## How you can help
 
-- Fix errors, improve existing translations
-- Request support for another language
+[Report a translation error](#report-a-translation-correction) or [request another language](#a-language-that-isnt-on-the-list).
 
 ## Run OpenKnowledge in the language you're checking
 
-In the desktop app or the hosted web app, open **Settings → Appearance and editing → Language** and choose the language you are checking. The interface changes without a restart. While you are signed out, the desktop app saves your choice on this computer in <PublicOnly otherwise="`settings.yml` in the internal profile">`~/.openknowledge/settings.yml`</PublicOnly>. See [where OpenKnowledge keeps its settings](/docs/reference/what-openknowledge-writes#home-directory-and-credentials-open-knowledge).
+Open **Settings > Appearance and editing > Language** in the desktop or web app. The interface changes immediately. Desktop [spelling settings](/docs/features/editor#right-click-menu-and-spell-check) are separate.
 
-In the desktop app, the `OPENKNOWLEDGE_LANG` environment variable overrides the **native menus** for a single run, which is the quickest way to check menu translations without changing the app's language setting. The rest of the window follows **Language** on **Appearance and editing**, so choose it there too if you want everything in one language at once.
+Your [language preference](/docs/features/cloud-brains#preferences-that-follow-your-account) follows your account. While signed out, the desktop app uses [local settings](/docs/reference/what-openknowledge-writes#home-directory-and-credentials-open-knowledge).
+
+To test just the native desktop menus for one run, set `OPENKNOWLEDGE_LANG`. The rest of the window uses the language in Settings.
 
 ## Report a translation correction
 
@@ -39,7 +34,7 @@ If you found the entry in `packages/app/src/locales/<locale>/messages.po`, inclu
 - **Your content** stays as you wrote it, including document bodies, titles, file and folder names, frontmatter values and tags.
 - **CLI commands, flags and machine-readable output** stay in English so scripts work across locales.
 - **This documentation site** is in English.
-- **The embedded Excalidraw board follows the interface language wherever Excalidraw offers a translation for it.** The board's toolbar, menus and settings come from Excalidraw itself rather than from these catalogs, so translating them here is not possible. Hindi, Bengali and Urdu get an English board, because Excalidraw does not offer a translation for them that it considers complete enough to ship; every other supported language gets a translated one.
+- Excalidraw supplies its own translations. The board uses English for Hindi, Bengali and Urdu.
 
 ## A language that isn't on the list
 

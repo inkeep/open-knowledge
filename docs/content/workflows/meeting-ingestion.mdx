@@ -1,23 +1,16 @@
 ---
 title: Ingest meetings
 icon: LuMic
-description: "Get meeting transcripts into your knowledge base as markdown, where they are searchable, linkable, and answerable. OpenKnowledge does not record meetings. You bring a recorder, OK holds the result."
+description: Import transcripts as searchable Markdown, on demand or automatically.
 ---
 
-OpenKnowledge stores your meeting notes as searchable Markdown. Choose a recorder that gives your agent access to transcripts and a stable ID for each meeting.
+OpenKnowledge doesn't record meetings. Use a recorder that gives your agent a transcript and a stable ID for each meeting.
 
-Meetings live in a `meetings/` folder. Any brain can have one. The [Entity vault guide](./entity-vault.mdx) shows how to turn meeting notes into per-person dossiers.
-
-There are two ways to get meetings in:
-
-- **On demand.** Ask your agent to import a meeting.
-- **Automatically.** A schedule or a webhook asks for you, so meetings appear on their own. Schedules run from your agent's own scheduler (Claude Code, Codex) or the [OpenClaw](../integrations/openclaw.mdx) gateway; webhooks route through the gateway.
-
-Both write the same doc, into the same folder, using the same addressing rule below.
+Save one page per meeting in `meetings/`. To organize notes by attendee, see the [entity vault guide](./entity-vault.mdx).
 
 ## Address each meeting by its source ID
 
-Give every ingested meeting two frontmatter keys, and name its doc after them:
+Include `source` and `source_meeting_id` in the page's frontmatter.
 
 ```yaml
 ---
@@ -29,22 +22,18 @@ source_meeting_id: abc123
 ---
 ```
 
-The doc lives at `meetings/<source>-<source_meeting_id>.md`, so the example above is `meetings/granola-abc123.md`.
+Name the page `meetings/<source>-<source_meeting_id>.md`. The example becomes `meetings/granola-abc123.md`.
 
-Use the source and meeting ID together to find the same page on each run. Update that page instead of creating a duplicate.
-
-Keep the transcript verbatim. Notes and summaries are yours to edit; the transcript is the record.
+Update the same page on each import to avoid duplicates. Keep the transcript verbatim and put summaries in a separate section.
 
 ## On demand
 
-1. Add your recorder's MCP server to your **editor's** config, next to `openknowledge`. OK has no MCP client of its own, so this is editor config, not OK config.
-2. Ask your agent to write recent meetings into `meetings/`.
-
-The agent reads the transcript and meeting details from the recorder and writes one page per meeting with OpenKnowledge’s `exec` tool.
+1. Add the recorder's MCP server to your editor alongside `openknowledge`.
+2. Ask your agent to import recent transcripts into `meetings/`.
 
 ## Automatically, on a schedule
 
-Choose a scheduler that can reach both the recorder and OpenKnowledge. If the recorder supports listing meetings by date, try this prompt. Replace `<brain>` with the brain's `qualifiedName` (`scope/name`) as the `brains` tool lists it; the agent passes it as `brain` on each OpenKnowledge call.
+Use a scheduler that can reach both MCP servers. Ask the `brains` tool for the target brain's `qualifiedName`. Replace `<brain>` below with that value, such as `acme/handbook`.
 
 ```text
 Pull meetings from the recorder MCP from the past 7 days into the meetings/ folder of the <brain> brain. Write each one addressed as meetings/<source>-<source_meeting_id>.md so re-runs update in place and never duplicate meetings already present. To backfill older dates, widen the window once.
@@ -52,7 +41,7 @@ Pull meetings from the recorder MCP from the past 7 days into the meetings/ fold
 
 - **Claude Code.** See [Scheduled runs](../integrations/claude-code.mdx#scheduled-runs) for local and remote access requirements.
 - **Codex.** The ChatGPT desktop app schedules it; Codex CLI runs it from OS cron: [Scheduled runs](../integrations/codex.mdx#scheduled-runs).
-- **[OpenClaw](../integrations/openclaw.mdx).** The gateway has a built-in scheduler. Register both MCP servers with it, `openknowledge` as [OpenClaw → Install](../integrations/openclaw.mdx#install) describes and your recorder's MCP per the vendor's install guide, then create one cron job that wakes an agent with the prompt above:
+- **OpenClaw.** [Connect OpenKnowledge](../integrations/openclaw.mdx#install) and your recorder to the gateway. Add a job like this one to check every 30 minutes.
 
 ```bash
 openclaw cron create "*/30 * * * *" \
@@ -64,4 +53,8 @@ openclaw cron create "*/30 * * * *" \
 
 ## Automatically, on an event
 
-If your recorder sends webhooks, the [OpenClaw](../integrations/openclaw.mdx) gateway can run the import when the transcript is ready; set it up with OpenClaw's [webhooks guide](https://docs.openclaw.ai/automation/cron-jobs/webhooks). The gateway accepts a request only when it carries the hook token in an `Authorization: Bearer` or `x-openclaw-token` header, and a [hook mapping](https://docs.openclaw.ai/gateway/config-hooks) turns the recorder's event into the agent's message. Use a dedicated hook token and keep the endpoint behind loopback, a tailnet or a trusted reverse proxy. A hosted recorder sends from the internet, so a gateway it can reach only on loopback or a tailnet needs a public tunnel or relay in front of it. When the recorder can't send that header, have the proxy check the recorder's signature and add it. Set `hooks.allowedAgentIds` to the agent that runs the import, and treat the payload as untrusted. A meeting-start event is useful for preparing a page and linking attendees before the transcript is available.
+If your recorder sends a webhook when a transcript is ready, use [OpenClaw webhooks](https://docs.openclaw.ai/automation/cron-jobs/webhooks) to start the import.
+
+1. Keep the gateway behind loopback, a tailnet or a trusted reverse proxy. A hosted recorder needs a reachable tunnel or relay.
+2. Require a dedicated token in `Authorization: Bearer` or `x-openclaw-token`. If the recorder can't set the header, have the proxy verify the recorder's signature before adding it.
+3. Create a [hook mapping](https://docs.openclaw.ai/gateway/config-hooks) for the transcript event. Limit `hooks.allowedAgentIds` to the importing agent and treat the payload as untrusted.

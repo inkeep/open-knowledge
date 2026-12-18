@@ -1,17 +1,14 @@
 ---
 title: Core concepts
 icon: LuLightbulb
-description: "How OpenKnowledge works: the three-layer model, local and cloud storage, links and backlinks, the well-connected knowledge base, and attribution."
+description: Where pages live, how links work and how to see who changed a page.
 ---
 
-This page is the precise reference for the ideas the rest of the docs build on. If you want the persuasive tour instead, start with the [Overview](../get-started/overview.mdx); if you want to start using it, see the [Quickstart](../get-started/quickstart.mdx).
+A brain is a collection of Markdown and MDX pages. You and your AI tools can edit the same pages. [Create your first brain](../get-started/quickstart.mdx) to try it.
 
 ## Three layers
 
-OpenKnowledge has three layers working together:
-- a surface you edit
-- an engine that keeps it consistent
-- the Markdown and MDX pages underneath
+Write in the editor or ask an agent to edit a page through MCP. If you've linked a folder, you can also open the file in a text editor.
 
 ```html preview
 <div style="padding:18px">
@@ -57,54 +54,48 @@ if(!matchMedia("(prefers-reduced-motion:reduce)").matches){setInterval(function(
 ```
 
 <Cards>
-  <Card title="The editor" href="/docs/features/editor">
-    The application you see: a beautiful, themeable markdown editor that renders rich extensions (Mermaid, LaTeX, video and asset embeds, callouts, collapsible sections, interactive HTML) and lets you read and write your knowledge base directly.
+  <Card title="Editor" href="/docs/features/editor">
+    Write, format and link pages.
   </Card>
-  <Card title="The knowledge engine" href="/docs/reference/mcp">
-    The framework underneath: an MCP server that lets any AI agent read and write your knowledge base while keeping front matter consistent, references intact, and the link graph healthy.
+  <Card title="MCP tools" href="/docs/reference/mcp">
+    Let an agent search, read and edit pages.
   </Card>
-  <Card title="The content" href="#the-file-system-is-the-database">
-    The content underneath: Markdown and MDX pages stored on your computer or in the cloud.
+  <Card title="Storage" href="#the-file-system-is-the-database">
+    Choose where to keep your files.
   </Card>
 </Cards>
 
-You can edit a page in the editor or through an agent using the knowledge engine’s MCP tools. With a linked folder, you can also edit the Markdown files by hand in any text editor.
-
-Because the knowledge engine is exposed over [MCP](https://modelcontextprotocol.io), it is **agent-agnostic**. Bring Claude Code, Cursor, Codex, OpenCode, OpenClaw, or any MCP-capable client, and any model you have access to.
-
 ## Where a brain stores its pages [#the-file-system-is-the-database]
 
-The third layer is the content itself. A **brain** is one knowledge base, kept on your computer or in the cloud. In a local brain, OpenKnowledge syncs your pages with plain Markdown or MDX files in a folder you can version with Git. It keeps the database (`project.sqlite`), including page history, outside the folder under `~/.openknowledge/brains/<brainId>/` by default. A cloud brain stores pages and history in the cloud. You can [sync it with a folder](../features/folder-sync.mdx).
+- **Local brain.** Edit Markdown files in a folder you can track with Git. The database stores history separately, under `~/.openknowledge/brains/<brainId>/` by default.
+- **Cloud brain.** Pages and history live online. [Sync a folder](../features/folder-sync.mdx) to work with a local copy.
 
-This means:
-
-- **No lock-in.** In a linked folder, your knowledge is portable markdown you can read, grep, diff, and commit with ordinary tools.
-- **Almost nothing to install.** The recommended path is the desktop app (macOS 13 or later, Windows, or Linux); there is no separate database or service to run.
-- **Edit files directly.** OpenKnowledge picks up changes you make in a linked folder.
-
-For a local brain, the folder you open is the brain's **content root**, where paths that start with `/` begin; in a [single-file session](/docs/features/editor#open-a-single-file) the content root is the folder that holds the file. See [Configuration](./configuration.mdx) for where settings live.
+See [Configuration](./configuration.mdx) for shared and device settings.
 
 ## Links and backlinks
 
-Internal cross-references are written with **standard markdown links**. The recommended form is **relative** — `[text](./sibling.md)`, `[text](../folder/doc.md)` — which stays portable across GitHub, Obsidian, VS Code, and published sites. A **root-absolute** form (`[text](/folder/doc.md)`, where the leading slash means the content root) is equally valid and convenient for cross-folder links. The two never mix: never glue `./` onto a content-root path, since `./folder/doc.md` written from a doc already inside `folder/` resolves to the doubled, broken `folder/folder/doc.md` — `exec` flags exactly this in the `brokenLinks` of its `advisories`. Whenever document A links to document B, OpenKnowledge automatically records the inverse on B: a **backlink** from B back to A.
+If `plan.md` links to `budget.md`, OpenKnowledge adds a backlink on the budget page. Open that backlink to return to the plan.
+
+Use relative Markdown links when sharing files with other apps.
+
+| Target | Link |
+| --- | --- |
+| Same folder | `[Budget](./budget.md)` |
+| Another folder one level up | `[Budget](../finance/budget.md)` |
+| Path starting at the brain's root | `[Budget](/finance/budget.md)` |
+
+In a [single-file session](/docs/features/editor#open-a-single-file), the file's folder is the root.
 
 ### How links resolve [#review-links-after-upgrading]
 
-A wiki link such as `[[notes/beta.md]]` first checks for a document whose path is exactly `notes/beta.md`. If none exists, OpenKnowledge removes **one** terminal `.md` or `.mdx` (case-insensitive) and resolves `notes/beta` among documents with that same extension only, so `[[notes/beta.md]]` never opens `notes/beta.mdx`, and `[[x.md.md]]` never opens `x.md`. If the suffix-free name finds no document, resolution tries the original spelling. A link without an extension, such as `[[plan]]`, opens `plan` itself when it exists, so with `README` and `README.md` both present `[[README]]` opens `README`; otherwise it opens a document of that name with a Markdown extension. When there are several, the full name smallest in UTF-16 code-unit order wins: `plan.md` before `plan.mdx`, but an uppercase extension sorts first, so with `plan.md` and `plan.MDX` present `[[plan]]` opens `plan.MDX`.
+For a predictable result, use the full path with the exact spelling and extension. If a wiki link opens the wrong page, check these cases.
 
-After the original exact-path check, OpenKnowledge fully resolves the suffix-stripped spelling, keeping only documents with the link's extension: exact path, case- and punctuation-insensitive slug, folder `index` page (or its same-named page), then matching basename when the link has no slash. Only if that finds nothing does it try the original spelling's fuzzy, folder-index, and basename fallbacks. Without a Markdown suffix, those checks run once on the original spelling. If multiple paths have the same fuzzy slug or basename, the path smallest in UTF-16 code-unit order wins. For example, with `reports/index.md` and `reports-md.md`, `[[reports.md]]` opens `reports/index` before trying the fuzzy match for `reports-md`. An exact, case-matching path avoids a fuzzy tie.
+- `[[plan]]` prefers an exact match named `plan` before trying a Markdown extension.
+- `[[plan.md]]` won't open `plan.mdx`. Include the folder if several files have the same name.
+- `[[Reports]]` can open `reports/index.md` before `archive/reports.md`. OpenKnowledge checks a folder's index and same-named page before trying a filename elsewhere.
+- In `![Cat](./Images/cat.png)`, the folder's case must match. A wiki embed such as `![[Images/cat.png]]` ignores case across the whole path.
 
-The folder-index step looks for the folder's `index` page and then its same-named page, first by exact path and then by slug, so `[[Deep/Nested]]` opens `deep/nested/index`. A slug match counts only when the page sits inside a folder and its own name is `index` or the folder's last segment. A flat page such as `Deep Nested Index` never answers a folder link, even when its slug is the same.
-
-Slugs keep the combining marks that change a letter outside Latin, Greek, Cyrillic, Arabic and Hebrew text, such as Japanese voicing marks and Hindi vowel signs. A link saved without those marks, such as `#カラス` for the heading `## ガラス` or `[[カラス|ガラス]]` for the page `ガラス`, opens the document at the top or shows as missing, or, when a heading or page with the unmarked spelling exists, opens that one instead; put the marks back in the link.
-
-Every exact-path check, in every link form except wiki asset links and embeds (see below), compares names with one identity rule. Document and folder names match case-sensitively. File names (images, PDFs, and other non-markdown files) match case-insensitively. Names that differ only in Unicode normalization are the same name for every kind: `é` stored as one character (NFC) or as `e` plus a combining accent (NFD) matches either spelling, so a link typed on Linux opens a file whose name macOS stored decomposed. Characters that only compatibility normalization would merge, such as the `ﬁ` ligature and `fi`, stay distinct. When two stored names are equivalent, an exact spelling wins; otherwise the name smallest in UTF-16 code-unit order wins.
-
-Markdown and wiki asset links treat folder case differently. A Markdown asset link such as `![cat](./Images/cat.png)` matches each parent folder case-sensitively and only the file name case-insensitively, so it does not find `images/cat.png`. A wiki embed such as `![[Images/cat.png]]` matches its whole path case-insensitively. On macOS and Windows, whose file systems ignore case, a Markdown asset link whose folder case differs from the folder on disk can show as broken; correct the folder spelling in the link.
-
-Check wiki links and shorthand targets that omit a folder, differ only by case or punctuation, or end in `.md` or `.mdx`. A link that matches a folder only by case or punctuation opens that folder's index page before any basename match: with `reports/index.md` and `archive/reports.md`, `[[Reports]]` opens `reports/index` instead of `archive/reports`. Open each link or use the MCP `links` tool with `op.kind` `list_forward` to inspect its resolved destination. If a link opens a document other than the one you meant, replace its target with the intended document's exact path. Use the `links` tool's dead-link list to find broken links, but do not rely on it to detect a link that still resolves to the wrong document. For new cross-document links, prefer the explicit relative or root-absolute Markdown paths above.
-
-You never write backlinks by hand. They are computed from the links you already write, and together they form the **link graph**: the network of relationships across your knowledge base.
+Open the link or ask an agent to check its destination with `links` and `list_forward`. A link to the wrong page won't appear in the broken link list.
 
 ```html preview
 <div style="padding:18px">
@@ -136,33 +127,23 @@ if(!matchMedia("(prefers-reduced-motion:reduce)").matches)setInterval(cycle,3200
 </script>
 ```
 
-<Callout type="info">
-  Backlinks are the payoff of ordinary linking. Every internal link you write earns a backlink on the target for free, so the graph grows as a side effect of normal writing.
-</Callout>
-
 ## The well-connected knowledge base
 
-"Well-connected" is not a vibe; it has concrete substance:
-
-> **A well-connected knowledge base = backlinks + the link-graph tools (dead / orphans / hubs) + closed-loop grounding.**
-
-An agent puts all three to work when it retrieves: it searches, greps, and follows backlinks in a loop over your live files, with no vector database. That mechanism is [Agentic search](./agentic-search.mdx).
+Link related pages so readers and [agents searching the brain](./agentic-search.mdx) can follow a decision back to its sources.
 
 ### Backlinks
 
-The automatic inverse relationships described above. They turn a pile of files into a navigable graph.
+Check the backlinks on a page before changing it. They show which other pages refer to it.
 
 ### The link-graph tools
 
-The knowledge engine exposes a [`links`](./mcp.mdx#link-reads) tool whose `op.kind` selects a view of the graph. Three of these views are how you keep the graph healthy:
+Use the [`links` tool](./mcp.mdx#link-reads) with one of these operations.
 
-| View | What it surfaces |
+| Operation | What it finds |
 | --- | --- |
-| `list_dead` | Links that point at documents that don't exist: broken references to fix or remove. |
-| `list_orphans` | Documents nothing links to: knowledge that's effectively unreachable. |
-| `list_hubs` | The most-linked-to targets, including pages not written yet and folders: the natural centers of gravity in your KB. |
-
-Agents use these to repair and densify the graph as they work, instead of letting it rot.
+| `list_dead` | Links to missing pages. |
+| `list_orphans` | Pages with no incoming links. |
+| `list_hubs` | The most frequent link targets, including folders and missing pages. |
 
 ```html preview
 <div style="padding:18px">
@@ -196,17 +177,13 @@ if(!matchMedia("(prefers-reduced-motion:reduce)").matches)setInterval(function()
 </script>
 ```
 
-### Closed-loop grounding
+### Cite sources [#closed-loop-grounding]
 
-Every factual claim should trace back to a source **inside** the knowledge base. External material is pulled in and cited locally rather than linked off to the open web, so the knowledge base stays self-contained and auditable. This is the backbone of the source-grounded workflows: see the [LLM wiki workflow](../workflows/karpathy-llm-wiki.mdx) and the [Entity vault (GBrain-compatible) workflow](../workflows/entity-vault.mdx).
-
-<Callout type="info">
-  OpenKnowledge is unopinionated about which workflow you adopt; these are supported patterns, not requirements. Grounding, backlinks, and the graph tools work the same regardless of how you choose to organize.
-</Callout>
+For example, save meeting notes in the brain and link to them from the decision page. See the [LLM wiki](../workflows/karpathy-llm-wiki.mdx) and [entity vault](../workflows/entity-vault.mdx) workflows.
 
 ## Attribution and collaboration
 
-Every change made through OpenKnowledge is tracked, with **attribution** to whoever made it: a human author or a specific AI agent. A change that recorded no author shows as **Unknown**. The change history is kept in the brain database.
+The [timeline](../features/timeline-and-recovery.mdx) shows which person or agent changed a page. Edits without an author appear as **Unknown**. Compare versions there or restore an earlier one.
 
 ```html preview
 <div style="padding:18px">
@@ -239,13 +216,3 @@ tick();
 if(!matchMedia("(prefers-reduced-motion:reduce)").matches)setInterval(tick,1600);
 </script>
 ```
-
-That gives you:
-
-- **A changelog** for each page.
-- **Point-in-time history.** Restore a version available in the timeline.
-- **Per-author views.** See exactly what one human or one agent changed.
-
-Browse this history and restore earlier versions from the editor's [timeline](../features/timeline-and-recovery.mdx).
-
-Because humans and agents edit the same pages through the same tracked layer, collaboration is a first-class property of the system rather than something bolted on.

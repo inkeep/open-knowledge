@@ -4,12 +4,7 @@ description: Use OpenKnowledge with Claude Code, in the CLI or the Claude Deskto
 icon: custom/Claude
 ---
 
-OpenKnowledge works with Claude Code through MCP plus an installed skill that teaches the agent how to use the tools. Both surfaces are supported:
-
-- **Claude Code CLI** — the `claude` command in your terminal.
-- **Claude Desktop app** — Claude Code in the **Code** tab.
-
-Claude Desktop's regular chat can use the tools too — see [Claude Desktop chat](#claude-desktop-chat).
+Use Claude Code in a terminal or in the **Code** tab of Claude Desktop. For regular chats, see [Claude Desktop chat](#claude-desktop-chat).
 
 ## Install
 
@@ -34,9 +29,9 @@ claude mcp add --scope user openknowledge -- openknowledge mcp
 
 ## Open with AI
 
-From the editor, **Open with AI ▸ Claude** dispatches the current file, folder, or brain to Claude Code in one click. Two entry points: the sidebar's right-click menu (file / folder / empty space) and the **File → Open with AI** menu. You can also hand the current doc to Claude from the bottom **Ask AI** composer.
+Right-click a file or folder in the sidebar and choose **Open with AI ▸ Claude**. For the current page, choose Claude in **Ask AI**.
 
-Claude Code receives a short prompt naming the target, then grounds the rest of the conversation through MCP. See [Editor → Open with AI](/docs/features/editor#open-with-ai) for the full UX.
+Claude Code receives a prompt naming your selection and uses [MCP](/docs/features/editor#open-with-ai) to read it.
 
 ## Verify
 
@@ -44,13 +39,15 @@ Open the brain in Claude Code and ask:
 
 <VerifyExec subject="Claude Code" />
 
-If you connected over MCP and Claude Code doesn't use the OpenKnowledge `exec` tool, restart it so it picks up the new MCP entry. If connecting Claude from the desktop app says OpenKnowledge left the file alone because it could not parse it safely, OpenKnowledge left `~/.claude.json` untouched: fix the file by hand, then connect Claude again from **Settings → This Mac → Agent connections** (the group is **This PC** on Windows and **This computer** on Linux).
+If the tools are missing, restart Claude Code.
+
+If OpenKnowledge couldn't edit `~/.claude.json`, fix the file and reconnect Claude Code under **Agent connections** in Settings.
 
 OpenKnowledge Beta registers as `openknowledge-beta` instead; see [Beta uses its own entry](/docs/reference/what-openknowledge-writes#beta-uses-its-own-entry).
 
 ## Live editing
 
-When Claude Code writes to a doc, you'll see the change land live in OpenKnowledge. Just ask Claude Code to open it for you.
+Ask Claude Code to open the page in OpenKnowledge to watch its edits.
 
 ## Scheduled runs
 
@@ -60,7 +57,14 @@ See [Ingest meetings](../workflows/meeting-ingestion.mdx#automatically-on-a-sche
 
 ## Claude Desktop chat
 
-The desktop app's consent dialog also registers the MCP server with Claude Desktop when it's installed — user-level, in `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS or `%APPDATA%\Claude\claude_desktop_config.json` on Windows. Without the desktop app, add an `openknowledge` entry under `mcpServers` in that file with `"command": "openknowledge"` and `"args": ["mcp"]`. If Claude Desktop can't find `openknowledge`, set `command` to the full path that `which openknowledge` prints (`where openknowledge` on Windows). Claude Desktop picks up the entry only after you quit and relaunch it.
+Connect Claude Desktop during OpenKnowledge setup, then quit and reopen Claude Desktop.
+
+For manual setup, open the configuration file for your platform.
+
+- macOS uses `~/Library/Application Support/Claude/claude_desktop_config.json`.
+- Windows uses `%APPDATA%\Claude\claude_desktop_config.json`.
+
+Under `mcpServers`, add an `openknowledge` entry with `"command": "openknowledge"` and `"args": ["mcp"]`. If Claude Desktop can't find the command, use the full path from `which openknowledge` or `where openknowledge` on Windows.
 
 After relaunching, ask in any chat:
 

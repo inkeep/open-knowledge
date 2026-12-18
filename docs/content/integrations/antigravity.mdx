@@ -29,18 +29,21 @@ To add the entry by hand, put it in the same place:
 If Antigravity can't find `openknowledge`, set `command` to the full path that `which openknowledge` prints (`where openknowledge` on Windows).
 
 <Callout type="info">
-  Antigravity has **one shared, user-global MCP config** — `~/.gemini/config/mcp_config.json`, read by the IDE, the app, and `agy` alike (the `.gemini` directory is inherited from the Gemini CLI lineage, not `~/.antigravity`). There is no per-project MCP config; per project you can only choose which globally-registered servers an agent may use. So OpenKnowledge registers once, globally, the same way it does for Claude Desktop. For `exec`, `search` and other ordinary brain operations, pass `brain` as the short name or `scope/name` from `brains`. Omit it only for the `pinned` brain. [Deleting a brain](/docs/reference/mcp) requires an explicit `brain`. [Device settings](/docs/reference/mcp#brain-settings) take none.
+  This connection works across the account. Use the name or `scope/name` from `brains` to select a brain. Only a pinned brain lets you omit the name.
+
+  [Deleting a brain](/docs/reference/mcp) always requires its name. [Device settings](/docs/reference/mcp#brain-settings) take none.
+
 </Callout>
 
 ## Verify
 
-Open a brain with Antigravity — the IDE or an `agy` session in the brain directory — and ask:
+Open a brain in the IDE or run `agy` in its folder. Try this prompt.
 
 <VerifyExec subject="Antigravity" />
 
 If the agent doesn't see the tool, reload the MCP servers (the agent panel's **Manage MCP Servers** view, or restart `agy`) and check that OpenKnowledge is listed and enabled. If the server cannot start, install or update OpenKnowledge and restart Antigravity.
 
-For the complete tool surface, see the [MCP reference](/docs/reference/mcp).
+See the [MCP reference](/docs/reference/mcp).
 
 ## Use the `agy` CLI
 
@@ -51,7 +54,7 @@ cd /path/to/your/knowledge-base
 agy "Summarize the open questions across this brain's specs."
 ```
 
-The session stays open for follow-ups. From the **OpenKnowledge desktop app**, the "Open in Antigravity" action launches `agy` in the docked terminal, pre-filled with a prompt scoped to the doc, folder, or brain you're on. The row appears only when `agy` is detected on your `PATH`; its installation directory varies by platform.
+In the desktop app, **Open in Antigravity** starts `agy` in the docked terminal with your selection. The command must be on your `PATH`.
 
 ## Set up a knowledge base
 
