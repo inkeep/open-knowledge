@@ -76,6 +76,7 @@ function linkCorpus(
     unindexedDocuments: unserved,
     forwardLinks: unserved,
     graphChunk: unserved,
+    graphFolders: unserved,
     deadLinkChunk: unserved,
     hubs: unserved,
     orphans: unserved,
@@ -166,16 +167,23 @@ function gatedGraphSource() {
       calls.push(`graphChunk:${after}`);
       if (after === 0)
         return {
-          pages: [page('a'), page('b')],
-          edges: [{ source: 'a', target: 'b', anchor: 'intro' }],
+          targetPages: [],
+          folderTargets: [],
+          pages: [
+            { id: 1, fact: page('a') },
+            { id: 2, fact: page('b') },
+          ],
+          edges: [{ sourceId: 1, target: 'b', anchor: 'intro' }],
           externals: [],
           cursor: 2,
           done: false,
         };
       return {
-        pages: [page('c')],
+        targetPages: [],
+        folderTargets: [],
+        pages: [{ id: 3, fact: page('c') }],
         edges: [],
-        externals: [{ source: 'c', url: SITE, label: 'Site' }],
+        externals: [{ sourceId: 3, url: SITE, label: 'Site' }],
         cursor: 3,
         done: true,
       };
@@ -191,6 +199,7 @@ function gatedGraphSource() {
       };
     },
     urlSources: unserved,
+    graphFolders: unserved,
     backlinks: unserved,
     backlinkCounts: unserved,
     unindexedDocuments: unserved,
@@ -497,6 +506,7 @@ test('a mirrored page that cannot be read refuses forward links with a retryable
     docNeighbors: unserved,
     urlSources: unserved,
     graphChunk: unserved,
+    graphFolders: unserved,
     deadLinkChunk: unserved,
     hubs: unserved,
     orphans: unserved,
@@ -554,6 +564,7 @@ function unindexedCorpus(unindexed: UnindexedDocuments) {
     docNeighbors: unserved,
     urlSources: unserved,
     graphChunk: unserved,
+    graphFolders: unserved,
     deadLinkChunk: unserved,
     hubs: unserved,
     orphans: unserved,
@@ -630,6 +641,7 @@ function corpusWithUnlistedRows(names: readonly string[], unlisted: ReadonlySet<
     docNeighbors: unserved,
     urlSources: unserved,
     graphChunk: unserved,
+    graphFolders: unserved,
     deadLinkChunk: unserved,
     hubs: unserved,
     orphans: unserved,

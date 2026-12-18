@@ -1,4 +1,4 @@
-import { MANAGED_ARTIFACT_PREFIX_SKILL, type OrphanMode } from '@inkeep/openknowledge-core';
+import type { OrphanMode } from '@inkeep/openknowledge-core';
 import {
   LINK_GRAPH_MAX_NODES,
   LINK_UNINDEXED_DOCUMENTS_MAX,
@@ -13,7 +13,6 @@ import {
   type HubEntry,
   type HubPosition,
   parseSkillBundleDocAnyScope,
-  skillBundleNeighbors,
 } from './link-graph-index.ts';
 import {
   createLinkGraphReads,
@@ -27,6 +26,7 @@ import { extractPageTitle, type FrontmatterMetadata } from './page-identity.ts';
 import { getLogger } from './runtime-logger.ts';
 import { isSafePath } from './safe-doc-name.ts';
 import type { TagDocMatch, TagSummaryEntry } from './tag-catalog.ts';
+import { wholeGraph } from './whole-graph.ts';
 
 export interface PageFact {
   readonly name: string;
@@ -93,11 +93,41 @@ interface StoredChunk {
   readonly done: boolean;
 }
 
-export interface GraphChunk extends StoredChunk, TargetFacts {
+export type GraphCursor =
+  | number
+  | {
+      readonly start: number;
+      readonly end: number;
+      readonly lastWindow: boolean;
+      readonly stream: 'edges' | 'externals';
+      readonly after: { readonly sourceId: number; readonly key: string } | undefined;
+    };
+
+export interface GraphPage {
+  readonly id: number;
+  readonly fact: PageFact;
+}
+
+export interface GraphEdge {
+  readonly sourceId: number;
+  readonly target: string;
+  readonly anchor: string | null;
+}
+
+export interface GraphExternal {
+  readonly sourceId: number;
+  readonly url: string;
+  readonly label: string | null;
+}
+
+export interface GraphChunk {
   readonly targetPages: readonly PageFact[];
-  readonly folders: readonly FolderFact[];
-  readonly edges: readonly StoredGraphEdge[];
-  readonly externals: readonly StoredGraphExternal[];
+  readonly folderTargets: readonly string[];
+  readonly cursor: GraphCursor;
+  readonly done: boolean;
+  readonly pages: readonly GraphPage[];
+  readonly edges: readonly GraphEdge[];
+  readonly externals: readonly GraphExternal[];
 }
 
 export interface DeadLinkChunk extends StoredChunk {
@@ -134,7 +164,8 @@ export interface LinkTablesReader {
   ): LinkedAnswer<ForwardLinkEntry[]>;
   docNeighbors(documentPaths: readonly string[]): NeighborChunk;
   urlSources(urls: readonly string[]): readonly StoredGraphExternal[];
-  graphChunk(afterDocId: number, limit?: number): GraphChunk;
+  graphChunk(cursor: GraphCursor, limit?: number): GraphChunk;
+  graphFolders(targets: readonly string[]): readonly FolderFact[];
   deadLinkChunk(
     afterDocId: number,
     sourceNames: readonly string[] | undefined,
@@ -171,12 +202,10 @@ export interface StoredLocalTargets {
   readonly idOf: (path: string) => string | undefined;
 }
 
-interface RequestScope {
+export interface RequestScope {
   readonly facts: Map<string, PageFact>;
   readonly folders: Map<string, string>;
 }
-
-const NO_SKILL_REFS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
 const NEIGHBORHOOD_CHUNK_NAMES = 500;
 
@@ -224,92 +253,6 @@ function representativeAnchors(edges: Iterable<StoredGraphEdge>): Map<string, st
     anchors.set(edge.target, edge.anchor);
   }
   return anchors;
-}
-
-function* forwardEdges(
-  forward: ReadonlyMap<string, ReadonlyMap<string, string | null>>,
-): Generator<StoredGraphEdge> {
-  for (const [source, targets] of forward)
-    for (const [target, anchor] of targets) yield { source, target, anchor };
-}
-
-function skillBundles(names: Iterable<string>): Map<string, Map<string, true>> {
-  const bundles = new Map<string, Map<string, true>>();
-  for (const name of names) {
-    if (name[0] !== '.' && !name.startsWith(MANAGED_ARTIFACT_PREFIX_SKILL)) continue;
-    const skillPath = parseSkillBundleDocAnyScope(name)?.skillPath;
-    if (skillPath === undefined) continue;
-    const bundle = bundles.get(skillPath) ?? new Map<string, true>();
-    bundle.set(name, true);
-    bundles.set(skillPath, bundle);
-  }
-  return bundles;
-}
-
-async function wholeGraph(source: StoredLinkReads, scope: RequestScope): Promise<LinkGraph> {
-  const pageNames = new Set<string>();
-  const forward = new Map<string, Map<string, string | null>>();
-  const externals = new Map<string, { label: string | null; sources: Set<string> }>();
-  for (let cursor = 0; ; ) {
-    const after = cursor;
-    const chunk = await source.read((reader) => reader.graphChunk(after));
-    admit(scope, chunk.pages, chunk);
-    for (const page of chunk.pages) pageNames.add(page.name);
-    for (const edge of chunk.edges) {
-      const targets = forward.get(edge.source) ?? new Map<string, string | null>();
-      targets.set(edge.target, edge.anchor);
-      forward.set(edge.source, targets);
-    }
-    for (const external of chunk.externals) {
-      const entry = externals.get(external.url) ?? { label: null, sources: new Set<string>() };
-      entry.label = external.label;
-      entry.sources.add(external.source);
-      externals.set(external.url, entry);
-    }
-    if (chunk.done) break;
-    cursor = chunk.cursor;
-    await source.pause();
-  }
-  await source.pause();
-  const anchors = representativeAnchors(forwardEdges(forward));
-  await source.pause();
-  const nodes = new Map<string, GraphNode>();
-  const addDoc = (name: string): void => {
-    if (nodes.has(name)) return;
-    nodes.set(name, {
-      kind: 'doc',
-      id: name,
-      documentPath: name,
-      anchor: anchors.get(name) ?? null,
-    });
-  };
-  const links: { source: string; target: string }[] = [];
-  for (const name of pageNames) addDoc(name);
-  for (const [from, targets] of forward) {
-    addDoc(from);
-    for (const to of targets.keys()) {
-      addDoc(to);
-      links.push({ source: from, target: to });
-    }
-  }
-  for (const [url, { label, sources }] of externals) {
-    const id = externalNodeId(url);
-    nodes.set(id, { kind: 'external', id, url, label });
-    for (const from of sources) links.push({ source: from, target: id });
-  }
-  await source.pause();
-  for (const [name, bundle] of skillBundles(pageNames)) {
-    if (parseSkillBundleDocAnyScope(name)?.kind !== 'skill') continue;
-    for (const partner of skillBundleNeighbors(name, bundle, NO_SKILL_REFS)) {
-      if (forward.get(name)?.has(partner) || forward.get(partner)?.has(name)) continue;
-      addDoc(partner);
-      links.push({ source: name, target: partner });
-    }
-  }
-  return {
-    nodes: [...nodes.values()].sort((a, b) => collator.compare(a.id, b.id)),
-    links,
-  };
 }
 
 async function neighborhood(
@@ -435,7 +378,7 @@ async function neighborhood(
         return { kind: 'doc', id, documentPath: id, anchor: anchors.get(id) ?? null };
       return { kind: 'external', id, url, label: labels.get(url) ?? null };
     });
-  return { nodes, links };
+  return { nodes, links, truncated: false };
 }
 
 async function storedDeadLinks(

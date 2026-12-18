@@ -6,7 +6,9 @@ import {
   type StoredLinkReads,
 } from './stored-link-graph.ts';
 
-type LogEntry = { readonly kind: 'chunk'; readonly after: number } | { readonly kind: 'write' };
+type LogEntry =
+  | { readonly kind: 'chunk'; readonly after: GraphChunk['cursor'] }
+  | { readonly kind: 'write' };
 
 const page = (name: string) => ({
   name,
@@ -16,24 +18,36 @@ const page = (name: string) => ({
   path: `${name}.md`,
 });
 
+const IDS = { a: 1, b: 2, c: 3, d: 4 } as const;
+const windowPage = (name: keyof typeof IDS) => ({ id: IDS[name], fact: page(name) });
+
 const CHUNKS: readonly GraphChunk[] = [
   {
-    pages: [page('a'), page('b')],
-    edges: [{ source: 'a', target: 'b', anchor: null }],
+    targetPages: [],
+    folderTargets: [],
+    pages: [windowPage('a'), windowPage('b')],
+    edges: [
+      { sourceId: IDS.a, target: 'b', anchor: null },
+      { sourceId: IDS.b, target: 'c', anchor: null },
+    ],
     externals: [],
     cursor: 2,
     done: false,
   },
   {
-    pages: [page('c')],
-    edges: [{ source: 'b', target: 'c', anchor: null }],
+    targetPages: [],
+    folderTargets: [],
+    pages: [windowPage('c')],
+    edges: [],
     externals: [],
     cursor: 3,
     done: false,
   },
   {
-    pages: [page('d')],
-    edges: [{ source: 'd', target: 'a', anchor: null }],
+    targetPages: [],
+    folderTargets: [],
+    pages: [windowPage('d')],
+    edges: [{ sourceId: IDS.d, target: 'a', anchor: null }],
     externals: [],
     cursor: 4,
     done: true,
@@ -74,6 +88,7 @@ function loggedSource(pause: () => Promise<void>) {
     forwardLinks: unserved,
     docNeighbors: unserved,
     urlSources: unserved,
+    graphFolders: unserved,
     graphChunk: (afterDocId) => {
       log.push({ kind: 'chunk', after: afterDocId });
       const chunk = CHUNKS[[0, ...CHUNKS.map((served) => served.cursor)].indexOf(afterDocId)];

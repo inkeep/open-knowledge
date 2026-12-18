@@ -6,7 +6,7 @@ import {
   LinkIndexBuildingError,
   setRuntimeLoggerFactory,
 } from '@inkeep/openknowledge-server/storage-runtime';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { linkGraphBacklinks } from '../../../server/src/bash/exec-backlinks.ts';
 import { asCli } from '../../../server/src/connection-type.test-helper.ts';
@@ -19,6 +19,11 @@ import {
   type LinkTablesReader,
   type SynchronousRead,
 } from '../../../server/src/stored-link-graph.ts';
+import {
+  GRAPH_BATCH_BYTES,
+  GRAPH_BATCH_ROWS,
+  GRAPH_READS_PER_PAUSE,
+} from '../../../server/src/whole-graph.ts';
 import { createWriteAdvisoryGate } from '../../../server/src/write-advisory-gate.ts';
 import { ARCHIVE_OFF } from '../archive/archive-mode.ts';
 import { type BrainStorageBundle, createBrainStorageProviders } from '../brain-storage.ts';
@@ -28,7 +33,11 @@ import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
 import { HeadMirrorProjection } from '../search-projection.ts';
 import { runLinkTablesBackfill } from './backfill.ts';
 import { runLinkResolveQueue } from './queue.ts';
-import { openLinkRenameWindow, readWhenLinkTablesReady } from './readiness.ts';
+import {
+  closeLinkRenameWindow,
+  openLinkRenameWindow,
+  readWhenLinkTablesReady,
+} from './readiness.ts';
 import { linkTablesReader, storedLinkReads } from './reads.ts';
 
 const attribution = { actor: 'agent-links', session: 'link-reads-test', summary: undefined };
@@ -1131,22 +1140,45 @@ test('an .mdx document is named by its .mdx path, and a tag read answers each do
 });
 
 function measuredLinkReads() {
-  const stats = { queries: 0, rows: 0, bytes: 0 };
+  const stats = {
+    queries: 0,
+    folderQueries: 0,
+    rows: 0,
+    bytes: 0,
+    largestQuery: 0,
+    largestBatch: 0,
+    largestBatchRows: 0,
+  };
   const links = createStoredLinkGraph(
     storedLinkReads(db, brainId, (database, read) =>
-      readWhenLinkTablesReady(database, (tx) =>
-        read({
+      readWhenLinkTablesReady(database, (tx) => {
+        let textBytes = 0;
+        let linkRows = 0;
+        return read({
           query: <R>(text: string, params?: readonly unknown[]) => {
             const result = tx.query<R>(text, params);
+            if (/\bFROM lg_(doc|edge|ext)\b/.test(text) && !/\bAS bytes\b/.test(text)) {
+              linkRows += result.rows.length;
+              stats.largestBatchRows = Math.max(stats.largestBatchRows, linkRows);
+            }
+            for (const row of result.rows) {
+              for (const field in row) {
+                const value = row[field];
+                if (typeof value === 'string') textBytes += Buffer.byteLength(value);
+              }
+            }
+            stats.largestBatch = Math.max(stats.largestBatch, textBytes);
             stats.queries++;
+            if (/\bfolders\b/.test(text)) stats.folderQueries++;
+            stats.largestQuery = Math.max(stats.largestQuery, result.rows.length);
             stats.rows += result.rowCount;
             stats.bytes += Buffer.byteLength(JSON.stringify(result.rows));
             return result;
           },
           nested: (body) => tx.nested(body),
           wrote: (entity) => tx.wrote(entity),
-        }),
-      ),
+        });
+      }),
     ),
   );
   const handler = createBrainLinkGraphPublicApi({
@@ -1164,8 +1196,473 @@ function measuredLinkReads() {
     validation: 'full',
     fetch: (url, init) => handler(new Request(url, asCli(init))),
   });
-  return { api, links, stats };
+  return { api, handler, links, stats };
 }
+
+async function insertUrls(count: number) {
+  await db.query(
+    `WITH RECURSIVE urls(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM urls WHERE n < ?)
+     INSERT INTO lg_ext (source_id, url, label)
+     SELECT id, printf('https://example.com/%04d', n), NULL FROM lg_doc, urls WHERE name = 'a.md'`,
+    [count],
+  );
+}
+
+test.each([
+  { rows: 1024 },
+  { rows: 1025 },
+  { rows: 3, bytes: 1_048_575 },
+  { rows: 3, bytes: 1_048_577 },
+  { rows: 9999 },
+  { rows: 10_000 },
+])('whole graph GET preserves the JSON bytes for %j', async ({ rows, bytes }) => {
+  const id = await createPage(storedDocumentPath('a.md'), '# A\n');
+  await settle();
+  await insertUrls(rows - 1);
+  const urls = Array.from(
+    { length: rows - 1 },
+    (_, index) => `https://example.com/${String(index + 1).padStart(4, '0')}`,
+  );
+  const titles = [...urls];
+  if (bytes !== undefined) {
+    await db.query('UPDATE lg_doc SET meta = NULL');
+    const labelBytes = bytes - Buffer.byteLength(`a.mdA${id}${urls[0]}${urls[1]}`);
+    titles[0] = 'é'.repeat(250_000);
+    titles[1] = 'x'.repeat(labelBytes - Buffer.byteLength(titles[0]));
+    for (const [index, url] of urls.entries())
+      await db.query('UPDATE lg_ext SET label = ? WHERE url = ?', [titles[index], url]);
+  }
+  const { handler, stats } = measuredLinkReads();
+  const response = await handler(
+    new Request('https://project.example/v1/brains/local/links/graph', asCli()),
+  );
+  expect(response.status).toBe(200);
+  expect(stats.largestBatch).toBeLessThanOrEqual(1_048_576);
+  expect(stats.largestBatchRows).toBeLessThanOrEqual(GRAPH_BATCH_ROWS);
+  if (bytes === 1_048_575) expect(stats.largestBatch).toBe(bytes);
+  const expected = {
+    nodes: [
+      {
+        key: 'a.md',
+        kind: 'document',
+        target: 'a.md',
+        id,
+        path: 'a.md',
+        title: 'A',
+        anchor: null,
+        cluster: null,
+        category: null,
+        tags: [],
+        managed: false,
+      },
+      ...urls.map((url, index) => ({
+        key: `external:${url}`,
+        kind: 'external',
+        url,
+        title: titles[index],
+      })),
+    ],
+    links: urls.map((url) => ({ from: 'a.md', to: `external:${url}` })),
+    truncated: false,
+  };
+  expect(await response.text()).toBe(JSON.stringify(expected));
+});
+
+test('a whole graph measures each large page a bounded number of times', async () => {
+  const pages = 100;
+  for (let index = 0; index < pages; index++)
+    await createPage(storedDocumentPath(`p${String(index).padStart(3, '0')}.md`), '# P\n');
+  await settle();
+  await db.query('UPDATE lg_doc SET meta = ?', [JSON.stringify({ note: 'm'.repeat(128 * 1024) })]);
+  const { links, stats } = measuredLinkReads();
+  const graph = await links.graph({});
+  expect(graph.nodes).toHaveLength(pages);
+  expect(stats.rows).toBeLessThanOrEqual(pages * 4);
+});
+
+test('one oversized row leaves room for later links in the graph', async () => {
+  await createPage(storedDocumentPath('a.md'), '# A\n');
+  await settle();
+  await insertUrls(2);
+  const title = 'é'.repeat(524_289);
+  await db.query('UPDATE lg_ext SET label = ? WHERE url = ?', [title, 'https://example.com/0001']);
+  const { links, stats } = measuredLinkReads();
+  const graph = await links.graph({});
+  expect(stats.largestBatch).toBe(Buffer.byteLength(`https://example.com/0001${title}`));
+  expect(graph.nodes.map((node) => 'title' in node && node.title)).toEqual([
+    'A',
+    title,
+    'https://example.com/0002',
+  ]);
+  expect(graph.links).toHaveLength(2);
+  expect(graph.truncated).toBe(false);
+});
+
+test('a rename during a large page refuses the active graph and queued requests share a fresh read', async ({
+  onTestFinished,
+}) => {
+  await createPage(storedDocumentPath('a.md'), '# A\n');
+  await settle();
+  await insertUrls(1500);
+  vi.useFakeTimers({ toFake: ['performance'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const source = storedLinkReads(db, brainId);
+  let phase: 'ready' | 'renaming' | 'closed' = 'ready';
+  const links = createStoredLinkGraph({
+    read: async (body) => {
+      try {
+        return await source.read(body);
+      } finally {
+        vi.advanceTimersByTime(100);
+        if (phase === 'renaming') {
+          await db.transaction((tx) => closeLinkRenameWindow(tx, 'rename'));
+          phase = 'closed';
+        }
+      }
+    },
+    pause: async () => {
+      if (phase !== 'ready') return;
+      await db.transaction((tx) => openLinkRenameWindow(tx, 'rename', clock));
+      phase = 'renaming';
+    },
+  });
+  const [first, next, shared] = await Promise.allSettled([
+    links.graph({}),
+    links.graph({}),
+    links.graph({}),
+  ]);
+  expect(phase).toBe('closed');
+  expect(first).toEqual({ status: 'rejected', reason: expect.any(LinkIndexBuildingError) });
+  if (next.status === 'rejected') throw next.reason;
+  if (shared.status === 'rejected') throw shared.reason;
+  expect(next.value.nodes).toHaveLength(1501);
+  expect(next.value.links).toHaveLength(1500);
+  expect(shared.value).toBe(next.value);
+});
+
+test('a whole graph pauses between bounded runs of reads while the host clock stays still', async ({
+  onTestFinished,
+}) => {
+  await createPage(storedDocumentPath('a.md'), '# A\n');
+  await settle();
+  await insertUrls(GRAPH_BATCH_ROWS * (GRAPH_READS_PER_PAUSE + 1));
+  vi.useFakeTimers({ toFake: ['performance'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const source = storedLinkReads(db, brainId);
+  let reads = 0;
+  let run = 0;
+  let longest = 0;
+  const links = createStoredLinkGraph({
+    read: async (body) => {
+      reads++;
+      run++;
+      longest = Math.max(longest, run);
+      return source.read(body);
+    },
+    pause: async () => {
+      run = 0;
+    },
+  });
+  const graph = await links.graph({});
+  expect(graph.nodes).toHaveLength(GRAPH_BATCH_ROWS * (GRAPH_READS_PER_PAUSE + 1) + 1);
+  expect(reads).toBeGreaterThan(GRAPH_READS_PER_PAUSE);
+  expect(longest).toBeLessThanOrEqual(GRAPH_READS_PER_PAUSE);
+});
+
+test('a whole graph with 10,001 nodes reads bounded batches and returns the same prefix through GET', async () => {
+  await createPage(storedDocumentPath('a.md'), '# A\n');
+  await createPage(storedDocumentPath('z.md'), '# Z\n[Last](https://example.com/0001)\n');
+  await settle();
+  await insertUrls(9999);
+  const { api, links, stats } = measuredLinkReads();
+  const graph = await links.graph({});
+  expect.soft(stats.largestQuery).toBeLessThanOrEqual(1024);
+  expect.soft(graph.truncated).toBe(true);
+  expect(graph.nodes).toHaveLength(10_000);
+  expect(graph.nodes[0].key).toBe('a.md');
+  expect(graph.nodes[1]).toMatchObject({ key: 'external:https://example.com/0001', title: 'Last' });
+  expect(graph.nodes.at(-1)?.key).toBe('external:https://example.com/9999');
+  expect(graph.links).toEqual(graph.nodes.slice(1).map(({ key }) => ({ from: 'a.md', to: key })));
+  expect(await api.brains.links.graph.get({ brainId: 'local' })).toEqual(graph);
+});
+
+test('a capped graph that keeps only URLs answers external nodes from the first pass', async () => {
+  await createPage(storedDocumentPath('z.md'), '# Z\n');
+  await settle();
+  await db.query(
+    `WITH RECURSIVE urls(n) AS (VALUES(1) UNION ALL SELECT n + 1 FROM urls WHERE n < 10000)
+     INSERT INTO lg_ext (source_id, url, label)
+     SELECT id, printf('https://example.com/%04d', n), NULL FROM lg_doc, urls WHERE name = 'z.md'`,
+  );
+  await db.query("UPDATE lg_ext SET label = 'First' WHERE url = 'https://example.com/0001'");
+  let passes = 0;
+  const links = afterRead(async (_reads, complete) => {
+    if (complete) passes++;
+  });
+  const graph = await links.graph({});
+  expect(passes).toBe(1);
+  expect(graph.truncated).toBe(true);
+  expect(graph.nodes).toHaveLength(10_000);
+  expect(graph.nodes.every(({ kind }) => kind === 'external')).toBe(true);
+  expect(graph.nodes[0]).toMatchObject({
+    key: 'external:https://example.com/0001',
+    title: 'First',
+  });
+  expect(graph.links).toEqual([]);
+});
+
+test('a later page displaces a collator-equal endpoint and takes its anchor from an omitted source', async () => {
+  await createPage(storedDocumentPath('z.md'), '# Z\n');
+  await createPage(storedDocumentPath('y.md'), '# Y\n');
+  await createPage(storedDocumentPath('café.md'), '# Café\n');
+  await settle();
+  await db.query(
+    `WITH RECURSIVE targets(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM targets WHERE n < 9999)
+     INSERT INTO lg_edge(source_id, target, form)
+     SELECT id, printf('a%04d', n), 'wiki' FROM lg_doc, targets WHERE name = 'z.md'`,
+  );
+  await db.query(
+    `INSERT INTO lg_edge(source_id, target, form, anchor)
+     SELECT id, ?, 'wiki', name FROM lg_doc WHERE name IN ('z.md', 'y.md')`,
+    ['café.md'],
+  );
+  await db.query(
+    "INSERT INTO lg_edge(source_id, target, form) SELECT id, ?, 'wiki' FROM lg_doc WHERE name = 'z.md'",
+    ['cafe\u0301.md'],
+  );
+  const { nodes, links, truncated } = await graphChangingOnPause(async () => {}).graph({});
+  expect(truncated).toBe(true);
+  expect(nodes).toHaveLength(10_000);
+  expect(nodes.at(-1)).toMatchObject({ kind: 'document', key: 'café.md', anchor: 'y.md' });
+  expect(links).toEqual([]);
+});
+
+function editedAfterFirstPass() {
+  const source = storedLinkReads(db, brainId);
+  let firstPass = true;
+  let passes = 0;
+  const links = createStoredLinkGraph({
+    ...source,
+    read: async (body) => {
+      let complete = false;
+      const answer = await source.read((reader) =>
+        body({
+          ...reader,
+          graphChunk: (cursor) => {
+            const chunk = reader.graphChunk(cursor);
+            complete = chunk.done;
+            return chunk;
+          },
+        }),
+      );
+      if (complete) passes++;
+      if (firstPass && complete) {
+        firstPass = false;
+        await db.query("UPDATE lg_doc SET title = 'Later'");
+        await db.query(
+          "UPDATE lg_ext SET url = 'https://new.example' WHERE url = 'https://example.com/0001'",
+        );
+      }
+      return answer;
+    },
+  });
+  return { links, passes: () => passes };
+}
+
+test('a graph under the cap answers from one pass over the tables', async () => {
+  await createPage(storedDocumentPath('a.md'), '# First\n');
+  await settle();
+  await insertUrls(1024);
+  const { links, passes } = editedAfterFirstPass();
+  const graph = await links.graph({});
+  expect(passes()).toBe(1);
+  expect(graph.truncated).toBe(false);
+  expect(graph.nodes[0]).toMatchObject({ key: 'a.md', title: 'First' });
+  expect(graph.nodes).toHaveLength(1025);
+  expect(graph.links).toEqual(graph.nodes.slice(1).map(({ key }) => ({ from: 'a.md', to: key })));
+});
+
+test('a truncated graph keeps the original page facts when the second pass sees different links', async () => {
+  await createPage(storedDocumentPath('a.md'), '# First\n');
+  await settle();
+  await insertUrls(10_000);
+  const { links, passes } = editedAfterFirstPass();
+  const graph = await links.graph({});
+  expect(passes()).toBe(2);
+  expect(graph.truncated).toBe(true);
+  expect(graph.nodes[0]).toMatchObject({ key: 'a.md', title: 'First' });
+  expect(graph.nodes).toHaveLength(10_000);
+  expect(graph.links).toHaveLength(9998);
+  const kept = new Set(graph.nodes.map(({ key }) => key));
+  expect(graph.links.every(({ from, to }) => kept.has(from) && kept.has(to))).toBe(true);
+});
+
+function afterRead(change: (reads: number, complete: boolean) => Promise<void>) {
+  const source = storedLinkReads(db, brainId);
+  let reads = 0;
+  return createStoredLinkGraph({
+    ...source,
+    read: async (body) => {
+      let complete = false;
+      const answer = await source.read((reader) =>
+        body({
+          ...reader,
+          graphChunk: (cursor) => {
+            const chunk = reader.graphChunk(cursor);
+            complete = chunk.done;
+            return chunk;
+          },
+        }),
+      );
+      reads++;
+      await change(reads, complete);
+      return answer;
+    },
+  });
+}
+
+test('a page renamed partway through its links keeps them under the name its window read', async () => {
+  await createPage(storedDocumentPath('a.md'), '# A\n');
+  await settle();
+  await insertUrls(GRAPH_BATCH_ROWS + 1);
+  const links = afterRead(async (reads) => {
+    if (reads === 1) await db.query("UPDATE lg_doc SET name = 'b.md' WHERE name = 'a.md'");
+  });
+  const graph = await links.graph({});
+  expect(graph.nodes[0]).toMatchObject({ key: 'a.md', title: 'A' });
+  expect(graph.nodes.map(({ key }) => key)).not.toContain('b.md');
+  expect(graph.links).toHaveLength(GRAPH_BATCH_ROWS + 1);
+  expect(graph.links.every(({ from }) => from === 'a.md')).toBe(true);
+});
+
+test('a graph leaves out URLs from a page its window did not list', async () => {
+  await createPage(storedDocumentPath('a.md'), '# A\n');
+  await createPage(storedDocumentPath('b.md'), '# B\n');
+  await createPage(storedDocumentPath('c.md'), '# C\n');
+  await settle();
+  await insertUrls(GRAPH_BATCH_ROWS + 1);
+  const [{ id }] = (await db.query<{ id: number }>("SELECT id FROM lg_doc WHERE name = 'b.md'"))
+    .rows;
+  await db.query('UPDATE lg_doc SET id = ? WHERE id = ?', [-id, id]);
+  let restored = false;
+  const links = afterRead(async (reads) => {
+    if (reads !== 1) return;
+    restored = true;
+    await db.query('UPDATE lg_doc SET id = ? WHERE id = ?', [id, -id]);
+    await db.query(
+      "INSERT INTO lg_ext (source_id, url, label) VALUES (?, 'https://b.example', NULL)",
+      [id],
+    );
+  });
+  const graph = await links.graph({});
+  const keys = graph.nodes.map(({ key }) => key);
+  expect(restored).toBe(true);
+  expect(keys).toContain('c.md');
+  expect(keys).toContain('external:https://example.com/1025');
+  expect(keys).not.toContain('b.md');
+  expect(keys).not.toContain('external:https://b.example');
+});
+
+test('a truncated graph leaves out links from a document that took a kept path before the second pass', async () => {
+  await createPage(storedDocumentPath('a.md'), '# A\n[[b]]\n');
+  await createPage(storedDocumentPath('b.md'), '# B\n');
+  await createPage(storedDocumentPath('c.md'), '# C\n');
+  await createPage(storedDocumentPath('other.md'), '# Other\n[[c]]\n');
+  await settle();
+  await insertUrls(10_000);
+  await db.query(
+    `INSERT INTO lg_ext (source_id, url, label)
+     SELECT id, 'https://a.example', NULL FROM lg_doc WHERE name IN ('other.md', 'c.md')`,
+  );
+  let moved = false;
+  const links = afterRead(async (_reads, complete) => {
+    if (moved || !complete) return;
+    moved = true;
+    await db.query("UPDATE lg_doc SET name = 'moved.md' WHERE name = 'a.md'");
+    await db.query("UPDATE lg_doc SET name = 'a.md' WHERE name = 'other.md'");
+  });
+  const graph = await links.graph({});
+  expect(moved).toBe(true);
+  expect(graph.truncated).toBe(true);
+  expect(graph.nodes.slice(0, 3)).toMatchObject([
+    { key: 'a.md', title: 'A' },
+    { key: 'b.md', title: 'B' },
+    { key: 'c.md', title: 'C' },
+  ]);
+  expect(graph.links).not.toContainEqual({ from: 'a.md', to: 'c.md' });
+  expect(graph.links).toContainEqual({ from: 'c.md', to: 'external:https://a.example' });
+  expect(graph.links).not.toContainEqual({ from: 'a.md', to: 'external:https://a.example' });
+});
+
+test('a batch of missing targets adds no folder queries to a whole graph at the same depth', async () => {
+  await createPage(storedDocumentPath('a.md'), '# A\n');
+  await createPage(storedDocumentPath('Café/notes/page.md'), '# Page\n');
+  await settle();
+  await db.query(
+    "INSERT INTO lg_edge(source_id, target, form) SELECT id, ?, 'wiki' FROM lg_doc WHERE name = 'a.md'",
+    ['Cafe\u0301/notes//'],
+  );
+  const before = measuredLinkReads();
+  await before.links.graph({});
+  await db.query(
+    `WITH RECURSIVE targets(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM targets WHERE n < 400)
+     INSERT INTO lg_edge(source_id, target, form)
+     SELECT id, printf('Café/missing%d', n), 'wiki' FROM lg_doc, targets WHERE name = 'a.md'`,
+  );
+  const { links, stats } = measuredLinkReads();
+  const graph = await links.graph({});
+  expect(graph.nodes.filter((node) => node.kind === 'missing_document')).toHaveLength(400);
+  expect(graph.nodes.filter((node) => node.kind === 'folder')).toEqual([
+    { kind: 'folder', key: 'Cafe\u0301/notes//', target: 'Cafe\u0301/notes//', path: 'Café/notes' },
+  ]);
+  expect(before.stats.folderQueries).toBeGreaterThan(0);
+  expect(stats.folderQueries).toBe(before.stats.folderQueries);
+});
+
+test('folder lookups for a whole graph stay within the batch byte limit', async () => {
+  const folder = Array.from({ length: 6 }, (_, index) => `${index}`.padEnd(100, 'f')).join('/');
+  await createPage(storedDocumentPath('a.md'), '# A\n');
+  await createPage(storedDocumentPath(`${folder}/page.md`), '# Page\n');
+  await settle();
+  await db.query(
+    `WITH RECURSIVE targets(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM targets WHERE n < 1500)
+     INSERT INTO lg_edge(source_id, target, form)
+     SELECT id, printf('%s/missing%d', ?, n), 'wiki' FROM lg_doc, targets WHERE name = 'a.md'`,
+    [folder],
+  );
+  await db.query(
+    "INSERT INTO lg_edge(source_id, target, form) SELECT id, ?, 'wiki' FROM lg_doc WHERE name = 'a.md'",
+    [`${folder}/`],
+  );
+  const { links, stats } = measuredLinkReads();
+  const graph = await links.graph({});
+  expect(graph.nodes.filter((node) => node.kind === 'missing_document')).toHaveLength(1500);
+  expect(graph.nodes.filter((node) => node.kind === 'folder')).toEqual([
+    { kind: 'folder', key: `${folder}/`, target: `${folder}/`, path: folder },
+  ]);
+  expect(stats.largestBatch).toBeLessThanOrEqual(GRAPH_BATCH_BYTES);
+});
+
+test('drawing links under shared folders stay within the batch byte limit', async () => {
+  const folder = Array.from({ length: 40 }, (_, index) => `d${index}`).join('/');
+  await createPage(storedDocumentPath('a.md'), '# A\n');
+  await createPage(storedDocumentPath(`${folder}/page.md`), '# Page\n');
+  await settle();
+  await db.query(
+    `WITH RECURSIVE targets(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM targets WHERE n < 900)
+     INSERT INTO lg_edge(source_id, target, form)
+     SELECT id, printf('%s/drawing%d.excalidraw', ?, n), 'jsx' FROM lg_doc, targets WHERE name = 'a.md'`,
+    [folder],
+  );
+  const { links, stats } = measuredLinkReads();
+  const graph = await links.graph({});
+  expect(graph.nodes.filter((node) => node.kind === 'missing_document')).toHaveLength(900);
+  expect(stats.largestBatch).toBeLessThanOrEqual(GRAPH_BATCH_BYTES);
+});
 
 test('a hub total takes a fixed number of queries as the ranking grows', async () => {
   const totals = async (targets: number) => {
