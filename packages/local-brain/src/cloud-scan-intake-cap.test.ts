@@ -42,16 +42,12 @@ async function sparsePng(name: string, size: number): Promise<string> {
   return path;
 }
 
-test('local intake keeps a file one byte over 20 MiB local for its size even when the cloud cap is 5 GiB', async () => {
-  const atCap = await sparsePng('at-cap.png', INTAKE_CAP);
+test('local intake stores a file past the cloud intake limit as an asset', async () => {
   const overCap = await sparsePng('over-cap.png', INTAKE_CAP + 1);
 
-  expect(await storedFileVerdict(atCap, 'at-cap.png', INTAKE_CAP)).toEqual({
+  expect(await storedFileVerdict(overCap, 'over-cap.png')).toEqual({
     kind: 'asset',
     assetClass: 'png',
-  });
-  expect(await storedFileVerdict(overCap, 'over-cap.png', INTAKE_CAP + 1)).toEqual({
-    kind: 'too-large',
   });
 });
 
@@ -91,16 +87,12 @@ test('a file a document could hold is judged past 20 MiB by its bytes, not by it
   await handle.write(Buffer.from([0xff]), 0, 1, INTAKE_CAP);
   await handle.close();
 
-  expect(await storedFileVerdict(page, 'over-cap.md', INTAKE_CAP + 1)).toEqual({
-    kind: 'document',
-  });
+  expect(await storedFileVerdict(page, 'over-cap.md')).toEqual({ kind: 'document' });
   for (const [path, relPath] of [
     [latin1, 'over-cap-latin1.txt'],
     [lateInvalid, 'over-cap-late.txt'],
   ] as const)
-    expect(await storedFileVerdict(path, relPath, INTAKE_CAP + 1), relPath).toEqual({
-      kind: 'too-large',
-    });
+    expect((await storedFileVerdict(path, relPath)).kind, relPath).toBe('asset');
 });
 
 test('export imports a file up to 20 MiB and leaves a larger one it is handed to folder sync', async () => {

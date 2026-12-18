@@ -415,7 +415,7 @@ test('a name an open upload holds is refused for exact naming and for a skill fi
   });
 });
 
-test('a file over the folder catalog cap is refused at create and nothing is written', async () => {
+test('a file over the local upload limit is refused at create and nothing is written', async () => {
   const { folder, host } = await bootFolder();
   const large = Buffer.alloc(CLOUD_INTAKE_MAX_ASSET_BYTES + 1, 7);
 

@@ -272,16 +272,16 @@ test('the first import resolves an embed of a file whose bytes are not an image'
   });
 });
 
-test('the first import leaves unresolved an embed of a file the asset lane refuses to store', async () => {
+test('the first import resolves an embed of a file past the cloud intake limit', async () => {
   const { project: brain } = await openFolder({
     'media/pic.png': PNG,
-    'media/huge.png': Buffer.alloc(CLOUD_INTAKE_MAX_ASSET_BYTES + 1),
+    'media/huge.png': Buffer.concat([PNG, Buffer.alloc(CLOUD_INTAKE_MAX_ASSET_BYTES)]),
     'journal/today.md': '![[huge.png]]\n',
   });
 
   expect(await embedSource(brain, 'journal/today.md')).toEqual({
     component: 'WikiEmbedImage',
-    src: 'huge.png',
+    src: '/media/huge.png',
   });
 });
 

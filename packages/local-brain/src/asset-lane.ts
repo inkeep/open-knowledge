@@ -3,7 +3,7 @@ import { type BigIntStats, constants, type Dirent } from 'node:fs';
 import { link, lstat, open, readdir, rename, unlink } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { CLOUD_INTAKE_MAX_ASSET_BYTES, isReservedBrainStatePath } from '@inkeep/openknowledge-core';
+import { isReservedBrainStatePath } from '@inkeep/openknowledge-core';
 import { cloudUploadContentType } from '@inkeep/openknowledge-core/asset-type';
 import { boundedErrnoCode } from '@inkeep/openknowledge-core/server';
 import {
@@ -89,12 +89,10 @@ interface Binding {
 interface Hashed {
   readonly sha256: string;
   readonly ext: string;
+  readonly byteLength: number;
 }
 
-type Hash =
-  | { readonly kind: 'hashed'; readonly hashed: Hashed }
-  | { readonly kind: 'document' }
-  | { readonly kind: 'unsupported' };
+type Hash = { readonly kind: 'hashed'; readonly hashed: Hashed } | { readonly kind: 'document' };
 
 interface Projected {
   readonly pending: Custody[];
@@ -114,6 +112,7 @@ interface PendingAsset {
 
 const log = getLogger('local-asset-lane');
 const STORABLE_SNIFF_BATCH = 16;
+export const ASSET_HASH_BYTES_PER_PASS = 256 * 1024 * 1024;
 
 const NO_HARD_LINKS = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'ENOSYS']);
 
@@ -254,12 +253,27 @@ async function moveWithoutReplacing(
   return true;
 }
 
-async function sha256Of(path: string): Promise<string> {
+class FileChangedDuringHash extends Error {}
+
+async function digestOf(
+  path: string,
+  size: number,
+  signal?: AbortSignal,
+): Promise<{ readonly sha256: string; readonly byteLength: number }> {
   const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
   try {
     const hash = createHash('sha256');
-    await pipeline(handle.createReadStream({ autoClose: false }), hash);
-    return hash.digest('hex');
+    let byteLength = 0;
+    if (size > 0) {
+      const stream = handle.createReadStream({ autoClose: false, end: size - 1 });
+      stream.on('data', (chunk) => {
+        byteLength += chunk.length;
+      });
+      await pipeline(stream, hash, { signal });
+    } else hash.end();
+    if (byteLength !== size || (await handle.stat()).size !== size)
+      throw new FileChangedDuringHash(path);
+    return { sha256: hash.digest('hex'), byteLength };
   } finally {
     await handle.close();
   }
@@ -314,7 +328,7 @@ async function storedClassOf(
   disk: DiskAsset,
   filter: Pick<AssetScanFilter, 'isSkillFolderFileAsync'>,
 ): Promise<StoredFileVerdict> {
-  return storedFileVerdict(join(root, disk.relPath), disk.relPath, disk.size, {
+  return storedFileVerdict(join(root, disk.relPath), disk.relPath, {
     skillFile: await filter.isSkillFolderFileAsync(disk.relPath),
   });
 }
@@ -411,6 +425,11 @@ export class LocalAssetLane {
   readonly #recurring = new Set<string>();
   readonly #held = new Map<string, number>();
   readonly #passes = new Set<Promise<void>>();
+  readonly #closing = new AbortController();
+  #firstPass = true;
+  #hashBudget = 0;
+  #hashedThisPass = false;
+  #deferred = false;
 
   constructor(options: LocalAssetLaneOptions) {
     this.#options = options;
@@ -436,6 +455,10 @@ export class LocalAssetLane {
     return false;
   }
 
+  close(): void {
+    this.#closing.abort();
+  }
+
   async reconcile(
     skipRequested: (relPath: string) => boolean = () => false,
     scope: AssetReconcileScope = 'folder',
@@ -458,6 +481,9 @@ export class LocalAssetLane {
     if (scope === 'commits' && (await this.#pending(binding)).length === 0) return;
     this.#options.filter.refresh?.();
     this.#recurring.clear();
+    this.#hashBudget = ASSET_HASH_BYTES_PER_PASS;
+    this.#hashedThisPass = false;
+    this.#deferred = false;
     const skip = (relPath: string) => skipRequested(relPath) || this.#isHeld(relPath);
     const mappedDocuments = await this.#mappedDocuments(binding.workspaceId);
     const inventory = await scanDiskAssets(
@@ -481,6 +507,8 @@ export class LocalAssetLane {
     const renamed = await this.#admitDisk(binding, inventory, projected, live);
     this.#forget(new Set([...disk.keys(), ...live.values()]));
     await this.#options.rewriteReferences?.({ ...noMoves(), assets: renamed });
+    this.#firstPass = false;
+    if (this.#deferred && !this.#closing.signal.aborted) this.#options.requestPass?.();
   }
 
   async pathsForSha256(sha256: string): Promise<readonly string[]> {
@@ -592,6 +620,9 @@ export class LocalAssetLane {
       return await action();
     } catch (error) {
       if (error instanceof GitTransitionDuringPass) throw error;
+      if (error instanceof FileChangedDuringHash) return undefined;
+      if (this.#closing.signal.aborted && (error as Error | undefined)?.name === 'AbortError')
+        return undefined;
       this.#report(outcome, relPath, errorCode(error), error);
       return undefined;
     }
@@ -913,7 +944,11 @@ export class LocalAssetLane {
         await tracedCopyFile(join(root, source), join(root, path), constants.COPYFILE_EXCL);
         const stat = await statOf(join(root, path), path);
         if (stat === undefined) return undefined;
-        const verified = (await sha256Of(join(root, path))) === record.sha256;
+        const verified =
+          this.#admits(stat.size) &&
+          (await digestOf(join(root, path), stat.size, this.#closing.signal)).sha256 ===
+            record.sha256;
+        if (verified) this.#charge(stat.size);
         await storage.transactCanonical((tx) => {
           writeCustody(
             tx,
@@ -1092,7 +1127,7 @@ export class LocalAssetLane {
           path: candidate.relPath,
           sha256: hash.hashed.sha256,
           ext: hash.hashed.ext,
-          byteLength: candidate.size,
+          byteLength: hash.hashed.byteLength,
           contentType: cloudUploadContentType(hash.hashed.ext),
         },
       });
@@ -1115,7 +1150,7 @@ export class LocalAssetLane {
           expectedSha256: record.sha256,
           sha256: hashed.sha256,
           ext: hashed.ext,
-          byteLength: disk.size,
+          byteLength: hashed.byteLength,
           contentType: cloudUploadContentType(hashed.ext),
           replacedBy: 'file-system',
           replacedVia: binding.session,
@@ -1240,24 +1275,32 @@ export class LocalAssetLane {
   async #hash(disk: DiskAsset): Promise<Hash | undefined> {
     const cached = this.#hashes.get(disk.relPath);
     if (cached?.fingerprint === verdictKey(disk)) return cached.hash;
+    if (this.#closing.signal.aborted || !this.#admits(disk.size)) return undefined;
     const absolute = join(this.#options.root, disk.relPath);
     const hash = await this.#attempt('asset-read', disk.relPath, async (): Promise<Hash> => {
       const stored = await storedClassOf(this.#options.root, disk, this.#options.filter);
       if (stored.kind === 'document') return { kind: 'document' };
-      if (stored.kind === 'too-large') {
-        this.#report(
-          'asset-too-large',
-          disk.relPath,
-          `${disk.size} bytes; the cap is ${CLOUD_INTAKE_MAX_ASSET_BYTES} bytes`,
-        );
-        return { kind: 'unsupported' };
-      }
       return {
         kind: 'hashed',
-        hashed: { sha256: await sha256Of(absolute), ext: stored.assetClass },
+        hashed: {
+          ...(await digestOf(absolute, disk.size, this.#closing.signal)),
+          ext: stored.assetClass,
+        },
       };
     });
+    if (hash?.kind === 'hashed') this.#charge(disk.size);
     if (hash !== undefined) this.#hashes.set(disk.relPath, { fingerprint: verdictKey(disk), hash });
     return hash;
+  }
+
+  #admits(size: number): boolean {
+    if (size <= this.#hashBudget || (!this.#hashedThisPass && !this.#firstPass)) return true;
+    this.#deferred = true;
+    return false;
+  }
+
+  #charge(size: number): void {
+    this.#hashBudget -= size;
+    this.#hashedThisPass = true;
   }
 }

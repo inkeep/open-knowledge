@@ -19,6 +19,7 @@ import {
   type DocumentPreflight,
   docMappings,
   keptDocuments,
+  liveAssetParents,
   liveDocuments,
   liveFolders,
   type NativeBindingChoice,
@@ -183,6 +184,7 @@ export async function inventoryLocalBrainForCloud(
           (relPath) => !heldFiles.has(relPath),
         ),
       },
+      await liveAssetParents(db),
     );
     const pages = await preflightDocuments(
       db,
