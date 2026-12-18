@@ -167,6 +167,7 @@ import {
   FILE_TREE_RENAME_INPUT_CSS,
   observeRenameInputAffordance,
 } from '@/components/file-tree-rename-chip';
+import { FileTreeRenameHint, type RenameHint } from '@/components/file-tree-rename-hint';
 import { getFileExtension, inlineDestination } from '@/components/file-tree-rename-validation';
 import { FileTreeRowMenu } from '@/components/file-tree-row-menu';
 import {
@@ -217,6 +218,7 @@ import {
   isAssetEntry,
   isDocumentEntry,
   isFolderEntry,
+  isHiddenByHiddenFilesToggle,
 } from '@/components/file-tree-utils';
 import {
   largeFileNavigationTarget,
@@ -332,6 +334,7 @@ import {
 } from '@/lib/file-tree-menu-action-events';
 import { deepActiveElement } from '@/lib/focus-return';
 import { isNativeImeCompositionKey } from '@/lib/ime-composition';
+import { lastInputWasKeyboard, trackInputModality } from '@/lib/input-modality';
 import { sendFileDelete, sendKeyedFileChange } from '@/lib/keyed-file-change';
 import { isPagePath, pageExtensionOf } from '@/lib/listed-entry';
 import { readShownLocalBrainFolder } from '@/lib/local-brain-folder';
@@ -1230,7 +1233,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       }
     );
   }
-  const [renameHint, setRenameHint] = useState<string | null>(null);
+  const [renameHint, setRenameHint] = useState<RenameHint | null>(null);
   const [busyPlaces] = useState(treeBusyPlaces);
   const busySnapshot = useSyncExternalStore(
     busyPlaces.subscribe,
@@ -4013,24 +4016,54 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     return () => observer.disconnect();
   }, [loading, rowStatuses, uploadLimits, i18n.locale]);
 
-  const updateRenameHint = useEffectEvent((input: HTMLInputElement) => {
-    const source = input.closest<HTMLElement>('[data-item-path]')?.dataset.itemPath;
-    if (!source) return true;
-    const result = treeInputDestination(source, input.value, pendingCreateRef.current?.renamePath);
-    const hint = result.ok
-      ? pathInputHint(result.path, treeLeafName(result.path) !== input.value)
-      : pathInputError(result);
-    input.ariaInvalid = String(!result.ok);
-    input.ariaDescription = hint;
-    setRenameHint(hint);
-    return result.ok;
-  });
+  useEffect(trackInputModality, []);
+  const updateRenameHint = useEffectEvent(
+    (input: HTMLInputElement, submit: boolean, showHidden: boolean) => {
+      const source = input.closest<HTMLElement>('[data-item-path]')?.dataset.itemPath;
+      if (!source) return true;
+      const result = treeInputDestination(
+        source,
+        input.value,
+        pendingCreateRef.current?.renamePath,
+      );
+      const hidden = result.ok && isHiddenByHiddenFilesToggle({ path: result.path }, showHidden);
+      const description = result.ok
+        ? pathInputHint(result.path, treeLeafName(result.path) !== input.value, hidden)
+        : pathInputError(result);
+      input.ariaInvalid = String(!result.ok);
+      input.ariaDescription = description;
+      if (description === null) {
+        setRenameHint(null);
+      } else {
+        const tone = !result.ok ? 'error' : hidden ? 'warning' : 'info';
+        let message = description;
+        if (hidden) message = t`Will be hidden from this list.`;
+        if (
+          !result.ok &&
+          result.reason === 'trailing-dot-or-space' &&
+          result.segment === input.value.trim()
+        )
+          message = t`Can’t end with a dot or space.`;
+        setRenameHint({
+          input,
+          tone,
+          description,
+          message,
+          reveal: result.ok ? lastInputWasKeyboard() : submit,
+        });
+      }
+      return result.ok;
+    },
+  );
 
   useEffect(() => {
     if (loading || documents.length === 0) return;
     const shadow = fileTreeHostRef.current?.querySelector(FILE_TREE_TAG_NAME)?.shadowRoot;
     if (!shadow) return;
     const stopObserving = observeRenameInputAffordance(shadow, () => setRenameHint(null));
+    const focused = shadow.activeElement;
+    if (focused instanceof HTMLInputElement && focused.hasAttribute('data-item-rename-input'))
+      updateRenameHint(focused, false, showHiddenFiles);
     const onRenameInput = (event: Event) => {
       const input = event.target;
       if (!(input instanceof HTMLInputElement) || !input.hasAttribute('data-item-rename-input'))
@@ -4039,12 +4072,9 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         setRenameHint(null);
         return;
       }
-      if (
-        event instanceof KeyboardEvent &&
-        (event.key !== 'Enter' || isNativeImeCompositionKey(event))
-      )
-        return;
-      if (!updateRenameHint(input) && event instanceof KeyboardEvent) {
+      const submit = event instanceof KeyboardEvent;
+      if (submit && (event.key !== 'Enter' || isNativeImeCompositionKey(event))) return;
+      if (!updateRenameHint(input, submit, showHiddenFiles) && submit) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -4056,7 +4086,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       controller.abort();
       stopObserving();
     };
-  }, [loading, documents.length]);
+  }, [loading, documents.length, showHiddenFiles]);
 
   const folderStateCacheRef = useRef<{ folderCount: number; expandedCount: number }>({
     folderCount: 0,
@@ -4980,13 +5010,10 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           }
         }}
       />
-      <p
-        aria-live="polite"
-        aria-atomic="true"
-        className="wrap-anywhere px-2 py-1 text-muted-foreground text-sm empty:sr-only empty:p-0"
-      >
-        {renameHint}
+      <p aria-live="polite" aria-atomic="true" className="sr-only">
+        {renameHint?.description}
       </p>
+      {renameHint && <FileTreeRenameHint hint={renameHint} />}
       <FileStatusPopover
         rows={rowStatuses}
         ref={(host) => {

@@ -3242,6 +3242,9 @@ msgstr "তবুও দেখা যেতে পারে"
 msgid "Can view"
 msgstr "দেখতে পারেন"
 
+msgid "Can’t end with a dot or space."
+msgstr "নামের শেষে ডট বা স্পেস রাখা যাবে না।"
+
 msgid "Can’t move files with unresolved conflicts to the Trash"
 msgstr "অমীমাংসিত দ্বন্দ্বযুক্ত ফাইল ট্র্যাশে পাঠানো যাবে না"
 
@@ -17740,6 +17743,9 @@ msgstr "<0>{effective}</0> হিসেবে তৈরি হবে"
 
 msgid "Will be created at: <0>{targetPreview}</0>"
 msgstr "এখানে তৈরি হবে: <0>{targetPreview}</0>"
+
+msgid "Will be hidden from this list."
+msgstr "এই তালিকায় দেখা যাবে না।"
 
 msgid "Will be saved as <0>{sanitized}</0>."
 msgstr "<0>{sanitized}</0> হিসেবে সংরক্ষিত হবে।"

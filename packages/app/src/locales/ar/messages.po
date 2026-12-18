@@ -3242,6 +3242,9 @@ msgstr "قد يظهر مع ذلك"
 msgid "Can view"
 msgstr "يمكنه العرض"
 
+msgid "Can’t end with a dot or space."
+msgstr "لا يمكن أن ينتهي الاسم بنقطة أو مسافة."
+
 msgid "Can’t move files with unresolved conflicts to the Trash"
 msgstr "لا يمكن نقل الملفات التي بها تعارضات غير محلولة إلى المهملات"
 
@@ -17740,6 +17743,9 @@ msgstr "سيتم إنشاؤه باسم <0>{effective}</0>"
 
 msgid "Will be created at: <0>{targetPreview}</0>"
 msgstr "سيُنشأ في: <0>{targetPreview}</0>"
+
+msgid "Will be hidden from this list."
+msgstr "سيُخفى من هذه القائمة."
 
 msgid "Will be saved as <0>{sanitized}</0>."
 msgstr "سيُحفظ باسم <0>{sanitized}</0>."

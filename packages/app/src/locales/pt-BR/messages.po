@@ -3242,6 +3242,9 @@ msgstr "Ainda pode aparecer"
 msgid "Can view"
 msgstr "Pode ver"
 
+msgid "Can’t end with a dot or space."
+msgstr "O nome não pode terminar com ponto ou espaço."
+
 msgid "Can’t move files with unresolved conflicts to the Trash"
 msgstr "Não é possível mover para o Lixo arquivos com conflitos não resolvidos"
 
@@ -17740,6 +17743,9 @@ msgstr "Será criado como <0>{effective}</0>"
 
 msgid "Will be created at: <0>{targetPreview}</0>"
 msgstr "Será criado em: <0>{targetPreview}</0>"
+
+msgid "Will be hidden from this list."
+msgstr "Este item ficará oculto nesta lista."
 
 msgid "Will be saved as <0>{sanitized}</0>."
 msgstr "Será salvo como <0>{sanitized}</0>."

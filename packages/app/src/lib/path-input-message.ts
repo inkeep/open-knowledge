@@ -33,9 +33,13 @@ export function pathInputError(refusal: PathRefusal | SeparatorRefusal): string 
   }
 }
 
-export function pathInputHint(path: string, changed: boolean): string | null {
+export function pathInputHint(
+  path: string,
+  changed: boolean,
+  hidden = isHiddenPath(path),
+): string | null {
   const name = escapeNameForDisplay(path);
-  if (isHiddenPath(path))
+  if (hidden)
     return t`“${name}” is hidden by default. Open it by link or turn on “Show hidden files” where available.`;
   return changed ? t`Save as “${name}”` : null;
 }

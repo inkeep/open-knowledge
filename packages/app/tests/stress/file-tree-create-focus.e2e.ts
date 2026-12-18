@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test } from './_helpers';
+import { expect, isBrainMutationResponse, test } from './_helpers';
 
 for (const entry of ['folder-row', 'project-root', 'toolbar-root', 'toolbar-folder']) {
   for (const kind of ['file', 'folder']) {
@@ -96,7 +96,11 @@ for (const kind of ['file', 'folder']) {
     await expect(input).toBeFocused();
     await page.keyboard.type(name);
     await expect(input).toHaveValue(kind === 'file' ? `${name}.md` : name);
+    const created = page.waitForResponse(
+      isBrainMutationResponse(kind === 'file' ? 'create-page' : 'create-folder'),
+    );
     await seedRow.click();
+    expect((await created).ok()).toBe(true);
     await expect(input).toHaveCount(0);
     await expect(
       sidebar.getByRole('treeitem', { name: kind === 'file' ? `${name}.md` : name, exact: true }),

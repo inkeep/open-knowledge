@@ -146,6 +146,7 @@ function TooltipTrigger({
 
 function TooltipContent({
   className,
+  anchor,
   side = 'top',
   sideOffset = 4,
   align = 'center',
@@ -154,7 +155,10 @@ function TooltipContent({
   children,
   ...props
 }: TooltipStyleProps<Omit<TooltipPrimitive.Popup.Props, 'id' | 'ref'>> &
-  Pick<TooltipPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'> & {
+  Pick<
+    TooltipPrimitive.Positioner.Props,
+    'anchor' | 'align' | 'alignOffset' | 'side' | 'sideOffset'
+  > & {
     arrow?: boolean;
   }) {
   const parkedOverlayContainer = useParkedOverlayContainer();
@@ -162,6 +166,7 @@ function TooltipContent({
   return (
     <TooltipPrimitive.Portal container={parkedOverlayContainer}>
       <TooltipPrimitive.Positioner
+        anchor={anchor}
         align={align}
         alignOffset={alignOffset}
         side={side}

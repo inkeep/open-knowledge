@@ -2,11 +2,16 @@ import { DocumentListEntrySchema } from '@inkeep/openknowledge-core';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
+import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
+import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
 import { createQueryClient } from '@/lib/data/query-client';
 import { browserPoint, tapElementCenter } from '@/test-utils/chromium-touch.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
 import {
+  BRAIN,
+  brain,
+  type CloudBrainHost,
   closeCloudBrainWindow,
   docContext,
   fixture,
@@ -42,9 +47,11 @@ vi.mock('./sidebar-hover-prewarm', () => ({ cancelHoverPrewarm() {}, scheduleHov
 
 withAppStylesheet();
 
+let host: CloudBrainHost;
+
 beforeEach(async () => {
   sidebar.selections = 0;
-  await openCloudBrainWindow();
+  host = await openCloudBrainWindow();
 });
 
 afterEach(closeCloudBrainWindow);
@@ -132,4 +139,60 @@ test('on a touch screen a reduced-motion spinner stays still beside the row menu
   expect(group).toBe(menu.firstElementChild);
   expect(within(group).queryAllByRole('menuitem')).toHaveLength(0);
   expect(group.nextElementSibling?.getAttribute('role')).toBe('separator');
+});
+
+test('tapping an invalid name explains it without ending the rename', async () => {
+  setBrowserBrainId(BRAIN);
+  onTestFinished(() => setBrowserBrainId(null));
+  expect(bindBrowserBrainPrincipal(brainPrincipalFor('editor', brain.account.accountId))).toBe(
+    true,
+  );
+  await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  onTestFinished(() => cdp().send('Emulation.setTouchEmulationEnabled', { enabled: false }));
+  const queries = createQueryClient();
+  onTestFinished(() => queries.clear());
+  renderWithI18n(fixture(queries));
+
+  const file = page.getByRole('treeitem', { name: 'welcome.md', exact: true });
+  await expect.element(file).toBeVisible();
+  const dots = issued(file.element().querySelector('[data-item-action-affordance]') ?? undefined);
+  await tapElementCenter(dots);
+  await tapElementCenter(await screen.findByRole('menuitem', { name: 'Rename' }));
+  const field = page.getByRole('textbox', { name: 'Rename welcome.md', exact: true });
+  await field.fill('draft.');
+  await expect.element(field).toHaveAttribute('aria-invalid', 'true');
+  await waitFor(() =>
+    expect(file.element().querySelector('[data-rename-feedback="error"]')).not.toBeNull(),
+  );
+  expect(page.getByRole('tooltip').query()).toBeNull();
+  await tapElementCenter(field.element());
+  await expect
+    .element(page.getByRole('tooltip'))
+    .toHaveTextContent('Can’t end with a dot or space.');
+  await expect.element(field).toHaveValue('draft.');
+  await field.fill('.private.md');
+  await expect.element(field).not.toHaveAttribute('aria-description');
+  await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
+  await act(async () => {
+    await host.reader.change({ set: { 'files.showHidden': false } }, false);
+    host.endpoint.sendEvent('settings');
+  });
+  await expect.element(field).toHaveAccessibleDescription(/hidden by default/);
+  await waitFor(() =>
+    expect(file.element().querySelector('[data-rename-feedback="warning"]')).not.toBeNull(),
+  );
+  expect(page.getByRole('tooltip').query()).toBeNull();
+  await tapElementCenter(field.element());
+  await expect
+    .element(page.getByRole('tooltip'))
+    .toHaveTextContent('Will be hidden from this list.');
+  await act(async () => {
+    await host.reader.change({ set: { 'files.showHidden': true } }, false);
+    host.endpoint.sendEvent('settings');
+  });
+  await expect.element(field).not.toHaveAttribute('aria-description');
+  await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
+  await expect.element(field).toHaveValue('.private.md');
+  await userEvent.keyboard('{Escape}');
+  await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
 });

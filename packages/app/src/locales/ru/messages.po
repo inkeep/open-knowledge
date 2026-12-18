@@ -3244,6 +3244,9 @@ msgstr "Всё же может попасть"
 msgid "Can view"
 msgstr "Может просматривать"
 
+msgid "Can’t end with a dot or space."
+msgstr "Имя не может заканчиваться точкой или пробелом."
+
 msgid "Can’t move files with unresolved conflicts to the Trash"
 msgstr "Нельзя переместить в корзину файлы с неразрешёнными конфликтами"
 
@@ -17742,6 +17745,9 @@ msgstr "Будет создан как <0>{effective}</0>"
 
 msgid "Will be created at: <0>{targetPreview}</0>"
 msgstr "Будет создано в: <0>{targetPreview}</0>"
+
+msgid "Will be hidden from this list."
+msgstr "Этот элемент будет скрыт в списке."
 
 msgid "Will be saved as <0>{sanitized}</0>."
 msgstr "Будет сохранено как <0>{sanitized}</0>."

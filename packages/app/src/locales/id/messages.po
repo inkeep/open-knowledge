@@ -3242,6 +3242,9 @@ msgstr "Masih bisa muncul"
 msgid "Can view"
 msgstr "Dapat melihat"
 
+msgid "Can’t end with a dot or space."
+msgstr "Nama tidak boleh diakhiri dengan titik atau spasi."
+
 msgid "Can’t move files with unresolved conflicts to the Trash"
 msgstr "Tidak dapat memindahkan file dengan konflik yang belum diselesaikan ke Tempat Sampah"
 
@@ -17740,6 +17743,9 @@ msgstr "Akan dibuat sebagai <0>{effective}</0>"
 
 msgid "Will be created at: <0>{targetPreview}</0>"
 msgstr "Akan dibuat di: <0>{targetPreview}</0>"
+
+msgid "Will be hidden from this list."
+msgstr "Akan disembunyikan dari daftar ini."
 
 msgid "Will be saved as <0>{sanitized}</0>."
 msgstr "Akan disimpan sebagai <0>{sanitized}</0>."
