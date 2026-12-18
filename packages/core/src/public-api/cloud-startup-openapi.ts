@@ -62,7 +62,7 @@ export const cloudStartupOpenApi: {
         tags: ['brains'],
         summary: 'Stream app startup reads',
         description:
-          'Requires a same-origin Cloud browser session, not a bearer token. Use a brain ID here. At `/v1/workspaces/{workspaceId}/brains/{brainId}/startup`, both parameters accept an ID or alias, for example `GET /v1/workspaces/acme/brains/handbook/startup`. Exact IDs take precedence. See [Addressing brains](#tag/addressing-brains) for former aliases.\n\nEach NDJSON line carries one response. Timed-out reads are omitted. Bootstrap and file-list lines require a successful account read and a ready brain. Local servers do not serve this operation.',
+          'Requires a same-origin Cloud browser session, not a bearer token. Use a brain ID here. At `/v1/workspaces/{workspaceId}/brains/{brainId}/startup`, both parameters accept an ID or alias, for example `GET /v1/workspaces/acme/brains/handbook/startup`. Exact IDs take precedence. See [Addressing brains](#tag/addressing-brains) for former aliases.\n\nEach NDJSON line carries one response. Timed-out reads and responses larger than 3 MiB are omitted; request an omitted response from its own operation with the same query. The file-list line lists the whole brain, so its own request is `recursive=true` with the largest `limit` the file list accepts. Bootstrap and file-list lines require a successful account read and a ready brain. Local servers do not serve this operation.',
         security: credentialPolicySecurity('browser-session'),
         'x-stability-level': 'alpha',
         'x-openknowledge': { effect: 'read', permission: cloudBrainReadPermission },

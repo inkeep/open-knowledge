@@ -781,6 +781,16 @@ export function sqlReleasePart(
   );
 }
 
+export function sqlRestorePart(
+  conn: BrainTransaction,
+  uploadId: string,
+  partNumber: number,
+  token: string,
+  restore: PartReceipt,
+): void {
+  writePartReceipt(conn, uploadId, partNumber, token, restore);
+}
+
 export function sqlReceivePart(
   conn: BrainTransaction,
   receipt: {
@@ -793,7 +803,29 @@ export function sqlReceivePart(
     readonly now: number;
   },
 ): boolean {
-  const received =
+  return writePartReceipt(conn, receipt.uploadId, receipt.partNumber, receipt.token, {
+    size: receipt.size,
+    sha256: receipt.sha256,
+    r2Etag: receipt.r2Etag,
+    receivedAt: receipt.now,
+  });
+}
+
+interface PartReceipt {
+  readonly size: number;
+  readonly sha256: string;
+  readonly r2Etag: string | null;
+  readonly receivedAt: number;
+}
+
+function writePartReceipt(
+  conn: BrainTransaction,
+  uploadId: string,
+  partNumber: number,
+  token: string,
+  receipt: PartReceipt,
+): boolean {
+  const written =
     conn.query(
       `UPDATE upload_parts SET size = $1, sha256 = $2, r2_etag = $3, received_at = $4,
          lease_token = NULL, lease_expires_at = NULL
@@ -802,14 +834,14 @@ export function sqlReceivePart(
         receipt.size,
         receipt.sha256,
         receipt.r2Etag,
-        receipt.now,
-        receipt.uploadId,
-        receipt.partNumber,
-        receipt.token,
+        receipt.receivedAt,
+        uploadId,
+        partNumber,
+        token,
       ],
     ).rowCount === 1;
-  if (received) conn.wrote('upload-part-receipt');
-  return received;
+  if (written) conn.wrote('upload-part-receipt');
+  return written;
 }
 
 export function sqlForgetParts(

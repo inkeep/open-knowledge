@@ -302,9 +302,21 @@ export type UploadEventResult =
   | { readonly kind: 'refused'; readonly refusal: UploadRefusal; readonly upload: UploadRecord }
   | { readonly kind: 'not-found' };
 
+export interface UploadPartReceiptFields {
+  readonly size: number;
+  readonly sha256: string;
+  readonly r2Etag: string | null;
+  readonly receivedAt: number;
+}
+
 export type UploadLeaseResult =
   | { readonly kind: 'precondition-failed' }
-  | { readonly kind: 'leased'; readonly upload: UploadRecord; readonly retried: boolean }
+  | {
+      readonly kind: 'leased';
+      readonly upload: UploadRecord;
+      readonly retried: boolean;
+      readonly prior: UploadPartReceiptFields | null;
+    }
   | { readonly kind: 'busy'; readonly upload: UploadRecord; readonly retryAfterMs: number }
   | Exclude<UploadEventResult, { kind: 'moved' } | { kind: 'unchanged' }>;
 
@@ -459,7 +471,12 @@ export interface UploadRecords {
     now: number,
   ): Promise<UploadEventResult>;
   leaseUploadPart(input: UploadPartLeaseRequest): Promise<UploadLeaseResult>;
-  releaseUploadPart(uploadId: string, partNumber: number, token: string): Promise<void>;
+  releaseUploadPart(
+    uploadId: string,
+    partNumber: number,
+    token: string,
+    restore?: UploadPartReceiptFields,
+  ): Promise<void>;
   recordUploadPart(receipt: UploadPartReceipt): Promise<UploadRecordPartResult>;
   setUploadMultipart(
     uploadId: string,

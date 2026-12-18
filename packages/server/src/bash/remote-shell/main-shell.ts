@@ -20,6 +20,7 @@ import {
 export interface RemoteShellCallContext {
   readonly actionAccess?: BrainActionAccess;
   readonly agent: string;
+  readonly onBehalfOf?: string | null;
   readonly signal?: AbortSignal;
   readonly lineMatcher?: LineMatcherMode;
 }
@@ -236,6 +237,7 @@ export function createRemoteShell(
     const sent = transport.send(request, main, {
       ...(actionAccess === undefined ? {} : { actionAccess }),
       agent: context.agent,
+      onBehalfOf: context.onBehalfOf,
       ...(input.signal === undefined ? {} : { signal: input.signal }),
       ...(context.lineMatcher === undefined ? {} : { lineMatcher: context.lineMatcher }),
     });
