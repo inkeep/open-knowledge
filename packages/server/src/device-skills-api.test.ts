@@ -1,6 +1,9 @@
 import {
+  closeSync,
   existsSync,
+  lstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   rmdirSync,
   rmSync,
@@ -14,11 +17,174 @@ import type { PublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { ORPCError } from '@orpc/client';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { createDeviceSkillsApi } from './device-skills-api.ts';
+import * as disk from './fs-traced.ts';
 import { readInstalledSkills, recordSkillInstall } from './installed-skills-marker.ts';
 import { skillCopyFixture, skillHash } from './skill-copy-fixture.test-helper.ts';
 import * as placements from './skill-placements.ts';
 import { readSkillPlacementsStore } from './skill-placements-store.ts';
 import * as provenance from './skill-provenance.ts';
+
+function writerRequest(method: 'PUT' | 'PATCH', body: object) {
+  return new Request(`https://local.example${LOCAL_DEVICE_SKILLS_PATH}/writer`, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+test('a create-only Global PUT creates once and refuses to overwrite the skill', async () => {
+  const home = skillCopyFixture();
+  const { handle } = createDeviceSkillsApi({ home });
+  const create = (body: string) =>
+    handle(
+      writerRequest('PUT', { createOnly: true, frontmatter: { description: 'Writes.' }, body }),
+    );
+  expect((await create('Original'))?.status).toBe(201);
+  const path = join(home, '.agents/skills/writer/SKILL.md');
+  const original = readFileSync(path, 'utf8');
+  const collision = await create('Replacement');
+  expect(collision?.status).toBe(409);
+  expect(await collision?.json()).toMatchObject({ code: 'DOCUMENT_ALREADY_EXISTS' });
+  expect(readFileSync(path, 'utf8')).toBe(original);
+});
+
+test.each(['empty', 'companion-only'])(
+  'a create-only Global PUT adds a missing manifest in an existing %s folder',
+  async (kind) => {
+    const home = skillCopyFixture();
+    const dir = join(home, '.agents/skills/writer');
+    mkdirSync(dir, { recursive: true });
+    const guide = join(dir, 'guide.md');
+    if (kind === 'companion-only') writeFileSync(guide, 'Keep me');
+    const { handle } = createDeviceSkillsApi({ home });
+    const response = await handle(
+      writerRequest('PUT', { createOnly: true, frontmatter: { description: 'Writes.' }, body: '' }),
+    );
+    expect(response?.status).toBe(201);
+    expect(readFileSync(join(dir, 'SKILL.md'), 'utf8')).toContain('description: Writes.');
+    if (kind === 'companion-only') expect(readFileSync(guide, 'utf8')).toBe('Keep me');
+  },
+);
+
+test('a create-only Global PUT refuses an obstructed manifest in another skill root', async () => {
+  const home = skillCopyFixture();
+  const dir = join(home, '.agents/skills/writer');
+  const obstruction = join(home, '.claude/skills/writer/SKILL.md');
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(obstruction, { recursive: true });
+  const { handle } = createDeviceSkillsApi({ home });
+  const response = await handle(
+    writerRequest('PUT', { createOnly: true, frontmatter: { description: 'Writes.' }, body: '' }),
+  );
+  expect(response?.status).toBe(409);
+  expect(existsSync(join(dir, 'SKILL.md'))).toBe(false);
+  expect(lstatSync(obstruction).isDirectory()).toBe(true);
+});
+
+test.each(['PUT', 'PATCH'] as const)(
+  'a Global %s identifies a reserved frontmatter key without writing the skill',
+  async (method) => {
+    const home = skillCopyFixture();
+    const { handle } = createDeviceSkillsApi({ home });
+    const path = join(home, '.agents/skills/writer/SKILL.md');
+    const original = '---\nname: writer\ndescription: Writes.\n---\nOriginal';
+    if (method === 'PATCH') {
+      mkdirSync(join(home, '.agents/skills/writer'), { recursive: true });
+      writeFileSync(path, original);
+    }
+    const response = await handle(
+      writerRequest(method, {
+        frontmatter: { description: 'Writes.', frontmatter: 'reserved' },
+        body: '',
+      }),
+    );
+    expect(response?.status).toBe(400);
+    expect(await response?.json()).toMatchObject({
+      code: 'FRONTMATTER_MALFORMED',
+      message: expect.stringContaining("'frontmatter' is reserved"),
+    });
+    if (method === 'PATCH') expect(readFileSync(path, 'utf8')).toBe(original);
+    else expect(existsSync(path)).toBe(false);
+  },
+);
+
+test('a Global body PATCH keeps the closing fence and the complete file an earlier reader opened', async () => {
+  const home = skillCopyFixture();
+  const dir = join(home, '.agents/skills/writer');
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, 'SKILL.md');
+  const original = '---\r\nname: writer\r\ndescription: Writes.\r\n---';
+  writeFileSync(path, original);
+  const reader = openSync(path, 'r');
+  onTestFinished(() => closeSync(reader));
+  const { handle } = createDeviceSkillsApi({ home });
+  const response = await handle(writerRequest('PATCH', { body: '# Updated' }));
+  expect(response?.status).toBe(200);
+  expect(readFileSync(path, 'utf8')).toBe(`${original}\r\n# Updated`);
+  expect(readFileSync(reader, 'utf8')).toBe(original);
+});
+
+test('a Global body PATCH updates the target of an in-folder SKILL.md link', async () => {
+  const home = skillCopyFixture();
+  const dir = join(home, '.agents/skills/writer');
+  mkdirSync(join(dir, 'source'), { recursive: true });
+  const path = join(dir, 'SKILL.md');
+  const target = join(dir, 'source', 'writer.md');
+  const header = '---\nname: writer\ndescription: Writes.\n---\n';
+  writeFileSync(target, `${header}Original`);
+  symlinkSync('source/writer.md', path, 'file');
+  const { handle } = createDeviceSkillsApi({ home });
+  const response = await handle(writerRequest('PATCH', { body: 'Updated' }));
+  expect(response?.status).toBe(200);
+  expect(lstatSync(path).isSymbolicLink()).toBe(true);
+  expect(readFileSync(target, 'utf8')).toBe(`${header}Updated`);
+});
+
+test('a Global body PATCH refuses a manifest link retargeted during copy sync', async () => {
+  const home = skillCopyFixture();
+  const dir = join(home, '.agents/skills/writer');
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, 'SKILL.md');
+  const original = '---\nname: writer\ndescription: Writes.\n---\nOriginal';
+  writeFileSync(path, original);
+  const other = join(dir, 'other.md');
+  writeFileSync(other, original);
+  const { handle } = createDeviceSkillsApi({ home });
+  const sync = vi
+    .spyOn(placements, 'resyncRecordedSkillCopies')
+    .mockImplementationOnce(async () => {
+      unlinkSync(path);
+      symlinkSync(other, path, 'file');
+      return { refreshed: 0, refused: 0 };
+    });
+  onTestFinished(() => sync.mockRestore());
+  const response = await handle(writerRequest('PATCH', { body: 'Updated' }));
+  expect(lstatSync(path).isSymbolicLink()).toBe(true);
+  expect(response?.status).toBe(404);
+  expect(readFileSync(other, 'utf8')).toBe(original);
+});
+
+test('a Global body PATCH leaves the target untouched if its link disappears during the write', async () => {
+  const home = skillCopyFixture();
+  const dir = join(home, '.agents/skills/writer');
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, 'SKILL.md');
+  const target = join(dir, 'writer.md');
+  const original = '---\nname: writer\ndescription: Writes.\n---\nOriginal';
+  writeFileSync(target, original);
+  symlinkSync(target, path, 'file');
+  const { handle } = createDeviceSkillsApi({ home });
+  const write = disk.tracedWriteFileSync;
+  const staged = vi.spyOn(disk, 'tracedWriteFileSync').mockImplementationOnce((...args) => {
+    write(...args);
+    unlinkSync(path);
+  });
+  onTestFinished(() => staged.mockRestore());
+  const response = await handle(writerRequest('PATCH', { body: 'Updated' }));
+  expect(existsSync(path)).toBe(false);
+  expect(response?.status).toBe(404);
+  expect(readFileSync(target, 'utf8')).toBe(original);
+});
 
 test('device skills and files require an existing target for If-Match and accept * on it', async () => {
   const home = skillCopyFixture();
@@ -39,7 +205,7 @@ test('device skills and files require an existing target for If-Match and accept
     );
     return response?.status;
   };
-  const update = { frontmatter: { description: 'Writes.' } };
+  const update = { frontmatter: { description: 'Writes.' }, body: '' };
   expect(await write(file, undefined, '"stale"')).toBe(404);
   expect(await write(file, { text: 'Guide' }, '"stale"')).toBe(404);
   expect(await write(skill, update, '"stale"')).toBe(412);
@@ -139,7 +305,7 @@ test.each([
       new Request(url, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ frontmatter: { description: 'Writes.' } }),
+        body: JSON.stringify({ frontmatter: { description: 'Writes.' }, body: '' }),
       }),
     );
     expect(created?.status).toBe(201);
@@ -344,10 +510,10 @@ test('an explicit host edits its own folder when two forks have identical conten
 });
 
 test.each([
-  ['copy', 'PUT', 'writer', { frontmatter: { description: 'Updated.' } }],
-  ['copy', 'PUT', 'writer', { frontmatter: { description: 'Updated.' } }, 412],
+  ['copy', 'PUT', 'writer', { frontmatter: { description: 'Updated.' }, body: '' }],
+  ['copy', 'PUT', 'writer', { frontmatter: { description: 'Updated.' }, body: '' }, 412],
   ['copy', 'PATCH', 'writer', { listChanges: { tags: { add: ['draft'] } } }, 412],
-  ['link', 'PUT', 'writer', { frontmatter: { description: 'Updated.' } }],
+  ['link', 'PUT', 'writer', { frontmatter: { description: 'Updated.' }, body: '' }],
   ['link', 'PATCH', 'writer', { listChanges: { tags: { add: ['draft'] } } }],
   ['link', 'POST', 'writer/rename', { toName: 'draft' }],
   ['link', 'POST', 'writer/duplicate', { toName: 'draft' }],
@@ -448,7 +614,7 @@ test('an absent host cannot select or create a different Global skill', async ()
   const { request, read, exists } = forkedDeviceSkill();
   const original = read('.agents/skills');
   expect((await request('GET', 'writer?host=codex')).status).toBe(404);
-  const body = { host: 'codex', frontmatter: { description: 'Wrong copy.' } };
+  const body = { host: 'codex', frontmatter: { description: 'Wrong copy.' }, body: '' };
   expect((await request('PUT', 'writer', body)).status).toBe(404);
   expect((await request('PUT', 'writer', body, { 'If-Match': '*' })).status).toBe(412);
   expect((await request('PUT', 'absent', body)).status).toBe(404);

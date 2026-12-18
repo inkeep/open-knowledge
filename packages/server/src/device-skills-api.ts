@@ -3,8 +3,8 @@ import { dirname, join, resolve } from 'node:path';
 import {
   AGENTS_SKILLS_ROOT,
   catalogRawScopeToOkScope,
-  detectFmRegion,
   encodeSkillCompanion,
+  type FmEditError,
   isProtectedSkillName,
   isReservedForSource,
   isReservedSkillName,
@@ -49,16 +49,21 @@ import {
   CommittedChangeError,
   operationProblem,
 } from './brain-operation-error.ts';
-import { keepUpstreamSkillMd, patchSkillMd } from './content/skill-content.ts';
+import {
+  keepUpstreamSkillMd,
+  patchSkillMd,
+  skillAuthoringWarnings,
+} from './content/skill-content.ts';
 import {
   applySkillBundleFileDelete,
   applySkillBundleFileWrite,
   applySkillWrite,
   composeSkillContent,
+  writeSkillManifest,
 } from './content/skills-write.ts';
 import { extractActorIdentity } from './extract-actor-identity.ts';
 import { describeFmEditError, fmEditProblemInWords } from './fm-edit-error.ts';
-import { tracedWriteExistingFileSync, tracedWriteFileSync } from './fs-traced.ts';
+import { tracedWriteFileSync } from './fs-traced.ts';
 import { detectedSkill } from './local-server-api/machine-skill-procedures.ts';
 import { getLogger } from './logger.ts';
 import { createMachineSkillCatalog } from './machine-skill-catalog.ts';
@@ -87,7 +92,11 @@ import { createKeyedChanges } from './public-api/keyed-changes.ts';
 import { runKeyedChange } from './public-api/keyed-operation.ts';
 import { causeDataOf, runOperation } from './public-api/operations.ts';
 import { skillNamePage } from './public-api/skill-list-page.ts';
-import { type BrainSkillRecord, skillRecords } from './public-api/skill-records.ts';
+import {
+  type BrainSkillRecord,
+  skillProperties,
+  skillRecords,
+} from './public-api/skill-records.ts';
 import { createSkillImportService } from './services/skill-import.ts';
 import { isInternalBundleSkillName } from './skill-bundles.ts';
 import { forgetSkillCopyPlacements } from './skill-placements.ts';
@@ -105,6 +114,7 @@ import { isSkillRefusalType } from './skills-served/skill-store-refusals.ts';
 import { skillSourceProblem } from './skills-served/studio-marketplace.ts';
 import { hostOf, type StudioSkillEntry } from './skills-served/studio-reads.ts';
 import { studioReplyWarnings } from './skills-served/studio-warnings.ts';
+import { readObservedText } from './store-compare.ts';
 
 type Inputs = LocalEndpointInputs['device']['skills'];
 type Outputs = LocalEndpointHandlerOutputs['device']['skills'];
@@ -180,6 +190,15 @@ function refusal(refused: MachineSkillRefusal): BrainOperationError {
     },
     { cause: refused.cause },
   );
+}
+
+function skillFrontmatterError(name: string, error: FmEditError): BrainOperationError {
+  return new BrainOperationError({
+    status: 400,
+    type: 'urn:openknowledge:error:frontmatter-malformed',
+    title: `The frontmatter of "${name}" ${fmEditProblemInWords(error, 'cannot take these changes')}, so the skill was not saved.`,
+    options: { detail: describeFmEditError(error) },
+  });
 }
 
 function carriesSource(origin: { readonly source: string } | null | undefined): boolean {
@@ -338,15 +357,11 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
       throw operationProblem(400, 'invalid-request', 'Invalid skill file path.');
     return dir;
   };
-  const editableFile = (
-    name: string,
-    path: string,
-    host?: string,
-  ): { dir: string; abs: string } => {
+  const editableFile = (name: string, path: string, host?: string) => {
     const dir = editableDir(name, host);
-    if (insideRealSkill(home, resolve(home, dir), path, true) === null)
-      throw operationProblem(400, 'invalid-request', 'Invalid skill file path.');
-    return { dir, abs: join(resolve(home, dir), path) };
+    const target = insideRealSkill(home, resolve(home, dir), path, true);
+    if (target === null) throw operationProblem(400, 'invalid-request', 'Invalid skill file path.');
+    return { dir, abs: join(resolve(home, dir), path), target };
   };
   const editSkill = <T>(
     { name, host }: { name: string; host?: string },
@@ -833,45 +848,38 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
               if (!insideRealHome(home, resolve(home, rootRel)))
                 throw operationProblem(400, 'invalid-request', 'Invalid skill file path.');
               if (dir !== null) editableFile(name, 'SKILL.md', host);
-              const { name: named, description, ...other } = input.frontmatter;
-              if (named !== undefined && named !== name)
-                throw operationProblem(
-                  400,
-                  'invalid-request',
-                  `frontmatter.name is ${named} but the skill is ${name}; rename the skill with the rename operation instead.`,
-                );
+              const { description, ...properties } = input.frontmatter;
+              const { name: _name, ...other } = skillProperties(name, properties);
               const skillsRoot = resolve(home, rootRel);
               const abs = join(skillsRoot, name, 'SKILL.md');
-              const current = dir === null ? undefined : readFileSync(abs, 'utf-8');
               const write = {
                 boundary: home,
                 skillsRoot,
                 name,
-                body: input.body ?? (current === undefined ? '' : detectFmRegion(current).body),
+                createOnly: input.createOnly,
+                body: input.body,
                 frontmatter: { name, description },
               };
               const composed = composeSkillContent(write);
               if (!composed.ok)
                 throw operationProblem(400, 'invalid-request', composed.error.message);
-              const kept = patchSkillMd(
-                current ?? composed.content,
-                { name, description, ...other },
-                input.body === undefined ? {} : { body: input.body },
-              );
-              if (!kept.ok)
-                throw new BrainOperationError({
-                  status: 400,
-                  type: 'urn:openknowledge:error:invalid-request',
-                  title: `The frontmatter of "${name}" ${fmEditProblemInWords(kept.error, 'cannot take these changes')}, so the skill was not saved.`,
-                  options: { detail: describeFmEditError(kept.error) },
-                });
+              const replacement = patchSkillMd(composed.content, other);
+              if (!replacement.ok) throw skillFrontmatterError(name, replacement.error);
               const written = await editSkill(input, dir, signal, () => {
                 if (requiresExistingTarget(signal) && (dir === null || !existsSync(abs)))
                   throw ifMatchFailed();
-                const result = applySkillWrite({ ...write, settledContent: kept.text });
+                if (input.createOnly && operations.skillCreationBlocked(name))
+                  throw operationProblem(
+                    409,
+                    'document-already-exists',
+                    `A global skill named "${name}" already exists.`,
+                  );
+                const result = applySkillWrite({ ...write, settledContent: replacement.text });
+                if (!result.ok && result.error.code === 'SKILL_EXISTS')
+                  throw operationProblem(409, 'document-already-exists', result.error.message);
                 if (!result.ok)
                   throw operationProblem(400, 'invalid-request', result.error.message);
-                synced.wrote(abs, kept.text);
+                synced.wrote(abs, replacement.text);
                 return result;
               });
               return {
@@ -890,27 +898,31 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
         ),
         update: api.update.handler(({ input, errors, signal }) =>
           runOperation(errors, async () => {
-            const { abs, dir } = editableFile(input.name, 'SKILL.md', input.host);
-            const patched = patchSkillMd(
-              readFileSync(abs, 'utf-8'),
-              {},
-              { listChanges: input.listChanges },
-            );
-            if (!patched.ok)
-              throw new BrainOperationError({
-                status: 400,
-                type: 'urn:openknowledge:error:invalid-request',
-                title: `The frontmatter of "${input.name}" ${fmEditProblemInWords(patched.error, 'cannot take these changes')}, so the skill was not saved.`,
-                options: { detail: describeFmEditError(patched.error) },
-              });
+            const frontmatter = skillProperties(input.name, input.frontmatter ?? {});
+            const { abs, dir, target } = editableFile(input.name, 'SKILL.md', input.host);
+            const currentPath = () => insideRealSkill(home, dirname(abs), 'SKILL.md');
+            const missing = () =>
+              requiresExistingTarget(signal)
+                ? ifMatchFailed()
+                : operationProblem(404, 'not-found', 'Skill not found.');
             await editSkill(input, dir, signal, () => {
-              if (!tracedWriteExistingFileSync(abs, patched.text)) {
-                if (requiresExistingTarget(signal)) throw ifMatchFailed();
-                throw operationProblem(404, 'not-found', 'Skill not found.');
-              }
-              synced.wrote(abs, patched.text);
+              if (currentPath() !== target) throw missing();
+              const current = readObservedText(target);
+              if (current.kind === 'absent') throw missing();
+              if (current.kind === 'failed') throw current.error;
+              const patched = patchSkillMd(current.text, frontmatter, {
+                body: input.body,
+                listChanges: input.listChanges,
+              });
+              if (!patched.ok) throw skillFrontmatterError(input.name, patched.error);
+              if (!writeSkillManifest(target, patched.text, { currentPath })) throw missing();
+              synced.wrote(target, patched.text);
             });
-            return skillNamed(input.name, input.host);
+            const { warnings, warningCodes } = skillAuthoringWarnings(input.name, input.body ?? '');
+            return {
+              ...(await skillNamed(input.name, input.host)),
+              ...studioReplyWarnings(warnings, warningCodes, 'skill_body_too_long'),
+            };
           }),
         ),
         delete: api.delete.handler(({ input, errors, signal }) =>

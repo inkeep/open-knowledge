@@ -28,7 +28,16 @@ beforeAll(async () => {
       createdAt: '2026-01-01T00:00:00.000Z',
     },
   });
-  client = await connectFetchMcpClient(`${host.url}/mcp`, fetch, { era: 'modern' });
+  client = await connectFetchMcpClient(
+    `${host.url}/mcp`,
+    async (input, init) => {
+      const headers = new Headers(init?.headers);
+      headers.set('openknowledge-session-id', 'properties-session');
+      headers.set('openknowledge-session-name', 'properties-agent');
+      return fetch(input, { ...init, headers });
+    },
+    { era: 'modern' },
+  );
 }, 60_000);
 
 afterAll(async () => {
@@ -112,6 +121,39 @@ test('properties refuses a property named in both set and listChanges and change
   });
   expect(errorText(result)).toContain('tags is named in both set and listChanges');
   expect(await exec('cat overlap.md')).toBe(source);
+});
+
+test('skills replace creates a skill and update changes its body and properties together', async () => {
+  const name = 'journal';
+  const created = await client.callTool({
+    name: 'skills',
+    arguments: {
+      op: {
+        kind: 'replace',
+        name,
+        frontmatter: { description: 'Write entries.', tags: ['work'] },
+        body: 'Old',
+      },
+    },
+  });
+  expect(created.isError, JSON.stringify(created)).toBeFalsy();
+  const updated = await client.callTool({
+    name: 'skills',
+    arguments: {
+      op: {
+        kind: 'update',
+        name,
+        frontmatter: { license: 'MIT' },
+        body: 'New\n',
+        listChanges: { tags: { add: ['notes'] } },
+      },
+    },
+  });
+  expect(updated.isError, JSON.stringify(updated)).toBeFalsy();
+  expect(await page('.agents/skills/journal/SKILL.md')).toEqual({
+    frontmatter: { name, description: 'Write entries.', license: 'MIT', tags: ['work', 'notes'] },
+    body: 'New\n',
+  });
 });
 
 test('skills update adds a tag to a skill and keeps its description and body', async () => {

@@ -703,7 +703,7 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
     expect(readdirSync(themesDir())).toEqual(['first-light.yaml']);
   });
 
-  test('a conditional theme update or delete returns the current etag on a header mismatch', async () => {
+  test('a conditional theme replacement or delete returns the current etag on a header mismatch', async () => {
     const window = await page();
     const themes = savedThemesThroughTheEndpoint(window);
     const created = await themes.create(themeInput('Harbour'));
@@ -716,7 +716,7 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
       });
     const update = (ifMatch: string) =>
       window.request({
-        method: 'PATCH',
+        method: 'PUT',
         path: `/v1/local/me/settings/themes/${id}`,
         headers: { 'if-match': '"stale"', 'content-type': 'application/json' },
         body: JSON.stringify({ schemaVersion: 1, ifMatch, scheme: themeScheme('Changed') }),
@@ -758,7 +758,7 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
       ['GET', '/v1/me/settings/themes', undefined],
       ['POST', '/v1/me/settings/themes', themeInput('Harbour')],
       [
-        'PATCH',
+        'PUT',
         `/v1/me/settings/themes/${harbour.id}`,
         { schemaVersion: 1, ifMatch: stale, scheme: themeScheme('Harbour 2') },
       ],
@@ -773,7 +773,7 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
         undefined,
       ],
       [
-        'PATCH',
+        'PUT',
         '/v1/me/settings/themes/saved-broken',
         { schemaVersion: 1, ifMatch: stale, scheme: themeScheme('Broken') },
       ],
@@ -1004,7 +1004,7 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
         `${JSON.stringify(themeInput('Big'))}${' '.repeat(MY_SETTINGS_CHANGE_BODY_BYTES)}`,
       ),
       await send(
-        'PATCH',
+        'PUT',
         '/v1/local/me/settings/themes/saved-harbour',
         JSON.stringify({ schemaVersion: 1, ifMatch: 'unquoted', scheme: themeScheme('X') }),
       ),

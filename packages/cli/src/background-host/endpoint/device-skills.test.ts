@@ -10,6 +10,7 @@ import {
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
+import { parseFrontmatterRecord } from '@inkeep/openknowledge-core';
 import { LOCAL_DEVICE_SKILLS_PATH } from '@inkeep/openknowledge-core/local-api';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import {
@@ -141,6 +142,67 @@ test('a Global skill is created, listed, read with its content, changed and dele
     skill: null,
   });
   expect((await call('GET', '/pdf')).status).toBe(404);
+});
+
+test('Global skill PUT replaces the whole manifest and leaves companion files alone', async () => {
+  const { call, seed } = await device();
+  const original = '---\nname: pdf\ndescription: Old\nlicense: MIT\n---\n# Old\n';
+  const dir = seed('pdf', { 'SKILL.md': original, 'references/a.md': 'Keep me' });
+  const read = () => readFileSync(join(dir, 'SKILL.md'), 'utf-8');
+  const frontmatter = { description: 'New', tags: ['docs'] };
+
+  expect((await call('PUT', '/pdf', { frontmatter })).status).toBe(400);
+  expect(read()).toBe(original);
+  expect((await call('PUT', '/pdf', { frontmatter, body: '' })).status).toBe(200);
+  expect(parseFrontmatterRecord(read())).toEqual({ name: 'pdf', ...frontmatter });
+  expect(read()).toMatch(/\n---\n$/);
+  expect(readFileSync(join(dir, 'references/a.md'), 'utf-8')).toBe('Keep me');
+});
+
+test('Global skill PATCH edits properties, body and lists separately or together', async () => {
+  const { call, seed } = await device();
+  const dir = seed('pdf');
+  const read = () => readFileSync(join(dir, 'SKILL.md'), 'utf-8');
+  const patch = async (changes: unknown) => {
+    const response = await call('PATCH', '/pdf', changes);
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+  };
+
+  await patch({ frontmatter: { license: 'MIT' } });
+  expect(read()).toMatch(/\n---\n# pdf\n$/);
+  await patch({ body: '' });
+  expect(read()).toMatch(/\n---\n$/);
+  expect(parseFrontmatterRecord(read())).toEqual({
+    name: 'pdf',
+    description: 'About pdf',
+    license: 'MIT',
+  });
+  await patch({
+    frontmatter: { description: 'New' },
+    listChanges: { tags: { add: ['docs'] } },
+    body: '# Updated\n',
+  });
+  expect(parseFrontmatterRecord(read())).toEqual({
+    name: 'pdf',
+    description: 'New',
+    license: 'MIT',
+    tags: ['docs'],
+  });
+  expect(read()).toMatch(/\n---\n# Updated\n$/);
+  expect((await call('PATCH', '/absent', { body: 'Missing' })).status).toBe(404);
+});
+
+test.each([
+  {},
+  { frontmatter: { name: 'other' } },
+  { frontmatter: { tags: ['one'] }, listChanges: { tags: { add: ['two'] } } },
+  { frontmatter: { description: '<tag>' }, body: 'Invalid' },
+  { body: 'Invalid\u0000' },
+])('Global skill PATCH refuses %j without writing', async (changes) => {
+  const { call, seed } = await device();
+  const dir = seed('pdf');
+  expect((await call('PATCH', '/pdf', changes)).status).toBe(400);
+  expect(readFileSync(join(dir, 'SKILL.md'), 'utf-8')).toBe(skillMd('pdf', 'About pdf'));
 });
 
 test('a Global skill is renamed and duplicated', async () => {

@@ -374,7 +374,7 @@ function themeRouteOf(
   const themeId = themeIdOf(path);
   if (themeId === undefined) return undefined;
   if (method === 'GET') return { kind: 'my-theme-get', themeId };
-  if (method === 'PATCH') return { kind: 'my-theme-write', write: 'update', themeId, query };
+  if (method === 'PUT') return { kind: 'my-theme-write', write: 'replace', themeId, query };
   if (method === 'DELETE') return { kind: 'my-theme-write', write: 'delete', themeId, query };
   return undefined;
 }

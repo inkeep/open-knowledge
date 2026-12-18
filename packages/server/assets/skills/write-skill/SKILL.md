@@ -117,23 +117,25 @@ stage for plain reference skills.
 
 ## Stage 5: Draft the skill
 
-**In a brain**, create the skill and its frontmatter with `skills` `update`
-(`name`, plus `frontmatter` carrying `description`). When the skill does not
-exist yet, this creates `.agents/skills/<name>/SKILL.md` with an empty body.
-Then write the body and each depth file with one `exec` call per file. Name
-only the file in the brain command and pass the text as standard input, so no
-shell parses the text. On the command, the brain command is one quoted argument
-after `exec -i`, and the text comes from a local file:
+**In a brain**, use `skills` `replace` with `createOnly: true` to create
+`.agents/skills/<name>/SKILL.md`. Send `name`, `frontmatter` with
+`description`, and the Markdown `body`. If the name is taken, stop and
+choose a new name with the user. To edit an existing skill, read it first
+and use `skills` `update` with only the changed properties in `frontmatter`
+or the new `body`.
+
+Write each depth file with one `exec` call. Pass the text as standard input
+so no shell parses it. On the command line, quote the brain command after
+`exec -i` and read the text from a local file.
 
 ```sh
-openknowledge-cloud --brain <scope/name> exec -i 'cat >> .agents/skills/<name>/SKILL.md' < body.md
 openknowledge-cloud --brain <scope/name> exec -i 'mkdir -p .agents/skills/<name>/references && cat > .agents/skills/<name>/references/<topic>.md' < topic.md
 ```
 
 On an MCP connection, put the brain command in `command` and the text in
 `stdin`.
 
-To change the body later, read the file first and then replace it. To rename a
+To rename a
 skill, move its folder with `mv` through `exec`, set `name` in its SKILL.md to
 the new folder name, then remove each Stage 8 link under the old name and make
 it again under the new one. To delete one, remove its

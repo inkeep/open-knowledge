@@ -59,7 +59,7 @@ export const DocumentCurrentEtagSchema = z
       'The document changed since you read it. Use the current `etag` to retry after reviewing the changes.',
   });
 
-const PropertyValueSchema: z.ZodType<FrontmatterValue, FrontmatterValue> = z
+export const PropertyValueSchema: z.ZodType<FrontmatterValue, FrontmatterValue> = z
   .lazy(() =>
     z.union([
       z.string(),
@@ -72,7 +72,7 @@ const PropertyValueSchema: z.ZodType<FrontmatterValue, FrontmatterValue> = z
   .meta({
     id: 'PropertyValue',
     description:
-      'A string, number, boolean, list or object. Numbers and booleans in lists are stored as text.',
+      'A string, number, boolean, list or object. No value may be null, even inside a list or object. Numbers and booleans in lists are stored as text.',
   });
 
 const ifMatchField = StrongEtagSchema.optional().meta({

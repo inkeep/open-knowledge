@@ -99,6 +99,24 @@ describe('applySkillWrite', () => {
     if (again.ok) expect(again.created).toBe(false);
   });
 
+  test('a create-only write cannot replace a manifest that reached disk first', () => {
+    const dir = join(skillsRoot, 's');
+    mkdirSync(dir, { recursive: true });
+    const path = join(dir, 'SKILL.md');
+    writeFileSync(path, 'Original');
+    const result = applySkillWrite({
+      boundary: root,
+      skillsRoot,
+      name: 's',
+      body: 'Replacement',
+      frontmatter: fm('s'),
+      createOnly: true,
+    });
+    expect(result).toMatchObject({ ok: false, error: { code: 'SKILL_EXISTS' } });
+    expect(readFileSync(path, 'utf8')).toBe('Original');
+    expect(readdirSync(dir)).toEqual(['SKILL.md']);
+  });
+
   test('rejects name != directory', () => {
     const result = applySkillWrite({
       boundary: root,

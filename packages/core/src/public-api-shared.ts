@@ -219,8 +219,8 @@ export {
   listBrains,
   listMySettingsThemes,
   listWorkspaces,
+  replaceMySettingsTheme,
   updateMySettings,
-  updateMySettingsTheme,
   type WorkspaceMemberListInput,
   type WorkspaceScopedListInput,
 } from './public-api/contract.ts';
@@ -482,6 +482,8 @@ export {
   BrainSkillsWithoutContentListSchema,
   type BrainSkillUnservableReason,
   SKILL_CONTENT_LIST_MAX_BYTES,
+  SKILL_UPDATE_FIELDS,
+  SkillUpdateInputSchema,
 } from './public-api/families/skills/brain-skills.ts';
 export {
   FileEntryLocatorSchema,

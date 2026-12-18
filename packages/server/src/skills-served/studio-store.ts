@@ -144,7 +144,9 @@ export function studioSkillStores(
           ...preconditions,
         }),
       documents: studioSkillDocuments(
-        actionAccess ? application.forActions(actionAccess) : application,
+        actionAccess
+          ? { ...application.forActions(actionAccess), docRegistry: application.docRegistry }
+          : application,
         {
           actor: id,
           session,

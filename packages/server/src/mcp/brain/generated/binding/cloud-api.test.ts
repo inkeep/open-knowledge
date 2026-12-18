@@ -219,10 +219,27 @@ describe('federated API tools', () => {
       'get_my_settings',
       'get_my_theme',
       'list_my_themes',
+      'replace_my_theme',
       'update_my',
       'update_my_settings',
-      'update_my_theme',
     ]);
+  });
+
+  test('skill updates require an edit and reject invalid property values', async () => {
+    const tools = (await (await connect(projects)).listTools()).tools;
+    const skills = tools.find((tool) => tool.name === 'skills');
+    expect(branch(skills, 'update')).toMatchObject({
+      anyOf: [{ required: ['frontmatter'] }, { required: ['body'] }, { required: ['listChanges'] }],
+    });
+    const update = apiOperationsOf('skills').find((operation) => operation.op === 'update')?.branch;
+    const op = { kind: 'update', name: 'writer' };
+    expect(update?.safeParse(op).success).toBe(false);
+    expect(update?.safeParse({ ...op, frontmatter: { license: null } }).success).toBe(false);
+    const listChanges = { tags: { add: ['new'] } };
+    expect(update?.safeParse({ ...op, body: '', listChanges }).success).toBe(true);
+    expect(update?.safeParse({ ...op, frontmatter: { tags: [] }, listChanges }).success).toBe(
+      false,
+    );
   });
 
   test('publish the current brain-member contract', async () => {

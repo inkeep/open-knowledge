@@ -1,11 +1,11 @@
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { expect, test } from 'vitest';
-import type { BrainApplication } from '../brain-application.ts';
 import { studioSkillDocuments } from './studio-documents.ts';
 
 test('a refused skill file rename tells the caller which name to fix', async () => {
   const documents = studioSkillDocuments(
     {
+      docRegistry: { idForPath: () => undefined },
       renameDocuments: async () => ({ ok: false, reason: 'invalid-name' }),
       deleteDocuments: undefined,
       editDocument: async () => {
@@ -35,10 +35,8 @@ test.each([
 ])(
   'a skill $subject rename names each linking page it left alone by its path in the brain',
   async ({ subject, from, to }) => {
-    const application: Pick<
-      BrainApplication,
-      'renameDocuments' | 'deleteDocuments' | 'editDocument'
-    > = {
+    const application: Parameters<typeof studioSkillDocuments>[0] = {
+      docRegistry: { idForPath: () => undefined },
       renameDocuments: async () => ({
         ok: true,
         renamed: [],
@@ -79,10 +77,8 @@ test.each([
   'a skill folder deleted $intent asks the project for exactly that',
   async ({ options, expected }) => {
     const requests: unknown[] = [];
-    const application: Pick<
-      BrainApplication,
-      'renameDocuments' | 'deleteDocuments' | 'editDocument'
-    > = {
+    const application: Parameters<typeof studioSkillDocuments>[0] = {
+      docRegistry: { idForPath: () => undefined },
       renameDocuments: async () => {
         throw new Error('a delete renames nothing');
       },

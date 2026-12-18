@@ -115,9 +115,10 @@ export function insideRealSkill(
     if (homeRel === '' || escapesRoot(homeRel)) return null;
     const existing = allowMissing ? nearestExistingPath(abs) : abs;
     if (existing === null) return null;
-    const relActual = relative(root, realpathSync(existing));
+    const actual = realpathSync(existing);
+    const relActual = relative(root, actual);
     if ((!allowMissing && relActual === '') || escapesRoot(relActual)) return null;
-    return abs;
+    return resolve(actual, relative(existing, abs));
   } catch {
     return null;
   }
@@ -508,6 +509,7 @@ export interface MachineSkillOperations {
   selectionFailure(target: MachineSkillSelection): MachineSkillRefusal | undefined;
   find(name: string, host?: string): InPlaceSkill | undefined;
   findDir(name: string, host?: string): string | null;
+  skillCreationBlocked(name: string): boolean;
   readSkill(name: string, host?: string): Promise<MachineSkillRead>;
   readFile(name: string, rel: string, host?: string): Promise<MachineSkillFileRead>;
   readBundle(name: string): Promise<MachineSkillBundleRead>;
@@ -1098,6 +1100,15 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
     ].find(existsPathEntry);
   };
 
+  const skillCreationBlocked = (name: string) =>
+    knownSkillRootsFor(home, 'global').some(({ root }) => {
+      const dir = resolve(home, root, name);
+      const entry = lstatSync(dir, { throwIfNoEntry: false });
+      return (
+        entry !== undefined && (!entry.isDirectory() || existsPathEntry(join(dir, 'SKILL.md')))
+      );
+    });
+
   const duplicateSkill = async (
     name: string,
     toName: string,
@@ -1452,6 +1463,7 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
     selectionFailure,
     find,
     findDir,
+    skillCreationBlocked,
     readSkill,
     readFile: readSkillFile,
     readBundle,

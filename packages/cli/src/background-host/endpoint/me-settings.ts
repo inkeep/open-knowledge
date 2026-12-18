@@ -60,7 +60,7 @@ export type MySettingsChanged =
 
 export type MyThemeWrite =
   | { readonly kind: 'create'; readonly input: SettingsThemeCreate }
-  | { readonly kind: 'update'; readonly input: LocalSettingsThemeUpdate }
+  | { readonly kind: 'replace'; readonly input: LocalSettingsThemeUpdate }
   | { readonly kind: 'delete'; readonly input: LocalSettingsThemeDelete };
 
 export interface MyThemesPage {
@@ -179,7 +179,7 @@ export function checkMyThemeWrite(
         ? { kind: 'write', write: { kind, input: parsed.data } }
         : { kind: 'invalid', issues: issuesOf(parsed.error.issues) };
     }
-    case 'update': {
+    case 'replace': {
       const parsed = LocalSettingsThemeUpdateSchema.safeParse({ ...body, themeId });
       return parsed.success
         ? { kind: 'write', write: { kind, input: parsed.data } }
@@ -288,7 +288,7 @@ export function createThisComputersSettings(options: {
             ? written(created.value, 201)
             : { kind: 'refused', refusal: created.refusal };
         }
-        case 'update': {
+        case 'replace': {
           const updated = await themes.update(write.input);
           return updated.ok
             ? written(updated.value, 200)

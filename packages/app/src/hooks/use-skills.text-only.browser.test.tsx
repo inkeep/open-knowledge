@@ -68,7 +68,7 @@ function brainServer() {
           );
         return Response.json({ skills: listed, truncated: false });
       }
-      if (operation === 'update' && body !== undefined) {
+      if (operation === 'replace' && body !== undefined) {
         listed = [...listed, entry(String(body.name))];
         return Response.json({
           warnings: [],
@@ -170,11 +170,12 @@ describe('Skills Studio data on the text-only runtime', () => {
     await act(async () => {
       await create?.('project', { name: 'notes', description: 'Take notes.' });
     });
-    expect(requests.find((r) => r.operation === 'update')).toEqual({
-      operation: 'update',
+    expect(requests.find((r) => r.operation === 'replace')).toEqual({
+      operation: 'replace',
       body: {
         scope: 'project',
         name: 'notes',
+        createOnly: true,
         frontmatter: { name: 'notes', description: 'Take notes.' },
         body: '',
       },

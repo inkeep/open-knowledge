@@ -131,7 +131,7 @@ type UnsentState = typeof UNREACHABLE | typeof SIGNED_OUT;
 type CloudAnswer = Extract<MySettingsChanged, { readonly kind: 'cloud-answer' }>;
 
 interface CloudRequest {
-  readonly method: 'GET' | 'PATCH' | 'POST' | 'DELETE';
+  readonly method: 'GET' | 'PATCH' | 'POST' | 'PUT' | 'DELETE';
   readonly path: string;
   readonly query?: Readonly<Record<string, string>>;
   readonly body?: unknown;
@@ -162,10 +162,10 @@ function cloudThemeRequest(write: MyThemeWrite): CloudRequest {
   switch (write.kind) {
     case 'create':
       return { method: 'POST', path: CLOUD_SAVED_THEMES_PATH, body: write.input };
-    case 'update': {
+    case 'replace': {
       const { themeId, ...body } = write.input;
       return {
-        method: 'PATCH',
+        method: 'PUT',
         path: `${CLOUD_SAVED_THEMES_PATH}/${encodeURIComponent(themeId)}`,
         body,
       };

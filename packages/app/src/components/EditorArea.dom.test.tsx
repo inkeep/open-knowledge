@@ -647,6 +647,7 @@ describe.each(['sqlite', 'cloud-in-electron'] as const)(
       expect(createdSkillInput).toEqual({
         route: 'PUT /v1/local/device/skills/blank-skill',
         body: {
+          createOnly: true,
           frontmatter: { name: 'blank-skill', description: 'Start writing.' },
           body: '',
         },

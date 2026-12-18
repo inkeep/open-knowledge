@@ -49,7 +49,7 @@ Run `openknowledge skills import --help` for import options.
 
 ## MCP
 
-Use the `skills` tool to list skills and edit their properties. Edit the body of `SKILL.md` with `exec`. See [Skills in cloud brains](./cloud-brains.mdx#agents-connected-over-mcp) for import, update and revert behavior.
+Use the `skills` tool to list skills, create or overwrite `SKILL.md` with `replace`, and edit properties or body text with `update`. See [Skills in cloud brains](./cloud-brains.mdx#agents-connected-over-mcp) for import, update and revert behavior.
 
 To import into a cloud brain, use Skills Studio or the local MCP connection. The hosted `/mcp` endpoint omits `import` and `reimport`. The cloud `/mcp` address and the local federated MCP connection do not offer the `skill_registry` tool; a local folder brain's own `/brain-mcp` endpoint registers `skill_registry`. A cloud brain's skills are also in the Cloud API: list, read, change and import them, and search skills.sh, with the operations under the Skills and Skill registry tags in the [API reference](https://app.openknowledge.com/v1/docs).
 

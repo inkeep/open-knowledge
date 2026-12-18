@@ -59,6 +59,13 @@ interface ListedOperation {
 }
 
 describe('local API OpenAPI snapshot', () => {
+  it('marks a conditional theme replacement idempotent even if a retry returns 412', async () => {
+    const document = await buildLocalApiDocument();
+    const theme = document.paths?.['/v1/local/me/settings/themes/{themeId}'];
+    expect(theme?.put?.['x-openknowledge']).toMatchObject({ idempotent: true });
+    expect(theme?.put?.responses).toHaveProperty('412');
+  });
+
   it('matches the committed document', async () => {
     expect(
       shareRepeatedComponents(await buildLocalApiDocument()),

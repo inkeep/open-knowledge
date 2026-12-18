@@ -1,4 +1,5 @@
 import type { SkillsListEntry } from '@inkeep/openknowledge-core';
+import { publicApiErrorEnvelope } from '@inkeep/openknowledge-server/public-api-handler';
 import * as actualLinguiMacro from '@lingui/react/macro';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -9,6 +10,7 @@ import { toast } from '@/lib/toast';
 import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
 import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
 import { PersonalSettingsTestProvider } from '@/test-utils/personal-settings.test-helper';
+import { renderedMessageText } from '@/test-utils/rendered-message.test-helper';
 
 vi.mock('@/lib/brain-api-fetch', async (importOriginal) => ({
   callDeviceSkills: (await importOriginal<typeof import('@/lib/brain-api-fetch')>())
@@ -239,7 +241,7 @@ describe('Skills dock on the text-only runtime', () => {
     const listing = globalThis.fetch;
     const saves: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === 'brain:update') {
+      if (String(input) === 'brain:replace') {
         saves.push(String(init?.body));
         return Response.json({ error: 'Disk is full' }, { status: 500 });
       }
@@ -273,7 +275,7 @@ describe('Skills dock on the text-only runtime', () => {
     const listing = globalThis.fetch;
     const saves: string[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === 'brain:update') {
+      if (String(input) === 'brain:replace') {
         saves.push(String(init?.body));
         return Response.json({
           warnings: [],
@@ -469,6 +471,38 @@ describe.each(['sqlite', 'cloud-in-electron', 'cloud-in-browser'] as const)(
       const asked = endpoint?.requests.map(({ method, url }) => `${method} ${url.pathname}`);
       expect(asked).toContain('GET /v1/local/device/skills');
       expect(asked).toContain('GET /v1/local/device/skills/detected');
+    });
+
+    test('New skill keeps the draft when another writer claimed the Global name after listing', async () => {
+      const writes: unknown[] = [];
+      endpoint?.answerLocal('device.skills.replace', async (request) => {
+        writes.push(await request.json());
+        const { body, status, headers } = publicApiErrorEnvelope(
+          'DOCUMENT_ALREADY_EXISTS',
+          'Taken',
+        );
+        return new Response(body, { status, headers });
+      });
+      const notices = vi.spyOn(toast, 'show');
+      onTestFinished(() => {
+        notices.mockRestore();
+        toast.clearAll();
+      });
+      await renderDock();
+      await waitFor(() => expect(tree?.paths).toContain('Global/notes/SKILL.md'));
+      opened.length = 0;
+      fireEvent.click(screen.getByRole('menuitem', { name: 'New skill' }));
+      fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'drafted' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+      await waitFor(() =>
+        expect(notices.mock.calls.map(([notice]) => renderedMessageText(notice.title))).toContain(
+          'A skill named drafted already exists here',
+        ),
+      );
+      expect(writes).toEqual([expect.objectContaining({ createOnly: true, body: '' })]);
+      expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe('drafted');
+      expect(opened).toEqual([]);
     });
 
     test('a global skill opens over HTTP', async () => {

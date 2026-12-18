@@ -970,11 +970,12 @@ describe('public API OpenAPI snapshot', () => {
     }
   });
 
-  it('declares the theme writes guarded by ifMatch as not idempotent', async () => {
+  it('marks a conditional theme replacement idempotent even if a retry returns 412', async () => {
     const document = await freshPublicApiDocument();
     const theme = document.paths?.['/v1/me/settings/themes/{themeId}'];
-    for (const operation of [theme?.patch, theme?.delete])
-      expect(operation?.['x-openknowledge']).toMatchObject({ idempotent: false });
+    expect(theme?.put?.['x-openknowledge']).toMatchObject({ idempotent: true });
+    expect(theme?.put?.responses).toHaveProperty('412');
+    expect(theme?.delete?.['x-openknowledge']).toMatchObject({ idempotent: false });
   });
 
   it('leaves files off the skill write replies, which never read content', async () => {
@@ -1043,6 +1044,9 @@ describe('public API OpenAPI snapshot', () => {
     );
     expect(body('/v1/brains/{brainId}', 'patch')).toEqual(
       namesOneOf(['name', 'alias', 'description']),
+    );
+    expect(body('/v1/brains/{brainId}/skills/{name}', 'patch')).toEqual(
+      namesOneOf(['frontmatter', 'body', 'listChanges']),
     );
     expect(
       body('/v1/brains/{brainId}/documents/{documentId}/content/frontmatter/patch', 'post'),

@@ -44,7 +44,7 @@ const TIME_RULES = [
 type TimeRule = (typeof TIME_RULES)[number];
 
 const COMPUTED_ON_EACH_READ = 'computed on each read, not stored records';
-const TIME_EXCEPTION_GROUPS: readonly string[] = ['local theme files', COMPUTED_ON_EACH_READ];
+const TIME_EXCEPTION_GROUPS: readonly string[] = [COMPUTED_ON_EACH_READ];
 const TIME_EXCEPTIONS_FILE = 'packages/core/src/public-api/api-patterns.time-exceptions.json';
 
 type TrackedExceptions = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
@@ -6374,7 +6374,7 @@ describe('the published /v1 documents', () => {
 
   const timeExceptions = timeExceptionDifferences(backlog, tracked);
 
-  it('track time exceptions only in the original groups, and only time rules', () => {
+  it('track time exceptions only for lists computed on each read, and only time rules', () => {
     expect(
       Object.keys(TRACKED_TIME_EXCEPTIONS).filter(
         (group) => !TIME_EXCEPTION_GROUPS.includes(group),
@@ -6391,7 +6391,7 @@ describe('the published /v1 documents', () => {
   it('list a time exception only for a tracked operation and rule', () => {
     expect(
       timeExceptions.untracked,
-      `${TIME_RULES.join(', ')} take no new exception: the API decisions page names times \`…At\`, sends them as RFC 3339 strings, and gives every list of stored records \`createdAt\`, and \`updatedAt\` where a record can change. Fix the field or the list instead of listing it in ${BACKLOG_FILE}. ${TIME_EXCEPTIONS_FILE} holds the exceptions that existed on 2026-12-06 for local themes and lists that are ${COMPUTED_ON_EACH_READ}, and is closed to new entries: do not add the pair there too.`,
+      `${TIME_RULES.join(', ')} take no new exception. The API decisions page names times \`…At\`, sends them as RFC 3339 strings, and gives every list of stored records \`createdAt\`, plus \`updatedAt\` for records with a PATCH endpoint. Fix the field or the list instead of listing it in ${BACKLOG_FILE}. ${TIME_EXCEPTIONS_FILE} holds only lists that are ${COMPUTED_ON_EACH_READ}.`,
     ).toEqual([]);
   });
 

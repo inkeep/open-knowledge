@@ -1,6 +1,5 @@
 import {
   AGENTS_SKILLS_ROOT,
-  FrontmatterValueSchema,
   publicTrashEntry,
   SkillInstallRequestSchema,
   SkillMoveRequestSchema,
@@ -8,7 +7,6 @@ import {
 } from '@inkeep/openknowledge-core';
 import { publicApiContract, replyWarnings } from '@inkeep/openknowledge-core/public-api';
 import { implement } from '@orpc/server';
-import { z } from 'zod';
 import type { RawWriterId } from '../agent-id.ts';
 import {
   BrainOperationError,
@@ -32,7 +30,7 @@ import {
   duplicateStudioSkill,
   importStudioSkill,
   installStudioSkill,
-  patchStudioSkillLists,
+  patchStudioSkill,
   putStudioSkill,
   reimportStudioSkill,
   renameStudioSkill,
@@ -54,7 +52,7 @@ import {
   type WriterContext,
 } from './operations.ts';
 import { skillNamePage } from './skill-list-page.ts';
-import { type BrainSkillRecord, skillRecords } from './skill-records.ts';
+import { type BrainSkillRecord, skillProperties, skillRecords } from './skill-records.ts';
 
 export interface BrainSkillsPublicApiOptions extends BrainFamilyOptions {
   readonly catalog?: SkillCatalog;
@@ -71,29 +69,6 @@ export interface BrainSkillsPublicApiOptions extends BrainFamilyOptions {
 const scope = 'project' as const;
 
 type StoreContext = WriterContext;
-
-const OtherFrontmatterSchema = z.record(z.string(), FrontmatterValueSchema);
-
-function skillFrontmatter(
-  name: string,
-  frontmatter: { readonly name?: string; readonly description: string } & Record<string, unknown>,
-) {
-  const { name: named, description, ...other } = frontmatter;
-  if (named !== undefined && named !== name)
-    throw operationProblem(
-      400,
-      'invalid-request',
-      `frontmatter.name is ${named} but the skill is ${name}; rename the skill with the rename operation instead.`,
-    );
-  const parsed = OtherFrontmatterSchema.safeParse(other);
-  if (!parsed.success)
-    throw operationProblem(
-      400,
-      'invalid-request',
-      'Frontmatter values must be strings, numbers, booleans, lists or maps.',
-    );
-  return { known: { name, description }, other: parsed.data };
-}
 
 const servedSkills = { brains: { skills: publicApiContract.brains.skills } };
 
@@ -299,7 +274,11 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
         replace: skillsApi.replace.handler(
           answeringCreatedOrExisting(({ input, errors, context, signal }) =>
             runOperation(errors, async () => {
-              const { known, other } = skillFrontmatter(input.name, input.frontmatter);
+              const {
+                name: _name,
+                description,
+                ...other
+              } = skillProperties(input.name, input.frontmatter);
               const skillStore = await store(context);
               const folder = await copyFor(input.folderId);
               const put = await putStudioSkill(
@@ -309,10 +288,11 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
                   ...SkillPutRequestSchema.parse({
                     scope,
                     name: input.name,
-                    frontmatter: known,
+                    frontmatter: { name: input.name, description },
                     body: input.body,
                     summary: input.summary,
                   }),
+                  createOnly: input.createOnly,
                   ...(requiresExistingTarget(signal) && { ifMissing: ifMatchFailed }),
                 },
                 other,
@@ -327,17 +307,24 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
             }),
           ),
         ),
-        update: skillsApi.update.handler(({ input, errors, context }) =>
+        update: skillsApi.update.handler(({ input, errors, context, signal }) =>
           runOperation(errors, async () => {
+            const frontmatter = skillProperties(input.name, input.frontmatter ?? {});
             const skillStore = await store(context);
             const folder = await copyFor(input.folderId);
-            await patchStudioSkillLists(skillStore, {
+            const updated = await patchStudioSkill(skillStore, {
               ...inCopy(folder),
               name: input.name,
+              frontmatter,
+              body: input.body,
               listChanges: input.listChanges,
               summary: input.summary,
+              ...(requiresExistingTarget(signal) && { ifMissing: ifMatchFailed }),
             });
-            return writtenSkill(input.name, folder);
+            return {
+              ...(await writtenSkill(input.name, folder)),
+              ...studioReplyWarnings(updated.warnings, updated.warningCodes, 'skill_body_too_long'),
+            };
           }),
         ),
         delete: skillsApi.delete.handler(({ input, errors, context, signal }) =>

@@ -76,9 +76,7 @@ export type ToolRow = OpNamingTool & {
 const SKILLS_FIND =
   "`list` returns each skill's name, description, SKILL.md `path` and, in `unservableReason`, why an agent cannot load it (`null` when it can), a page at a time in name order (pass `nextCursor` back as `cursor` for the next): when the user asks to use a usable one, read it with `exec` (`cat` on its `path`). A skill whose copies differ between AI tool folders lists the other copies in `forks`.";
 const SKILLS_UPDATE =
-  "`update` changes a skill's SKILL.md frontmatter and takes exactly one of `frontmatter` and `listChanges`. Write the body next with `exec` by appending (`cat >>`), or read the file first and then replace it.";
-const SKILLS_UPDATE_OP =
-  "Changes a skill's SKILL.md frontmatter. Send exactly one of `frontmatter` and `listChanges`: `frontmatter` sets whole properties and keeps the keys it leaves out, must always carry `description`, and creates the skill with an empty body when it does not exist yet; `listChanges` adds or removes single values in a list property such as `tags` without resending the list.";
+  '`update` edits an existing SKILL.md. Send at least one of `frontmatter` to set properties, `listChanges` to add or remove list entries, or `body` to change the Markdown. Naming a property in both `frontmatter` and `listChanges` rejects the whole edit. Omitted fields stay unchanged. Use `replace` with all `frontmatter` including `description` and a `body` to overwrite SKILL.md. Set `createOnly: true` when creating a skill to prevent overwriting an existing one.';
 const SKILLS_IMPORT =
   '`import` fetches a skill from skills.sh or GitHub into `.agents/skills`, by a skills.sh URL or GitHub `owner/repo`; to find one, use `skill_registry` when this connection lists it. Its `outcome` says whether the skill was created, replaced, linked to an identical copy or left unchanged.';
 const SKILLS_FROM_SOURCE =
@@ -86,7 +84,7 @@ const SKILLS_FROM_SOURCE =
 const SKILLS_REVERT =
   '`revert` puts a skill installed from a source back to its recorded version: it overwrites local edits to its files and deletes files added to the skill folder since, so run it when the user asks.';
 const SKILLS_AS_FILES =
-  "Edit a skill's body, rename or delete skills as files with `exec`. To give another agent a skill the brain already has, link it with `ln -s` through `exec`, such as `ln -s ../../.agents/skills/pdf .claude/skills/pdf`, instead of copying it: a copy drifts from the original.";
+  'Rename or delete skills as files with `exec`. To give another agent a skill the brain already has, link it with `ln -s` through `exec`, such as `ln -s ../../.agents/skills/pdf .claude/skills/pdf`, instead of copying it: a copy drifts from the original.';
 
 const SKILLS_DESCRIPTION = [
   "OpenKnowledge brain skills: find this brain's skills, change their properties, import new ones and update imported ones from their source.",
@@ -300,7 +298,6 @@ export const TOOL_TABLE = [
       advice: SKILLS_STUDIO_ADVICE,
     },
     hints: { openWorldHint: true },
-    joinedOps: { update: SKILLS_UPDATE_OP },
     thisMacOnlyOutputFields: ['plugin'],
     projectHost: {},
   },

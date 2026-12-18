@@ -52,6 +52,7 @@ import {
   importStudioSkill,
   importStudioSkillsBulk,
   installStudioSkill,
+  patchStudioSkill,
   putStudioSkill,
   putStudioSkillFile,
   recordMoveBaseline,
@@ -109,7 +110,9 @@ function recordingDocuments(
     },
     patchFrontmatter: async (path, patch) => {
       await step(`patch ${path} ${JSON.stringify(patch)}`);
-      return !unreadable.has(path);
+      return unreadable.has(path)
+        ? operationProblem(400, 'invalid-frontmatter-patch', 'Unreadable frontmatter.').problem
+        : undefined;
     },
     replaceMarkdown: (path, markdown) => step(`markdown ${path} ${JSON.stringify(markdown)}`),
   };
@@ -1738,8 +1741,7 @@ test('an edit of a SKILL.md whose frontmatter cannot be read rewrites the whole 
 
 test('an edit that omits body patches the frontmatter and keeps the current body', async () => {
   const { store, steps } = documentRig(undefined, 'open');
-  await putStudioSkill(store, {
-    scope: 'project',
+  await patchStudioSkill(store, {
     name: 'pdf',
     frontmatter: { name: 'pdf', description: 'Sharper.' },
   });
@@ -1750,14 +1752,14 @@ test('an edit that omits body patches the frontmatter and keeps the current body
 
 test('an edit that omits body on a SKILL.md whose frontmatter cannot be read is refused', async () => {
   const { store, steps } = documentRig(undefined, 'open', new Set(['.agents/skills/pdf/SKILL.md']));
-  const error = await putStudioSkill(store, {
-    scope: 'project',
+  const error = await patchStudioSkill(store, {
     name: 'pdf',
     frontmatter: { name: 'pdf', description: 'PDF.' },
   }).catch((caught: unknown) => caught);
   expect((error as BrainOperationError).problem).toMatchObject({
     status: 400,
-    type: 'urn:openknowledge:error:invalid-request',
+    type: 'urn:openknowledge:error:frontmatter-malformed',
+    title: expect.stringMatching(/frontmatter.*brains_skills_replace/),
   });
   expect(steps).toEqual(['patch .agents/skills/pdf/SKILL.md {"name":"pdf","description":"PDF."}']);
 });
@@ -1810,10 +1812,10 @@ test('an edit with a body is one write that keeps the other frontmatter keys and
   const { store, steps } = documentRig();
   const current = '---\nname: pdf\ndescription: PDF.\nlicense: MIT\n---\n# Old\n';
   const summaries: string[] = [];
-  await putStudioSkill(
+  await patchStudioSkill(
     {
       ...store,
-      catalog: { ...store.catalog, readServedSkillFile: async () => ({ text: current }) as never },
+      readStoredHead: async () => ({ ok: true, content: current }),
       documents: {
         ...store.documents,
         replaceMarkdown: async (path, markdown, summary) => {
@@ -1823,13 +1825,11 @@ test('an edit with a body is one write that keeps the other frontmatter keys and
       },
     },
     {
-      scope: 'project',
       name: 'pdf',
       body: '# New\n',
-      frontmatter: { name: 'pdf', description: 'Sharper.' },
+      frontmatter: { description: 'Sharper.', 'allowed-tools': 'Read' },
       summary: 'Tighten the PDF skill',
     },
-    { 'allowed-tools': 'Read' },
   );
   expect(steps).toEqual([
     `markdown .agents/skills/pdf/SKILL.md ${JSON.stringify('---\nname: pdf\ndescription: Sharper.\nlicense: MIT\nallowed-tools: Read\n---\n# New\n')}`,
@@ -3180,9 +3180,14 @@ async function sourceImportRig(
       runs.push({ command, summary });
       await hooks.beforeRun?.(command);
       await refresh();
-      for (const folder of preconditions?.expectedFolders ?? [])
-        if (paths.some((path) => path.startsWith(`${folder.path}/`)))
+      for (const folder of preconditions?.expectedFolders ?? []) {
+        const files = paths
+          .filter((path) => path.startsWith(`${folder.path}/`))
+          .map((path) => path.slice(folder.path.length + 1))
+          .sort();
+        if (JSON.stringify(files) !== JSON.stringify(folder.files))
           throw new StaleStagedWriteError();
+      }
       if (hooks.failRun?.(command)) throw new Error('the store stopped');
       const run = await bash.exec(command);
       await refresh();
@@ -3194,6 +3199,54 @@ async function sourceImportRig(
   const read = (path: string) => fs.readFile(`/${path}`);
   return { store, read, runs, acquired, updates, updateSources, fs, refresh };
 }
+
+describe('create-only brain skills', () => {
+  const create = (store: StudioSkillStore) =>
+    putStudioSkill(store, {
+      scope: 'project',
+      name: 'writer',
+      createOnly: true,
+      frontmatter: { name: 'writer', description: 'Writes.' },
+      body: '# Writer\n',
+    });
+
+  test('adds the manifest beside existing companion files', async () => {
+    const rig = await sourceImportRig([]);
+    await rig.fs.mkdir('/.agents/skills/writer/references', { recursive: true });
+    await rig.fs.writeFile('/.agents/skills/writer/references/guide.md', 'Guide.');
+    await rig.refresh();
+    await expect(create(rig.store)).resolves.toMatchObject({ created: true });
+    expect(await rig.read('.agents/skills/writer/SKILL.md')).toContain('# Writer');
+    expect(await rig.read('.agents/skills/writer/references/guide.md')).toBe('Guide.');
+  });
+
+  test('refuses a name taken in another skill root before commit', async () => {
+    const rig = await sourceImportRig([], {
+      beforeRun: async () => {
+        await rig.fs.mkdir('/.claude/skills/writer', { recursive: true });
+        await rig.fs.writeFile('/.claude/skills/writer/SKILL.md', sourceSkill('writer').skillMd);
+      },
+    });
+    await expect(create(rig.store)).rejects.toMatchObject({
+      problem: { status: 409, type: 'urn:openknowledge:error:document-already-exists' },
+    });
+    expect(await rig.fs.readdir('/.agents/skills')).toEqual([]);
+    expect(await rig.read('.claude/skills/writer/SKILL.md')).toBe(sourceSkill('writer').skillMd);
+  });
+
+  test('a companion arriving before commit leaves the name free to retry', async () => {
+    const rig = await sourceImportRig([], {
+      beforeRun: async () => {
+        await rig.fs.mkdir('/.agents/skills/writer', { recursive: true });
+        await rig.fs.writeFile('/.agents/skills/writer/guide.md', 'Guide.');
+      },
+    });
+    await expect(create(rig.store)).rejects.toMatchObject({
+      problem: { status: 409, type: 'urn:openknowledge:error:concurrent-operation' },
+    });
+    await expect(create(rig.store)).resolves.toMatchObject({ created: true });
+  });
+});
 
 test('a brain source import refuses a taken name, writes nothing, and only a replace overwrites in place', async () => {
   const { store, read, runs, fs } = await sourceImportRig([sourceSkill('writer')]);

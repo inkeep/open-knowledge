@@ -5,19 +5,26 @@ import { memoryStore } from '../bash/crdt-fs.test-helper.ts';
 import type { ExecCallOutcome } from '../bash/exec-call.ts';
 import { refusalOf } from '../bash/refusals.ts';
 import type { BrainApplication } from '../brain-application.ts';
-import { type BrainEditingDependencies, editBrainDocument } from '../brain-editing.ts';
 import {
+  type BrainEditingDependencies,
+  editBrainDocument,
+  StaleEtagError,
+} from '../brain-editing.ts';
+import {
+  BrainOperationError,
   CommittedChangeError,
   operationProblem,
   payloadTooLarge,
 } from '../brain-operation-error.ts';
+import { ConcurrentOverwriteRefusedError } from '../concurrent-overwrite-refused-error.ts';
 import type { ServedSkill } from '../skills-served/catalog.ts';
 import { createSkillCatalog, type SkillCatalog } from '../skills-served/catalog.ts';
 import { skillLinkRefusal, skillStoreRefusal } from '../skills-served/skill-store-refusals.ts';
 import { storedSkillProvenanceHost } from '../skills-served/stored-skill-provenance.ts';
 import { type LocalSkillHost, studioSkillStores } from '../skills-served/studio-store.ts';
 import type { BrainCapacityReader } from '../storage/brain-capacity.ts';
-import { AgentWriteRefusedError } from '../storage/providers.ts';
+import { AgentWriteRefusedError, StaleStagedWriteError } from '../storage/providers.ts';
+import { documentEtag } from '../version-hash.ts';
 import { type BrainSkillsPublicApiOptions, createBrainSkillsPublicApi } from './skills.ts';
 
 const pathIds = {
@@ -111,9 +118,11 @@ function skillWriteApi(
     ok: true,
     ...(trashEntry && { trashEntryId: trashEntry.id, trashEntry }),
   }));
-  const readFile = vi.fn<SkillCatalog['readServedSkillFile']>(async () => undefined);
+  const files = memoryStore(FORKED_FILES);
+  const readStoredHead = vi.fn(files.ledger.readStoredHead);
   const beforeWrite = vi.fn();
   const docRegistry = {
+    idForPath: (path: string) => path,
     catalogSnapshot: () => [],
     folderGraph: () => [],
     listSymlinks: vi.fn<() => { path: string; target: string }[]>(() => []),
@@ -128,7 +137,7 @@ function skillWriteApi(
       listServedSkillsWithRevision: async () => ({ skills: served, revision: undefined }),
       revision: async () => undefined,
       readServedSkill: async () => undefined,
-      readServedSkillFile: readFile,
+      readServedSkillFile: createSkillCatalog(files).readServedSkillFile,
     },
     docRegistry,
     deleteDocuments,
@@ -140,7 +149,7 @@ function skillWriteApi(
       beforeWrite();
       return write();
     },
-    readStoredHead: vi.fn(),
+    readStoredHead,
   });
   const { skills } = createBrainSkillsPublicApi({
     namespace: pathIds,
@@ -159,7 +168,7 @@ function skillWriteApi(
     runSkillCommand,
     editDocument,
     deleteDocuments,
-    readFile,
+    readStoredHead,
     beforeWrite,
     docRegistry,
   };
@@ -176,7 +185,7 @@ test.each(['PUT', 'DELETE'])(
           method,
           headers: { 'If-Match': '*', 'content-type': 'application/json' },
           ...(method === 'PUT' && {
-            body: JSON.stringify({ frontmatter: { description: 'Writes.' } }),
+            body: JSON.stringify({ frontmatter: { description: 'Writes.' }, body: '' }),
           }),
         },
       ),
@@ -187,9 +196,10 @@ test.each(['PUT', 'DELETE'])(
 );
 
 test('If-Match: * cannot recreate a listed skill that disappeared before the queued write', async () => {
-  const { skills, editDocument, readFile, beforeWrite } = skillWriteApi([writer]);
-  readFile.mockImplementation(createSkillCatalog(memoryStore(FORKED_FILES)).readServedSkillFile);
-  beforeWrite.mockImplementationOnce(() => readFile.mockResolvedValue(undefined));
+  const { skills, editDocument, readStoredHead, beforeWrite } = skillWriteApi([writer]);
+  beforeWrite.mockImplementationOnce(() =>
+    readStoredHead.mockResolvedValue({ ok: false, reason: 'not-found' }),
+  );
   const response = await skills(
     new Request('https://project.example/v1/brains/local/skills/writer', {
       method: 'PUT',
@@ -201,11 +211,14 @@ test('If-Match: * cannot recreate a listed skill that disappeared before the que
   expect(editDocument).not.toHaveBeenCalled();
 });
 
-test.each([{ body: '# Replacement' }, {}])(
-  'a conditional skill PUT with %j refuses creation when the editor finds the document gone',
-  async (content) => {
-    const { skills, editDocument, readFile } = skillWriteApi([writer]);
-    readFile.mockImplementation(createSkillCatalog(memoryStore(FORKED_FILES)).readServedSkillFile);
+test.each([
+  ['PUT', { body: '# Replacement' }],
+  ['PATCH', {}],
+  ['PATCH', { body: '# Edit' }],
+] as const)(
+  'a conditional skill %s with %j refuses creation when the editor finds the document gone',
+  async (method, content) => {
+    const { skills, editDocument } = skillWriteApi([writer]);
     const createDocument = vi.fn();
     const kernel = {
       docRegistry: { resolveDocSpelling: () => undefined },
@@ -216,7 +229,7 @@ test.each([{ body: '# Replacement' }, {}])(
     editDocument.mockImplementation((request) => editBrainDocument(kernel, request));
     const response = await skills(
       new Request('https://project.example/v1/brains/local/skills/writer', {
-        method: 'PUT',
+        method,
         headers: { 'If-Match': '*', 'content-type': 'application/json' },
         body: JSON.stringify({ frontmatter: { description: 'Writes.' }, ...content }),
       }),
@@ -226,6 +239,123 @@ test.each([{ body: '# Replacement' }, {}])(
     expect(response?.status).toBe(412);
   },
 );
+
+test('a PUT identifies a reserved property before writing the replacement', async () => {
+  const { skills, editDocument } = skillWriteApi([writer]);
+  const response = await call(skills, 'PUT', 'skills/writer', {
+    frontmatter: { description: 'Writes.', frontmatter: 'reserved' },
+    body: '',
+  });
+  expect(response?.status).toBe(400);
+  expect(await response?.json()).toMatchObject({
+    code: 'FRONTMATTER_MALFORMED',
+    message: expect.stringContaining("'frontmatter' is reserved"),
+  });
+  expect(editDocument).not.toHaveBeenCalled();
+});
+
+test.each([{ frontmatter: { tags: ['new'] } }, { listChanges: { tags: { add: ['new'] } } }])(
+  'a property PATCH with %j preserves the field error and explains how to replace the skill',
+  async (patch) => {
+    const { skills, editDocument } = skillWriteApi([writer]);
+    editDocument.mockRejectedValueOnce(
+      new BrainOperationError({
+        status: 400,
+        type: 'urn:openknowledge:error:invalid-frontmatter-patch',
+        title: 'Frontmatter patch rejected.',
+        options: { extensions: { fieldErrors: { tags: 'Duplicate key' } } },
+      }),
+    );
+    const response = await call(skills, 'PATCH', 'skills/writer', patch);
+    expect(response?.status).toBe(400);
+    expect(await response?.json()).toMatchObject({
+      code: 'FRONTMATTER_MALFORMED',
+      message: expect.stringMatching(/brains_skills_replace.*tags: Duplicate key/),
+    });
+    expect(editDocument).toHaveBeenCalledOnce();
+  },
+);
+
+test('a body PATCH reports malformed frontmatter without overwriting the skill', async () => {
+  const { skills, editDocument, readStoredHead } = skillWriteApi([writer]);
+  readStoredHead.mockResolvedValue({
+    ok: true,
+    content: '---\nname: [unclosed\n---\nOriginal.\n',
+  });
+  const response = await call(skills, 'PATCH', 'skills/writer', {
+    body: '# Edited',
+  });
+  expect(response?.status).toBe(400);
+  expect(await response?.json()).toMatchObject({
+    code: 'FRONTMATTER_MALFORMED',
+    message: expect.stringMatching(/does not parse.*brains_skills_replace.*parse_failed/),
+  });
+  expect(editDocument).not.toHaveBeenCalled();
+});
+
+test('a body PATCH reports a concurrent overwrite refusal without retrying the write', async () => {
+  const { skills, editDocument } = skillWriteApi([writer]);
+  editDocument.mockRejectedValueOnce(
+    new ConcurrentOverwriteRefusedError('.agents/skills/writer/SKILL.md'),
+  );
+  const response = await call(skills, 'PATCH', 'skills/writer', { body: '# Edited' });
+  expect(response?.status).toBe(409);
+  expect(await response?.json()).toMatchObject({
+    code: 'CONCURRENT_OVERWRITE_REFUSED',
+    message: expect.not.stringMatching(/append|prepend/),
+  });
+  expect(editDocument).toHaveBeenCalledOnce();
+});
+
+test('a body PATCH refuses to overwrite properties that changed after the read', async () => {
+  const { skills, editDocument } = skillWriteApi([writer]);
+  const path = '.agents/skills/writer/SKILL.md';
+  editDocument.mockRejectedValueOnce(new StaleEtagError('"changed"'));
+  const response = await call(skills, 'PATCH', 'skills/writer', { body: '# Edited' });
+  expect(editDocument).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ ifMatch: documentEtag(path, FORKED_FILES[path]) }),
+  );
+  expect(response?.status).toBe(409);
+  expect(await response?.json()).toMatchObject({
+    code: 'CONCURRENT_OVERWRITE_REFUSED',
+    message: expect.not.stringMatching(/append|prepend/),
+    data: { file: path },
+  });
+});
+
+test('a create-only PUT cannot replace an existing skill', async () => {
+  const { skills, editDocument, runSkillCommand } = skillWriteApi([writer]);
+  const response = await call(skills, 'PUT', 'skills/writer', {
+    createOnly: true,
+    frontmatter: { description: 'New writer.' },
+    body: '',
+  });
+  expect(response?.status).toBe(409);
+  expect(await response?.json()).toMatchObject({ code: 'DOCUMENT_ALREADY_EXISTS' });
+  expect(editDocument).not.toHaveBeenCalled();
+  expect(runSkillCommand).not.toHaveBeenCalled();
+});
+
+test('a create-only PUT refuses a skill that appeared before the commit', async () => {
+  const served: ServedSkill[] = [];
+  const { skills, runSkillCommand } = skillWriteApi(served);
+  runSkillCommand.mockImplementationOnce(async () => {
+    served.push(writer);
+    throw new StaleStagedWriteError();
+  });
+  const response = await call(skills, 'PUT', 'skills/writer', {
+    createOnly: true,
+    frontmatter: { description: 'New writer.' },
+    body: '',
+  });
+  expect(runSkillCommand).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      expectedFolders: expect.arrayContaining([{ path: writer.path, files: [] }]),
+    }),
+  );
+  expect(response?.status).toBe(409);
+  expect(await response?.json()).toMatchObject({ code: 'DOCUMENT_ALREADY_EXISTS' });
+});
 
 test('a conditional skill DELETE leaves links alone if another writer removed the manifest', async () => {
   const { skills, deleteDocuments, docRegistry } = skillWriteApi([writer]);
@@ -1092,9 +1222,10 @@ describe('skill contract over /v1', () => {
     expect((await call(api.skills, 'GET', 'skills'))?.status).toBe(200);
   });
 
-  test('a write whose frontmatter names another skill is refused', async () => {
-    const response = await call(readOnlyApi().skills, 'PUT', 'skills/writer', {
+  test.each(['PUT', 'PATCH'])('%s refuses frontmatter naming another skill', async (method) => {
+    const response = await call(readOnlyApi().skills, method, 'skills/writer', {
       frontmatter: { name: 'other', description: 'Writes.' },
+      body: '',
     });
     expect(response?.status).toBe(400);
   });
@@ -1146,7 +1277,7 @@ describe('a skill write the page size limit refuses', () => {
 
   test.each([
     ['PUT', { frontmatter: { name: 'writer', description: 'Writes.' }, body: '# Writer\n' }],
-    ['PUT', { frontmatter: { name: 'writer', description: 'Writes more.' } }],
+    ['PATCH', { frontmatter: { name: 'writer', description: 'Writes more.' } }],
     ['PATCH', { listChanges: { tags: { add: ['docs'] } } }],
   ])('%s %j answers 413 with the measured bytes and no change', async (method, body) => {
     const { skills, editDocument } = sizeRefusingApi();
@@ -1175,10 +1306,11 @@ function twoCopyRig({ forked = false } = {}) {
   const deleted: string[] = [];
   const edited: string[] = [];
   const commands: string[] = [];
+  const editDocument = vi.fn(async ({ documentPath }: { documentPath: string }) => {
+    edited.push(documentPath);
+  });
   const application = {
-    editDocument: async ({ documentPath }: { documentPath: string }) => {
-      edited.push(documentPath);
-    },
+    editDocument,
     skills: {
       listServedSkills: async (query?: { readonly name?: string }) =>
         served.filter((skill) => query?.name === undefined || skill.name === query.name),
@@ -1195,7 +1327,11 @@ function twoCopyRig({ forked = false } = {}) {
       }),
       readServedSkillFile: async () => undefined,
     },
-    docRegistry: { catalogSnapshot: () => [], folderGraph: () => [] },
+    docRegistry: {
+      catalogSnapshot: () => [],
+      folderGraph: () => [],
+      idForPath: (path: string) => path,
+    },
     deleteDocuments: async ({ path, expectedId }: { path: string; expectedId?: string }) => {
       if (folders.get(path) !== expectedId) return { ok: false, reason: 'not-found' };
       deleted.push(path);
@@ -1228,7 +1364,14 @@ function twoCopyRig({ forked = false } = {}) {
       ];
       return { kind: 'ran', run: { exitCode: 0 } } as ExecCallOutcome;
     },
-    readStoredHead: async () => ({ ok: false, reason: 'not-found' }),
+    readStoredHead: memoryStore(
+      forked
+        ? FORKED_FILES
+        : {
+            '.agents/skills/writer/SKILL.md': FORKED_FILES['.agents/skills/writer/SKILL.md'],
+            '.claude/skills/writer/SKILL.md': FORKED_FILES['.agents/skills/writer/SKILL.md'],
+          },
+    ).ledger.readStoredHead,
     skillProvenance: storedSkillProvenanceHost({
       records: {
         read: async () => ({
@@ -1262,7 +1405,7 @@ function twoCopyRig({ forked = false } = {}) {
       principal: { id: 'person', source: 'test' },
     }),
   });
-  return { skills, deleted, edited, commands };
+  return { skills, deleted, edited, commands, editDocument };
 }
 
 describe('skill reads by folder ID', () => {
@@ -1270,7 +1413,7 @@ describe('skill reads by folder ID', () => {
     const { skills, commands, edited } = twoCopyRig({ forked: true });
     expect(await answered(skills, 'skills/writer/upstream?folderId=fold-claude')).toMatchObject({
       updateAvailable: true,
-      localBody: 'From .claude/skills/writer.\n',
+      localBody: '# Fork\n',
       upstreamBody: 'New.\n',
     });
     expect(commands).toEqual([]);
@@ -1297,10 +1440,50 @@ describe('skill reads by folder ID', () => {
 describe('skill edits by folder ID', () => {
   const tags = { listChanges: { tags: { add: ['docs'] } } };
 
+  test.each(['PATCH', 'PUT'])(
+    'a conditional %s edits just the selected copy while the copies match',
+    async (method) => {
+      const { skills, edited } = twoCopyRig();
+      const response = await skills(
+        new Request('https://project.example/v1/brains/local/skills/writer', {
+          method,
+          headers: { 'If-Match': '*', 'content-type': 'application/json' },
+          body: JSON.stringify({
+            folderId: 'fold-claude',
+            ...(method === 'PUT' && { frontmatter: { description: 'Writes.' } }),
+            body: '# Edited',
+          }),
+        }),
+      );
+      expect(response?.status).toBe(200);
+      expect(await response?.json()).toMatchObject({ path: '.claude/skills/writer/SKILL.md' });
+      expect(edited).toEqual(['.claude/skills/writer/SKILL.md']);
+    },
+  );
+
   test('a patch by name alone edits the copy the server prefers while the copies differ', async () => {
     const { skills, edited } = twoCopyRig({ forked: true });
     expect((await call(skills, 'PATCH', 'skills/writer', tags))?.status).toBe(200);
     expect(edited).toEqual(['.agents/skills/writer/SKILL.md']);
+  });
+
+  test('a body patch keeps the selected copy’s properties when the copies differ', async () => {
+    const { skills, editDocument } = twoCopyRig({ forked: true });
+    const response = await call(skills, 'PATCH', 'skills/writer', {
+      folderId: 'fold-claude',
+      body: '# Edited',
+    });
+    expect(response?.status).toBe(200);
+    expect(editDocument).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        documentPath: '.claude/skills/writer/SKILL.md',
+        body: {
+          markdown:
+            '---\nname: writer\ndescription: Writes, the Claude way.\nlicense: MIT\n---\n# Edited',
+          position: 'replace',
+        },
+      }),
+    );
   });
 
   test('a patch that names the copy the server does not prefer edits only that copy', async () => {
