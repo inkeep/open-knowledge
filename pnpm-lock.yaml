@@ -162,7 +162,7 @@ patchedDependencies:
   cmdk@1.1.1: b06bc76a3813cc8142d7f75f85020a8ebff65a0ee84fac816da25986da6aa2a1
   electron-updater@6.8.4: 7d749ab1443aad770e1f679e2a81544c9a25e5e8ddad8bfcc0e60417088a4289
   force-graph@1.51.4: 34bcd3665678eb2fa97282609722c2fb064d862482345935513a5b5fd5385240
-  micromark@4.0.2: c57da09f2cd23d9e1565c8eca14e1e89cce010131c713dea552edb7a206ca849
+  micromark@4.0.2: 152aa25d3e7ce5f188fe592593e9e8cb202b7d5538861abdb2bf43e72550caf3
   next-validate-link@1.6.6: 74039de54759626e6366f9125eee767e987d242eaeb5a2ed9a14d71f3372368a
   node-liblzma@2.2.0: a27a622da94585da501345b6f56485a222878c2ac441c9facff6778d75559cc0
   pdfjs-dist@6.2.108: dddd36346ef1a550f425f370705b493e2ba196388f28ac9ac0af4ea26704449c
@@ -1248,7 +1248,7 @@ importers:
         version: 13.2.1
       micromark:
         specifier: 4.0.2
-        version: 4.0.2(patch_hash=c57da09f2cd23d9e1565c8eca14e1e89cce010131c713dea552edb7a206ca849)(supports-color@7.2.0)
+        version: 4.0.2(patch_hash=152aa25d3e7ce5f188fe592593e9e8cb202b7d5538861abdb2bf43e72550caf3)(supports-color@7.2.0)
       micromark-util-symbol:
         specifier: ^2.0.1
         version: 2.0.1
@@ -29341,7 +29341,7 @@ snapshots:
       decode-named-character-reference: 1.3.0
       devlop: 1.1.0
       mdast-util-to-string: 4.0.0
-      micromark: 4.0.2(patch_hash=c57da09f2cd23d9e1565c8eca14e1e89cce010131c713dea552edb7a206ca849)(supports-color@10.2.2)
+      micromark: 4.0.2(patch_hash=152aa25d3e7ce5f188fe592593e9e8cb202b7d5538861abdb2bf43e72550caf3)(supports-color@10.2.2)
       micromark-util-decode-numeric-character-reference: 2.0.2
       micromark-util-decode-string: 2.0.1
       micromark-util-normalize-identifier: 2.0.1
@@ -29358,7 +29358,7 @@ snapshots:
       decode-named-character-reference: 1.3.0
       devlop: 1.1.0
       mdast-util-to-string: 4.0.0
-      micromark: 4.0.2(patch_hash=c57da09f2cd23d9e1565c8eca14e1e89cce010131c713dea552edb7a206ca849)(supports-color@7.2.0)
+      micromark: 4.0.2(patch_hash=152aa25d3e7ce5f188fe592593e9e8cb202b7d5538861abdb2bf43e72550caf3)(supports-color@7.2.0)
       micromark-util-decode-numeric-character-reference: 2.0.2
       micromark-util-decode-string: 2.0.1
       micromark-util-normalize-identifier: 2.0.1
@@ -29845,7 +29845,7 @@ snapshots:
 
   micromark-util-types@2.0.2: {}
 
-  micromark@4.0.2(patch_hash=c57da09f2cd23d9e1565c8eca14e1e89cce010131c713dea552edb7a206ca849)(supports-color@10.2.2):
+  micromark@4.0.2(patch_hash=152aa25d3e7ce5f188fe592593e9e8cb202b7d5538861abdb2bf43e72550caf3)(supports-color@10.2.2):
     dependencies:
       '@types/debug': 4.1.13
       debug: 4.4.3(supports-color@10.2.2)
@@ -29867,7 +29867,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  micromark@4.0.2(patch_hash=c57da09f2cd23d9e1565c8eca14e1e89cce010131c713dea552edb7a206ca849)(supports-color@7.2.0):
+  micromark@4.0.2(patch_hash=152aa25d3e7ce5f188fe592593e9e8cb202b7d5538861abdb2bf43e72550caf3)(supports-color@7.2.0):
     dependencies:
       '@types/debug': 4.1.13
       debug: 4.4.3(supports-color@7.2.0)

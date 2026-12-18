@@ -103,3 +103,130 @@ index b9383cb721b95c68bd0e684da6cbf441ed82b8eb..a1b685def49d53cf987ab3f5fea15812
      return extraResolver ? extraResolver(events, context) : events;
    }
  }
+diff --git a/dev/lib/create-tokenizer.js b/dev/lib/create-tokenizer.js
+index abd242f2cdd975ab0081394299b3e9194384ce8e..2c648d9267ca9ca4140f56cb219c1bb302e12182 100644
+--- a/dev/lib/create-tokenizer.js
++++ b/dev/lib/create-tokenizer.js
+@@ -76,5 +76,5 @@
+   /** @type {Record<string, number>} */
+-  const columnStart = {}
++  let columnStart = {}
+   /** @type {Array<Construct>} */
+-  const resolveAllConstructs = []
++  let resolveAllConstructs = []
+   /** @type {Array<Chunk>} */
+@@ -91,3 +91,3 @@
+    */
+-  const effects = {
++  let effects = {
+     attempt: constructFactory(onsuccessfulconstruct),
+@@ -153,4 +153,25 @@
+     context.events = resolveAll(resolveAllConstructs, context.events, context)
+-
+-    return context.events
++    const frozen = makeFrozenContext(chunks, parser)
++    const evs = context.events
++
++    for (let i = 0; i < evs.length; i++) {
++      if (evs[i][2] === context) evs[i][2] = frozen
++    }
++
++    context.sliceStream = frozen.sliceStream
++    context.sliceSerialize = frozen.sliceSerialize
++    context.write = undefined
++    context.defineSkip = undefined
++    context.now = undefined
++    context.containerState = undefined
++    context.currentConstruct = undefined
++    state = undefined
++    effects = undefined
++    stack = undefined
++    columnStart = undefined
++    resolveAllConstructs = undefined
++    point = undefined
++    chunks = undefined
++
++    return evs
+   }
+@@ -599,5 +620,17 @@
+   }
+ }
+-
++
++function makeFrozenContext(frozenChunks, parser) {
++  return {parser, sliceStream, sliceSerialize}
++
++  function sliceStream(token) {
++    return sliceChunks(frozenChunks, token)
++  }
++
++  function sliceSerialize(token, expandTabs) {
++    return serializeChunks(sliceStream(token), expandTabs)
++  }
++}
++
+ /**
+  * Get the chunks from a slice of chunks in the range of a token.
+diff --git a/lib/create-tokenizer.js b/lib/create-tokenizer.js
+index 50aded8a5da95a3a2dad07427ba60b8ffcf836f1..8b307997ad67bd4aa7145a6e8bd0d98b18e0864f 100644
+--- a/lib/create-tokenizer.js
++++ b/lib/create-tokenizer.js
+@@ -70,5 +70,5 @@
+   /** @type {Record<string, number>} */
+-  const columnStart = {};
++  let columnStart = {};
+   /** @type {Array<Construct>} */
+-  const resolveAllConstructs = [];
++  let resolveAllConstructs = [];
+   /** @type {Array<Chunk>} */
+@@ -85,3 +85,3 @@
+    */
+-  const effects = {
++  let effects = {
+     attempt: constructFactory(onsuccessfulconstruct),
+@@ -145,3 +145,25 @@
+     context.events = resolveAll(resolveAllConstructs, context.events, context);
+-    return context.events;
++    const frozen = makeFrozenContext(chunks, parser);
++    const evs = context.events;
++
++    for (let i = 0; i < evs.length; i++) {
++      if (evs[i][2] === context) evs[i][2] = frozen;
++    }
++
++    context.sliceStream = frozen.sliceStream;
++    context.sliceSerialize = frozen.sliceSerialize;
++    context.write = undefined;
++    context.defineSkip = undefined;
++    context.now = undefined;
++    context.containerState = undefined;
++    context.currentConstruct = undefined;
++    state = undefined;
++    effects = undefined;
++    stack = undefined;
++    columnStart = undefined;
++    resolveAllConstructs = undefined;
++    point = undefined;
++    chunks = undefined;
++
++    return evs;
+   }
+@@ -510,5 +532,17 @@
+   }
+ }
+-
++
++function makeFrozenContext(frozenChunks, parser) {
++  return { parser, sliceStream, sliceSerialize };
++
++  function sliceStream(token) {
++    return sliceChunks(frozenChunks, token);
++  }
++
++  function sliceSerialize(token, expandTabs) {
++    return serializeChunks(sliceStream(token), expandTabs);
++  }
++}
++
+ /**
+  * Get the chunks from a slice of chunks in the range of a token.
