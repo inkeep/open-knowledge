@@ -2249,7 +2249,7 @@ describe('ThreadView steer now', () => {
 
   test('mid-turn with a draft, Steer now sends the correction and clears the composer', async () => {
     model = makeModel({ turnActive: true });
-    render(<ThreadView info={makeInfo({ status: 'running' })} />);
+    render(<ThreadView info={makeInfo({ status: 'running', steerMode: 'into-turn' })} />);
 
     expect(screen.queryByTestId('agent-thread-steer')).toBeNull();
 
@@ -2441,16 +2441,6 @@ describe('ThreadView queued-message holds', () => {
 
     expect(screen.queryByTestId('agent-thread-queued-send-now')).toBeNull();
     expect(screen.getByTestId('agent-thread-queued-release')).toBeTruthy();
-  });
-
-  test('Send now says what it costs before it is pressed', async () => {
-    const user = userEvent.setup();
-    model = makeModel({ turnActive: true });
-    render(<ThreadView info={oneQueued()} />);
-
-    await user.hover(screen.getByTestId('agent-thread-queued-send-now'));
-    const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip.textContent).toContain('Stops the current run and sends this instead');
   });
 
   test('an edit that lost its race says so instead of vanishing', async () => {
@@ -6312,4 +6302,75 @@ test.each([true, false])('attachment drop guidance matches Desktop=%s acceptance
   expect(guidance).toContain('Drop a file to attach');
   if (desktop) expect(guidance).not.toContain('non-image files must be in the workspace');
   else expect(guidance).toContain('non-image files must be in the workspace');
+});
+
+describe('ThreadView steer labels follow the agent', () => {
+  const steerInfo = (steerMode?: ThreadInfo['steerMode']) =>
+    makeInfo({
+      status: 'running',
+      ...(steerMode === undefined ? {} : { steerMode }),
+      queue: [{ id: 'q1', content: 'queued text', ts: 1 }],
+    });
+
+  const renderRunningWithDraft = (steerMode?: ThreadInfo['steerMode']) => {
+    model = makeModel({ turnActive: true });
+    render(<ThreadView info={steerInfo(steerMode)} />);
+    fireEvent.change(screen.getByTestId('agent-thread-composer'), {
+      target: { value: 'actually, do this instead' },
+    });
+  };
+
+  const hoverTooltip = async (testId: string): Promise<string> => {
+    const user = userEvent.setup();
+    await user.hover(screen.getByTestId(testId));
+    return (await screen.findByRole('tooltip')).textContent ?? '';
+  };
+
+  test('an agent that takes a steer mid-run says it does not stop the run', async () => {
+    renderRunningWithDraft('into-turn');
+
+    const composerButton = screen.getByRole('button', { name: 'Steer now' });
+    expect(composerButton.getAttribute('data-testid')).toBe('agent-thread-steer');
+    const queuedButton = screen.getByRole('button', { name: 'Send now' });
+    expect(queuedButton.getAttribute('data-testid')).toBe('agent-thread-queued-send-now');
+
+    expect(await hoverTooltip('agent-thread-steer')).toContain(
+      'Sends this to the agent without stopping the current run',
+    );
+  });
+
+  test('an agent that takes a steer mid-run says so on the queued row too', async () => {
+    renderRunningWithDraft('into-turn');
+
+    expect(await hoverTooltip('agent-thread-queued-send-now')).toContain(
+      'Sends this to the agent without stopping the current run',
+    );
+  });
+
+  test.for([{ mode: 'stop-and-send' as const }, { mode: undefined }])(
+    'with steerMode $mode both buttons say they stop the run',
+    async ({ mode }) => {
+      renderRunningWithDraft(mode);
+
+      const buttons = screen.getAllByRole('button', { name: 'Stop and send' });
+      expect(buttons.map((button) => button.getAttribute('data-testid')).sort()).toEqual([
+        'agent-thread-queued-send-now',
+        'agent-thread-steer',
+      ]);
+      expect(screen.queryByRole('button', { name: 'Steer now' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+
+      const expected =
+        'Stops the current run, including any running commands, and sends this instead';
+      expect(await hoverTooltip('agent-thread-steer')).toContain(expected);
+    },
+  );
+
+  test('the queued Stop and send button explains running commands', async () => {
+    renderRunningWithDraft(undefined);
+
+    expect(await hoverTooltip('agent-thread-queued-send-now')).toContain(
+      'including any running commands',
+    );
+  });
 });

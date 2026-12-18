@@ -12923,6 +12923,9 @@ msgstr "Mengirim laporan"
 msgid "Sending…"
 msgstr "Mengirim…"
 
+msgid "Sends this to the agent without stopping the current run"
+msgstr "Mengirim ini ke agen tanpa menghentikan proses yang sedang berjalan"
+
 msgid "Sends when {agentName} is ready"
 msgstr "Akan dikirim saat {agentName} siap"
 
@@ -13924,6 +13927,9 @@ msgstr "Hentikan"
 msgid "Stop (Esc)"
 msgstr "Hentikan (Esc)"
 
+msgid "Stop and send"
+msgstr "Hentikan dan kirim"
+
 msgid "Stop following {userName}"
 msgstr "Berhenti mengikuti {userName}"
 
@@ -13996,8 +14002,8 @@ msgstr "Menghentikan"
 msgid "Stopping…"
 msgstr "Menghentikan…"
 
-msgid "Stops the current run and sends this instead"
-msgstr "Menghentikan proses saat ini dan mengirim ini sebagai gantinya"
+msgid "Stops the current run, including any running commands, and sends this instead"
+msgstr "Menghentikan proses yang sedang berjalan, termasuk perintah yang sedang dijalankan, lalu mengirim ini sebagai gantinya"
 
 msgid "Storage"
 msgstr "Penyimpanan"

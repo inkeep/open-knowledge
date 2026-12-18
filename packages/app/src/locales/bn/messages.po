@@ -12923,6 +12923,9 @@ msgstr "রিপোর্ট পাঠানো হচ্ছে"
 msgid "Sending…"
 msgstr "পাঠানো হচ্ছে…"
 
+msgid "Sends this to the agent without stopping the current run"
+msgstr "বর্তমান কাজ না থামিয়ে এটি এজেন্টকে পাঠায়"
+
 msgid "Sends when {agentName} is ready"
 msgstr "{agentName} প্রস্তুত হলে পাঠানো হবে"
 
@@ -13924,6 +13927,9 @@ msgstr "থামান"
 msgid "Stop (Esc)"
 msgstr "থামান (Esc)"
 
+msgid "Stop and send"
+msgstr "থামান ও পাঠান"
+
 msgid "Stop following {userName}"
 msgstr "{userName}-কে অনুসরণ করা বন্ধ করুন"
 
@@ -13996,8 +14002,8 @@ msgstr "থামানো হচ্ছে"
 msgid "Stopping…"
 msgstr "থামানো হচ্ছে…"
 
-msgid "Stops the current run and sends this instead"
-msgstr "বর্তমান কাজ থামিয়ে এর বদলে এটি পাঠায়"
+msgid "Stops the current run, including any running commands, and sends this instead"
+msgstr "বর্তমান কাজ, চলমান যেকোনো কমান্ডসহ, থামিয়ে এর বদলে এটি পাঠায়"
 
 msgid "Storage"
 msgstr "সংরক্ষণ"

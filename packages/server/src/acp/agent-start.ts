@@ -41,6 +41,7 @@ import type {
 import type { ManagedRuntime, ManagedRuntimeKind } from './managed-runtime.ts';
 import type { AgentCapabilities } from './new-chat-settings/index.ts';
 import type { AgentStartRoute, OpenTimeline } from './open-timeline.ts';
+import { steerModeOf, steerRouteFor } from './steer-route.ts';
 import { type TerminalAuthBase, terminalAuthBaseFor } from './terminal-auth.ts';
 import type { AcpTerminalSet } from './terminals.ts';
 import type { AgentBrainCli, HarnessManagedMcpEntryHit } from './thread-manager.ts';
@@ -504,6 +505,9 @@ export class AgentStart<Chat extends StartingChat<Ticket>, Ticket extends StartT
       '[acp-threads] agent launch prepared',
     );
     chat.info.promptCapabilities = init.agentCapabilities?.promptCapabilities ?? {};
+    chat.info.steerMode = steerModeOf(
+      steerRouteFor(init, this.opts.capabilities(chat.agentRef.id).steering),
+    );
     chats.emitInfo(chat);
     return { agent: started, init, launch, session };
   }

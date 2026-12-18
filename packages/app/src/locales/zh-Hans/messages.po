@@ -12923,6 +12923,9 @@ msgstr "正在发送报告"
 msgid "Sending…"
 msgstr "正在发送…"
 
+msgid "Sends this to the agent without stopping the current run"
+msgstr "将此内容发送给智能体，不会停止当前运行"
+
 msgid "Sends when {agentName} is ready"
 msgstr "将在 {agentName} 就绪后发送"
 
@@ -13924,6 +13927,9 @@ msgstr "停止"
 msgid "Stop (Esc)"
 msgstr "停止（Esc）"
 
+msgid "Stop and send"
+msgstr "停止并发送"
+
 msgid "Stop following {userName}"
 msgstr "停止跟随 {userName}"
 
@@ -13996,8 +14002,8 @@ msgstr "正在停止"
 msgid "Stopping…"
 msgstr "正在停止…"
 
-msgid "Stops the current run and sends this instead"
-msgstr "停止当前运行并改为发送此内容"
+msgid "Stops the current run, including any running commands, and sends this instead"
+msgstr "停止当前运行（包括正在运行的命令），并改为发送此内容"
 
 msgid "Storage"
 msgstr "存储空间"

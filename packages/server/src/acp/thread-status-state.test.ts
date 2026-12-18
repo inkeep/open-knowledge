@@ -44,6 +44,7 @@ const STAYS: Readonly<Partial<Record<AcpThreadStatusTrigger, readonly ThreadStat
   'sign-in-failed': STATUSES.filter((s) => s !== 'authenticating'),
   'permission-requested': STATUSES.filter((s) => s !== 'running'),
   'permission-settled': STATUSES.filter((s) => s !== 'awaiting_permission'),
+  'turn-ended': ['exited', 'error'],
   'agent-exited': ['error'],
   'connection-closed': ['exited', 'error'],
   'connection-failed': ['exited', 'error'],
@@ -71,6 +72,12 @@ describe('the thread status machine', () => {
       kind: 'move',
       to: 'exited',
     });
+  });
+
+  test('a turn that ends after the agent exited or failed leaves that status in place', () => {
+    expect(stepAcpThreadStatus('exited', 'turn-ended')).toEqual({ kind: 'stay' });
+    expect(stepAcpThreadStatus('error', 'turn-ended')).toEqual({ kind: 'stay' });
+    expect(stepAcpThreadStatus('running', 'turn-ended')).toEqual({ kind: 'move', to: 'ready' });
   });
 
   test('a failed prompt is reported even after the agent was seen to exit mid-turn', () => {
