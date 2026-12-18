@@ -1699,8 +1699,8 @@ importers:
         specifier: ^3.3.1
         version: 3.3.1
       just-bash:
-        specifier: file:../../patches/just-bash/just-bash-e31292f80a3b.tgz
-        version: file:patches/just-bash/just-bash-e31292f80a3b.tgz(supports-color@7.2.0)
+        specifier: file:../../patches/just-bash/just-bash-aaba9741425a.tgz
+        version: file:patches/just-bash/just-bash-aaba9741425a.tgz(supports-color@7.2.0)
       mermaid:
         specifier: ~11.16.1
         version: 11.16.1
@@ -13102,8 +13102,8 @@ packages:
   jszip@3.10.2:
     resolution: {integrity: sha512-3l+rb15IOWtUhU0H5MFqES/T6Kh7abYwjosBey/vD6hDt8zoEffkSC5Ws5SGtgVw3gBx2NEbhTeSW1+kWkpyTQ==}
 
-  just-bash@file:patches/just-bash/just-bash-e31292f80a3b.tgz:
-    resolution: {integrity: sha512-drzV7DfN0ktWXTpFJ8Bg8pWs80hn9mN5LqSfMJK9lwxKKYASodbn/q6hy61PjQxvySn7rW7wnCRN+n+jE10owQ==, tarball: file:patches/just-bash/just-bash-e31292f80a3b.tgz}
+  just-bash@file:patches/just-bash/just-bash-aaba9741425a.tgz:
+    resolution: {integrity: sha512-eChtpj3wiaVgANycjbdPSpyobZ+ij4VymSAcwvCfuTXqcu6CrHKgLmK1Q7DuVJ2KObsyZKR9QoGZ0txekBG68A==, tarball: file:patches/just-bash/just-bash-aaba9741425a.tgz}
     version: 3.6.0
     engines: {node: '>=20.19'}
     hasBin: true
@@ -15028,8 +15028,9 @@ packages:
     resolution: {integrity: sha512-y3bGgqKj3QBdxLbLkomlohkvsA8gdAiUQlSBJnBhfn+BPxg4bc62d8TcBW15wavDfgexCgccckhcZvywyQYPOw==}
     hasBin: true
 
-  re2js@1.3.3:
-    resolution: {integrity: sha512-s/I5zEAo79SUK0Qw4dpZKpiMwbQ6Gz0KU2NRr7eaO4x/p2g7Vvmn3hdeXDg8VsaUjfj/ora+e9oi27LX/C9+mw==}
+  re2js@2.11.0:
+    resolution: {integrity: sha512-AUEYOZh80ndDTsO4lge/I158J/3DPdBMyl1Al7v01bRbLfbrmTAYY+QzJaNNhNosEyyl0JsPw6aXL/TOCrru0Q==}
+    engines: {node: '>=20.0.0'}
 
   react-day-picker@9.14.0:
     resolution: {integrity: sha512-tBaoDWjPwe0M5pGrum4H0SR6Lyk+BO9oHnp9JbKpGKW2mlraNPgP9BMfsg5pWpwrssARmeqk7YBl2oXutZTaHA==}
@@ -28923,7 +28924,7 @@ snapshots:
       readable-stream: 2.3.8
       setimmediate: 1.0.5
 
-  just-bash@file:patches/just-bash/just-bash-e31292f80a3b.tgz(supports-color@7.2.0):
+  just-bash@file:patches/just-bash/just-bash-aaba9741425a.tgz(supports-color@7.2.0):
     dependencies:
       diff: 8.0.4
       fast-xml-parser: 5.12.1
@@ -28932,7 +28933,7 @@ snapshots:
       ini: 6.0.0
       modern-tar: 0.7.7
       papaparse: 5.7.0
-      re2js: 1.3.3
+      re2js: 2.11.0
       run: 2.1.3(typescript@5.9.3)
       seek-bzip: 2.0.0
       smol-toml: 1.9.0
@@ -31353,7 +31354,7 @@ snapshots:
       strip-json-comments: 2.0.1
     optional: true
 
-  re2js@1.3.3: {}
+  re2js@2.11.0: {}
 
   react-day-picker@9.14.0(react@19.2.5):
     dependencies:

@@ -41,6 +41,53 @@ describe('reader-only sizing', () => {
   );
 });
 
+describe('search pattern size', () => {
+  const LIMIT = 32_768;
+  const run = (pattern: string, command: string) =>
+    runBrainCommand({
+      store: memoryStore({ 'a.md': 'start\nend\n', 'pattern.txt': pattern }),
+      command,
+    });
+
+  test.each([
+    ['grep -f pattern.txt a.md', 'bash'],
+    ['grep "$(cat pattern.txt)" a.md', 'bash'],
+    ['rg -f pattern.txt a.md', 'bash'],
+    ['sed -i "s/$(cat pattern.txt)/x/" a.md', 'sed'],
+    ['awk -v p="$(cat pattern.txt)" \'$0 ~ p\' a.md', 'awk'],
+  ])('%s is refused as exec-budget-exceeded past the limit', async (command, prefix) => {
+    const result = await run('q'.repeat(LIMIT + 1), command);
+    expect(result.refusal).toMatchObject({
+      code: 'exec-budget-exceeded',
+      detail:
+        '32,768 characters in one regular expression or pattern list, counting escapes such as \\s at their expanded length',
+    });
+    expect(result.stderr).toBe(`${prefix}: regular expression size limit exceeded (${LIMIT})\n`);
+    expect(result.stdout).toBe('');
+    expect(result.changes).toBeUndefined();
+  });
+
+  test.each([
+    ['grep', 'grep "$(cat pattern.txt)" a.md; echo after'],
+    ['sed', 'sed -i "s/$(cat pattern.txt)/x/" a.md; echo after'],
+  ])('a write before a %s refusal is not applied', async (_, refused) => {
+    const result = await run('q'.repeat(LIMIT + 1), `echo staged >> a.md; ${refused}`);
+    expect(result.refusal).toMatchObject({ code: 'exec-budget-exceeded' });
+    expect(result.changes).toBeUndefined();
+  });
+
+  test('a pattern at the limit still searches', async () => {
+    const result = await run(
+      `start|${'q'.repeat(LIMIT - 'start|'.length)}`,
+      'grep -cE -f pattern.txt a.md',
+    );
+    expect(result.refusal).toBeUndefined();
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toBe('1\n');
+    expect(result.exitCode).toBe(0);
+  });
+});
+
 describe('shell commands behave as bash does', () => {
   const run = (command: string) =>
     runBrainCommand({

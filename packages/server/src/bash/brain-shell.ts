@@ -260,22 +260,35 @@ const EXEC_LIMITS = {
   maxOutputSize: EXEC_PIPE_LIMIT_BYTES,
 } as const satisfies NonNullable<BashOptions['executionLimits']>;
 
-// UPSTREAM(just-bash@3.6.0+e31292f80a3b): an exceeded execution limit is observable only as this stderr text, a nested `bash -c` reports it on a `<command>: ` line without failing the outer script, maxOutputSize counts the output a whole execution keeps, redirects included, refunds bytes handed on to the next pipeline stage, and also caps the input a buffering pipeline stage holds, so it sits above the largest page and the per-call output limit is measured here.
+// UPSTREAM(just-bash@3.6.0+aaba9741425a): an exceeded execution limit is observable only as this stderr text, a nested `bash -c` reports it on a `<command>: ` line without failing the outer script, maxOutputSize counts the output a whole execution keeps, redirects included, refunds bytes handed on to the next pipeline stage, and also caps the input a buffering pipeline stage holds, so it sits above the largest page and the per-call output limit is measured here.
 const OUTPUT_LIMIT_STDERR =
   /total output size exceeded \(>\d+ bytes\), increase executionLimits\.maxOutputSize|: output size limit exceeded \(\d+ bytes\)|pipeline: (?:buffered input|input|chunk) size limit exceeded/;
 const EXECUTION_LIMIT_STDERR =
   /increase executionLimits\.\w+|exceeded maximum iterations \(\d+\)|: iteration limit exceeded \(\d+\)/;
+const PATTERN_SIZE_LIMIT_STDERR = /: regular expression size limit exceeded \((\d+)\)/;
 const COMMAND_STDERR_LINE = /^[\w.-]+: .*$/gm;
 
 const OVERFLOWING_WRITER = /([\w.-]+): (?:output size limit exceeded|total output size exceeded)/;
 
 const REDIRECT_WRITER = 'redirection';
 
-function limitRefusal(run: ExecResult): RefusalCode | undefined {
+interface LimitRefusal {
+  readonly code: RefusalCode;
+  readonly limit?: string;
+}
+
+function limitRefusal(run: ExecResult): LimitRefusal | undefined {
   const stderr =
     run.exitCode === 126 ? run.stderr : (run.stderr.match(COMMAND_STDERR_LINE) ?? []).join('\n');
-  if (OUTPUT_LIMIT_STDERR.test(stderr)) return 'output-too-large';
-  return EXECUTION_LIMIT_STDERR.test(stderr) ? 'exec-budget-exceeded' : undefined;
+  if (OUTPUT_LIMIT_STDERR.test(stderr)) return { code: 'output-too-large' };
+  const patternLimit = PATTERN_SIZE_LIMIT_STDERR.exec(stderr)?.[1];
+  if (patternLimit !== undefined) {
+    return {
+      code: 'exec-budget-exceeded',
+      limit: `${Number(patternLimit).toLocaleString('en-US')} characters in one regular expression or pattern list, counting escapes such as \\s at their expanded length`,
+    };
+  }
+  return EXECUTION_LIMIT_STDERR.test(stderr) ? { code: 'exec-budget-exceeded' } : undefined;
 }
 
 function sleepUntilAborted(signal: AbortSignal, ms: number): Promise<void> {
@@ -305,7 +318,7 @@ function insideBrain(path: string): boolean {
 }
 
 function brainMounts(shell: ShellRuntime, base: IFileSystem, project: CrdtFileSystem): IFileSystem {
-  // UPSTREAM(just-bash@3.6.0+e31292f80a3b): a copy across mounts reads its source before it writes its destination, so a source the project will not hand over pre-empts a destination the base refuses.
+  // UPSTREAM(just-bash@3.6.0+aaba9741425a): a copy across mounts reads its source before it writes its destination, so a source the project will not hand over pre-empts a destination the base refuses.
   class DestinationFirstMounts extends shell.MountableFs {
     override async cp(src: string, dest: string, options?: CpOptions): Promise<void> {
       const leaving =
@@ -501,10 +514,10 @@ function meterWork(
     const limit = limitRefusal(result);
     if (limit) {
       const writing =
-        limit === 'output-too-large'
+        limit.code === 'output-too-large'
           ? overflowingWrite(project, script, options?.cwd, result.stderr)
           : undefined;
-      refusals.refuse(limit, 'exec', writing ?? '');
+      refusals.refuse(limit.code, 'exec', writing ?? '', limit.limit);
       stop.abort();
     }
     return result;

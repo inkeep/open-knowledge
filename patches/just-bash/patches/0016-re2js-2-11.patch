@@ -1,0 +1,95 @@
+diff --git a/packages/just-bash/package.json b/packages/just-bash/package.json
+index d0bcf08b..81be9522 100644
+--- a/packages/just-bash/package.json
++++ b/packages/just-bash/package.json
+@@ -117,7 +117,7 @@
+     "ini": "^6.0.0",
+     "modern-tar": "^0.7.7",
+     "papaparse": "^5.6.0",
+-    "re2js": "^1.3.3",
++    "re2js": "2.11.0",
+     "run": "2.1.3",
+     "seek-bzip": "^2.0.0",
+     "smol-toml": "^1.9.0",
+diff --git a/packages/just-bash/src/regex/user-regex.ts b/packages/just-bash/src/regex/user-regex.ts
+index 9995192e..dcaa64a2 100644
+--- a/packages/just-bash/src/regex/user-regex.ts
++++ b/packages/just-bash/src/regex/user-regex.ts
+@@ -123,8 +123,7 @@ export class UserRegex implements RegexLike {
+   private _nativeRegex: RegExp | null = null;
+   // Reusable RE2 Matcher to avoid per-call allocation in tight grep loops.
+   // Matcher allocation dominates regex.test/exec cost when called once per line
+-  // across thousands of lines. We mutate charSequence in-place (not resetMatcherInput,
+-  // which is broken in re2js 1.2.1 — see acquireMatcher).
++  // across thousands of lines.
+   private _matcher: ReturnType<RE2JS["matcher"]> | null = null;
+   private _matcherInput: string | null = null;
+   private readonly maxResults: number;
+@@ -198,17 +197,9 @@ export class UserRegex implements RegexLike {
+       return this._matcher;
+     }
+     if (this._matcherInput !== input) {
+-      // Swap the cached Utf16MatcherInput's charSequence in-place to avoid
+-      // allocating a new Matcher per call. RE2JS's resetMatcherInput is not
+-      // safe with raw strings (the constructor wraps strings via
+-      // MatcherInput.utf16, but resetMatcherInput assigns its argument
+-      // directly and then calls .length() as a method, which throws on a
+-      // raw string). MatcherInput is not exported, so we mutate the existing
+-      // wrapper's charSequence field — Matcher.reset() reads matcherInput.length()
+-      // afterwards, so the new length is picked up correctly.
+-      // biome-ignore lint/suspicious/noExplicitAny: reaching into re2js internals
+-      (this._matcher as any).matcherInput.charSequence = input;
++      this._matcher.resetMatcherInput(input);
+       this._matcherInput = input;
++      return this._matcher;
+     }
+     this._matcher.reset();
+     return this._matcher;
+diff --git a/packages/just-bash/src/spec-tests/bash/cases/var-op-patsub.test.sh b/packages/just-bash/src/spec-tests/bash/cases/var-op-patsub.test.sh
+index cf3ad0d0..0f09b0be 100644
+--- a/packages/just-bash/src/spec-tests/bash/cases/var-op-patsub.test.sh
++++ b/packages/just-bash/src/spec-tests/bash/cases/var-op-patsub.test.sh
+@@ -330,7 +330,6 @@ helloworld
+ ## END
+ 
+ #### patsub with [^]]
+-## SKIP: RE2 handles [^]] character class differently
+ 
+ # This is a PARSING divergence.  In OSH we match [], rather than using POSIX
+ # rules!
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 959bfaf6..cfb18e8e 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -186,8 +186,8 @@ importers:
+         specifier: ^5.6.0
+         version: 5.6.0
+       re2js:
+-        specifier: ^1.3.3
+-        version: 1.3.3
++        specifier: 2.11.0
++        version: 2.11.0
+       run:
+         specifier: 2.1.3
+         version: 2.1.3(typescript@5.9.3)
+@@ -3991,8 +3991,9 @@ packages:
+     resolution: {integrity: sha512-y3bGgqKj3QBdxLbLkomlohkvsA8gdAiUQlSBJnBhfn+BPxg4bc62d8TcBW15wavDfgexCgccckhcZvywyQYPOw==}
+     hasBin: true
+ 
+-  re2js@1.3.3:
+-    resolution: {integrity: sha512-s/I5zEAo79SUK0Qw4dpZKpiMwbQ6Gz0KU2NRr7eaO4x/p2g7Vvmn3hdeXDg8VsaUjfj/ora+e9oi27LX/C9+mw==}
++  re2js@2.11.0:
++    resolution: {integrity: sha512-AUEYOZh80ndDTsO4lge/I158J/3DPdBMyl1Al7v01bRbLfbrmTAYY+QzJaNNhNosEyyl0JsPw6aXL/TOCrru0Q==}
++    engines: {node: '>=20.0.0'}
+ 
+   react-dom@19.2.3:
+     resolution: {integrity: sha512-yELu4WmLPw5Mr/lmeEpox5rw3RETacE++JgHqQzd2dg+YbJuat3jH4ingc+WPZhxaoFzdv9y33G+F7Nl5O0GBg==}
+@@ -8500,7 +8501,7 @@ snapshots:
+       strip-json-comments: 2.0.1
+     optional: true
+ 
+-  re2js@1.3.3: {}
++  re2js@2.11.0: {}
+ 
+   react-dom@19.2.3(react@19.2.3):
+     dependencies:
