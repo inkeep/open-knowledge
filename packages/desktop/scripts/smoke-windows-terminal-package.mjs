@@ -12,7 +12,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -500,7 +500,7 @@ export async function runWindowsPackageTerminalSmoke({
   const executable = join(resolvedPackageDir, windowsPackagedExecutable(env));
   if (!existsSync(executable)) fail(`packaged executable not found: ${executable}`);
 
-  const smokeRoot = mkdtempSync(join(tmpdir(), 'ok-packaged-win-pty-'));
+  const smokeRoot = mkdtempSync(join(homedir(), 'ok-packaged-win-pty-'));
   const logPath = join(smokeRoot, 'openknowledge.log');
   const { projectDir: brainDir, userDataDir } = seedWindowsPtySmokeBrain(smokeRoot);
   const logFd = openSync(logPath, 'w');
