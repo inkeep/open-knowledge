@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type {
   APIRequestContext,
   Browser,
@@ -18,10 +19,32 @@ const ActionAnswer = z.object({
   moved: z.array(z.object({ fromPath: z.string().min(1), file: ItemPath })).optional(),
   created: z.array(ItemPath).optional(),
 });
+const ServerRequestRecord = z.object({
+  id: z.string(),
+  method: z.string(),
+  path: z.string(),
+  before: z.array(z.string()).nullable(),
+  error: z.string().optional(),
+});
+const ServerAnswerRecord = z.object({
+  id: z.string(),
+  stored: z.string().nullable(),
+  error: z.string().optional(),
+});
+const REQUEST_ID_HEADER = 'x-request-id';
 const FILE_ACTION_BY_ID = /^(documents|folders|assets)\/[^/]+\/(move|duplicate)$/;
 type MutationKind = 'page' | 'path' | 'action';
 type Failure = { readonly method: string; readonly url: string; readonly error: unknown };
-type CreditWindow = { readonly before: ReadonlySet<string>; readonly after: ReadonlySet<string> };
+type CreditWindow = {
+  readonly before: ReadonlySet<string>;
+  readonly after: ReadonlySet<string> | undefined;
+};
+type BrowserPageCreate = {
+  readonly requestId: string;
+  readonly credit: CreditWindow;
+  readonly method: string;
+  readonly url: string;
+};
 
 function json(text: string | undefined): unknown {
   if (text === undefined) return undefined;
@@ -32,16 +55,23 @@ function json(text: string | undefined): unknown {
   }
 }
 
+export function workerContentRequestLog(contentDir: string): string {
+  return `${contentDir}.requests.jsonl`;
+}
+
 export function observeWorkerContentRequests({
   baseURL,
   browser,
   tracker,
+  serverRequestLog,
 }: {
   baseURL: string;
-  browser: Browser;
+  browser: Pick<Browser, 'contexts' | 'newContext'>;
   tracker: WorkerContentTracker;
+  serverRequestLog: string;
 }) {
   const pending: Promise<void>[] = [];
+  const browserPageCreates: BrowserPageCreate[] = [];
   const failures: Failure[] = [];
   const contexts = new Map<
     BrowserContext,
@@ -97,14 +127,84 @@ export function observeWorkerContentRequests({
     }
   }
 
+  function serverRecords(requestId: string): Record<string, unknown>[] {
+    const mention = JSON.stringify(requestId);
+    return readFileSync(serverRequestLog, 'utf-8')
+      .split('\n')
+      .filter((line) => line.includes(mention))
+      .map((line) => z.record(z.string(), z.unknown()).parse(JSON.parse(line)))
+      .filter((record) => record.id === requestId);
+  }
+
+  function serverStoredPath(requestId: string): string {
+    const answers = serverRecords(requestId)
+      .filter((record) => 'stored' in record)
+      .map((record) => ServerAnswerRecord.parse(record));
+    const [answer] = answers;
+    if (answer === undefined || answers.length > 1)
+      throw new Error(
+        `the worker server recorded ${answers.length} answers for request ${requestId}`,
+      );
+    if (answer.stored === null)
+      throw new Error(
+        `the worker server answered request ${requestId} without a stored document path${answer.error === undefined ? '' : `: ${answer.error}`}`,
+      );
+    return answer.stored;
+  }
+
+  function settleBrowserPageCreates(): void {
+    for (const create of browserPageCreates.splice(0)) {
+      try {
+        tracker.createdPage(serverStoredPath(create.requestId), create.credit.before);
+      } catch (error: unknown) {
+        failure(create.method, create.url, error);
+      }
+    }
+  }
+
+  function serverSnapshot(
+    requestId: string | undefined,
+    method: string,
+    url: string,
+  ): ReadonlySet<string> | undefined {
+    try {
+      if (requestId === undefined)
+        throw new Error(`the response carried no ${REQUEST_ID_HEADER} header`);
+      const records = serverRecords(requestId)
+        .filter((record) => 'method' in record)
+        .map((record) => ServerRequestRecord.parse(record));
+      const [record] = records;
+      if (record === undefined || records.length > 1)
+        throw new Error(
+          `the worker server recorded ${records.length} requests with id ${requestId}`,
+        );
+      const path = new URL(url, baseURL).pathname;
+      if (record.method !== method.toUpperCase() || record.path !== path)
+        throw new Error(
+          `the worker server recorded request ${requestId} as ${record.method} ${record.path}`,
+        );
+      if (record.before === null)
+        throw new Error(
+          `the worker server could not inventory request ${requestId}: ${record.error ?? 'no reason recorded'}`,
+        );
+      return new Set(record.before);
+    } catch (error: unknown) {
+      failure(method, url, error);
+      return undefined;
+    }
+  }
+
   function creditOf(
     before: ReadonlySet<string> | undefined,
     method: string,
     url: string,
   ): CreditWindow | undefined {
     if (before === undefined) return undefined;
-    const after = snapshot(method, url);
-    return after === undefined ? undefined : { before, after };
+    return { before, after: snapshot(method, url) };
+  }
+
+  function pageCredit(before: ReadonlySet<string> | undefined): CreditWindow | undefined {
+    return before === undefined ? undefined : { before, after: undefined };
   }
 
   function record(
@@ -116,10 +216,19 @@ export function observeWorkerContentRequests({
     url: string,
   ): void {
     try {
-      if (credit !== undefined) tracker.allowNewPaths(credit.before, credit.after);
       const request = CreateBody.safeParse(requestBody);
+      if (kind === 'page' && request.success) {
+        if (credit === undefined) return;
+        const stored = ActionAnswer.safeParse(responseBody).data?.document?.path;
+        if (stored === undefined)
+          throw new Error(
+            `the create of ${request.data.path} answered without the stored document path`,
+          );
+        tracker.createdPage(stored, credit.before);
+        return;
+      }
+      if (credit?.after !== undefined) tracker.allowNewPaths(credit.before, credit.after);
       const responsePath = ResponsePath.safeParse(responseBody);
-      if (kind === 'page' && request.success) tracker.createdPage(request.data.path);
       if (kind === 'path' && responsePath.success) tracker.createdPath(responsePath.data.path);
       const answer = ActionAnswer.safeParse(responseBody);
       if ((kind === 'action' || kind === 'path') && answer.success) {
@@ -152,12 +261,12 @@ export function observeWorkerContentRequests({
       const before = kind === undefined ? undefined : snapshot(method, url);
       const response = await fetch<T>(urlOrRequest, options);
       if (response.ok() && kind !== undefined) {
-        const credit = creditOf(before, method, url);
+        const credit = kind === 'page' ? pageCredit(before) : creditOf(before, method, url);
         const body =
           options?.data ?? (typeof urlOrRequest === 'string' ? undefined : urlOrRequest.postData());
         let responseBody: unknown;
         try {
-          responseBody = kind === 'page' ? undefined : json(await response.text());
+          responseBody = json(await response.text());
         } catch (error: unknown) {
           failure(method, url, error);
         }
@@ -179,7 +288,7 @@ export function observeWorkerContentRequests({
     const snapshots = new Map<BrowserRequest, ReadonlySet<string>>();
     const onRequest = (request: BrowserRequest): void => {
       const kind = mutation(request.url(), request.method());
-      if (kind === undefined) return;
+      if (kind === undefined || kind === 'page') return;
       const before = snapshot(request.method(), request.url());
       if (before !== undefined) snapshots.set(request, before);
     };
@@ -189,11 +298,20 @@ export function observeWorkerContentRequests({
       const before = snapshots.get(request);
       snapshots.delete(request);
       if (!response.ok() || kind === undefined) return;
-      const credit = creditOf(before, request.method(), request.url());
       if (kind === 'page') {
-        record(kind, requestBodyOf(request), undefined, credit, request.method(), request.url());
+        if (!CreateBody.safeParse(requestBodyOf(request)).success) return;
+        const requestId = response.headers()[REQUEST_ID_HEADER];
+        const credit = pageCredit(serverSnapshot(requestId, request.method(), request.url()));
+        if (credit !== undefined && requestId !== undefined)
+          browserPageCreates.push({
+            requestId,
+            credit,
+            method: request.method(),
+            url: request.url(),
+          });
         return;
       }
+      const credit = creditOf(before, request.method(), request.url());
       pending.push(
         response
           .text()
@@ -227,6 +345,7 @@ export function observeWorkerContentRequests({
     contextClosers.set(context, close);
     context.close = async (options) => {
       await Promise.all(pending);
+      settleBrowserPageCreates();
       return close.call(context, options);
     };
     watchRequestContext(context.request);
@@ -244,10 +363,16 @@ export function observeWorkerContentRequests({
         : await new Request(input instanceof Request ? input.clone() : input, init).text();
     const response = await fetch(input, init);
     if (response.ok && kind !== undefined) {
-      const credit = creditOf(before, method, url);
       if (kind === 'page') {
-        record(kind, json(body), undefined, credit, method, url);
+        let answer: string | undefined;
+        try {
+          answer = await response.clone().text();
+        } catch (error: unknown) {
+          failure(method, url, error);
+        }
+        record(kind, json(body), json(answer), pageCredit(before), method, url);
       } else {
+        const credit = creditOf(before, method, url);
         pending.push(
           response
             .clone()
@@ -283,6 +408,7 @@ export function observeWorkerContentRequests({
       for (const [context, close] of contextClosers) context.close = close;
       for (const [context, originalFetch] of requestContexts) context.fetch = originalFetch;
       await Promise.all(pending);
+      settleBrowserPageCreates();
     },
   };
 }

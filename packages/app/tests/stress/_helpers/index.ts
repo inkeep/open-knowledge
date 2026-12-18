@@ -169,3 +169,5 @@ export {
   createWavBuffer,
   uniqueAssetName,
 } from './upload-fixtures.ts';
+export { trackWorkerContent } from './worker-content-guard.ts';
+export { observeWorkerContentRequests } from './worker-content-requests.ts';
