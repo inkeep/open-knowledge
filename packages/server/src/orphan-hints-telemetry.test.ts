@@ -43,9 +43,9 @@ async function deferredOrphanHints(): Promise<Record<string, number>> {
   return counts;
 }
 
-function sources(backlinks: OrphanHintSources['backlinks']): OrphanHintSources {
+function sources(hasBacklinks: OrphanHintSources['hasBacklinks']): OrphanHintSources {
   return {
-    backlinks,
+    hasBacklinks,
     documents: () =>
       ['notes/README.md', 'notes/orphan.md', 'notes/other.md'].map(storedDocumentPath),
     gate: createWriteAdvisoryGate(),

@@ -5,23 +5,14 @@ import type { LinkGraphReads } from '../link-graph-reads.ts';
 import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
 import { linkGraphBacklinks } from './exec-backlinks.ts';
 
-function graphOf(backlinks: Record<string, string[]>): LinkGraphReads {
+function graphOf(backlinks: Record<string, string[]>): Pick<LinkGraphReads, 'backlinkPaths'> {
   return {
-    backlinks: async (path: string) => {
+    backlinkPaths: async (path: string) => {
       const sources = backlinks[path];
       if (sources === undefined) throw new Error(`no graph entry for ${path}`);
-      return {
-        items: sources.map((source) => ({
-          id: `doc-${source}`,
-          path: source,
-          title: source,
-          anchor: null,
-        })),
-        unindexedDocuments: [],
-        unindexedDocumentCount: 0,
-      };
+      return sources;
     },
-  } as unknown as LinkGraphReads;
+  };
 }
 
 test('link-graph backlinks answer catalog paths and leave out the target itself', async () => {
@@ -67,11 +58,11 @@ test.each([
     }));
     let reads = 0;
     const refusing = {
-      backlinks: async () => {
+      backlinkPaths: async () => {
         reads += 1;
         throw failure();
       },
-    } as unknown as LinkGraphReads;
+    };
     try {
       const find = linkGraphBacklinks(refusing);
       expect(

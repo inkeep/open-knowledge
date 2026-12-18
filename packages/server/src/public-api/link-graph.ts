@@ -22,7 +22,7 @@ import {
   LinkIndexUnavailableError,
   LinkListChangedError,
 } from '../link-graph-errors.ts';
-import type { LinkGraphFocus, LinkGraphReads, NamedRow } from '../link-graph-reads.ts';
+import type { LinkGraphApiReads, LinkGraphFocus, NamedRow } from '../link-graph-reads.ts';
 import type { NamePage } from '../link-list-keyset.ts';
 import type { DocRegistry } from '../storage/providers.ts';
 import {
@@ -56,7 +56,7 @@ export interface BrainLinkGraphPublicApiOptions
   extends BrainIdOptions,
     BrainAuthorizationOptions,
     BrainAbandonedWorkOptions {
-  readonly links: LinkGraphReads | undefined;
+  readonly links: LinkGraphApiReads | undefined;
   readonly registry: Pick<
     DocRegistry,
     'resolvePath' | 'resolveLinkedPath' | 'pathForId' | 'idForPath'
@@ -145,10 +145,12 @@ function namedCount<Item>(
   );
 }
 
-type HubRow = Awaited<ReturnType<LinkGraphReads['hubs']>>['items'][number];
-type TagRow = Awaited<ReturnType<LinkGraphReads['tagsPage']>>['items'][number];
+type HubRow = Awaited<ReturnType<LinkGraphApiReads['hubs']>>['items'][number];
+type TagRow = Awaited<ReturnType<LinkGraphApiReads['tagsPage']>>['items'][number];
 
-function hubCount(links: LinkGraphReads): Promise<number> {
+async function hubCount(links: LinkGraphApiReads): Promise<number> {
+  const total = await links.hubCount?.();
+  if (total !== undefined) return total;
   return walkedCount<HubRow>(
     async (last) =>
       (
@@ -192,7 +194,7 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
   const api = os.use(authorized).use(brainOwnership(options));
   const read = async <T>(
     errors: LinkGraphErrors,
-    run: (links: LinkGraphReads) => Promise<T>,
+    run: (links: LinkGraphApiReads) => Promise<T>,
   ): Promise<T> => {
     const source = options.links;
     if (source === undefined)
@@ -293,7 +295,7 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
     return named;
   };
 
-  const countsByPath = async (links: LinkGraphReads, paths: readonly string[]) => {
+  const countsByPath = async (links: LinkGraphApiReads, paths: readonly string[]) => {
     const named = liveDocuments(paths);
     const { counts } = await links.backlinkCounts([...new Set(named.values())]);
     return {
@@ -352,7 +354,9 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
               return withTotalCount(
                 { ...answer, ...namedAnswer(pager, items) },
                 input.includeTotalCount,
-                () => namedCount((page) => links.backlinksPage(documentPath, page)),
+                async () =>
+                  (await links.backlinkCount?.(documentPath)) ??
+                  namedCount((page) => links.backlinksPage(documentPath, page)),
               );
             }),
           ),
@@ -425,8 +429,12 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
             read(errors, async (links) => {
               const pager = named(input, 'orphans', input.mode);
               const { items } = await links.orphansPage(input.mode, pager.page);
-              return withTotalCount(namedAnswer(pager, items), input.includeTotalCount, () =>
-                namedCount((page) => links.orphansPage(input.mode, page)),
+              return withTotalCount(
+                namedAnswer(pager, items),
+                input.includeTotalCount,
+                async () =>
+                  (await links.orphanCount?.(input.mode)) ??
+                  namedCount((page) => links.orphansPage(input.mode, page)),
               );
             }),
           ),
@@ -461,7 +469,8 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
             return withTotalCount(
               pager.answer(items, (entry) => entry.name),
               input.includeTotalCount,
-              () =>
+              async () =>
+                (await links.tagCount?.()) ??
                 walkedCount<TagRow>(
                   async (last) => (await links.tagsPage(nameWalkPage(last))).items,
                   () => true,
@@ -477,7 +486,9 @@ export function createBrainLinkGraphPublicApi(options: BrainLinkGraphPublicApiOp
               return withTotalCount(
                 { ...answer, ...namedAnswer(pager, items) },
                 input.includeTotalCount,
-                () => namedCount((page) => links.taggedDocumentsPage(input.name, page)),
+                async () =>
+                  (await links.taggedDocumentCount?.(input.name)) ??
+                  namedCount((page) => links.taggedDocumentsPage(input.name, page)),
               );
             }),
           ),

@@ -104,6 +104,12 @@ export interface DeadLinkChunk extends StoredChunk {
   readonly deadLinks: readonly StoredDeadLink[];
 }
 
+export interface OrphanCountChunk {
+  readonly count: number;
+  readonly cursor: number;
+  readonly done: boolean;
+}
+
 export interface UnindexedDocument {
   readonly docId: string;
   readonly path: string;
@@ -115,9 +121,12 @@ export interface UnindexedDocuments {
 }
 
 export interface LinkTablesReader {
+  hasBacklinks?(documentPath: string): boolean;
+  backlinkPaths?(documentPath: string): string[];
   backlinks(documentPath: string): FactedAnswer<BacklinkEntry[]>;
   backlinksPage(documentPath: string, page: NamePage): FactedAnswer<BacklinkEntry[]>;
   backlinkCounts(documentPaths: readonly string[]): Record<string, number>;
+  backlinkCount?(documentPath: string): number;
   unindexedDocuments(limit: number): UnindexedDocuments;
   forwardLinks(
     documentPath: string,
@@ -132,11 +141,15 @@ export interface LinkTablesReader {
     limit?: number,
   ): DeadLinkChunk;
   hubs(limit: number, after?: HubPosition): LinkedAnswer<HubEntry[]>;
+  hubCount?(): number;
   orphans(mode: OrphanMode): FactedAnswer<string[]>;
+  orphanCountChunk?(mode: OrphanMode, afterDocId: number, limit?: number): OrphanCountChunk;
   orphansPage(mode: OrphanMode, page: NamePage): FactedAnswer<string[]>;
   tags(): TagSummaryEntry[];
+  tagCount?(): number;
   tagsPage(page: NamePage): TagSummaryEntry[];
   taggedDocuments(tag: string): FactedAnswer<TagDocMatch[]>;
+  taggedDocumentCount?(tag: string): number;
   taggedDocumentsPage(tag: string, page: NamePage): FactedAnswer<TagDocMatch[]>;
 }
 
@@ -457,6 +470,22 @@ async function storedDeadLinks(
     );
 }
 
+async function storedOrphanCount(
+  source: StoredLinkReads,
+  mode: OrphanMode,
+): Promise<number | undefined> {
+  let total = 0;
+  for (let cursor = 0; ; ) {
+    const after = cursor;
+    const chunk = await source.read((reader) => reader.orphanCountChunk?.(mode, after));
+    if (chunk === undefined) return undefined;
+    total += chunk.count;
+    if (chunk.done) return total;
+    cursor = chunk.cursor;
+    await source.pause();
+  }
+}
+
 async function mirroredMarkdownOrRefuse(
   storedTargets: StoredLocalTargets,
   documentPath: string,
@@ -501,6 +530,9 @@ function storedPort(
   };
   return {
     getBacklinks: (documentPath) => faceted((reader) => reader.backlinks(documentPath)),
+    hasBacklinks: (documentPath) => source.read((reader) => reader.hasBacklinks?.(documentPath)),
+    getBacklinkPaths: (documentPath) =>
+      source.read((reader) => reader.backlinkPaths?.(documentPath)),
     getBacklinksPage: (documentPath, page) =>
       faceted((reader) => reader.backlinksPage(documentPath, page)),
     getBacklinkCounts: (documentPaths) =>
@@ -582,10 +614,13 @@ export function createStoredLinkGraph(
   return {
     backlinks: (documentPath, options) =>
       scopedReads(source, storedTargets).backlinks(documentPath, options),
+    hasBacklinks: (documentPath) => scopedReads(source, storedTargets).hasBacklinks(documentPath),
+    backlinkPaths: (documentPath) => scopedReads(source, storedTargets).backlinkPaths(documentPath),
     backlinksPage: (documentPath, page) =>
       scopedReads(source, storedTargets).backlinksPage(documentPath, page),
     backlinkCounts: (documentPaths) =>
       scopedReads(source, storedTargets).backlinkCounts(documentPaths),
+    backlinkCount: (path) => source.read((reader) => reader.backlinkCount?.(path)),
     forwardLinks: (documentPath, options) =>
       scopedReads(source, storedTargets).forwardLinks(documentPath, options),
     graph: (focus) =>
@@ -594,11 +629,15 @@ export function createStoredLinkGraph(
         : scopedReads(source, storedTargets).graph(focus),
     deadLinks: (sourceNames) => scopedReads(source, storedTargets).deadLinks(sourceNames),
     orphans: (mode) => scopedReads(source, storedTargets).orphans(mode),
+    orphanCount: (mode) => storedOrphanCount(source, mode),
     orphansPage: (mode, page) => scopedReads(source, storedTargets).orphansPage(mode, page),
     hubs: (limit, after) => scopedReads(source, storedTargets).hubs(limit, after),
+    hubCount: () => source.read((reader) => reader.hubCount?.()),
     tags: () => scopedReads(source, storedTargets).tags(),
+    tagCount: () => source.read((reader) => reader.tagCount?.()),
     tagsPage: (page) => scopedReads(source, storedTargets).tagsPage(page),
     taggedDocuments: (name) => scopedReads(source, storedTargets).taggedDocuments(name),
+    taggedDocumentCount: (name) => source.read((reader) => reader.taggedDocumentCount?.(name)),
     taggedDocumentsPage: (name, page) =>
       scopedReads(source, storedTargets).taggedDocumentsPage(name, page),
   };

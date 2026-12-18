@@ -1,19 +1,25 @@
 import { randomUUID } from 'node:crypto';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import {
   LinkIndexBuildingError,
   setRuntimeLoggerFactory,
 } from '@inkeep/openknowledge-server/storage-runtime';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import * as Y from 'yjs';
+import { linkGraphBacklinks } from '../../../server/src/bash/exec-backlinks.ts';
+import { asCli } from '../../../server/src/connection-type.test-helper.ts';
 import type { LinkGraphReads } from '../../../server/src/link-graph-reads.ts';
 import type { NamePage } from '../../../server/src/link-list-keyset.ts';
+import { computeOrphanHints } from '../../../server/src/orphan-hints.ts';
+import { createBrainLinkGraphPublicApi } from '../../../server/src/public-api/link-graph.ts';
 import {
   createStoredLinkGraph,
   type LinkTablesReader,
   type SynchronousRead,
 } from '../../../server/src/stored-link-graph.ts';
+import { createWriteAdvisoryGate } from '../../../server/src/write-advisory-gate.ts';
 import { ARCHIVE_OFF } from '../archive/archive-mode.ts';
 import { type BrainStorageBundle, createBrainStorageProviders } from '../brain-storage.ts';
 import { applyMigrationBundle } from '../db/migration-bundle.ts';
@@ -111,25 +117,41 @@ async function renameDeleteAndRecreate(): Promise<void> {
   await settle();
 }
 
-function smallChunks(reader: LinkTablesReader): LinkTablesReader {
+function smallChunks(reader: Required<LinkTablesReader>): LinkTablesReader {
   return {
     ...reader,
     graphChunk: (afterDocId) => reader.graphChunk(afterDocId, CHUNK_PAGES),
     deadLinkChunk: (afterDocId, sourceNames) =>
       reader.deadLinkChunk(afterDocId, sourceNames, CHUNK_PAGES),
+    orphanCountChunk: (mode, after) => reader.orphanCountChunk(mode, after, CHUNK_PAGES),
   };
 }
 
-function graphChangingOnFirstPause() {
+function graphChangingOnPause(change: () => Promise<void>) {
   let pauses = 0;
   return createStoredLinkGraph({
     read: <T>(read: (reader: LinkTablesReader) => SynchronousRead<T>) =>
       readWhenLinkTablesReady(db, (tx) => read(smallChunks(linkTablesReader(tx, brainId)))),
     pause: async () => {
       pauses++;
-      if (pauses === 1) await renameDeleteAndRecreate();
+      if (pauses === 1) await change();
     },
   });
+}
+
+async function renamePage(from: string, to: string): Promise<void> {
+  const renamed = await storage.docRegistry.rename?.({
+    scope: 'doc',
+    from: storedDocumentPath(from),
+    to: storedDocumentPath(to),
+    attribution,
+  });
+  if (!renamed?.ok) throw new Error(`renaming ${from} failed`);
+  await settle();
+}
+
+function graphChangingOnFirstPause() {
+  return graphChangingOnPause(renameDeleteAndRecreate);
 }
 
 async function seedPages(): Promise<void> {
@@ -307,11 +329,35 @@ test('a dead link read across chunks lists each target and each source once when
   ]);
 });
 
+test.each([
+  { moved: 'a counted page renamed past the resume point', from: 'a.md', to: 'z.md' },
+  { moved: 'an uncounted page renamed before the resume point', from: 'e.md', to: '0.md' },
+])('an orphan total counts each page once when $moved between chunks', async ({ from, to }) => {
+  for (const name of ['a', 'b', 'c', 'd', 'e'])
+    await createPage(storedDocumentPath(`${name}.md`), `# ${name}\n\nTo [[gone-${name}]].\n`);
+  await settle();
+  const total = await graphChangingOnPause(() => renamePage(from, to)).orphanCount?.('incoming');
+  expect(total).toBe(5);
+});
+
+test('an orphan total keeps reading past a chunk that holds a linked page', async () => {
+  await createPage(storedDocumentPath('a.md'), '# a\n\nTo [[b]].\n');
+  for (const name of ['b', 'c', 'd', 'e'])
+    await createPage(storedDocumentPath(`${name}.md`), `# ${name}\n\nTo [[gone-${name}]].\n`);
+  await settle();
+  const total = await graphChangingOnPause(async () => {}).orphanCount?.('incoming');
+  expect(total).toBe(4);
+});
+
 const PAST_ONE_CHUNK = 501;
 
 test.each([
   { read: 'whole graph', run: (links: LinkGraphReads) => links.graph({}) },
   { read: 'dead link', run: (links: LinkGraphReads) => links.deadLinks(undefined) },
+  {
+    read: 'total orphan count',
+    run: async (links: LinkGraphReads) => links.orphanCount?.('incoming'),
+  },
 ])(
   'a $read read refuses as building when a rename window opens between its chunks',
   async ({ run }) => {
@@ -1082,4 +1128,337 @@ test('an .mdx document is named by its .mdx path, and a tag read answers each do
   expect((await reads.taggedDocuments('topic')).items).toEqual([
     expect.objectContaining({ id: notes, path: 'notes.mdx', matchingTags: ['topic'] }),
   ]);
+});
+
+function measuredLinkReads() {
+  const stats = { queries: 0, rows: 0, bytes: 0 };
+  const links = createStoredLinkGraph(
+    storedLinkReads(db, brainId, (database, read) =>
+      readWhenLinkTablesReady(database, (tx) =>
+        read({
+          query: <R>(text: string, params?: readonly unknown[]) => {
+            const result = tx.query<R>(text, params);
+            stats.queries++;
+            stats.rows += result.rowCount;
+            stats.bytes += Buffer.byteLength(JSON.stringify(result.rows));
+            return result;
+          },
+          nested: (body) => tx.nested(body),
+          wrote: (entity) => tx.wrote(entity),
+        }),
+      ),
+    ),
+  );
+  const handler = createBrainLinkGraphPublicApi({
+    projectId: 'local',
+    links,
+    registry: storage.docRegistry,
+    authorize: async () => ({
+      outcome: 'resolved',
+      context: { workspaceId: 'local', actor: { kind: 'principal', id: 'local' } },
+    }),
+  });
+  const api = createPublicApiClient({
+    connection: { connectionType: 'cli' },
+    origin: 'https://project.example',
+    validation: 'full',
+    fetch: (url, init) => handler(new Request(url, asCli(init))),
+  });
+  return { api, links, stats };
+}
+
+test('a hub total takes a fixed number of queries as the ranking grows', async () => {
+  const totals = async (targets: number) => {
+    const { api, stats } = measuredLinkReads();
+    const page = await api.brains.links.hubs.list({
+      brainId: 'local',
+      limit: 2,
+      includeTotalCount: true,
+    });
+    expect(page.totalCount).toBe(targets);
+    expect(page.items).toHaveLength(2);
+    expect(stats.queries).toBeGreaterThan(0);
+    return stats.queries;
+  };
+  await createPage(storedDocumentPath('short.md'), '[[one]] [[two]] [[three]]');
+  await settle();
+  const small = await totals(3);
+  await createPage(
+    storedDocumentPath('long.md'),
+    Array.from({ length: 4_000 }, (_, i) => `[[note-${i}]]`).join(' '),
+  );
+  await settle();
+  expect(await totals(4_003)).toBe(small);
+  expect(small).toBeLessThan(10);
+});
+
+test('hub totals follow ranked targets across embeds, missing targets and deletion', async () => {
+  const { api } = measuredLinkReads();
+  const ranking = async () => {
+    const targets = [];
+    const totals = [];
+    let cursor: string | undefined;
+    do {
+      const page = await api.brains.links.hubs.list({
+        brainId: 'local',
+        limit: 1,
+        includeTotalCount: true,
+        cursor,
+      });
+      targets.push(...page.items);
+      totals.push(page.totalCount);
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor !== undefined);
+    expect(totals).toEqual(totals.map(() => targets.length));
+    return targets;
+  };
+  await settle();
+  expect(await ranking()).toEqual([]);
+  const asset = await storage.docRegistry.createAsset({
+    folder: '',
+    filename: 'board.excalidraw',
+    ext: 'text',
+    sha256: 'a'.repeat(64),
+    byteLength: 2,
+    contentType: 'text/plain',
+    uploadedBy: attribution.actor,
+    uploadedVia: attribution.session,
+    now: new Date(clock),
+  });
+  expect(asset.ok).toBe(true);
+  await createPage(storedDocumentPath('target.md'), '# Target');
+  await createPage(
+    storedDocumentPath('first.mdx'),
+    '[[target]] [[missing]]\n\n<Excalidraw src="board.excalidraw" />\n',
+  );
+  await createPage(storedDocumentPath('second.md'), '[[target]]');
+  await settle();
+  expect((await db.query("SELECT 1 FROM lg_edge WHERE form = 'jsx'")).rowCount).toBe(1);
+  expect(await ranking()).toMatchObject([
+    { kind: 'document', target: 'target.md', count: 2 },
+    { kind: 'missing_document', target: 'missing', count: 1 },
+  ]);
+  const deleted = await storage.docRegistry.delete?.({
+    scope: 'doc',
+    path: storedDocumentPath('first.mdx'),
+    attribution,
+  });
+  expect(deleted?.ok).toBe(true);
+  await settle();
+  expect(await ranking()).toMatchObject([{ kind: 'document', target: 'target.md', count: 1 }]);
+});
+
+test('a tagged document total only adds a count to the requested page', async () => {
+  for (let i = 0; i < 16; i++)
+    await createPage(storedDocumentPath(`note-${i}.md`), `# Note ${i}\n\n#topic/sub\n`);
+  await createPage(storedDocumentPath('other.md'), '# Other\n\n#Topic\n');
+  await settle();
+  const { api, stats } = measuredLinkReads();
+  const page = await api.brains.tags.documents.list({
+    brainId: 'local',
+    name: 'topic',
+    limit: 2,
+    includeTotalCount: true,
+  });
+  expect(page.items.map((item) => item.matchingTags)).toEqual([['topic/sub'], ['topic/sub']]);
+  expect(page.totalCount).toBe(16);
+  expect(stats.rows).toBeGreaterThan(0);
+  expect(stats.rows).toBeLessThanOrEqual(4);
+});
+
+test('tag reads return only matching literal tags and leave unrelated tag and metadata bytes in storage', async () => {
+  const other = Array.from({ length: 2000 }, (_, i) => `#unrelated${i}`).join(' ');
+  const frontmatter = `---\ncluster: ${'x'.repeat(32_768)}\n---\n`;
+  for (let i = 0; i < 8; i++)
+    await createPage(
+      storedDocumentPath(`note-${i}.md`),
+      `${frontmatter}# Note ${i}\n\n#team/z #team/a/b #team #team/z #Team #teamwork ${other}\n`,
+    );
+  await settle();
+  const stored = await db.query<{ tags: number; metadata: number }>(
+    'SELECT sum(length(tags_lit)) AS tags, sum(length(meta)) AS metadata FROM lg_doc',
+  );
+  expect(stored.rows[0].tags).toBeGreaterThan(200_000);
+  expect(stored.rows[0].metadata).toBeGreaterThan(200_000);
+  const { api, links, stats } = measuredLinkReads();
+  for (const [name, matches] of Object.entries({
+    team: ['team', 'team/a/b', 'team/z'],
+    'team/a': ['team/a/b'],
+    Team: ['Team'],
+    TEAM: [],
+  })) {
+    const page = await api.brains.tags.documents.list({
+      brainId: 'local',
+      name,
+      limit: 2,
+      includeTotalCount: true,
+    });
+    expect(page.totalCount).toBe(matches.length === 0 ? 0 : 8);
+    expect(page.items.map(({ matchingTags }) => matchingTags)).toEqual(
+      matches.length === 0 ? [] : [matches, matches],
+    );
+  }
+  const whole = await links.taggedDocuments('team');
+  expect(whole.items).toHaveLength(8);
+  expect(whole.items[0]).toMatchObject({
+    title: 'Note 0',
+    path: 'note-0.md',
+    matchingTags: ['team', 'team/a/b', 'team/z'],
+  });
+  expect(stats.bytes).toBeGreaterThan(0);
+  expect(stats.bytes).toBeLessThan(8_192);
+});
+
+async function seedBacklinks() {
+  const target = storedDocumentPath('target.md');
+  await createPage(target, '# Target');
+  await createPage(storedDocumentPath('README.md'), '# Index');
+  const sources = Array.from({ length: 32 }, (_, i) => storedDocumentPath(`ref-${i}.md`));
+  for (const path of sources)
+    await createPage(path, `---\ncluster: ${'x'.repeat(16_384)}\n---\n# Source\n\n[[target]]`);
+  await settle();
+  return { target, sources };
+}
+
+test('orphan hints need at most one backlink regardless of the number of linking pages', async () => {
+  const { target, sources } = await seedBacklinks();
+  const { links, stats } = measuredLinkReads();
+  const hints = (path: DocumentPath) =>
+    computeOrphanHints(path, {
+      ...links,
+      documents: () => storage.docRegistry.list(),
+      gate: createWriteAdvisoryGate(),
+    });
+  expect(await hints(sources[0])).toMatchObject([{ parentCandidates: ['README.md'] }]);
+  const before = { ...stats };
+  expect(await hints(target)).toBeUndefined();
+  expect(stats.rows - before.rows).toBeGreaterThan(0);
+  expect(stats.rows - before.rows).toBeLessThanOrEqual(2);
+  expect(stats.bytes - before.bytes).toBeLessThan(256);
+});
+
+test('bash reads backlink paths without loading page facts for every source', async () => {
+  const { target, sources } = await seedBacklinks();
+  const { links, stats } = measuredLinkReads();
+  const paths = await linkGraphBacklinks(links)([target, target]);
+  expect(paths).toEqual(new Map([[target, sources.toSorted()]]));
+  expect(stats.bytes).toBeGreaterThan(0);
+  expect(stats.bytes).toBeLessThan(2048);
+});
+
+test('backlink paths and existence include implicit skill references and canonical names', async () => {
+  const skill = storedDocumentPath('.agents/skills/demo/SKILL.md');
+  const reference = storedDocumentPath('.agents/skills/demo/references/guide.md');
+  const composed = storedDocumentPath('café.md');
+  await createPage(skill, '# Demo');
+  await createPage(reference, '# Guide');
+  await createPage(storedDocumentPath('cafe\u0301.md'), '# Cafe');
+  await createPage(storedDocumentPath('menu.md'), '[[café]]');
+  await settle();
+  const { api, links } = measuredLinkReads();
+  expect(await links.hasBacklinks(skill)).toBe(true);
+  expect(await links.hasBacklinks(reference)).toBe(true);
+  expect(await links.hasBacklinks(composed)).toBe(true);
+  expect(await linkGraphBacklinks(links)([skill, reference, composed])).toEqual(
+    new Map([
+      [skill, [reference]],
+      [reference, [skill]],
+      [composed, ['menu.md']],
+    ]),
+  );
+  for (const [path, source] of [
+    [skill, reference],
+    [reference, skill],
+  ]) {
+    const page = await api.brains.links.backlinks.list({
+      brainId: 'local',
+      path,
+      limit: 10,
+      includeTotalCount: true,
+    });
+    expect(page.items.map((item) => item.path)).toEqual([source]);
+    expect(page.totalCount).toBe(1);
+  }
+});
+
+test('backlink pages and their total read only the listed source details', async () => {
+  const { target, sources } = await seedBacklinks();
+  const { api, stats } = measuredLinkReads();
+  const page = await api.brains.links.backlinks.list({
+    brainId: 'local',
+    path: target,
+    limit: 2,
+    includeTotalCount: true,
+  });
+  expect(page.items.map(({ path, title }) => [path, title])).toEqual([
+    ['ref-0.md', 'Source'],
+    ['ref-1.md', 'Source'],
+  ]);
+  expect(page.totalCount).toBe(sources.length);
+  expect(stats.rows).toBeGreaterThan(0);
+  expect(stats.rows).toBeLessThan(10);
+  expect(stats.bytes).toBeLessThan(2048);
+});
+
+test('a tag total counts distinct names including implied parents without listing every tag', async () => {
+  await createPage(storedDocumentPath('one.md'), '#topic/sub #other #third #fourth');
+  await createPage(storedDocumentPath('two.md'), '#topic/sub #third #fifth');
+  await settle();
+  const { api, stats } = measuredLinkReads();
+  const page = await api.brains.tags.list({ brainId: 'local', limit: 1, includeTotalCount: true });
+  expect(page.totalCount).toBe(6);
+  expect(page.items).toEqual([{ name: 'fifth', count: 1, isLeaf: true }]);
+  expect(stats.rows).toBeGreaterThan(0);
+  expect(stats.rows).toBeLessThanOrEqual(3);
+});
+
+test('an orphan total past one chunk counts the orphans on both sides of the chunk boundary', async () => {
+  for (let index = 0; index < PAST_ONE_CHUNK; index++)
+    await createPage(
+      storedDocumentPath(`p-${index}.md`),
+      `# P ${index}\n\nTo [[gone-${index}]].\n`,
+    );
+  await settle(200);
+  const { api } = measuredLinkReads();
+  const listed: string[] = [];
+  const totals: (number | undefined)[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await api.brains.links.orphans.list({
+      brainId: 'local',
+      mode: 'incoming',
+      limit: 100,
+      includeTotalCount: true,
+      cursor,
+    });
+    listed.push(...page.items.map(({ path }) => path));
+    totals.push(page.totalCount);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor !== undefined);
+  expect(new Set(listed).size).toBe(PAST_ONE_CHUNK);
+  expect(totals).toEqual(totals.map(() => PAST_ONE_CHUNK));
+});
+
+test('orphan totals respect both link directions and implicit skill links without reading source metadata', async () => {
+  const { sources } = await seedBacklinks();
+  await createPage(storedDocumentPath('.agents/skills/demo/SKILL.md'), '# Demo');
+  await createPage(storedDocumentPath('.agents/skills/demo/references/guide.md'), '# Guide');
+  await settle();
+  const { api, stats } = measuredLinkReads();
+  for (const [mode, total] of [
+    ['incoming', sources.length + 1],
+    ['outgoing', 2],
+    ['both', 1],
+  ] as const) {
+    const page = await api.brains.links.orphans.list({
+      brainId: 'local',
+      mode,
+      limit: 1,
+      includeTotalCount: true,
+    });
+    expect(page.items.map(({ path }) => path)).toEqual(['README.md']);
+    expect(page.totalCount).toBe(total);
+  }
+  expect(stats.bytes).toBeGreaterThan(0);
+  expect(stats.bytes).toBeLessThan(32_768);
 });

@@ -109,6 +109,7 @@ export type {
   LinkedAnswer,
   LinkTablesReader,
   NeighborChunk,
+  OrphanCountChunk,
   PageFact,
   StoredDeadLink,
   StoredExternalEdge,

@@ -208,7 +208,7 @@ export interface BrainDocumentsPublicApiOptions
   readonly keyedChanges?: KeyedChanges;
   readonly documentEditIdempotency?: DocumentEditIdempotency;
   readonly orphanHints?: {
-    readonly links: Pick<LinkGraphReads, 'backlinks'>;
+    readonly links: Pick<LinkGraphReads, 'hasBacklinks'>;
     readonly gate: WriteAdvisoryGate;
   };
 }
@@ -442,7 +442,7 @@ export function createBrainDocumentsPublicApi(options: BrainDocumentsPublicApiOp
       return [];
     const hints =
       (await computeOrphanHints(documentPath, {
-        backlinks: (name) => orphanHints.links.backlinks(name, { unindexed: false }),
+        hasBacklinks: (name) => orphanHints.links.hasBacklinks(name),
         documents: () => options.registry.list(),
         gate: orphanHints.gate,
       })) ?? [];

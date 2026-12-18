@@ -3,7 +3,6 @@ import {
   isReservedBrainStatePath,
   MANAGED_ARTIFACT_PREFIX_SKILL,
   type OrphanMode,
-  tagsMatchingPrefix,
 } from '@inkeep/openknowledge-core';
 import { compareSpellings, leafKey } from '@inkeep/openknowledge-core/utils/target-identity';
 import {
@@ -23,6 +22,7 @@ import {
   type NamePage,
   type NameRows,
   type NeighborChunk,
+  type OrphanCountChunk,
   orphanPaths,
   type PageFact,
   parseSkillBundleDocAnyScope,
@@ -71,6 +71,18 @@ function pageFactSql(page: string): string {
 
 const LIVE_TARGET_SQL =
   'EXISTS (SELECT 1 FROM lg_doc t WHERE t.id = e.target_id AND t.name = e.target)';
+
+const HUB_EDGES_SQL = `FROM lg_edge e
+  WHERE NOT (e.form = 'jsx' AND e.target_id IS NULL
+             AND e.target IN (SELECT value FROM json_each(?)))`;
+
+const LIST_PAGE_SQL = 'd.name, d.title, NULL AS meta, d.doc_id, d.name AS path';
+
+const BACKLINK_SOURCES_SQL = `FROM lg_edge e JOIN lg_doc d ON d.id = e.source_id
+  WHERE e.target = ?`;
+
+const TAGGED_DOCUMENTS_SQL = `FROM lg_tag t JOIN lg_doc d ON d.id = t.source_id
+  WHERE t.tag = ?`;
 
 const EDGE_TARGET_SQL = `e.target, e.anchor, e.form, e.target_id, ${LIVE_TARGET_SQL} AS live`;
 
@@ -155,21 +167,29 @@ function nameRange(column: string, from: string | undefined, inclusive: boolean)
   return { where: ` AND ${column} ${inclusive ? '>=' : '>'} ?`, params: [from] };
 }
 
-interface OrphanCandidate extends PageFactRow {
+interface OrphanCandidate {
+  readonly name: string;
   readonly inbound: number;
   readonly outbound: number;
 }
 
-export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTablesReader {
+interface CountedOrphanCandidate extends OrphanCandidate {
+  readonly id: number;
+}
+
+export function linkTablesReader(
+  tx: BrainTransaction,
+  brainId: string,
+): Required<LinkTablesReader> {
   const catalog = new SqlLinkTargetCatalog(tx, brainId);
   const partnersByName = new Map<string, ReadonlySet<string>>();
 
   const batched = <R>(sql: string, values: Iterable<unknown>): R[] =>
     [...jsonArrayBatches(new Set(values))].flatMap((batch) => tx.query<R>(sql, [batch]).rows);
 
-  const pagesNamed = (names: Iterable<string>): PageFact[] =>
+  const pagesNamed = (names: Iterable<string>, columns = pageFactSql('d')): PageFact[] =>
     batched<PageFactRow>(
-      `SELECT ${pageFactSql('d')} FROM lg_doc d WHERE d.name IN (SELECT value FROM json_each(?))`,
+      `SELECT ${columns} FROM lg_doc d WHERE d.name IN (SELECT value FROM json_each(?))`,
       names,
     ).map(pageFact);
 
@@ -239,11 +259,22 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     return partners;
   };
 
+  const hasBacklinks = (requested: string): boolean => {
+    const target = canonical(requested);
+    const linked = tx.query(`SELECT 1 ${BACKLINK_SOURCES_SQL} LIMIT 1`, [target]);
+    return linked.rowCount > 0 || bundlePartners(target).size > 0;
+  };
+
+  const backlinkPaths = (requested: string): string[] => {
+    const target = canonical(requested);
+    const rows = tx.query<{ name: string }>(`SELECT d.name ${BACKLINK_SOURCES_SQL}`, [target]).rows;
+    return [...rows.map((row) => row.name), ...bundlePartners(target)];
+  };
+
   const backlinks = (requested: string): FactedAnswer<BacklinkEntry[]> => {
     const target = canonical(requested);
     const rows = tx.query<PageFactRow & { anchor: string | null }>(
-      `SELECT ${pageFactSql('d')}, e.anchor
-         FROM lg_edge e JOIN lg_doc d ON d.id = e.source_id WHERE e.target = ?`,
+      `SELECT ${LIST_PAGE_SQL}, e.anchor ${BACKLINK_SOURCES_SQL}`,
       [target],
     ).rows;
     const entries: BacklinkEntry[] = rows.map((row) => ({
@@ -261,7 +292,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
         ),
       };
     return {
-      pages: [...pages, ...pagesNamed(structural)],
+      pages: [...pages, ...pagesNamed(structural, LIST_PAGE_SQL)],
       answer: withBundlePartners(entries, structural),
     };
   };
@@ -278,9 +309,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
       const range = nameRange('d.name', from, inclusive);
       const linked: Row[] = tx
         .query<PageFactRow & { anchor: string | null }>(
-          `SELECT ${pageFactSql('d')}, e.anchor
-             FROM lg_edge e JOIN lg_doc d ON d.id = e.source_id
-            WHERE e.target = ?${range.where} ORDER BY d.name LIMIT ?`,
+          `SELECT ${LIST_PAGE_SQL}, e.anchor ${BACKLINK_SOURCES_SQL}${range.where} ORDER BY d.name LIMIT ?`,
           [target, ...range.params, count],
         )
         .rows.map((row) => ({
@@ -311,7 +340,10 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     return {
       pages: [
         ...rows.flatMap((row) => (row.fact === null ? [] : [pageFact(row.fact)])),
-        ...pagesNamed(rows.filter((row) => row.fact === null).map((row) => row.name)),
+        ...pagesNamed(
+          rows.filter((row) => row.fact === null).map((row) => row.name),
+          LIST_PAGE_SQL,
+        ),
       ],
       answer: rows.map((row) => ({
         source: row.name,
@@ -319,6 +351,26 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
         snippet: null,
       })),
     };
+  };
+
+  const implicitBacklinks = (target: string): number => {
+    const partners = bundlePartners(target);
+    let implicit = partners.size;
+    for (const batch of jsonArrayBatches(partners))
+      implicit -= tx.query<{ total: number }>(
+        `SELECT count(*) AS total ${BACKLINK_SOURCES_SQL}
+           AND d.name IN (SELECT value FROM json_each(?))`,
+        [target, batch],
+      ).rows[0].total;
+    return implicit;
+  };
+
+  const backlinkCount = (requested: string): number => {
+    const target = canonical(requested);
+    const linked = tx.query<{ total: number }>(`SELECT count(*) AS total ${BACKLINK_SOURCES_SQL}`, [
+      target,
+    ]).rows[0].total;
+    return linked + implicitBacklinks(target);
   };
 
   const backlinkCounts = (documentPaths: readonly string[]): Record<string, number> => {
@@ -333,16 +385,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     const count = (target: string): number => {
       const known = counts.get(target);
       if (known !== undefined) return known;
-      const partners = [...bundlePartners(target)];
-      const partnersLinking =
-        partners.length === 0
-          ? 0
-          : tx.query(
-              `SELECT 1 FROM lg_edge e JOIN lg_doc d ON d.id = e.source_id
-                WHERE e.target = ? AND d.name IN (SELECT value FROM json_each(?))`,
-              [target, JSON.stringify(partners)],
-            ).rowCount;
-      const total = (linked.get(target) ?? 0) + partners.length - partnersLinking;
+      const total = (linked.get(target) ?? 0) + implicitBacklinks(target);
       counts.set(target, total);
       return total;
     };
@@ -523,6 +566,11 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     return named.target;
   };
 
+  const hubCount = (): number =>
+    tx.query<{ total: number }>(`SELECT count(DISTINCT e.target) AS total ${HUB_EDGES_SQL}`, [
+      assetEmbedTargets(),
+    ]).rows[0].total;
+
   const hubs = (limit: number, after?: HubPosition): LinkedAnswer<HubEntry[]> => {
     const from =
       after === undefined
@@ -536,9 +584,7 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
           };
     const rows = tx.query<HubEntry & { resolved: number }>(
       `SELECT e.target AS documentPath, count(*) AS count, max(${LIVE_TARGET_SQL}) AS resolved
-         FROM lg_edge e
-        WHERE NOT (e.form = 'jsx' AND e.target_id IS NULL
-                   AND e.target IN (SELECT value FROM json_each(?)))
+         ${HUB_EDGES_SQL}
         GROUP BY e.target
         ${from === undefined ? '' : 'HAVING count(*) < ? OR (count(*) = ? AND e.target > ?)'}
         ORDER BY count DESC, e.target LIMIT ?`,
@@ -554,15 +600,18 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
       return path === undefined ? [] : [{ target: row.documentPath, path }];
     });
     return {
-      pages: pagesNamed(rows.map((hub) => hub.documentPath)),
+      pages: pagesNamed(
+        rows.map((hub) => hub.documentPath),
+        LIST_PAGE_SQL,
+      ),
       folders,
       answer: rows.map(({ documentPath, count }) => ({ documentPath, count })),
     };
   };
 
   const orphans = (mode: OrphanMode): FactedAnswer<string[]> => {
-    const rows = tx.query<PageFactRow & { inbound: number; outbound: number }>(
-      `SELECT ${pageFactSql('d')},
+    const rows = tx.query<PageFactRow & OrphanCandidate>(
+      `SELECT ${LIST_PAGE_SQL},
           EXISTS (SELECT 1 FROM lg_edge e WHERE e.target = d.name) AS inbound,
           EXISTS (SELECT 1 FROM lg_edge e WHERE e.source_id = d.id AND (e.target_id IS NOT NULL
             OR e.form <> 'jsx' OR e.target NOT IN (SELECT value FROM json_each(?)))) AS outbound
@@ -610,19 +659,23 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     return own;
   };
 
-  const orphansPage = (mode: OrphanMode, page: NamePage): FactedAnswer<string[]> => {
+  const orphanCandidates = (mode: OrphanMode) => {
     const embeds = assetEmbedTargets();
-    const read: NameRows<OrphanCandidate> = (from, inclusive, count) => {
-      const range = nameRange('d.name', from, inclusive);
-      return tx.query<OrphanCandidate>(
-        `SELECT ${pageFactSql('d')},
+    const select = (where: string, order: string, params: readonly unknown[], count: number) =>
+      tx.query<CountedOrphanCandidate>(
+        `SELECT d.id, d.name,
             EXISTS (SELECT 1 FROM lg_edge e WHERE e.target = d.name) AS inbound,
             EXISTS (SELECT 1 FROM lg_edge e WHERE e.source_id = d.id AND (e.target_id IS NOT NULL
               OR e.form <> 'jsx' OR e.target NOT IN (SELECT value FROM json_each(?)))) AS outbound
-           FROM lg_doc d WHERE NOT ${textPageSql('d')}${range.where} ORDER BY d.name LIMIT ?`,
-        [embeds, ...range.params, count],
+           FROM lg_doc d WHERE NOT ${textPageSql('d')}${where} ORDER BY ${order} LIMIT ?`,
+        [embeds, ...params, count],
       ).rows;
+    const read: NameRows<OrphanCandidate> = (from, inclusive, count) => {
+      const range = nameRange('d.name', from, inclusive);
+      return select(range.where, 'd.name', range.params, count);
     };
+    const readAfterId = (afterDocId: number, count: number) =>
+      select(' AND d.id > ?', 'd.id', [afterDocId], count);
     const isOrphan = (row: OrphanCandidate): boolean =>
       !isReservedBrainStatePath(row.name) &&
       orphanPaths(
@@ -634,10 +687,26 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
         },
         mode,
       ).length === 1;
-    const rows = keysetRows(read, (row) => row.name, isOrphan, page);
+    return { read, readAfterId, isOrphan };
+  };
+
+  const orphansPage = (mode: OrphanMode, page: NamePage): FactedAnswer<string[]> => {
+    const { read, isOrphan } = orphanCandidates(mode);
+    const answer = keysetRows(read, (row) => row.name, isOrphan, page).map((row) => row.name);
+    return { pages: pagesNamed(answer, LIST_PAGE_SQL), answer };
+  };
+
+  const orphanCountChunk = (
+    mode: OrphanMode,
+    afterDocId: number,
+    limit = LINK_TABLES_CHUNK_PAGES,
+  ): OrphanCountChunk => {
+    const { readAfterId, isOrphan } = orphanCandidates(mode);
+    const rows = readAfterId(afterDocId, limit);
     return {
-      pages: rows.map(pageFact),
-      answer: rows.map((row) => row.name),
+      count: rows.filter(isOrphan).length,
+      cursor: rows.at(-1)?.id ?? afterDocId,
+      done: rows.length < limit,
     };
   };
 
@@ -665,30 +734,42 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
       page,
     );
 
-  const taggedDocumentsPage = (tag: string, page: NamePage): FactedAnswer<TagDocMatch[]> => {
-    const rows = keysetRows(
-      (from, inclusive, count) => {
-        const range = nameRange('d.name', from, inclusive);
-        return tx.query<PageFactRow & { tags_lit: string }>(
-          `SELECT ${pageFactSql('d')}, d.tags_lit FROM lg_tag t
-             JOIN lg_doc d ON d.id = t.source_id
-            WHERE t.tag = ?${range.where} ORDER BY d.name LIMIT ?`,
-          [tag, ...range.params, count],
-        ).rows;
-      },
-      (row) => row.name,
-      () => true,
-      page,
-    );
-    return {
-      pages: rows.map(pageFact),
-      answer: rows.map((row) => ({
-        documentPath: row.name,
-        matchingTags: [
-          ...tagsMatchingPrefix(new Set(JSON.parse(row.tags_lit) as string[]), tag),
-        ].sort(byLocale),
-      })),
+  const taggedDocumentCount = (tag: string): number =>
+    tx.query<{ total: number }>(`SELECT count(*) AS total ${TAGGED_DOCUMENTS_SQL}`, [tag]).rows[0]
+      .total;
+
+  const taggedDocuments = (tag: string, page?: NamePage): FactedAnswer<TagDocMatch[]> => {
+    type TaggedRow = PageFactRow & { matching: string };
+    const read: NameRows<TaggedRow> = (from, inclusive, count) => {
+      const range = nameRange('d.name', from, inclusive);
+      return tx.query<TaggedRow>(
+        `SELECT ${LIST_PAGE_SQL},
+            CASE WHEN EXISTS (SELECT 1 FROM lg_tag WHERE tag >= ? AND tag < ?)
+              THEN (SELECT json_group_array(value) FROM json_each(d.tags_lit)
+                     WHERE value = m.tag OR (value >= m.tag || '/' AND value < m.tag || '0'))
+              ELSE json_array(m.tag)
+            END AS matching
+           FROM (SELECT d.id, t.tag ${TAGGED_DOCUMENTS_SQL}${range.where}
+                  ORDER BY d.name LIMIT ?) m
+           JOIN lg_doc d ON d.id = m.id ORDER BY d.name`,
+        [`${tag}/`, `${tag}0`, tag, ...range.params, count],
+      ).rows;
     };
+    const rows =
+      page === undefined
+        ? read(undefined, false, -1)
+        : keysetRows(
+            read,
+            (row) => row.name,
+            () => true,
+            page,
+          );
+    const answer = rows.map((row) => {
+      const matchingTags: string[] = JSON.parse(row.matching);
+      return { documentPath: row.name, matchingTags: matchingTags.sort(byLocale) };
+    });
+    if (page === undefined) answer.sort((a, b) => byLocale(a.documentPath, b.documentPath));
+    return { pages: rows.map(pageFact), answer };
   };
 
   const tags = (): TagSummaryEntry[] => {
@@ -702,25 +783,6 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     return counts
       .map(({ name, count }) => ({ name, count, isLeaf: !parents.has(name) }))
       .sort((a, b) => byLocale(a.name, b.name));
-  };
-
-  const taggedDocuments = (tag: string): FactedAnswer<TagDocMatch[]> => {
-    const rows = tx.query<PageFactRow & { tags_lit: string }>(
-      `SELECT ${pageFactSql('d')}, d.tags_lit FROM lg_tag t
-         JOIN lg_doc d ON d.id = t.source_id WHERE t.tag = ?`,
-      [tag],
-    ).rows;
-    return {
-      pages: rows.map(pageFact),
-      answer: rows
-        .map((row) => ({
-          documentPath: row.name,
-          matchingTags: [
-            ...tagsMatchingPrefix(new Set(JSON.parse(row.tags_lit) as string[]), tag),
-          ].sort(byLocale),
-        }))
-        .sort((a, b) => byLocale(a.documentPath, b.documentPath)),
-    };
   };
 
   const unindexedDocuments = (limit: number): UnindexedDocuments => {
@@ -755,8 +817,11 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
   };
 
   return {
+    hasBacklinks,
+    backlinkPaths,
     backlinks,
     backlinksPage,
+    backlinkCount,
     backlinkCounts,
     unindexedDocuments,
     forwardLinks,
@@ -764,13 +829,18 @@ export function linkTablesReader(tx: BrainTransaction, brainId: string): LinkTab
     urlSources,
     graphChunk,
     deadLinkChunk,
+    hubCount,
     hubs,
     orphans,
+    orphanCountChunk,
     orphansPage,
     tags,
+    tagCount: () =>
+      tx.query<{ total: number }>('SELECT count(DISTINCT tag) AS total FROM lg_tag').rows[0].total,
     tagsPage,
     taggedDocuments,
-    taggedDocumentsPage,
+    taggedDocumentCount,
+    taggedDocumentsPage: taggedDocuments,
   };
 }
 
