@@ -150,7 +150,7 @@ When you select **Restart server**, the app asks the earlier server to stop. If 
 
 ## Git sync commands from an earlier CLI
 
-Git sync is not part of the new host: use Git directly in your repository, as [Git repositories](/docs/features/github) describes. The CLI's `sync`, `pull` and `push` commands answer in one of two ways, depending on the CLI's version. The output tells you which.
+Git sync is not part of the new host: use Git directly in your repository. The CLI's `sync`, `pull` and `push` commands answer in one of two ways, depending on the CLI's version. The output tells you which.
 
 | The command prints | What it then does |
 | --- | --- |
@@ -161,7 +161,7 @@ In the second case the new host sees the CLI's Git commands as Git run outside O
 
 - While a Git operation is in progress, OpenKnowledge writes nothing to the files. A merge or rebase that stops on a conflict pauses file sync until you finish it with Git.
 - What the pull changed in the files is merged with edits OpenKnowledge had not written yet. Where both changed the same paragraph, both versions stay in the page, as [External file conflicts](/docs/features/timeline-and-recovery#external-file-conflicts) describes.
-- A branch switch pauses folder sync, as [Branches](/docs/features/github#branches) describes. Edits OpenKnowledge had already received stay in the brain and are not written to the other branch's files. They reach the files when you check the brain's branch out again, or when you switch the brain to the new branch. If the brain's branch is deleted, sync stays paused until you create it again and check it out, or switch the brain to the branch checked out.
+- A branch switch pauses folder sync, as [Git branches](/docs/features/folder-sync#git-branches) describes. Edits OpenKnowledge had already received stay in the brain and are not written to the other branch's files. They reach the files when you check the brain's branch out again, or when you switch the brain to the new branch. If the brain's branch is deleted, sync stays paused until you create it again and check it out, or switch the brain to the branch checked out.
 - Typing that an open tab had not sent yet, for example while it was offline, is sent when the tab reconnects and kept in the brain like any other edit, including while sync is paused. Open windows do not reload when the branch changes.
 
 To stop the earlier CLI running Git in the folder, update it.
@@ -275,7 +275,7 @@ Releases with the host upgrade do not have these. Where something takes a featur
 - **Git branch sharing** through `ok share`, the `share_link` MCP tool and links that opened a shared branch. In a cloud brain, use [`share` for page access or `publish` for a public snapshot](/docs/teams/share-a-page).
 - **GitHub sign-in for Git sync** through `ok auth`, the app's Git login and `git.hosts`. **Continue with GitHub** still signs you in to OpenKnowledge. Git authenticates with its own credential helper, which `gh auth setup-git` configures for GitHub. A token an earlier release saved stays on this computer until you [delete it](/docs/reference/what-openknowledge-writes#github-tokens-from-earlier-releases).
 - **Cloning from GitHub**, in the app and with `openknowledge clone`. Clone with Git or the GitHub CLI, then open the folder.
-- **Worktrees in the desktop app**: **New worktree**, **Switch worktree** and the brain switcher's list of worktrees. Create one with `git worktree add` and open its folder; see [Git repositories](/docs/features/github).
+- **Worktrees in the desktop app**: **New worktree**, **Switch worktree** and the brain switcher's list of worktrees. Create one with `git worktree add` and open its folder.
 - **Config sharing**: `openknowledge config-sharing` (and its `openknowledge sharing` alias), and the `--shared` and `--local-only` options of `openknowledge init`. To keep OpenKnowledge files out of Git, list them in `.git/info/exclude`.
 
 ### Agents and the CLI
