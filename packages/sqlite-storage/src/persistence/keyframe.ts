@@ -2,6 +2,8 @@ import { documentSourceBytes } from '@inkeep/openknowledge-core/cloud-constants'
 import { classifyOperationError } from '@inkeep/openknowledge-server/operation-tracing';
 import type { DocId, RebuildRefusalReason } from '@inkeep/openknowledge-server/storage-runtime';
 import {
+  encodeEpochCarrier,
+  epochCarrierClientId,
   getLogger,
   incrementKeyframePruneError,
   incrementKeyframeWriteError,
@@ -49,13 +51,14 @@ const ATTR_KEYFRAME_LIVE_DEFERRALS = 'persistence.cloud.keyframe.live_deferrals'
 
 const MAX_LIVE_DEFERRALS = 3;
 
-type MissPolicy = 'retry' | 'fallback';
+type MissPolicy = 'retry' | 'fallback' | 'hold';
 
 const LIVE_MISS_POLICY: Readonly<Record<LiveMiss, MissPolicy>> = {
   'not-resident': 'fallback',
   'no-baseline': 'fallback',
   pending: 'fallback',
   'stored-gap': 'retry',
+  'stamp-client-content': 'hold',
   'stored-ahead': 'retry',
   'live-ahead': 'retry',
   'delete-set': 'retry',
@@ -75,6 +78,7 @@ export type KeyframeOutcome =
   | { readonly written: true; readonly uptoSeq: number; readonly source: 'live' | 'replay' }
   | { readonly written: false; readonly reason: 'not-due' }
   | { readonly written: false; readonly reason: 'gap-blocked' }
+  | { readonly written: false; readonly reason: 'stamp-client-content' }
   | {
       readonly written: false;
       readonly reason: 'rebuild-refused';
@@ -99,6 +103,7 @@ export interface AdoptInput {
 interface Resident {
   readonly doc: Y.Doc;
   readonly carrier: number;
+  readonly stampClock: number;
   baseline: Baseline | undefined;
   deferrals: number;
 }
@@ -158,6 +163,8 @@ const NOT_DUE: KeyframeOutcome = { written: false, reason: 'not-due' };
 
 const GAP_BLOCKED: KeyframeOutcome = { written: false, reason: 'gap-blocked' };
 
+const STAMP_CLIENT_CONTENT: KeyframeOutcome = { written: false, reason: 'stamp-client-content' };
+
 const REBUILD_REFUSED = {
   quarantined: { written: false, reason: 'rebuild-refused', refusal: 'quarantined' },
   busy: { written: false, reason: 'rebuild-refused', refusal: 'busy' },
@@ -184,6 +191,9 @@ function attemptLiveInTransaction(
   const stored = advanceSnapshot(resident.baseline, tail);
   if (!stored) return { kind: 'miss', miss: 'stored-gap' };
   const live = liveSnapshotWithoutCarrier(resident.doc, resident.carrier);
+  if ((live.carrierClock ?? 0) > resident.stampClock) {
+    return { kind: 'miss', miss: 'stamp-client-content' };
+  }
   const divergence = diffSnapshots(live.snapshot, stored);
   if (divergence) {
     return { kind: 'diverged', miss: divergence, baseline: { seq: uptoSeq, snapshot: stored } };
@@ -211,6 +221,11 @@ interface LandedRows {
 }
 
 const NO_ROWS_LANDED: LandedRows = Object.freeze({ rows: 0, bytes: 0 });
+
+function stampClockOf(input: AdoptInput): number {
+  const stamp = Y.encodeStateVectorFromUpdate(encodeEpochCarrier(input.docId, input.epoch));
+  return Y.decodeStateVector(stamp).get(input.carrier) ?? 0;
+}
 
 function segmentKey(docId: DocId, epoch: string): string {
   return `${docId} ${epoch}`;
@@ -260,7 +275,8 @@ export class KeyframeWriter {
     this.residents.set(key, {
       doc,
       carrier: input.carrier,
-      baseline: baselineOf(doc, input.seq),
+      stampClock: stampClockOf(input),
+      baseline: baselineOf(doc, input.seq, input.carrier),
       deferrals: 0,
     });
     doc.once('destroy', () => {
@@ -391,6 +407,11 @@ export class KeyframeWriter {
           }
           span.setAttribute(ATTR_KEYFRAME_LIVE_MISS, attempt.miss);
           span.setAttribute(ATTR_KEYFRAME_LIVE_DEFERRALS, resident?.deferrals ?? 0);
+          if (LIVE_MISS_POLICY[attempt.miss] === 'hold') {
+            span.setAttribute(ATTR_KEYFRAME_SOURCE, 'none');
+            this.logStampClientContent(docId, epoch);
+            return STAMP_CLIENT_CONTENT;
+          }
           if (resident && LIVE_MISS_POLICY[attempt.miss] === 'retry') {
             resident.deferrals += 1;
             span.setAttribute(ATTR_KEYFRAME_SOURCE, 'none');
@@ -427,6 +448,13 @@ export class KeyframeWriter {
         'keyframe prune failed; writing keyframe anyway',
       );
     }
+  }
+
+  private logStampClientContent(docId: DocId, epoch: string): void {
+    this.log.info(
+      { docId, epoch },
+      'keyframe skipped: stored rows hold content under the stamp client id',
+    );
   }
 
   private logSize(
@@ -508,6 +536,14 @@ export class KeyframeWriter {
         return GAP_BLOCKED;
       }
       const bytes = Buffer.from(Y.encodeStateAsUpdate(snapshot));
+      if (
+        Y.decodeStateVector(Y.encodeStateVectorFromUpdate(bytes)).has(
+          epochCarrierClientId(docId, epoch),
+        )
+      ) {
+        this.logStampClientContent(docId, epoch);
+        return STAMP_CLIENT_CONTENT;
+      }
       let write: LogKeyframeWrite;
       try {
         write = await this.db.transaction((tx) =>
@@ -526,7 +562,7 @@ export class KeyframeWriter {
         documentSourceBytes(snapshot.getText('source').toString()),
       );
       if (resident) {
-        resident.baseline = baselineOf(snapshot, uptoSeq);
+        resident.baseline = baselineOf(snapshot, uptoSeq, resident.carrier);
         resident.deferrals = 0;
       }
     } finally {

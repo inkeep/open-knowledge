@@ -17,6 +17,7 @@ export type LiveMiss =
   | 'no-baseline'
   | 'pending'
   | 'stored-gap'
+  | 'stamp-client-content'
   | SnapshotDivergence
   | 'deferrals-exhausted';
 
@@ -24,9 +25,9 @@ export function hasPending(doc: Y.Doc): boolean {
   return doc.store.pendingStructs !== null || doc.store.pendingDs !== null;
 }
 
-export function baselineOf(doc: Y.Doc, seq: number): Baseline | undefined {
+export function baselineOf(doc: Y.Doc, seq: number, carrier: number): Baseline | undefined {
   if (hasPending(doc)) return undefined;
-  return { seq, snapshot: Y.snapshot(doc) };
+  return { seq, snapshot: liveSnapshotWithoutCarrier(doc, carrier).snapshot };
 }
 
 export function advanceSnapshot(

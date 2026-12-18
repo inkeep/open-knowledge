@@ -205,6 +205,7 @@ export interface ReconciliationMetrics {
   authDocLineageMismatchCount: number;
   authDocLineageGuardErrors: number;
   docLineageForeignFrameCount: number;
+  docLineageStampRewriteCount: number;
   staleResidentFrameCount: number;
   serverInstanceMismatchCount: number;
   ledgerAppendErrorsSocket: number;
@@ -380,6 +381,7 @@ const counters: ReconciliationMetrics = {
   authDocLineageMismatchCount: 0,
   authDocLineageGuardErrors: 0,
   docLineageForeignFrameCount: 0,
+  docLineageStampRewriteCount: 0,
   staleResidentFrameCount: 0,
   serverInstanceMismatchCount: 0,
   ledgerAppendErrorsSocket: 0,
@@ -841,6 +843,10 @@ export function incrementDocLineageForeignFrame(): void {
   counters.docLineageForeignFrameCount++;
 }
 
+export function incrementDocLineageStampRewrite(): void {
+  counters.docLineageStampRewriteCount++;
+}
+
 export function incrementStaleResidentFrame(): void {
   counters.staleResidentFrameCount++;
 }
@@ -1287,6 +1293,7 @@ export function resetMetrics(): void {
   counters.authDocLineageMismatchCount = 0;
   counters.authDocLineageGuardErrors = 0;
   counters.docLineageForeignFrameCount = 0;
+  counters.docLineageStampRewriteCount = 0;
   counters.staleResidentFrameCount = 0;
   counters.serverInstanceMismatchCount = 0;
   counters.ledgerAppendErrorsSocket = 0;

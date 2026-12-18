@@ -18,6 +18,8 @@ import {
   type DocumentLineage,
   type DocumentSettlementSink,
   decodedUpdateIsRepresented,
+  encodeEpochCarrier,
+  epochCarrierClientId,
   flashAgentWrite,
   type GuardedOpen,
   getLogger,
@@ -89,7 +91,7 @@ import {
 import { sweepHeadMirror } from './head-mirror-sweep.ts';
 import type { KeyframeWriter } from './keyframe.ts';
 import { assertNotQuarantined, runInSpan } from './rebuild-guard.ts';
-import { CLOUD_LOAD_ORIGIN, epochCarrierClientId, replayDocStateInTransaction } from './replay.ts';
+import { CLOUD_LOAD_ORIGIN, replayDocStateInTransaction } from './replay.ts';
 import { createResidentLifetimeLedger, type ResidentLifetimeLedger } from './resident-lifetimes.ts';
 import { appendResidualUpdate, attachResidualListener, CaptureWindowRegistry } from './residual.ts';
 import { createStoredHeadReader, type ReplayedSink } from './stored-head-read.ts';
@@ -130,12 +132,7 @@ function clearReplayedCloseStamp(document: Y.Doc): void {
 }
 
 function applyEpochCarrier(document: Y.Doc, lineage: DocumentLineage): void {
-  const epochCarrier = new Y.Doc();
-  epochCarrier.clientID = epochCarrierClientId(lineage.id, lineage.epoch);
-  epochCarrier.getMap(LIFECYCLE_ROOT).set(LINEAGE_EPOCH_KEY, lineage.epoch);
-  epochCarrier.getMap(LIFECYCLE_ROOT).set(LINEAGE_DOC_ID_KEY, lineage.id);
-  Y.applyUpdate(document, Y.encodeStateAsUpdate(epochCarrier), CLOUD_LOAD_ORIGIN);
-  epochCarrier.destroy();
+  Y.applyUpdate(document, encodeEpochCarrier(lineage.id, lineage.epoch), CLOUD_LOAD_ORIGIN);
 }
 
 function delayUnlessAborted(ms: number, signal: AbortSignal): Promise<boolean> {
@@ -502,6 +499,7 @@ export function createSqlitePersistence(
               docId: lineage.id,
               epoch: lineage.epoch,
             });
+            applyEpochCarrier(document, lineage);
             return replayDocStateInTransaction(tx, document, lineage.id, lineage.epoch);
           })(),
           firstMissingSeq: findLogGap(tx, lineage.id, lineage.epoch),
@@ -531,7 +529,6 @@ export function createSqlitePersistence(
     });
 
     clearReplayedCloseStamp(document);
-    applyEpochCarrier(document, lineage);
 
     if (write) {
       attachResidualListener({
@@ -1306,6 +1303,7 @@ export function createSqlitePersistence(
         ).rows[0];
         if (!row || row.deleted_at !== null || row.current_epoch !== lineage.epoch)
           return undefined;
+        applyEpochCarrier(doc, lineage);
         return replayDocStateInTransaction(tx, doc, lineage.id, lineage.epoch);
       },
       { mode: 'deferred' },
@@ -1315,7 +1313,6 @@ export function createSqlitePersistence(
       return undefined;
     }
     classifyPendingStructs(doc);
-    applyEpochCarrier(doc, lineage);
     return { doc, seq: replayed.seq };
   };
 
