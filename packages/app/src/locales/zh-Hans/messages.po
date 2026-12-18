@@ -5837,9 +5837,6 @@ msgstr "起草一份规格"
 msgid "Draft a technical spec for my project. Start with an overview, then add cross-linked pages for the architecture, the key modules, and the open questions, all linked from a specs index."
 msgstr "为我的项目起草一份技术规格。先写总览，再添加相互链接的页面来介绍架构、关键模块和待解决的问题，全部从规格索引页链接过去。"
 
-msgid "Drafting…"
-msgstr "正在起草…"
-
 msgid "Drag {keyName} to reorder"
 msgstr "拖动 {keyName} 以重新排序"
 
@@ -6437,6 +6434,9 @@ msgstr "失败"
 
 msgid "Failed"
 msgstr "失败"
+
+msgid "Failed after {duration}"
+msgstr "{duration} 后失败"
 
 msgid "Failed to add item"
 msgstr "添加项目失败"
@@ -7260,9 +7260,6 @@ msgstr "已有访问权限"
 msgid "Have an OpenKnowledge account?"
 msgstr "已有 OpenKnowledge 账户？"
 
-msgid "Having a look around…"
-msgstr "正在四处看看…"
-
 msgid "Heading 1"
 msgstr "一级标题"
 
@@ -7719,6 +7716,9 @@ msgstr "为此智能体安装 OpenKnowledge 技能。"
 
 msgid "installs:"
 msgstr "安装量："
+
+msgid "Interrupted after {duration}"
+msgstr "{duration} 后中断"
 
 msgid "Invalid input — pick a different folder."
 msgstr "输入无效——请换一个文件夹。"
@@ -10022,9 +10022,6 @@ msgstr "未做任何更改。"
 msgid "Nothing changes today, and you can keep {plan} until it ends. You'll finish in Stripe."
 msgstr "今天不会有任何变化，{plan} 可以一直用到结束。你将在 Stripe 中完成操作。"
 
-msgid "Nothing from {agentName} for {stalledMinutes, plural, one {# minute} other {# minutes}}. If it looks stuck, Stop and try again."
-msgstr "{agentName} 已有 {stalledMinutes, plural, other {# 分钟}}没有任何响应。如果看起来卡住了，请停止并重试。"
-
 msgid "Nothing in {brain} was deleted."
 msgstr "{brain} 中没有删除任何项目。"
 
@@ -11627,9 +11624,6 @@ msgstr "正在读取文件…"
 msgid "Reading the current languages…"
 msgstr "正在读取当前语言…"
 
-msgid "Reading…"
-msgstr "正在阅读…"
-
 msgid "Reads a file"
 msgstr "读取文件"
 
@@ -12430,9 +12424,6 @@ msgstr "要恢复同步吗？"
 
 msgid "Resuming the chat"
 msgstr "正在恢复对话"
-
-msgid "Retrieving…"
-msgstr "正在检索…"
 
 msgid "Retry"
 msgstr "重试"
@@ -16483,8 +16474,8 @@ msgstr "此工作区的付款未成功。我们已通知所有者。请稍后重
 msgid "Those branches can't be confirmed. Review the problems below."
 msgstr "无法确认这些分支。请查看下方的问题。"
 
-msgid "Tidying up…"
-msgstr "正在收拾…"
+msgid "Thought for <0>{duration}</0>"
+msgstr "思考了 <0>{duration}</0>"
 
 msgid "Timeline"
 msgstr "时间线"
@@ -16778,9 +16769,6 @@ msgstr "正在再次尝试"
 msgid "Trying again to create {name}"
 msgstr "正在重新尝试创建{name}"
 
-msgid "Trying it out…"
-msgstr "正在试用…"
-
 msgid "Turn a folder on this computer into a brain in this workspace."
 msgstr "将此电脑上的文件夹变为此工作区中的大脑。"
 
@@ -16807,9 +16795,6 @@ msgstr "请在设置中开启 Slidev 插件，以下载用于幻灯片预览的 
 
 msgid "Turn on to allow motion access. Nothing is sent by shaking."
 msgstr "开启后将允许访问动作传感器。摇动设备不会发送任何内容。"
-
-msgid "Turning it over…"
-msgstr "正在反复推敲…"
 
 msgid "Two of you now."
 msgstr "现在有两个你了。"
@@ -17774,8 +17759,14 @@ msgstr "自动换行"
 msgid "Work directly, no plan step"
 msgstr "直接工作，不先制定计划"
 
+msgid "Worked for {duration}"
+msgstr "工作了 {duration}"
+
 msgid "Working"
 msgstr "进行中"
+
+msgid "Working for {duration}"
+msgstr "已工作 {duration}"
 
 msgid "Working offline"
 msgstr "正在离线工作"

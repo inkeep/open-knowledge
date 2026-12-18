@@ -8,7 +8,6 @@ import { createHash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
-import { setImmediate as afterQueuedUpdates } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import {
   methods as acpMethods,
@@ -131,6 +130,7 @@ import { RUNTIME_VERSION } from '../version-constants.ts';
 import type { AgentFileClaims } from './agent-file-claims.ts';
 import {
   type AgentSession,
+  afterEarlierUpdates,
   type HandshakeDeadline,
   HandshakeTimeoutError,
   HandshakeWindowSpentError,
@@ -142,6 +142,7 @@ import {
   SessionPrepWindowSpentError,
   type SessionUnsupportedCause,
   savedSessionMethod,
+  settleAfterEarlierUpdates,
   settleWithin,
   spawnAgentSession,
   type TerminalCleanupWait,
@@ -469,7 +470,7 @@ interface ThreadRecord {
   logResolution: Promise<void> | null;
   archivedPicks: Promise<void>;
   agentStopping: Promise<void>;
-  midTurnOnDisk: boolean;
+  openTurnOnDisk: { lastTs: number | null } | null;
   restart: ThreadRestart;
   cwdBeforeResume: string | null;
   settingsBeforeResume: SavedSessionSettings | null;
@@ -1178,7 +1179,7 @@ export class AcpThreadManager {
       try {
         const resolved = await this.persistence.resolveEventLog(t.info.threadId);
         t.baseSeq = resolved.count;
-        t.midTurnOnDisk = resolved.midTurn;
+        t.openTurnOnDisk = resolved.openTurn;
         for (const [seq, digest] of resolved.userMessageDigests) {
           t.userMessageDigests.set(seq, digest);
         }
@@ -1494,7 +1495,7 @@ export class AcpThreadManager {
         logResolution: null,
         archivedPicks: Promise.resolve(),
         agentStopping: Promise.resolve(),
-        midTurnOnDisk: false,
+        openTurnOnDisk: null,
         restart: 'idle',
         cwdBeforeResume: null,
         settingsBeforeResume: null,
@@ -1778,7 +1779,10 @@ export class AcpThreadManager {
       },
       exited: ({ code, signal }) => {
         if (record.agent !== agent) return;
-        const reportsCrash = CRASH_REPORT_STATUSES.has(record.info.status);
+        const idleAtExit = CRASH_REPORT_STATUSES.has(record.info.status);
+        const idleOnceAnswered = afterEarlierUpdates().then(() =>
+          CRASH_REPORT_STATUSES.has(record.info.status),
+        );
         this.failPendingPermissions(record, 'exited');
         this.failPendingConsents(record);
         terminals.disposeAll().catch((err: unknown) => {
@@ -1787,30 +1791,29 @@ export class AcpThreadManager {
             '[acp-threads] terminal cleanup on agent exit failed',
           );
         });
-        void stderrTailDetail(record)
-          .then((tail) => {
+        void Promise.all([stderrTailDetail(record), idleOnceAnswered])
+          .then(([tail, idleAfterAnswer]) => {
             if (record.agent !== agent) return;
             if (isThreadClosed(record)) return;
             if (muted()) return;
             const headline = `agent exited (${signal ?? code ?? 'unknown'})`;
-            const moved = this.transition(
+            const reportsCrash = idleAtExit || idleAfterAnswer;
+            this.transition(
               record,
               'agent-exited',
               headline,
               reportsCrash ? exitFailureDetail({ exitCode: code, signal, tail }) : undefined,
             );
-            if (moved) {
-              this.opts.log.warn(
-                {
-                  kind: 'process-exit',
-                  threadId: record.info.threadId,
-                  agentId: record.info.agent.id,
-                  code,
-                  signal,
-                },
-                '[acp-threads] agent exited unexpectedly',
-              );
-            }
+            this.opts.log.warn(
+              {
+                kind: 'process-exit',
+                threadId: record.info.threadId,
+                agentId: record.info.agent.id,
+                code,
+                signal,
+              },
+              '[acp-threads] agent exited unexpectedly',
+            );
           })
           .catch((err: unknown) => {
             this.opts.log.error(
@@ -3040,9 +3043,10 @@ export class AcpThreadManager {
       releasePlace();
       t.info.availableCommands = null;
       t.stderrTail = [];
-      if (t.midTurnOnDisk) {
-        t.midTurnOnDisk = false;
-        this.appendEvent(t, { kind: 'turn_ended', stopReason: 'cancelled', ts: Date.now() });
+      if (t.openTurnOnDisk !== null) {
+        const ts = t.openTurnOnDisk.lastTs ?? Date.now();
+        t.openTurnOnDisk = null;
+        this.appendEvent(t, { kind: 'turn_ended', stopReason: 'cancelled', ts });
       }
       this.firstMessages.showAtResume(t, launchFirstMessage({ prompt, attachments }));
       this.transition(t, 'resume');
@@ -3603,13 +3607,14 @@ export class AcpThreadManager {
       (blocks, conn, dropped) => {
         if (turnCancelRequested(t.turn)) throw new PromptCancelledBeforeDispatchError();
         this.noteAttachmentsNotSent(t, steer.attachments, dropped);
-        return conn.agent.request(acpMethods.agent.session.prompt, { sessionId, prompt: blocks });
+        return settleAfterEarlierUpdates(
+          conn.agent.request(acpMethods.agent.session.prompt, { sessionId, prompt: blocks }),
+        );
       },
     );
     sent
       .then(
-        async (response) => {
-          await afterQueuedUpdates();
+        (response) => {
           this.settleTurnRequest(t, agent, request, {
             kind: 'stopped',
             stopReason: response.stopReason,
@@ -3683,7 +3688,7 @@ export class AcpThreadManager {
             steer.resendOfSeq,
           );
           this.emitInfo(t);
-          await afterQueuedUpdates();
+          await afterEarlierUpdates();
         } else {
           this.keepUndeliveredSteer(t, agent, request, steer, outcome);
         }
@@ -4223,10 +4228,12 @@ export class AcpThreadManager {
       (blocks, conn, dropped) => {
         if (turnCancelRequested(t.turn)) throw new PromptCancelledBeforeDispatchError();
         this.noteAttachmentsNotSent(t, attachments, dropped);
-        return conn.agent.request(acpMethods.agent.session.prompt, {
-          sessionId,
-          prompt: skillBlock === null ? blocks : [...blocks, skillBlock],
-        });
+        return settleAfterEarlierUpdates(
+          conn.agent.request(acpMethods.agent.session.prompt, {
+            sessionId,
+            prompt: skillBlock === null ? blocks : [...blocks, skillBlock],
+          }),
+        );
       },
       true,
     );
@@ -4317,7 +4324,6 @@ export class AcpThreadManager {
     sent: Promise<PromptResponse>,
   ): void {
     sent
-      .finally(() => afterQueuedUpdates())
       .then(
         (response) =>
           this.settleTurnRequest(t, agent, request, {
@@ -5740,7 +5746,7 @@ function rehydratedRecord(meta: PersistedThreadMeta, globalDir: string | null): 
     logResolution: null,
     archivedPicks: Promise.resolve(),
     agentStopping: Promise.resolve(),
-    midTurnOnDisk: false,
+    openTurnOnDisk: null,
     restart: 'idle',
     cwdBeforeResume: null,
     settingsBeforeResume: null,

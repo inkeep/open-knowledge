@@ -24,7 +24,8 @@ export type ScriptedStep =
   | { readonly permission: PermissionStep }
   | { readonly ask: PermissionStep }
   | { readonly untilCancelled: true }
-  | { readonly fail: string };
+  | { readonly fail: string; readonly code?: number; readonly untilGate?: string }
+  | { readonly exit: number };
 
 export type ScriptedTurns = Readonly<Record<string, readonly ScriptedStep[]>>;
 
@@ -36,23 +37,46 @@ export const thinks = (text: string): ScriptedStep => ({
   update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } },
 });
 
+export interface ScriptedAuthMethod {
+  readonly id: string;
+  readonly name: string;
+  readonly description?: string;
+}
+
+export interface ScriptedAgentOptions {
+  readonly authMethods?: readonly ScriptedAuthMethod[];
+}
+
 interface ScriptedChatAgent {
   readonly threadId: string;
   openGate(name: string): void;
 }
 
-function scriptedAgentProgram(gateDir: string, turns: ScriptedTurns): string {
+function scriptedAgentProgram(
+  gateDir: string,
+  turns: ScriptedTurns,
+  { authMethods }: ScriptedAgentOptions,
+): string {
+  const initialized = {
+    protocolVersion: 1,
+    agentCapabilities: {},
+    ...(authMethods === undefined ? {} : { authMethods }),
+  };
   return `import { existsSync, watch } from 'node:fs';
 import { join } from 'node:path';
 const gateDir = ${JSON.stringify(gateDir)};
 const turns = ${JSON.stringify(turns)};
+const initialized = ${JSON.stringify(initialized)};
 const sessionId = 'scripted-chat-session';
+const internalErrorCode = -32603;
 const write = (frame) => process.stdout.write(JSON.stringify(frame) + '\\n');
+const gateIsOpen = (name) =>
+  existsSync(join(gateDir, name)) || existsSync(join(gateDir, ${JSON.stringify(RELEASE_GATE)}));
 const gateOpened = (name) =>
   new Promise((resolve) => {
     const watcher = watch(gateDir, { persistent: false }, () => check());
     const check = () => {
-      if (!existsSync(join(gateDir, name)) && !existsSync(join(gateDir, ${JSON.stringify(RELEASE_GATE)}))) return;
+      if (!gateIsOpen(name)) return;
       watcher.close();
       resolve();
     };
@@ -115,7 +139,11 @@ async function scriptedStopReason(frame) {
       await Promise.race([cancelSeen(), gateOpened(${JSON.stringify(RELEASE_GATE)})]);
       stopReason = 'cancelled';
     } else if (step.fail !== undefined) {
-      throw new Error(step.fail);
+      if (step.untilGate === undefined || !gateIsOpen(step.untilGate)) {
+        throw Object.assign(new Error(step.fail), { code: step.code });
+      }
+    } else if (step.exit !== undefined) {
+      process.exit(step.exit);
     }
   }
   return stopReason;
@@ -123,7 +151,8 @@ async function scriptedStopReason(frame) {
 const runTurn = (frame) =>
   scriptedStopReason(frame).then(
     (stopReason) => write({ jsonrpc: '2.0', id: frame.id, result: { stopReason } }),
-    (error) => write({ jsonrpc: '2.0', id: frame.id, error: { code: -32603, message: error.message } }),
+    (error) =>
+      write({ jsonrpc: '2.0', id: frame.id, error: { code: error.code ?? internalErrorCode, message: error.message } }),
   );
 let buffer = '';
 process.stdin.setEncoding('utf8');
@@ -140,7 +169,7 @@ process.stdin.on('data', (chunk) => {
     if (frame.method === undefined) {
       answers.get(frame.id)?.(frame);
       answers.delete(frame.id);
-    } else if (frame.method === 'initialize') reply({ protocolVersion: 1, agentCapabilities: {} });
+    } else if (frame.method === 'initialize') reply(initialized);
     else if (frame.method === 'session/new') reply({ sessionId });
     else if (frame.method === 'session/prompt') void runTurn(frame);
     else if (frame.method === 'session/cancel') {
@@ -156,6 +185,7 @@ export async function withScriptedChatAgent(
   workerServer: WorkerServer,
   turns: ScriptedTurns,
   use: (agent: ScriptedChatAgent) => Promise<void>,
+  options: ScriptedAgentOptions = {},
 ): Promise<void> {
   await withTempDir('ok-scripted-chat-', (gateDir) => {
     const openGate = (name: string): void => writeFileSync(join(gateDir, name), '');
@@ -169,7 +199,7 @@ export async function withScriptedChatAgent(
         }
       },
       'Scripted agent',
-      scriptedAgentProgram(gateDir, turns),
+      scriptedAgentProgram(gateDir, turns, options),
     );
   });
 }

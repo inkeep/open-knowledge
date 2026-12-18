@@ -1,26 +1,36 @@
 import { describe, expect, test } from 'vitest';
-import type { RenderedItem, RenderedToolCall } from '@/lib/acp/thread-event-model';
+import type {
+  RenderedItem,
+  RenderedToolCall,
+  ThreadRenderModel,
+} from '@/lib/acp/thread-event-model';
 import {
-  activeToolKind,
   nextThinkingIndex,
+  runningToolDisplay,
   THINKING_HOLD_MS,
   thinkingHoldMs,
   thinkingStatusLines,
-  workingStatusText,
+  workingStatus,
 } from './working-status';
 
-function toolCall(toolKind: string, status: RenderedToolCall['status']): RenderedItem {
+function toolCall(
+  title: string,
+  status: RenderedToolCall['status'],
+  rawInput: unknown = null,
+  identity: RenderedToolCall['identity'] = null,
+): RenderedItem {
   return {
     kind: 'tool_call',
-    toolCallId: `${toolKind}-${status}`,
-    title: toolKind,
-    toolKind,
+    toolCallId: `${title}-${status}`,
+    title,
+    toolKind: 'execute',
     status,
     diffs: [],
     terminalIds: [],
     content: [],
     locations: [],
-    rawInput: null,
+    rawInput,
+    identity,
   };
 }
 
@@ -32,36 +42,128 @@ const message: RenderedItem = {
   turn: 1,
 };
 
-describe('activeToolKind', () => {
+function oneTurn(items: RenderedItem[]): Pick<ThreadRenderModel, 'items' | 'turns'> {
+  return { items, turns: [] };
+}
+
+describe('runningToolDisplay', () => {
   test('finds nothing in an empty or message-only transcript', () => {
-    expect(activeToolKind([])).toBeNull();
-    expect(activeToolKind([message])).toBeNull();
+    expect(runningToolDisplay(oneTurn([]))).toBeNull();
+    expect(runningToolDisplay(oneTurn([message]))).toBeNull();
   });
 
-  test('reports the kind of a call that is running', () => {
-    expect(activeToolKind([toolCall('read', 'in_progress')])).toBe('read');
+  test('names a running command by its reported title, as its transcript row does', () => {
+    expect(runningToolDisplay(oneTurn([toolCall('bash ./run-grid.sh', 'in_progress')]))).toEqual({
+      text: 'bash ./run-grid.sh',
+      verbatim: true,
+    });
   });
 
   test('counts an accepted-but-not-started call as in flight', () => {
-    expect(activeToolKind([toolCall('search', 'pending')])).toBe('search');
+    expect(runningToolDisplay(oneTurn([toolCall('Search the docs', 'pending')]))).toEqual({
+      text: 'Search the docs',
+      verbatim: true,
+    });
   });
 
   test('ignores calls that already settled', () => {
-    expect(activeToolKind([toolCall('read', 'completed')])).toBeNull();
-    expect(activeToolKind([toolCall('edit', 'failed')])).toBeNull();
+    expect(runningToolDisplay(oneTurn([toolCall('Read notes.md', 'completed')]))).toBeNull();
+    expect(runningToolDisplay(oneTurn([toolCall('Edit notes.md', 'failed')]))).toBeNull();
   });
 
-  test('speaks for the most recent live call, not the first', () => {
+  test('names the most recent live call, not the first', () => {
     const items = [
-      toolCall('read', 'completed'),
-      toolCall('search', 'in_progress'),
-      toolCall('edit', 'in_progress'),
+      toolCall('Read notes.md', 'completed'),
+      toolCall('pnpm build', 'in_progress'),
+      toolCall('pnpm test', 'in_progress'),
     ];
-    expect(activeToolKind(items)).toBe('edit');
+    expect(runningToolDisplay(oneTurn(items))).toEqual({ text: 'pnpm test', verbatim: true });
   });
 
   test('looks past trailing messages to a still-running call', () => {
-    expect(activeToolKind([toolCall('execute', 'in_progress'), message])).toBe('execute');
+    expect(runningToolDisplay(oneTurn([toolCall('pnpm test', 'in_progress'), message]))).toEqual({
+      text: 'pnpm test',
+      verbatim: true,
+    });
+  });
+
+  test('names a running MCP call the way its transcript row does, not by the id the adapter sent', () => {
+    const mcpCall = (server: string, tool: string, rawInput: unknown): RenderedItem => ({
+      ...toolCall(`mcp__${server}__${tool}`, 'in_progress'),
+      toolKind: 'other',
+      rawInput,
+      identity: { name: `mcp__${server}__${tool}`, server, tool },
+    });
+
+    expect(
+      runningToolDisplay(
+        oneTurn([
+          mcpCall('open-knowledge', 'write', { document: { path: 'meetings/standup.md' } }),
+        ]),
+      ),
+    ).toEqual({ text: 'OpenKnowledge wrote to meetings/standup' });
+    expect(runningToolDisplay(oneTurn([mcpCall('linear-server', 'list_issues', {})]))).toEqual({
+      text: 'linear-server · list_issues',
+      verbatim: true,
+    });
+  });
+
+  test('a bare bash call shows the command it runs beside its name', () => {
+    expect(
+      runningToolDisplay(
+        oneTurn([toolCall('bash', 'in_progress', { command: 'pnpm test -- --run src/grid' })]),
+      ),
+    ).toEqual({ text: 'bash', preview: 'pnpm test -- --run src/grid', verbatim: true });
+  });
+
+  test('a Claude Code Bash call shows the command it runs beside its name', () => {
+    expect(
+      runningToolDisplay(
+        oneTurn([
+          toolCall(
+            'Bash',
+            'in_progress',
+            { command: 'git log --oneline -5' },
+            { name: 'Bash', server: null, tool: 'Bash' },
+          ),
+        ]),
+      ),
+    ).toEqual({ text: 'Bash', preview: 'git log --oneline -5', verbatim: true });
+  });
+
+  test('a call titled by a description shows the command its input carries', () => {
+    expect(
+      runningToolDisplay(
+        oneTurn([
+          toolCall('Run the grid tests', 'in_progress', { command: 'pnpm test -- --run src/grid' }),
+        ]),
+      ),
+    ).toEqual({
+      text: 'Run the grid tests',
+      preview: 'pnpm test -- --run src/grid',
+      verbatim: true,
+    });
+  });
+
+  test('a call with a blank title still shows the command it runs', () => {
+    expect(
+      runningToolDisplay(oneTurn([toolCall('', 'in_progress', { command: 'pnpm test' })])),
+    ).toEqual({
+      text: '',
+      preview: 'pnpm test',
+      verbatim: true,
+    });
+  });
+
+  test('a running call with a blank title has nothing to name', () => {
+    expect(runningToolDisplay(oneTurn([toolCall('', 'in_progress')]))).toBeNull();
+    expect(runningToolDisplay(oneTurn([toolCall('  \n ', 'in_progress')]))).toBeNull();
+  });
+
+  test('a call with a blank title and a blank command falls back to the thinking line', () => {
+    const items = [toolCall('', 'in_progress', { command: '  ' })];
+    expect(runningToolDisplay(oneTurn(items))).toBeNull();
+    expect(workingStatus(runningToolDisplay(oneTurn(items)), 0)).toEqual({ text: 'Thinking…' });
   });
 });
 
@@ -110,43 +212,32 @@ describe('thinkingStatusLines', () => {
   });
 });
 
-describe('workingStatusText', () => {
-  const KINDS = ['read', 'search', 'fetch', 'edit', 'delete', 'execute', 'think'];
+describe('workingStatus', () => {
   const LINE_COUNT = thinkingStatusLines().length;
   const EVERY_LINE = Array.from({ length: LINE_COUNT }, (_, i) => i);
 
-  test('gives every known tool kind its own line', () => {
-    const lines = KINDS.map((kind) => workingStatusText(kind, 0));
-    for (const line of lines) expect(line.trim()).not.toBe('');
-    expect(new Set(lines).size).toBe(KINDS.length);
-  });
-
-  test('a live tool call outranks the idle rotation', () => {
+  test('a running tool call outranks the idle rotation, shown as reported', () => {
     for (const line of EVERY_LINE) {
-      expect(workingStatusText('read', line)).toBe(workingStatusText('read', 0));
+      expect(workingStatus({ text: 'bash ./run-grid.sh' }, line)).toEqual({
+        text: 'bash ./run-grid.sh',
+      });
     }
   });
 
   test('walks the whole idle vocabulary as the rotation advances', () => {
-    const shown = EVERY_LINE.map((line) => workingStatusText(null, line));
+    const shown = EVERY_LINE.map((line) => workingStatus(null, line).text);
     expect(new Set(shown).size).toBe(LINE_COUNT);
   });
 
   test('renders a line for any index the rotation could hand it', () => {
     for (const index of [-1, 0, LINE_COUNT, LINE_COUNT * 3 + 1, 9_999]) {
-      expect(workingStatusText(null, index).trim()).not.toBe('');
+      expect(workingStatus(null, index).text.trim()).not.toBe('');
     }
-  });
-
-  test('falls back to the idle vocabulary for a tool kind it has no line for', () => {
-    expect(workingStatusText('teleport', 2)).toBe(workingStatusText(null, 2));
   });
 
   test('never promises a time', () => {
     for (const line of EVERY_LINE) {
-      for (const kind of [null, ...KINDS]) {
-        expect(workingStatusText(kind, line)).not.toMatch(/almost|nearly|second|soon|%/i);
-      }
+      expect(workingStatus(null, line).text).not.toMatch(/almost|nearly|second|soon|%/i);
     }
   });
 });

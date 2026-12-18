@@ -5837,9 +5837,6 @@ msgstr "Napisz specyfikację"
 msgid "Draft a technical spec for my project. Start with an overview, then add cross-linked pages for the architecture, the key modules, and the open questions, all linked from a specs index."
 msgstr "Napisz techniczną specyfikację mojego projektu. Zacznij od przeglądu, potem dodaj powiązane strony o architekturze, kluczowych modułach i otwartych pytaniach, wszystkie powiązane ze spisem specyfikacji."
 
-msgid "Drafting…"
-msgstr "Szkicuję…"
-
 msgid "Drag {keyName} to reorder"
 msgstr "Przeciągnij {keyName}, aby zmienić kolejność"
 
@@ -6437,6 +6434,9 @@ msgstr "nieudane"
 
 msgid "Failed"
 msgstr "Nieudane"
+
+msgid "Failed after {duration}"
+msgstr "Nie powiodło się po {duration}"
 
 msgid "Failed to add item"
 msgstr "Nie udało się dodać elementu"
@@ -7260,9 +7260,6 @@ msgstr "Ma dostęp"
 msgid "Have an OpenKnowledge account?"
 msgstr "Masz konto OpenKnowledge?"
 
-msgid "Having a look around…"
-msgstr "Rozgląda się…"
-
 msgid "Heading 1"
 msgstr "Nagłówek 1"
 
@@ -7719,6 +7716,9 @@ msgstr "Instaluje umiejętność OpenKnowledge dla tego agenta."
 
 msgid "installs:"
 msgstr "instalacje:"
+
+msgid "Interrupted after {duration}"
+msgstr "Przerwano po {duration}"
 
 msgid "Invalid input — pick a different folder."
 msgstr "Nieprawidłowe dane wejściowe — wybierz inny folder."
@@ -10022,9 +10022,6 @@ msgstr "Nic się nie zmieniło."
 msgid "Nothing changes today, and you can keep {plan} until it ends. You'll finish in Stripe."
 msgstr "Dziś nic się nie zmienia, a plan {plan} możesz zachować do jego końca. Dokończysz w Stripe."
 
-msgid "Nothing from {agentName} for {stalledMinutes, plural, one {# minute} other {# minutes}}. If it looks stuck, Stop and try again."
-msgstr "{agentName} milczy już {stalledMinutes, plural, one {# minutę} few {# minuty} many {# minut} other {# minuty}}. Jeśli nic się nie dzieje, naciśnij Stop i spróbuj ponownie."
-
 msgid "Nothing in {brain} was deleted."
 msgstr "Nic nie zostało usunięte w {brain}."
 
@@ -11627,9 +11624,6 @@ msgstr "Odczytywanie pliku…"
 msgid "Reading the current languages…"
 msgstr "Odczytywanie bieżących języków…"
 
-msgid "Reading…"
-msgstr "Odczytywanie…"
-
 msgid "Reads a file"
 msgstr "Odczytuje plik"
 
@@ -12430,9 +12424,6 @@ msgstr "Wznowić synchronizację?"
 
 msgid "Resuming the chat"
 msgstr "Wznawianie czatu"
-
-msgid "Retrieving…"
-msgstr "Pobieranie danych…"
 
 msgid "Retry"
 msgstr "Spróbuj ponownie"
@@ -16483,8 +16474,8 @@ msgstr "Płatność za ten obszar roboczy nie powiodła się. Powiadomiliśmy w�
 msgid "Those branches can't be confirmed. Review the problems below."
 msgstr "Nie można potwierdzić tych gałęzi. Przejrzyj poniższe problemy."
 
-msgid "Tidying up…"
-msgstr "Porządkowanie…"
+msgid "Thought for <0>{duration}</0>"
+msgstr "Myślenie trwało <0>{duration}</0>"
 
 msgid "Timeline"
 msgstr "Oś czasu"
@@ -16778,9 +16769,6 @@ msgstr "Trwa ponowna próba"
 msgid "Trying again to create {name}"
 msgstr "Ponowna próba utworzenia {name}"
 
-msgid "Trying it out…"
-msgstr "Próbujemy…"
-
 msgid "Turn a folder on this computer into a brain in this workspace."
 msgstr "Zamień folder na tym komputerze w mózg w tym obszarze roboczym."
 
@@ -16807,9 +16795,6 @@ msgstr "Włącz wtyczkę Slidev w Ustawieniach, aby pobrać Slidev do podglądu 
 
 msgid "Turn on to allow motion access. Nothing is sent by shaking."
 msgstr "Włącz, aby zezwolić na dostęp do czujników ruchu. Potrząśnięcie niczego nie wysyła."
-
-msgid "Turning it over…"
-msgstr "Przekazujemy…"
 
 msgid "Two of you now."
 msgstr "Widzę cię podwójnie."
@@ -17774,8 +17759,14 @@ msgstr "Zawijanie wierszy"
 msgid "Work directly, no plan step"
 msgstr "Pracuj bezpośrednio, bez etapu planowania"
 
+msgid "Worked for {duration}"
+msgstr "Praca trwała {duration}"
+
 msgid "Working"
 msgstr "Pracuje"
+
+msgid "Working for {duration}"
+msgstr "Pracuje od {duration}"
 
 msgid "Working offline"
 msgstr "Praca offline"

@@ -1343,6 +1343,42 @@ describe('tool calls a turn leaves unfinished', () => {
 
     expect(statuses(model.items)).toEqual([['late', 'completed']]);
   });
+
+  test('a call logged after its turn ended reads as stopped once the next turn starts', () => {
+    const builder = new ThreadRenderModelBuilder(null);
+    const events: ThreadEvent[] = [
+      ev({ kind: 'turn_started', ts: 1 }),
+      ev({ kind: 'turn_ended', stopReason: 'end_turn', ts: 2 }),
+      toolCall('late', 'in_progress', 3),
+      ev({ kind: 'turn_started', ts: 4 }),
+    ];
+
+    expect(statuses(builder.sync(events).items)).toEqual([['late', 'stopped']]);
+    expect(statuses(builder.sync([...events, toolCall('next', 'in_progress', 5)]).items)).toEqual([
+      ['late', 'stopped'],
+      ['next', 'in_progress'],
+    ]);
+    expect(
+      statuses(
+        builder.sync([
+          ...events,
+          toolCall('next', 'in_progress', 5),
+          ev({
+            kind: 'session_update',
+            ts: 6,
+            update: {
+              sessionUpdate: 'tool_call_update',
+              toolCallId: 'late',
+              status: 'completed',
+            } as never,
+          }),
+        ]).items,
+      ),
+    ).toEqual([
+      ['late', 'completed'],
+      ['next', 'in_progress'],
+    ]);
+  });
 });
 
 describe('sent-message timestamps', () => {
@@ -1474,4 +1510,712 @@ describe('a message sent again after sign-in', () => {
       expect(userMessages).toMatchObject([{ text: 'Help me migrate.' }]);
     },
   );
+});
+
+describe('turn timing', () => {
+  const ask = (content: string, ts: number): ThreadEvent =>
+    ev({ kind: 'user_message', content, ts });
+  const reply = (text: string, ts: number): ThreadEvent =>
+    ev({
+      kind: 'session_update',
+      ts,
+      update: {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text },
+      } as never,
+    });
+
+  test('a turn the agent finishes records its start, its end and that it completed', () => {
+    const model = buildThreadRenderModel(
+      [
+        ask('Run the grid', 500),
+        ev({ kind: 'turn_started', ts: 1000 }),
+        reply('Done.', 2000),
+        ev({ kind: 'turn_ended', stopReason: 'end_turn', ts: 193_000 }),
+        ev({ kind: 'status', status: 'ready', ts: 193_001 }),
+      ],
+      null,
+    );
+
+    expect(model.turns).toEqual([
+      { startedAt: 1000, endedAt: 193_000, outcome: 'completed', itemsBefore: 2 },
+    ]);
+  });
+
+  test.each(['end_turn', 'max_tokens', 'max_turn_requests', 'refusal'] as const)(
+    'a turn the agent ends with %s reads as completed',
+    (stopReason) => {
+      const model = buildThreadRenderModel(
+        [
+          ev({ kind: 'turn_started', ts: 10 }),
+          ev({ kind: 'turn_ended', stopReason, ts: 40 }),
+          ev({ kind: 'status', status: 'ready', ts: 41 }),
+        ],
+        null,
+      );
+
+      expect(model.turns).toEqual([
+        { startedAt: 10, endedAt: 40, outcome: 'completed', itemsBefore: 0 },
+      ]);
+    },
+  );
+
+  test('a running turn has a start and nothing else', () => {
+    const model = buildThreadRenderModel(
+      [ask('Run the grid', 500), ev({ kind: 'turn_started', ts: 1000 }), reply('Working', 1200)],
+      null,
+    );
+
+    expect(model.turns).toEqual([{ startedAt: 1000 }]);
+    expect(model.turnActive).toBe(true);
+  });
+
+  test('a turn the person stops reads as stopped', () => {
+    const model = buildThreadRenderModel(
+      [
+        ask('Run the grid', 500),
+        ev({ kind: 'turn_started', ts: 1000 }),
+        reply('Starting', 1100),
+        ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 9000 }),
+        ev({ kind: 'status', status: 'ready', ts: 9001 }),
+      ],
+      null,
+    );
+
+    expect(model.turns).toEqual([
+      { startedAt: 1000, endedAt: 9000, outcome: 'stopped', itemsBefore: 2 },
+    ]);
+  });
+
+  test('a steered turn reads as stopped and ends before the next message', () => {
+    const model = buildThreadRenderModel(
+      [
+        ask('Run the grid', 500),
+        ev({ kind: 'turn_started', ts: 1000 }),
+        reply('Starting', 1100),
+        ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 5000 }),
+        ask('Only the first row', 5001),
+        ev({ kind: 'turn_started', ts: 5002 }),
+        ev({ kind: 'status', status: 'running', ts: 5003 }),
+      ],
+      null,
+    );
+
+    expect(model.items.map((item) => item.kind)).toEqual(['message', 'message', 'message']);
+    expect(model.turns).toEqual([
+      { startedAt: 1000, endedAt: 5000, outcome: 'stopped', itemsBefore: 2 },
+      { startedAt: 5002 },
+    ]);
+  });
+
+  test('a turn the next turn starts right after reads as stopped', () => {
+    const model = buildThreadRenderModel(
+      [
+        ev({ kind: 'turn_started', ts: 100 }),
+        ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 200 }),
+        ev({ kind: 'turn_started', ts: 300 }),
+      ],
+      null,
+    );
+
+    expect(model.turns).toEqual([
+      { startedAt: 100, endedAt: 200, outcome: 'stopped', itemsBefore: 0 },
+      { startedAt: 300 },
+    ]);
+  });
+
+  const agentExited = (ts: number): ThreadEvent =>
+    ev({ kind: 'status', status: 'exited', detail: 'agent exited (1)', ts });
+  const promptFailed = (ts: number): ThreadEvent =>
+    ev({
+      kind: 'status',
+      status: 'error',
+      detail: 'prompt failed: overloaded',
+      failure: { reason: 'prompt', agentMessage: 'overloaded' },
+      ts,
+    });
+
+  test('a turn the agent exits during reads as failed, and a late end changes nothing', () => {
+    const running = [
+      ask('Run the grid', 500),
+      ev({ kind: 'turn_started', ts: 1000 }),
+      reply('Starting', 1100),
+    ];
+    const exited = buildThreadRenderModel([...running, agentExited(7000)], null);
+
+    expect(exited.items.map((item) => item.kind)).toEqual(['message', 'message']);
+    expect(exited.turns).toEqual([
+      { startedAt: 1000, endedAt: 7000, outcome: 'failed', itemsBefore: 2 },
+    ]);
+
+    const lateEnd = buildThreadRenderModel(
+      [
+        ...running,
+        agentExited(7000),
+        ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 60_000 }),
+        promptFailed(60_001),
+      ],
+      null,
+    );
+
+    expect(lateEnd.items.map((item) => item.kind)).toEqual(['message', 'message', 'notice']);
+    expect(lateEnd.turns).toEqual([
+      { startedAt: 1000, endedAt: 7000, outcome: 'failed', itemsBefore: 3, noticeIndex: 2 },
+    ]);
+  });
+
+  test.each([
+    ['a prompt failure', [promptFailed(4100)]],
+    [
+      'a sign-in demand',
+      [
+        ev({
+          kind: 'status',
+          status: 'auth_required',
+          detail: 'sign in required',
+          failure: { reason: 'auth-required', agentMessage: 'Authentication required' },
+          ts: 4100,
+        }),
+      ],
+    ],
+    [
+      'the agent crashing, reported as its exit then its failed prompt',
+      [agentExited(4050), promptFailed(4100)],
+    ],
+  ])(
+    'a cancelled turn followed by %s reads as failed, its notice above its end',
+    (_case, following) => {
+      const model = buildThreadRenderModel(
+        [
+          ask('Run the grid', 500),
+          ev({ kind: 'turn_started', ts: 1000 }),
+          reply('Starting', 1100),
+          ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 4000 }),
+          ...following,
+        ],
+        null,
+      );
+
+      expect(model.items.map((item) => item.kind)).toEqual(['message', 'message', 'notice']);
+      expect(model.turns).toEqual([
+        { startedAt: 1000, endedAt: 4000, outcome: 'failed', itemsBefore: 3, noticeIndex: 2 },
+      ]);
+    },
+  );
+
+  test('a chat closed mid-turn reads as stopped, and later failures leave it stopped', () => {
+    const closed = [
+      ask('Run the grid', 500),
+      ev({ kind: 'turn_started', ts: 1000 }),
+      reply('Starting', 1100),
+      ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 3000 }),
+      ev({ kind: 'status', status: 'exited', detail: 'thread closed', ts: 3001 }),
+    ];
+    const stopped = { startedAt: 1000, endedAt: 3000, outcome: 'stopped', itemsBefore: 2 };
+
+    expect(buildThreadRenderModel(closed, null).turns).toEqual([stopped]);
+
+    const model = buildThreadRenderModel(
+      [
+        ...closed,
+        ev({ kind: 'status', status: 'spawning', ts: 80_000 }),
+        ev({
+          kind: 'status',
+          status: 'error',
+          detail: 'could not start',
+          failure: { reason: 'connect' },
+          ts: 80_100,
+        }),
+      ],
+      null,
+    );
+
+    expect(model.items.map((item) => item.kind)).toEqual(['message', 'message', 'notice']);
+    expect(model.turns).toEqual([stopped]);
+  });
+
+  test('a turn the agent dies during reads as stopped until its prompt failure arrives, then failed below the notice', () => {
+    const builder = new ThreadRenderModelBuilder(null);
+    const untilExit: ThreadEvent[] = [
+      ask('Run the grid', 500),
+      ev({ kind: 'turn_started', ts: 1000 }),
+      reply('Starting', 1100),
+      ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 4000 }),
+      ev({ kind: 'status', status: 'exited', detail: 'agent connection closed', ts: 4001 }),
+    ];
+
+    expect(builder.sync(untilExit).turns).toEqual([
+      { startedAt: 1000, endedAt: 4000, outcome: 'stopped', itemsBefore: 2 },
+    ]);
+
+    const model = builder.sync([
+      ...untilExit,
+      ev({
+        kind: 'status',
+        status: 'error',
+        detail: 'prompt failed: ACP connection closed',
+        failure: { reason: 'prompt', agentMessage: 'ACP connection closed' },
+        ts: 4002,
+      }),
+    ]);
+
+    expect(model.items.map((item) => item.kind)).toEqual(['message', 'message', 'notice']);
+    expect(model.turns).toEqual([
+      { startedAt: 1000, endedAt: 4000, outcome: 'failed', itemsBefore: 3, noticeIndex: 2 },
+    ]);
+  });
+
+  test('a turn the agent exits before its end reads as failed below the notice that follows', () => {
+    const model = buildThreadRenderModel(
+      [
+        ask('Run the grid', 500),
+        ev({ kind: 'turn_started', ts: 1000 }),
+        reply('Starting', 1100),
+        ev({ kind: 'status', status: 'exited', detail: 'agent exited (3)', ts: 4000 }),
+        ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 4001 }),
+        ev({
+          kind: 'status',
+          status: 'error',
+          detail: 'prompt failed: ACP connection closed',
+          failure: { reason: 'prompt', agentMessage: 'ACP connection closed' },
+          ts: 4002,
+        }),
+      ],
+      null,
+    );
+
+    expect(model.items.map((item) => item.kind)).toEqual(['message', 'message', 'notice']);
+    expect(model.turns).toEqual([
+      { startedAt: 1000, endedAt: 4000, outcome: 'failed', itemsBefore: 3, noticeIndex: 2 },
+    ]);
+  });
+
+  test.each([
+    ['fails', [promptFailed(4002)], { kind: 'notice', failure: { reason: 'prompt' } }],
+    [
+      'exits',
+      [
+        ev({ kind: 'status', status: 'exited', detail: 'agent connection closed', ts: 4002 }),
+        ev({
+          kind: 'status',
+          status: 'error',
+          detail: 'prompt failed: ACP connection closed',
+          failure: { reason: 'prompt', agentMessage: 'ACP connection closed' },
+          ts: 4003,
+        }),
+      ],
+      { kind: 'notice', failure: { reason: 'prompt' }, agentExited: true },
+    ],
+  ])(
+    'a steer the agent handed back before its prompt %s leaves that turn failed, ending above the steer',
+    (_how, following, notice) => {
+      const model = buildThreadRenderModel(
+        [
+          ask('Run the grid', 500),
+          ev({ kind: 'turn_started', ts: 1000 }),
+          reply('Starting', 1100),
+          ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 4000 }),
+          ask('LATE addition', 4001),
+          ...following,
+        ],
+        null,
+      );
+
+      expect(model.items.map((item) => (item.kind === 'message' ? item.text : item.kind))).toEqual([
+        'Run the grid',
+        'Starting',
+        'LATE addition',
+        'notice',
+      ]);
+      expect(model.turns).toEqual([
+        { startedAt: 1000, endedAt: 4000, outcome: 'failed', itemsBefore: 2, noticeIndex: 3 },
+      ]);
+      expect(model.items[3]).toMatchObject(notice);
+    },
+  );
+
+  test('a reply after a failed turn that handed back a steer leaves that turn ending above the steer', () => {
+    const model = buildThreadRenderModel(
+      [
+        ask('Run the grid', 500),
+        ev({ kind: 'turn_started', ts: 1000 }),
+        reply('Starting', 1100),
+        ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 4000 }),
+        ask('LATE addition', 4001),
+        promptFailed(4002),
+        reply('Still here', 4003),
+      ],
+      null,
+    );
+
+    expect(model.items.map((item) => (item.kind === 'message' ? item.text : item.kind))).toEqual([
+      'Run the grid',
+      'Starting',
+      'LATE addition',
+      'notice',
+      'Still here',
+    ]);
+    expect(model.turns).toEqual([
+      { startedAt: 1000, endedAt: 4000, outcome: 'failed', itemsBefore: 2, noticeIndex: 3 },
+    ]);
+  });
+
+  test('a cancelled turn has no outcome until the status after it, and ends after anything the agent still sends', () => {
+    const builder = new ThreadRenderModelBuilder(null);
+    const events: ThreadEvent[] = [
+      ask('Run the grid', 500),
+      ev({ kind: 'turn_started', ts: 1000 }),
+      reply('Starting', 1100),
+      ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 4000 }),
+    ];
+
+    const cancelled = builder.sync(events);
+    expect(cancelled.turns).toEqual([]);
+    expect(cancelled.turnActive).toBe(false);
+
+    const withLateReply = [...events, reply('late words', 4001)];
+    expect(builder.sync(withLateReply).turns).toEqual([]);
+
+    expect(builder.sync([...withLateReply, promptFailed(4100)]).turns).toEqual([
+      { startedAt: 1000, endedAt: 4000, outcome: 'failed', itemsBefore: 4, noticeIndex: 3 },
+    ]);
+  });
+
+  test('a prompt resent after a sign-in replaces the turn the sign-in interrupted, and only that one', () => {
+    const builder = new ThreadRenderModelBuilder(null);
+    const interrupted: ThreadEvent[] = [
+      ask('Hello', 100),
+      ev({ kind: 'turn_started', ts: 200 }),
+      reply('Hi', 300),
+      ev({ kind: 'turn_ended', stopReason: 'end_turn', ts: 400 }),
+      ev({ kind: 'status', status: 'ready', ts: 401 }),
+      ask('Run the grid', 500),
+      ev({ kind: 'turn_started', ts: 1000 }),
+      ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 1000 }),
+      ev({
+        kind: 'status',
+        status: 'auth_required',
+        failure: { reason: 'auth-required', authMethods: [{ id: 'device', name: 'Device code' }] },
+        ts: 1000,
+      }),
+    ];
+
+    expect(builder.sync(interrupted).turns).toEqual([
+      { startedAt: 200, endedAt: 400, outcome: 'completed', itemsBefore: 2 },
+      { startedAt: 1000, endedAt: 1000, outcome: 'failed', itemsBefore: 4, noticeIndex: 3 },
+    ]);
+
+    expect(
+      builder.sync([
+        ...interrupted,
+        ev({ kind: 'status', status: 'ready', ts: 5000 }),
+        ev({ kind: 'user_message', content: 'Run the grid', resendOfSeq: 5, ts: 6000 }),
+        ev({ kind: 'turn_started', ts: 7000 }),
+        reply('Done.', 8000),
+        ev({ kind: 'turn_ended', stopReason: 'end_turn', ts: 19_000 }),
+        ev({ kind: 'status', status: 'ready', ts: 19_001 }),
+      ]).turns,
+    ).toEqual([
+      { startedAt: 200, endedAt: 400, outcome: 'completed', itemsBefore: 2 },
+      { startedAt: 7000, endedAt: 19_000, outcome: 'completed', itemsBefore: 5 },
+    ]);
+  });
+
+  test("a chat's first message, resent after the sign-in that interrupted it, leaves only the turn that ran", () => {
+    const model = buildThreadRenderModel(
+      [
+        ev({ kind: 'user_message', content: 'Run the grid', beforeReady: true, ts: 100 }),
+        ev({ kind: 'status', status: 'ready', ts: 900 }),
+        ev({ kind: 'turn_started', ts: 1000 }),
+        ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 1000 }),
+        ev({
+          kind: 'status',
+          status: 'auth_required',
+          failure: {
+            reason: 'auth-required',
+            authMethods: [{ id: 'device', name: 'Device code' }],
+          },
+          ts: 1000,
+        }),
+        ev({ kind: 'status', status: 'ready', ts: 5000 }),
+        ev({ kind: 'user_message', content: 'Run the grid', resendOfSeq: 0, ts: 6000 }),
+        ev({ kind: 'turn_started', ts: 7000 }),
+        reply('Done.', 8000),
+        ev({ kind: 'turn_ended', stopReason: 'end_turn', ts: 19_000 }),
+        ev({ kind: 'status', status: 'ready', ts: 19_001 }),
+      ],
+      null,
+    );
+
+    expect(model.turns).toEqual([
+      { startedAt: 7000, endedAt: 19_000, outcome: 'completed', itemsBefore: 3 },
+    ]);
+  });
+
+  describe("a chat stored with a turn's last updates after its end", () => {
+    const started = (ts: number): ThreadEvent => ev({ kind: 'turn_started', ts });
+    const running = (ts: number): ThreadEvent => ev({ kind: 'status', status: 'running', ts });
+    const ended = (ts: number): ThreadEvent =>
+      ev({ kind: 'turn_ended', stopReason: 'end_turn', ts });
+    const ready = (ts: number): ThreadEvent => ev({ kind: 'status', status: 'ready', ts });
+    const startTool = (toolCallId: string, ts: number): ThreadEvent =>
+      ev({
+        kind: 'session_update',
+        ts,
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId,
+          title: toolCallId,
+          kind: 'execute',
+          status: 'in_progress',
+        } as never,
+      });
+    const finishTool = (toolCallId: string, ts: number): ThreadEvent =>
+      ev({
+        kind: 'session_update',
+        ts,
+        update: { sessionUpdate: 'tool_call_update', toolCallId, status: 'completed' } as never,
+      });
+    const label = (item: RenderedItem | undefined): string | undefined => {
+      if (item?.kind === 'message') return item.text;
+      if (item?.kind === 'tool_call') return item.title;
+      return item?.kind;
+    };
+
+    test('each turn still ends below its last update and above the next message', () => {
+      const model = buildThreadRenderModel(
+        [
+          ask('Reply only', 4000),
+          started(5000),
+          running(6000),
+          ended(7000),
+          ready(8000),
+          reply('Reply only answered.', 9000),
+          ask('Tool then reply', 10_000),
+          started(11_000),
+          running(12_000),
+          startTool('quick', 13_000),
+          ended(14_000),
+          ready(15_000),
+          finishTool('quick', 16_000),
+          reply('Tool then reply answered.', 17_000),
+          ask('Reply then tool', 18_000),
+          started(19_000),
+          running(20_000),
+          reply('Reply then tool started.', 21_000),
+          ended(22_000),
+          ready(23_000),
+          startTool('after', 24_000),
+          finishTool('after', 25_000),
+          ask('Two tools then reply', 26_000),
+          started(27_000),
+          running(28_000),
+          startTool('first', 29_000),
+          ended(30_000),
+          ready(31_000),
+          finishTool('first', 32_000),
+          startTool('second', 33_000),
+          finishTool('second', 34_000),
+          reply('Two tools then reply answered.', 35_000),
+          ask('Reply only again', 36_000),
+          started(37_000),
+          running(38_000),
+          reply('Reply only again answered.', 39_000),
+          ended(40_000),
+          ready(41_000),
+        ],
+        null,
+      );
+
+      expect(
+        model.turns.map((turn) => [
+          label(model.items[(turn.itemsBefore ?? 0) - 1]),
+          label(model.items[turn.itemsBefore ?? 0]),
+        ]),
+      ).toEqual([
+        ['Reply only answered.', 'Tool then reply'],
+        ['Tool then reply answered.', 'Reply then tool'],
+        ['after', 'Two tools then reply'],
+        ['Two tools then reply answered.', 'Reply only again'],
+        ['Reply only again answered.', undefined],
+      ]);
+    });
+
+    test.each<[string, ThreadEvent[]]>([
+      ['the next message', [ask('Again', 500), reply('Working on it', 550), started(600)]],
+      ['the next turn', [started(600), reply('Working on it', 700)]],
+    ])('an update after %s stays out of the turn before it', (_opener, after) => {
+      const model = buildThreadRenderModel(
+        [
+          ask('Run the grid', 100),
+          started(200),
+          reply('Done.', 300),
+          ended(400),
+          ready(401),
+          ...after,
+        ],
+        null,
+      );
+
+      expect(model.turns).toEqual([
+        { startedAt: 200, endedAt: 400, outcome: 'completed', itemsBefore: 2 },
+        { startedAt: 600 },
+      ]);
+    });
+  });
+});
+
+describe('how long thinking and tool calls took', () => {
+  const update = (ts: number, body: Record<string, unknown>): ThreadEvent =>
+    ev({ kind: 'session_update', ts, update: body as never });
+  const thought = (ts: number, text: string): ThreadEvent =>
+    update(ts, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } });
+  const reply = (ts: number, text: string): ThreadEvent =>
+    update(ts, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+  const toolCall = (ts: number, status: string): ThreadEvent =>
+    update(ts, {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'grid',
+      title: 'bash',
+      kind: 'execute',
+      status,
+    });
+  const toolUpdate = (ts: number, status: string): ThreadEvent =>
+    update(ts, { sessionUpdate: 'tool_call_update', toolCallId: 'grid', status });
+  const thoughtIndex = (model: ReturnType<typeof buildThreadRenderModel>): number =>
+    model.items.findIndex((item) => item.kind === 'message' && item.role === 'thought');
+
+  test('thinking lasts from its first chunk until the agent shows something else', () => {
+    const model = buildThreadRenderModel(
+      [
+        ev({ kind: 'turn_started', ts: 900 }),
+        thought(1000, 'Looking at '),
+        thought(2500, 'the grid script.'),
+        reply(7000, 'Running it now.'),
+      ],
+      null,
+    );
+
+    expect(model.thoughtSpans[thoughtIndex(model)]).toEqual({ startedAt: 1000, endedAt: 7000 });
+  });
+
+  test('thinking still streaming has no end, and the turn ending closes it', () => {
+    const events = [ev({ kind: 'turn_started', ts: 900 }), thought(1000, 'Looking')];
+    const streaming = buildThreadRenderModel(events, null);
+    expect(streaming.thoughtSpans[thoughtIndex(streaming)]).toEqual({
+      startedAt: 1000,
+      endedAt: null,
+    });
+
+    const ended = buildThreadRenderModel(
+      [...events, ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 4000 })],
+      null,
+    );
+    expect(ended.thoughtSpans[thoughtIndex(ended)]).toEqual({ startedAt: 1000, endedAt: 4000 });
+  });
+
+  test.for([
+    ['a token usage report', { sessionUpdate: 'usage_update', used: 10, size: 100 }],
+    ['a plan update', { sessionUpdate: 'plan', entries: [{ content: 'Run the grid' }] }],
+    [
+      'an earlier tool call finishing',
+      { sessionUpdate: 'tool_call_update', toolCallId: 'grid', status: 'completed' },
+    ],
+  ] as const)('%s while the agent thinks does not end the thinking', ([, body]) => {
+    const model = buildThreadRenderModel(
+      [
+        ev({ kind: 'turn_started', ts: 900 }),
+        toolCall(950, 'in_progress'),
+        thought(1000, 'Looking'),
+        update(1500, body),
+        thought(3000, ' more'),
+        reply(7000, 'Running it now.'),
+      ],
+      null,
+    );
+
+    expect(model.thoughtSpans[thoughtIndex(model)]).toEqual({ startedAt: 1000, endedAt: 7000 });
+  });
+
+  test('a tool call lasts from when it was reported until it finished', () => {
+    const model = buildThreadRenderModel(
+      [
+        ev({ kind: 'turn_started', ts: 900 }),
+        toolCall(1000, 'pending'),
+        toolUpdate(1200, 'in_progress'),
+        toolUpdate(4500, 'completed'),
+      ],
+      null,
+    );
+
+    expect(model.toolCallSpans.grid).toEqual({ startedAt: 1000, endedAt: 4500 });
+  });
+
+  test('a running tool call has no end until it fails, and a turn that stops it gives it none', () => {
+    const running = [ev({ kind: 'turn_started', ts: 900 }), toolCall(1000, 'in_progress')];
+    expect(buildThreadRenderModel(running, null).toolCallSpans.grid).toEqual({
+      startedAt: 1000,
+      endedAt: null,
+    });
+    expect(
+      buildThreadRenderModel([...running, toolUpdate(2000, 'failed')], null).toolCallSpans.grid,
+    ).toEqual({ startedAt: 1000, endedAt: 2000 });
+    expect(
+      buildThreadRenderModel(
+        [...running, ev({ kind: 'turn_ended', stopReason: 'cancelled', ts: 3000 })],
+        null,
+      ).toolCallSpans.grid,
+    ).toEqual({ startedAt: 1000, endedAt: null });
+  });
+
+  test('a tool call that asks for approval counts from the answer, not from its request', () => {
+    const model = buildThreadRenderModel(
+      [
+        ev({ kind: 'turn_started', ts: 900 }),
+        toolCall(1000, 'pending'),
+        ev({
+          kind: 'permission_request',
+          requestId: 'approve-grid',
+          toolCall: { toolCallId: 'grid' },
+          options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }],
+          ts: 1100,
+        }),
+        ev({
+          kind: 'permission_resolved',
+          requestId: 'approve-grid',
+          optionId: 'allow',
+          auto: false,
+          ts: 91_000,
+        }),
+        toolUpdate(91_000, 'in_progress'),
+        toolUpdate(92_000, 'completed'),
+      ],
+      null,
+    );
+
+    expect(model.toolCallSpans.grid).toEqual({ startedAt: 91_000, endedAt: 92_000 });
+  });
+
+  test('a tool call first reported already finished has no duration to show', () => {
+    const model = buildThreadRenderModel(
+      [ev({ kind: 'turn_started', ts: 900 }), toolCall(1000, 'completed')],
+      null,
+    );
+
+    expect(model.toolCallSpans.grid).toBeUndefined();
+  });
+
+  test('a tool call the agent reports running again has no end until it finishes again', () => {
+    const model = buildThreadRenderModel(
+      [
+        ev({ kind: 'turn_started', ts: 900 }),
+        toolCall(1000, 'in_progress'),
+        toolUpdate(2000, 'completed'),
+        toolUpdate(5000, 'in_progress'),
+      ],
+      null,
+    );
+
+    expect(model.toolCallSpans.grid).toEqual({ startedAt: 1000, endedAt: null });
+  });
 });

@@ -5837,9 +5837,6 @@ msgstr "사양 초안 작성"
 msgid "Draft a technical spec for my project. Start with an overview, then add cross-linked pages for the architecture, the key modules, and the open questions, all linked from a specs index."
 msgstr "프로젝트의 기술 사양 초안을 작성합니다. 개요로 시작한 다음 아키텍처, 주요 모듈, 미해결 질문에 대한 페이지를 추가하고 모두 사양 색인에서 연결합니다."
 
-msgid "Drafting…"
-msgstr "초안 작성 중…"
-
 msgid "Drag {keyName} to reorder"
 msgstr "{keyName}을 드래그하여 순서 변경"
 
@@ -6437,6 +6434,9 @@ msgstr "실패"
 
 msgid "Failed"
 msgstr "실패"
+
+msgid "Failed after {duration}"
+msgstr "{duration} 후 실패함"
 
 msgid "Failed to add item"
 msgstr "항목 추가 실패"
@@ -7260,9 +7260,6 @@ msgstr "접근 권한 있음"
 msgid "Have an OpenKnowledge account?"
 msgstr "OpenKnowledge 계정이 있나요?"
 
-msgid "Having a look around…"
-msgstr "둘러보는 중…"
-
 msgid "Heading 1"
 msgstr "제목 1"
 
@@ -7719,6 +7716,9 @@ msgstr "이 에이전트에 OpenKnowledge 스킬을 설치합니다."
 
 msgid "installs:"
 msgstr "설치 항목:"
+
+msgid "Interrupted after {duration}"
+msgstr "{duration} 후 중단됨"
 
 msgid "Invalid input — pick a different folder."
 msgstr "입력이 잘못되었습니다. 다른 폴더를 선택하세요."
@@ -10022,9 +10022,6 @@ msgstr "변경된 내용이 없습니다."
 msgid "Nothing changes today, and you can keep {plan} until it ends. You'll finish in Stripe."
 msgstr "오늘은 아무것도 바뀌지 않으며, {plan}을(를) 종료될 때까지 계속 사용할 수 있습니다. 마무리는 Stripe에서 합니다."
 
-msgid "Nothing from {agentName} for {stalledMinutes, plural, one {# minute} other {# minutes}}. If it looks stuck, Stop and try again."
-msgstr "{stalledMinutes, plural, other {#분}} 동안 {agentName}에서 아무 응답이 없습니다. 멈춘 것 같으면 중지하고 다시 시도하세요."
-
 msgid "Nothing in {brain} was deleted."
 msgstr "{brain}에서 삭제된 항목이 없습니다."
 
@@ -11627,9 +11624,6 @@ msgstr "파일 읽는 중…"
 msgid "Reading the current languages…"
 msgstr "현재 언어를 읽는 중…"
 
-msgid "Reading…"
-msgstr "읽는 중…"
-
 msgid "Reads a file"
 msgstr "파일을 읽습니다"
 
@@ -12430,9 +12424,6 @@ msgstr "동기화를 재개할까요?"
 
 msgid "Resuming the chat"
 msgstr "채팅 재개 중"
-
-msgid "Retrieving…"
-msgstr "가져오는 중…"
 
 msgid "Retry"
 msgstr "다시 시도"
@@ -16483,8 +16474,8 @@ msgstr "이 워크스페이스의 결제가 완료되지 않았습니다. 소유
 msgid "Those branches can't be confirmed. Review the problems below."
 msgstr "이 브랜치들을 확인할 수 없습니다. 아래 문제를 검토하세요."
 
-msgid "Tidying up…"
-msgstr "정리 중…"
+msgid "Thought for <0>{duration}</0>"
+msgstr "<0>{duration}</0> 동안 생각함"
 
 msgid "Timeline"
 msgstr "타임라인"
@@ -16778,9 +16769,6 @@ msgstr "지금 다시 시도하는 중"
 msgid "Trying again to create {name}"
 msgstr "{name} 다시 만드는 중"
 
-msgid "Trying it out…"
-msgstr "시험 중…"
-
 msgid "Turn a folder on this computer into a brain in this workspace."
 msgstr "이 컴퓨터의 폴더를 이 워크스페이스의 브레인으로 만드세요."
 
@@ -16807,9 +16795,6 @@ msgstr "슬라이드 미리보기용 Slidev를 다운로드하려면 설정에�
 
 msgid "Turn on to allow motion access. Nothing is sent by shaking."
 msgstr "켜면 동작 센서 접근을 허용합니다. 흔들기만으로는 아무것도 전송되지 않습니다."
-
-msgid "Turning it over…"
-msgstr "다시 생각 중…"
 
 msgid "Two of you now."
 msgstr "이제 네가 둘이야."
@@ -17774,8 +17759,14 @@ msgstr "자동 줄바꿈"
 msgid "Work directly, no plan step"
 msgstr "계획 단계 없이 바로 작업"
 
+msgid "Worked for {duration}"
+msgstr "{duration} 동안 작업함"
+
 msgid "Working"
 msgstr "작업 중"
+
+msgid "Working for {duration}"
+msgstr "{duration} 동안 작업 중"
 
 msgid "Working offline"
 msgstr "오프라인으로 작업 중"

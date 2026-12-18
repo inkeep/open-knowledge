@@ -18,7 +18,7 @@ import { DocumentPathSchema } from '@inkeep/openknowledge-core/document-path';
 import type { BrainTrustAnswer } from '@inkeep/openknowledge-core/settings';
 import { isSameAgent, threadAgentSessionId } from '@inkeep/openknowledge-core/types/awareness';
 import { plural } from '@lingui/core/macro';
-import { Plural, useLingui } from '@lingui/react/macro';
+import { Plural, Trans, useLingui } from '@lingui/react/macro';
 import type { JSONContent } from '@tiptap/core';
 import {
   ArrowUp,
@@ -164,12 +164,15 @@ import {
 } from '@/lib/acp/thread-draft-staging';
 import { loadStoredThreadDraft, useThreadDraftAutosave } from '@/lib/acp/thread-draft-storage';
 import {
+  type EndedTurn,
+  type ItemSpan,
   isUnfinishedToolStatus,
   type PermissionOutcome,
   type RenderedItem,
   type RenderedPermission,
   type RenderedTerminal,
   type RenderedToolCall,
+  type RenderedTurn,
   resolvePermissionOutcome,
   threadHasUserMessage,
 } from '@/lib/acp/thread-event-model';
@@ -191,7 +194,7 @@ import {
   toolRunKey,
   toolRunLabel,
 } from '@/lib/acp/tool-call-display';
-import { adjacentToolRuns, type ToolRun } from '@/lib/acp/tool-call-groups';
+import { adjacentToolRuns } from '@/lib/acp/tool-call-groups';
 import { toolFailureHint } from '@/lib/acp/tool-failure-hint';
 import {
   jsonMarkdown,
@@ -220,6 +223,7 @@ import type { AgentSendOutcome } from '@/lib/local-diagnostics/diagnostic-entry'
 import { recordAgentSend } from '@/lib/local-diagnostics/recorder';
 import { recordOnboardingUsedAgents } from '@/lib/onboarding-signals';
 import { isOverlayLayerOpen } from '@/lib/overlay-layers';
+import { formatSpanDuration } from '@/lib/time-display';
 import { toast } from '@/lib/toast';
 import { formatToolList, formatUnitList } from '@/lib/tool-list-format';
 import { useBrain } from '@/lib/use-brain';
@@ -273,6 +277,8 @@ import { appendPresenceWrite, latestThreadWrite, type PresenceWrite } from './pr
 import { RegisteredAgentIcon } from './RegisteredAgentIcon';
 import { useSteerCopy } from './steer-copy';
 import { ThreadSavedLogNotice } from './ThreadSavedLogNotice';
+import { TurnElapsed } from './TurnElapsed';
+import { TurnEndLine } from './TurnEndLine';
 import {
   clickableAuthMethods,
   isThreadResumable,
@@ -302,9 +308,13 @@ import { transcriptItemId } from './transcript-item-id';
 import { UnsentFirstMessageBar } from './UnsentFirstMessageBar';
 import { type ResendTarget, UserMessageActions, UserMessageEditor } from './UserMessageActions';
 import { useDelayedInstallStatus } from './use-delayed-install-status';
-import { useMinutesSince } from './use-minutes-since';
 import { useThreadMachine } from './use-thread-machine';
-import { activeToolKind, useThinkingLine, workingStatusText } from './working-status';
+import {
+  runningToolDisplay,
+  useThinkingLine,
+  type WorkingStatus,
+  workingStatus,
+} from './working-status';
 
 const CANCEL_STALL_MS = 10_000;
 
@@ -438,6 +448,34 @@ function latestOfferNoticeIndex(
     if (reason === 'exited' && offerKind === 'new-chat') return index;
   }
   return -1;
+}
+
+type TranscriptRow =
+  | { kind: 'entry'; item: RenderedItem; modelIndex: number; index: number }
+  | { kind: 'turn-end'; turn: EndedTurn; turnIndex: number };
+
+function transcriptRows(
+  entries: readonly { item: RenderedItem; modelIndex: number }[],
+  turns: readonly RenderedTurn[],
+  revertedModelIndices: ReadonlySet<number>,
+): TranscriptRow[] {
+  const turnEnds: Extract<TranscriptRow, { kind: 'turn-end' }>[] = [];
+  turns.forEach((turn, turnIndex) => {
+    if (turn.outcome === undefined) return;
+    if (turn.noticeIndex !== undefined && revertedModelIndices.has(turn.noticeIndex)) return;
+    turnEnds.push({ kind: 'turn-end', turn, turnIndex });
+  });
+  const rows: TranscriptRow[] = [];
+  let nextTurnEnd = 0;
+  entries.forEach(({ item, modelIndex }, index) => {
+    while (nextTurnEnd < turnEnds.length && turnEnds[nextTurnEnd].turn.itemsBefore <= modelIndex) {
+      rows.push(turnEnds[nextTurnEnd]);
+      nextTurnEnd += 1;
+    }
+    rows.push({ kind: 'entry', item, modelIndex, index });
+  });
+  rows.push(...turnEnds.slice(nextTurnEnd));
+  return rows;
 }
 
 function latestStartFailureHeadline(
@@ -654,6 +692,7 @@ export function ThreadView({
   const agentName = agentDisplayName(info.agent.name);
   const archived = info.archived === true;
   const turnActive = model?.turnActive === true && !archived;
+  const lastTurn = model?.turns.at(-1);
   const thinkingLine = useThinkingLine(turnActive);
   const [machineTelemetry] = useState(() => threadMachineTelemetry(info.threadId));
   const { state: recovery, send: sendRecovery } = useThreadMachine(
@@ -808,8 +847,10 @@ export function ThreadView({
     snapshot: currentTurnRequest,
   } = useThreadMachine(TURN_REQUEST_MACHINE, machineTelemetry);
   const cancelPending = stopRequested(turnRequest);
+  const working: WorkingStatus = cancelPending
+    ? { text: t`Stopping…` }
+    : workingStatus(model === null ? null : runningToolDisplay(model), thinkingLine);
   const cancelStalled = turnRequest.kind === 'stop-stalled';
-  const stalledMinutes = useMinutesSince(info.stalledSince);
 
   const currentTurn = latestTurnStart(state?.events ?? []);
   useEffect(() => {
@@ -1358,29 +1399,38 @@ export function ThreadView({
       ),
   );
   const visibleItems = visibleEntries.map((entry) => entry.item);
+  const rows =
+    model === null ? [] : transcriptRows(visibleEntries, model.turns, revertedModelIndices);
   const toolRunByIndex = new Map<
     number,
-    { runId: string; run: ToolRun; isHead: boolean; expanded: boolean }
+    { runId: string; calls: RenderedToolCall[]; isHead: boolean; expanded: boolean }
   >();
-  for (const run of adjacentToolRuns(visibleItems, (item) =>
-    item.kind === 'tool_call' && (item.status === 'completed' || item.status === 'failed')
-      ? `${item.status}:${toolRunKey(item)}`
+  for (const run of adjacentToolRuns(rows, (row) =>
+    row.kind === 'entry' &&
+    row.item.kind === 'tool_call' &&
+    (row.item.status === 'completed' || row.item.status === 'failed')
+      ? `${row.item.status}:${toolRunKey(row.item)}`
       : null,
   )) {
-    const members = visibleItems.slice(run.start, run.start + run.size);
+    const members = rows
+      .slice(run.start, run.start + run.size)
+      .flatMap((row) =>
+        row.kind === 'entry' && row.item.kind === 'tool_call'
+          ? [{ index: row.index, call: row.item }]
+          : [],
+      );
     const head = members[0];
-    if (head?.kind !== 'tool_call') continue;
-    const expanded = members.some(
-      (member) => member.kind === 'tool_call' && expandedToolRuns.has(member.toolCallId),
-    );
-    for (let offset = 0; offset < run.size; offset += 1) {
-      toolRunByIndex.set(run.start + offset, {
-        runId: head.toolCallId,
-        run,
+    if (head === undefined) continue;
+    const calls = members.map((member) => member.call);
+    const expanded = calls.some((call) => expandedToolRuns.has(call.toolCallId));
+    members.forEach((member, offset) => {
+      toolRunByIndex.set(member.index, {
+        runId: head.call.toolCallId,
+        calls,
         isHead: offset === 0,
         expanded,
       });
-    }
+    });
   }
   const agentNotices =
     model === null
@@ -1629,7 +1679,11 @@ export function ThreadView({
                     data-testid="agent-thread-transcript"
                   >
                     <MessageScrollerContent className="gap-2 [&>[data-tool-call]+[data-tool-call]]:-mt-1">
-                      {visibleEntries.map(({ item, modelIndex }, index) => {
+                      {rows.map((row) => {
+                        if (row.kind === 'turn-end') {
+                          return <TurnEndLine key={`turn-end-${row.turnIndex}`} turn={row.turn} />;
+                        }
+                        const { item, modelIndex, index } = row;
                         const id = transcriptItemId(item, modelIndex);
                         const group = toolRunByIndex.get(index);
                         const collapsed = group !== undefined && !group.expanded;
@@ -1644,12 +1698,7 @@ export function ThreadView({
                               data-tool-call=""
                             >
                               <ToolCallGroupRow
-                                calls={visibleItems
-                                  .slice(group.run.start, group.run.start + group.run.size)
-                                  .filter(
-                                    (candidate): candidate is RenderedToolCall =>
-                                      candidate.kind === 'tool_call',
-                                  )}
+                                calls={group.calls}
                                 onExpand={() => {
                                   setExpandedToolRuns((previous) => new Set(previous).add(runId));
                                   setPendingToolFocus(runId);
@@ -1677,6 +1726,11 @@ export function ThreadView({
                               turnCopy={turnCopies.get(index)}
                               terminals={model.terminals}
                               permissionsByToolCall={model.permissionsByToolCall}
+                              span={
+                                item.kind === 'tool_call'
+                                  ? model.toolCallSpans[item.toolCallId]
+                                  : model.thoughtSpans[modelIndex]
+                              }
                               inToolRun={group !== undefined}
                               takeToolFocus={
                                 item.kind === 'tool_call' && item.toolCallId === pendingToolFocus
@@ -1708,14 +1762,19 @@ export function ThreadView({
                           </div>
                         ) : (
                           <WorkingAvatar
-                            status={
-                              cancelPending
-                                ? t`Stopping…`
-                                : workingStatusText(activeToolKind(model.items), thinkingLine)
-                            }
+                            status={working.text}
+                            statusVerbatim={working.verbatim}
+                            detail={working.preview}
                             className="px-1 py-1"
                             testId="agent-thread-working"
-                          />
+                          >
+                            {lastTurn !== undefined && lastTurn.outcome === undefined ? (
+                              <TurnElapsed
+                                key={lastTurn.startedAt}
+                                startedAt={lastTurn.startedAt}
+                              />
+                            ) : null}
+                          </WorkingAvatar>
                         )
                       ) : status === 'installing' || status === 'spawning' ? (
                         <div
@@ -1753,21 +1812,6 @@ export function ThreadView({
                     other="Uploading # attachments"
                   />
                 </p>
-              ) : null}
-            </div>
-            <div role="status" aria-live="polite" data-testid="agent-thread-stalled-region">
-              {info.stalledSince !== undefined && turnActive && !cancelPending && !cancelStalled ? (
-                <div
-                  className="flex items-center gap-2 border-warning/30 border-t bg-warning/5 px-3 py-1.5 text-warning text-xs"
-                  data-testid="agent-thread-stalled"
-                >
-                  <span className="flex-1">
-                    {t`Nothing from ${agentName} for ${plural(stalledMinutes, {
-                      one: '# minute',
-                      other: '# minutes',
-                    })}. If it looks stuck, Stop and try again.`}
-                  </span>
-                </div>
               ) : null}
             </div>
             <ThreadSavedLogNotice issue={info.savedLog} />
@@ -2446,6 +2490,7 @@ function ThreadItem({
   turnCopy,
   terminals,
   permissionsByToolCall,
+  span,
   inToolRun,
   takeToolFocus,
   onToolFocusTaken,
@@ -2470,6 +2515,7 @@ function ThreadItem({
   turnCopy: string | undefined;
   terminals: Record<string, RenderedTerminal>;
   permissionsByToolCall: Record<string, RenderedPermission>;
+  span: ItemSpan | undefined;
   inToolRun: boolean;
   takeToolFocus: boolean;
   onToolFocusTaken: () => void;
@@ -2495,6 +2541,7 @@ function ThreadItem({
           cloudPageFilenames={cloudPageFilenames}
           item={item}
           streaming={streaming}
+          span={span}
           turnCopy={turnCopy}
           agent={agent}
           onResend={onResend}
@@ -2512,6 +2559,7 @@ function ThreadItem({
           }
           terminals={terminals}
           permission={permissionsByToolCall[item.toolCallId]}
+          span={span}
           inToolRun={inToolRun}
           takeFocus={takeToolFocus}
           onFocusTaken={onToolFocusTaken}
@@ -2587,11 +2635,26 @@ function AgentNoticeCard({
 function ThoughtBlock({
   item,
   streaming,
+  span,
 }: {
   item: Extract<RenderedItem, { kind: 'message' }>;
   streaming: boolean;
+  span: ItemSpan | undefined;
 }): ReactNode {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
+  const endedAt = span?.endedAt ?? null;
+  const duration =
+    span === undefined || endedAt === null
+      ? null
+      : formatSpanDuration(endedAt - span.startedAt, i18n.locale);
+  const label =
+    duration === null ? (
+      t`Thinking`
+    ) : (
+      <Trans>
+        Thought for <span className="normal-case">{duration}</span>
+      </Trans>
+    );
   const [open, setOpen] = useState(false);
   return (
     <div data-testid="agent-thread-thought">
@@ -2609,7 +2672,7 @@ function ThoughtBlock({
         ) : (
           <ChevronRight className="size-3" aria-hidden="true" />
         )}
-        <span>{t`Thinking`}</span>
+        <span>{label}</span>
         {open ? null : (
           <span className="min-w-0 flex-1 truncate text-left font-normal text-xs normal-case italic tracking-normal">
             {thoughtPreview(item.text, streaming)}
@@ -2919,7 +2982,9 @@ function ThreadNotice({
       case 'session-setup':
         return t`${agentName} couldn't start a conversation.`;
       case 'prompt':
-        return t`Your message didn't reach ${agentName}.`;
+        return item.agentExited === true
+          ? t`${agentName} stopped unexpectedly.`
+          : t`Your message didn't reach ${agentName}.`;
       case 'exited':
         return t`${agentName} stopped unexpectedly.`;
       default:
@@ -3057,6 +3122,7 @@ function MessageBubble({
   cloudPageFilenames,
   item,
   streaming,
+  span,
   turnCopy,
   agent,
   onResend,
@@ -3066,6 +3132,7 @@ function MessageBubble({
   cloudPageFilenames?: ListedPageFilenames;
   item: Extract<RenderedItem, { kind: 'message' }>;
   streaming?: boolean;
+  span?: ItemSpan;
   turnCopy?: string;
   agent: ThreadInfo['agent'];
   onResend: (
@@ -3089,7 +3156,7 @@ function MessageBubble({
     setRestoreFocus(restore);
   };
   if (item.role === 'thought') {
-    return <ThoughtBlock item={item} streaming={streaming === true} />;
+    return <ThoughtBlock item={item} streaming={streaming === true} span={span} />;
   }
   if (item.role !== 'user') {
     return (
@@ -3510,7 +3577,9 @@ function ToolCallGroupRow({
       data-testid="agent-thread-tool-group-expand"
     >
       <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 truncate">{t`${calls.length} × ${label}`}</span>
+      <span className="min-w-0 truncate" data-testid="agent-thread-tool-group-label">
+        {t`${calls.length} × ${label}`}
+      </span>
       {summary === '' ? null : (
         <span className="min-w-0 flex-1 truncate text-left text-muted-foreground/70">
           {summary}
@@ -3542,6 +3611,7 @@ function ToolCallCard({
   call,
   terminals,
   permission,
+  span,
   inToolRun,
   takeFocus,
   onFocusTaken,
@@ -3549,11 +3619,12 @@ function ToolCallCard({
   call: RenderedToolCall;
   terminals: Record<string, RenderedTerminal>;
   permission?: RenderedPermission;
+  span?: ItemSpan;
   inToolRun: boolean;
   takeFocus: boolean;
   onFocusTaken: () => void;
 }): ReactNode {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const [chosenOpen, setChosenOpen] = useState<boolean | null>(null);
   const open = chosenOpen ?? (call.status === 'failed' && !inToolRun);
   const prevStatusRef = useRef(call.status);
@@ -3613,7 +3684,7 @@ function ToolCallCard({
   const reportFocusTaken = useEffectEvent(onFocusTaken);
   useEffect(() => {
     if (!takeFocus) return;
-    rowButtonRef.current?.focus();
+    (rowButtonRef.current ?? cardRef.current)?.focus();
     reportFocusTaken();
   }, [takeFocus]);
   const toggleOpen = (): void => {
@@ -3640,16 +3711,33 @@ function ToolCallCard({
   const row = (
     <>
       <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 truncate">{display.text}</span>
+      <bdi
+        translate={display.verbatim ? 'no' : undefined}
+        className="min-w-0 truncate"
+        data-testid="agent-thread-tool-title"
+      >
+        {display.text}
+      </bdi>
       {display.preview === undefined ? null : (
-        <span
+        <bdi
+          translate="no"
           className="min-w-0 flex-1 truncate text-muted-foreground/70"
           data-testid="agent-thread-tool-preview"
         >
           {display.preview}
-        </span>
+        </bdi>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-1.5">
+        {span === undefined ||
+        span.endedAt === null ||
+        isUnfinishedToolStatus(call.status) ? null : (
+          <span
+            className="text-muted-foreground tabular-nums"
+            data-testid="agent-thread-tool-duration"
+          >
+            {formatSpanDuration(span.endedAt - span.startedAt, i18n.locale)}
+          </span>
+        )}
         <PermissionRefusalMark permission={permission} status={call.status} />
         <ToolStatusIndicator
           status={call.status}
@@ -3678,6 +3766,7 @@ function ToolCallCard({
       data-tool-call=""
       data-testid="agent-thread-tool-call"
       ref={cardRef}
+      tabIndex={hasBody ? undefined : -1}
     >
       {hasBody ? (
         tooltip === null ? (

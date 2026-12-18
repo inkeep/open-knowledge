@@ -88,7 +88,7 @@ test('a running tool call reads as stopped from the moment Stop is pressed', asy
     async ({ surface, send, openGate, row }) => {
       await send('Run the tests');
       await expect(surface.getByTestId('agent-thread-tool-spinner')).toBeVisible();
-      await expect(surface.getByTestId('agent-thread-working')).toContainText('Trying it out');
+      await expect(surface.getByTestId('agent-thread-working')).toContainText('Run tests');
 
       await surface.getByRole('button', { name: 'Stop' }).click();
 
@@ -103,7 +103,9 @@ test('a running tool call reads as stopped from the moment Stop is pressed', asy
       await expect(surface.getByTestId('agent-thread-working')).toHaveCount(0);
       await expect(surface.getByTestId('agent-thread-tool-stopped')).toBeVisible();
       await expect(surface.getByTestId('agent-thread-tool-spinner')).toHaveCount(0);
-      await expect(row('Run tests')).toHaveAccessibleName(/^Run tests\s*stopped$/);
+      await expect(row('Run tests')).toHaveAccessibleName(
+        /^Run tests\s*(?:\d+(?:ms|s)\s*)?stopped$/,
+      );
     },
   );
 });
@@ -126,9 +128,14 @@ test('a tool call that ran when its chat closed reads as stopped in Chat history
       await surface.getByRole('button', { name: 'Chat history' }).click();
       await page.getByTestId(`agent-thread-history-open-${threadId}`).click();
 
-      await expect(row('Run tests')).toHaveAccessibleName(/^Run tests\s*stopped$/);
+      await expect(row('Run tests')).toHaveAccessibleName(
+        /^Run tests\s*(?:\d+(?:ms|s)\s*)?stopped$/,
+      );
       await expect(surface.getByTestId('agent-thread-tool-stopped')).toBeVisible();
       await expect(surface.getByTestId('agent-thread-tool-spinner')).toHaveCount(0);
+      await expect(surface.getByTestId('agent-thread-turn-end')).toHaveText([
+        /^Interrupted after (?:\d+m )?\d{1,2}s$/,
+      ]);
     },
   );
 });
@@ -177,11 +184,13 @@ test('failures of one tool in a row fold into one row, and other failures keep t
     },
     async ({ surface, send, row, foldedRow }) => {
       await send('Run the tests');
-      await expect(row('Run tests')).toHaveAccessibleName(/^Run tests\s*failed$/);
+      await expect(row('Run tests')).toHaveAccessibleName(
+        /^Run tests\s*(?:\d+(?:ms|s)\s*)?failed$/,
+      );
 
       await send('Upload the cubists');
       await expect(foldedRow('3 × Run gleizes.jpg')).toHaveAccessibleName(
-        /^3 × Run\s*gleizes\.jpg, exter\.jpg \+1 more\s*failed$/,
+        /^3 × Run\s*gleizes\.jpg, exter\.jpg \+1 more\s*(?:\d+(?:ms|s)\s*)?failed$/,
       );
       await expect(
         foldedRow('3 × Run gleizes.jpg').getByTestId('agent-thread-tool-failed'),
@@ -204,7 +213,7 @@ test('failures of one tool in a row fold into one row, and other failures keep t
         await surface.getByRole('button', { name: 'Allow' }).click();
       }
       await expect(foldedRow('3 × Run braque.jpg')).toHaveAccessibleName(
-        /^3 × Run\s*braque\.jpg, gris\.jpg \+1 more\s*failed$/,
+        /^3 × Run\s*braque\.jpg, gris\.jpg \+1 more\s*(?:\d+(?:ms|s)\s*)?failed$/,
       );
       for (const file of approved) await expect(row(`Upload ${file}`)).toHaveCount(0);
       await expect(surface.getByTestId('agent-thread-permission')).toHaveCount(0);
@@ -356,7 +365,9 @@ test('a failure that joins or leaves failures you expanded follows the run, and 
       await send('Tag everything');
       await foldedRow('3 × Tag the artworks').click();
       openGate('tag-fails');
-      const tagRows = surface.getByRole('button', { name: /^Tag the artworks\s*failed$/ });
+      const tagRows = surface.getByRole('button', {
+        name: /^Tag the artworks\s*(?:\d+(?:ms|s)\s*)?failed$/,
+      });
       await expect(tagRows).toHaveCount(4);
       await expect(tagRows.nth(3)).toHaveAttribute('aria-expanded', 'false');
       openGate('tag-renamed');
@@ -647,7 +658,10 @@ test('three or more finished calls of one tool in a row fold into one row, and a
     await expect(rows).toHaveCount(FOLD_ROWS.length);
     const shown = await rows.evaluateAll((nodes) =>
       nodes.map((node) => {
-        const label = node.querySelector('button > span, div > span')?.textContent ?? '';
+        const label =
+          node.querySelector(
+            '[data-testid="agent-thread-tool-title"], [data-testid="agent-thread-tool-group-label"]',
+          )?.textContent ?? '';
         return node.getAttribute('data-testid') === 'agent-thread-tool-group'
           ? `fold: ${label}`
           : label;

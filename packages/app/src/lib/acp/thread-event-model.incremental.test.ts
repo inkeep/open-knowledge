@@ -14,6 +14,7 @@ function generateEvents(rng: () => number, count: number): ThreadEvent[] {
   const events: ThreadEvent[] = [];
   const toolCallIds: string[] = [];
   const permissionIds: string[] = [];
+  const userMessageSeqs: number[] = [];
   let ts = 1;
   const su = (update: SessionUpdate): ThreadEvent => ({
     kind: 'session_update',
@@ -79,10 +80,24 @@ function generateEvents(rng: () => number, count: number): ThreadEvent[] {
         ts: ts++,
       });
     } else if (roll < 0.85) {
-      events.push({ kind: 'user_message', content: `ask ${i}`, ts: ts++ });
+      const resendOfSeq =
+        userMessageSeqs.length > 0 && rng() < 0.3
+          ? userMessageSeqs[Math.floor(rng() * userMessageSeqs.length)]
+          : undefined;
+      userMessageSeqs.push(events.length);
+      events.push({
+        kind: 'user_message',
+        content: `ask ${i}`,
+        ...(resendOfSeq === undefined ? {} : { resendOfSeq }),
+        ts: ts++,
+      });
       events.push({ kind: 'turn_started', ts: ts++ });
     } else if (roll < 0.9) {
-      events.push({ kind: 'turn_ended', stopReason: 'end_turn', ts: ts++ } as ThreadEvent);
+      events.push({
+        kind: 'turn_ended',
+        stopReason: rng() < 0.5 ? 'end_turn' : 'cancelled',
+        ts: ts++,
+      });
     } else if (roll < 0.95) {
       events.push(
         su({
@@ -94,12 +109,30 @@ function generateEvents(rng: () => number, count: number): ThreadEvent[] {
         } as unknown as SessionUpdate),
       );
     } else {
-      events.push({
-        kind: 'status',
-        status: rng() < 0.5 ? 'error' : 'running',
-        detail: `detail ${i}`,
-        ts: ts++,
-      });
+      const pick = rng();
+      if (pick < 0.25) {
+        events.push({
+          kind: 'status',
+          status: 'error',
+          detail: `prompt failed: ${i}`,
+          failure: { reason: 'prompt', agentMessage: `overloaded ${i}` },
+          ts: ts++,
+        });
+      } else if (pick < 0.5) {
+        events.push({
+          kind: 'status',
+          status: 'exited',
+          ...(rng() < 0.5 ? { failure: { reason: 'exited' as const } } : {}),
+          ts: ts++,
+        });
+      } else {
+        events.push({
+          kind: 'status',
+          status: rng() < 0.5 ? 'ready' : 'running',
+          detail: `detail ${i}`,
+          ts: ts++,
+        });
+      }
     }
   }
   return events;
@@ -107,6 +140,8 @@ function generateEvents(rng: () => number, count: number): ThreadEvent[] {
 
 describe('incremental fold equivalence', () => {
   test('arbitrary batch splits produce the one-shot fold result', () => {
+    const outcomes = new Set<string>();
+    let resendsReplacedTurns = false;
     for (let seed = 1; seed <= 20; seed++) {
       const rng = makeRng(seed * 7919);
       const events = generateEvents(rng, 120);
@@ -121,7 +156,23 @@ describe('incremental fold equivalence', () => {
         model = builder.sync(events.slice(0, applied));
       }
       expect(model).toEqual(expected);
+      const oneAtATime = new ThreadRenderModelBuilder(null);
+      for (let count = 1; count <= events.length; count++) {
+        model = oneAtATime.sync(events.slice(0, count));
+      }
+      expect(model).toEqual(expected);
+      for (const turn of expected.turns) outcomes.add(turn.outcome ?? 'running');
+      const withoutResends = events.map((event) => {
+        if (event.kind !== 'user_message') return event;
+        const { resendOfSeq: _resent, ...sent } = event;
+        return sent;
+      });
+      if (buildThreadRenderModel(withoutResends, null).turns.length > expected.turns.length) {
+        resendsReplacedTurns = true;
+      }
     }
+    expect([...outcomes].sort()).toEqual(['completed', 'failed', 'running', 'stopped']);
+    expect(resendsReplacedTurns).toBe(true);
   });
 
   test('snapshot is referentially stable when no new events arrive', () => {
@@ -172,5 +223,73 @@ describe('incremental fold equivalence', () => {
     builder.sync(events);
     const shorter = events.slice(0, 5);
     expect(builder.sync(shorter)).toEqual(buildThreadRenderModel(shorter, null));
+  });
+
+  test('a shorter log rebuilds turn timing from scratch', () => {
+    const shorter: ThreadEvent[] = [
+      { kind: 'user_message', content: 'Run the grid', ts: 100 },
+      { kind: 'turn_started', ts: 200 },
+    ];
+    const longer: ThreadEvent[] = [
+      ...shorter,
+      { kind: 'turn_ended', stopReason: 'cancelled', ts: 900 },
+      { kind: 'status', status: 'ready', ts: 901 },
+      { kind: 'user_message', content: 'Again', ts: 1000 },
+      { kind: 'turn_started', ts: 1100 },
+      { kind: 'turn_ended', stopReason: 'end_turn', ts: 1500 },
+    ];
+    const builder = new ThreadRenderModelBuilder(null);
+    expect(builder.sync(longer).turns).toEqual([
+      { startedAt: 200, endedAt: 900, outcome: 'stopped', itemsBefore: 1 },
+      { startedAt: 1100, endedAt: 1500, outcome: 'completed', itemsBefore: 2 },
+    ]);
+
+    const rebuilt = builder.sync(shorter);
+    expect(rebuilt.turns).toEqual([{ startedAt: 200 }]);
+    expect(rebuilt.turnActive).toBe(true);
+  });
+
+  test("a log stored with a turn's last updates after its end folds the same one event at a time", () => {
+    const update = (body: Record<string, unknown>, ts: number): ThreadEvent => ({
+      kind: 'session_update',
+      update: body as unknown as SessionUpdate,
+      ts,
+    });
+    const events: ThreadEvent[] = [
+      { kind: 'user_message', content: 'Tool then reply', ts: 100 },
+      { kind: 'turn_started', ts: 200 },
+      { kind: 'status', status: 'running', ts: 201 },
+      update(
+        {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'quick',
+          title: 'quick',
+          kind: 'execute',
+          status: 'in_progress',
+        },
+        300,
+      ),
+      { kind: 'turn_ended', stopReason: 'end_turn', ts: 400 },
+      { kind: 'status', status: 'ready', ts: 401 },
+      update({ sessionUpdate: 'tool_call_update', toolCallId: 'quick', status: 'completed' }, 402),
+      update(
+        {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Tool then reply answered.' },
+        },
+        403,
+      ),
+      { kind: 'user_message', content: 'Next', ts: 500 },
+    ];
+    const ended = { startedAt: 200, endedAt: 400, outcome: 'completed', itemsBefore: 3 };
+
+    const oneAtATime = new ThreadRenderModelBuilder(null);
+    for (let count = 1; count <= events.length; count++) {
+      const prefix = events.slice(0, count);
+      expect(oneAtATime.sync(prefix)).toEqual(buildThreadRenderModel(prefix, null));
+    }
+    expect(oneAtATime.sync(events.slice(0, 8)).turns).toEqual([ended]);
+    expect(oneAtATime.sync(events).turns).toEqual([ended]);
+    expect(buildThreadRenderModel(events, null).turns).toEqual([ended]);
   });
 });

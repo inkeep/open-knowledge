@@ -5837,9 +5837,6 @@ msgstr "ایک اسپیک لکھیں"
 msgid "Draft a technical spec for my project. Start with an overview, then add cross-linked pages for the architecture, the key modules, and the open questions, all linked from a specs index."
 msgstr "میرے پروجیکٹ کے لیے تکنیکی اسپیک لکھیں۔ ایک جائزے سے شروع کریں، پھر ڈھانچے، بنیادی ماڈیولز اور کھلے سوالات کے لیے باہم مربوط صفحات شامل کریں، جو سب اسپیکس کے اشاریے سے جڑے ہوں۔"
 
-msgid "Drafting…"
-msgstr "مسودہ لکھا جا رہا ہے…"
-
 msgid "Drag {keyName} to reorder"
 msgstr "ترتیب بدلنے کے لیے {keyName} کھینچیں"
 
@@ -6437,6 +6434,9 @@ msgstr "ناکام"
 
 msgid "Failed"
 msgstr "ناکام"
+
+msgid "Failed after {duration}"
+msgstr "{duration} بعد ناکام ہوا"
 
 msgid "Failed to add item"
 msgstr "آئٹم شامل نہیں ہو سکا"
@@ -7260,9 +7260,6 @@ msgstr "رسائی ہے"
 msgid "Have an OpenKnowledge account?"
 msgstr "کیا آپ کا OpenKnowledge اکاؤنٹ ہے؟"
 
-msgid "Having a look around…"
-msgstr "جائزہ لیا جا رہا ہے…"
-
 msgid "Heading 1"
 msgstr "عنوان 1"
 
@@ -7719,6 +7716,9 @@ msgstr "اس ایجنٹ کے لیے OpenKnowledge مہارت انسٹال کرت
 
 msgid "installs:"
 msgstr "تنصیبات:"
+
+msgid "Interrupted after {duration}"
+msgstr "{duration} بعد منقطع ہوا"
 
 msgid "Invalid input — pick a different folder."
 msgstr "غلط اِن پٹ — کوئی مختلف فولڈر منتخب کریں۔"
@@ -10022,9 +10022,6 @@ msgstr "کچھ نہیں بدلا۔"
 msgid "Nothing changes today, and you can keep {plan} until it ends. You'll finish in Stripe."
 msgstr "آج کچھ نہیں بدلے گا، اور آپ {plan} کو اس کے ختم ہونے تک رکھ سکتے ہیں۔ آپ یہ کام Stripe میں مکمل کریں گے۔"
 
-msgid "Nothing from {agentName} for {stalledMinutes, plural, one {# minute} other {# minutes}}. If it looks stuck, Stop and try again."
-msgstr "{agentName} کی طرف سے {stalledMinutes, plural, one {# منٹ} other {# منٹ}} سے کچھ نہیں آیا۔ اگر پھنسا ہوا لگے تو روکیں اور دوبارہ کوشش کریں۔"
-
 msgid "Nothing in {brain} was deleted."
 msgstr "{brain} میں کچھ بھی حذف نہیں کیا گیا۔"
 
@@ -11627,9 +11624,6 @@ msgstr "فائل پڑھی جا رہی ہے…"
 msgid "Reading the current languages…"
 msgstr "موجودہ زبانیں پڑھی جا رہی ہیں…"
 
-msgid "Reading…"
-msgstr "پڑھا جا رہا ہے…"
-
 msgid "Reads a file"
 msgstr "ایک فائل پڑھتا ہے"
 
@@ -12430,9 +12424,6 @@ msgstr "مطابقت پذیری دوبارہ شروع کریں؟"
 
 msgid "Resuming the chat"
 msgstr "چیٹ دوبارہ شروع ہو رہی ہے"
-
-msgid "Retrieving…"
-msgstr "حاصل کیا جا رہا ہے…"
 
 msgid "Retry"
 msgstr "دوبارہ کوشش کریں"
@@ -16483,8 +16474,8 @@ msgstr "اس ورک اسپیس کی ادائیگی مکمل نہیں ہوئی۔ 
 msgid "Those branches can't be confirmed. Review the problems below."
 msgstr "ان برانچوں کی تصدیق نہیں ہو سکتی۔ نیچے دیے گئے مسائل کا جائزہ لیں۔"
 
-msgid "Tidying up…"
-msgstr "سمیٹا جا رہا ہے…"
+msgid "Thought for <0>{duration}</0>"
+msgstr "<0>{duration}</0> تک سوچا"
 
 msgid "Timeline"
 msgstr "ٹائم لائن"
@@ -16778,9 +16769,6 @@ msgstr "ابھی دوبارہ کوشش ہو رہی ہے"
 msgid "Trying again to create {name}"
 msgstr "{name} کو دوبارہ بنانے کی کوشش کی جا رہی ہے"
 
-msgid "Trying it out…"
-msgstr "آزمایا جا رہا ہے…"
-
 msgid "Turn a folder on this computer into a brain in this workspace."
 msgstr "اس کمپیوٹر کے کسی فولڈر کو اس ورک اسپیس میں دماغ بنائیں۔"
 
@@ -16807,9 +16795,6 @@ msgstr "سلائیڈ کے پیش منظر کے لیے Slidev ڈاؤن لوڈ ک�
 
 msgid "Turn on to allow motion access. Nothing is sent by shaking."
 msgstr "موشن سینسر تک رسائی کی اجازت دینے کے لیے آن کریں۔ ہلانے سے کچھ نہیں بھیجا جاتا۔"
-
-msgid "Turning it over…"
-msgstr "ہر پہلو سے دیکھا جا رہا ہے…"
 
 msgid "Two of you now."
 msgstr "اب تم دو دکھ رہے ہو۔"
@@ -17774,8 +17759,14 @@ msgstr "الفاظ کی لپیٹ"
 msgid "Work directly, no plan step"
 msgstr "براہ راست کام کریں، منصوبہ بندی کے مرحلے کے بغیر"
 
+msgid "Worked for {duration}"
+msgstr "{duration} تک کام کیا"
+
 msgid "Working"
 msgstr "کام جاری ہے"
+
+msgid "Working for {duration}"
+msgstr "{duration} سے کام جاری ہے"
 
 msgid "Working offline"
 msgstr "آف لائن کام جاری ہے"

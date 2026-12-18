@@ -92,3 +92,32 @@ export function timeBefore(
   if (now - date.getTime() < within) return timeAgo(at, locale, now);
   return absoluteTime(at, locale, absolute, now);
 }
+
+export function formatDuration(ms: number, locale: string): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const parts: [unit: 'hour' | 'minute' | 'second', value: number][] = [];
+  if (hours > 0) parts.push(['hour', hours]);
+  if (hours > 0 || minutes > 0) parts.push(['minute', minutes]);
+  parts.push(['second', seconds]);
+  return new Intl.ListFormat(localeOf(locale), { type: 'unit', style: 'narrow' }).format(
+    parts.map(([unit, value]) =>
+      new Intl.NumberFormat(localeOf(locale), {
+        style: 'unit',
+        unit,
+        unitDisplay: 'narrow',
+      }).format(value),
+    ),
+  );
+}
+
+export function formatSpanDuration(ms: number, locale: string): string {
+  if (ms >= 1000) return formatDuration(ms, locale);
+  return new Intl.NumberFormat(localeOf(locale), {
+    style: 'unit',
+    unit: 'millisecond',
+    unitDisplay: 'narrow',
+  }).format(Math.max(0, Math.floor(ms)));
+}

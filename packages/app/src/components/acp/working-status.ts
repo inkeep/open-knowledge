@@ -1,12 +1,25 @@
 import { t } from '@lingui/core/macro';
 import { useEffect, useState } from 'react';
-import { isUnfinishedToolStatus, type RenderedItem } from '@/lib/acp/thread-event-model';
+import { isUnfinishedToolStatus, type ThreadRenderModel } from '@/lib/acp/thread-event-model';
+import { describeToolCall, type ToolCallDisplay } from '@/lib/acp/tool-call-display';
 
-export function activeToolKind(items: readonly RenderedItem[]): string | null {
-  for (let i = items.length - 1; i >= 0; i--) {
+export type WorkingStatus = Pick<ToolCallDisplay, 'text' | 'preview' | 'verbatim'>;
+
+export function runningToolDisplay({
+  items,
+  turns,
+}: Pick<ThreadRenderModel, 'items' | 'turns'>): WorkingStatus | null {
+  const turnStart = turns.findLast((turn) => turn.outcome !== undefined)?.itemsBefore ?? 0;
+  for (let i = items.length - 1; i >= turnStart; i--) {
     const item = items[i];
-    if (item.kind !== 'tool_call') continue;
-    if (isUnfinishedToolStatus(item.status)) return item.toolKind;
+    if (item.kind !== 'tool_call' || !isUnfinishedToolStatus(item.status)) continue;
+    const { text, preview, verbatim } = describeToolCall(item);
+    if (text.trim() === '' && preview === undefined) return null;
+    return {
+      text,
+      ...(preview === undefined ? {} : { preview }),
+      ...(verbatim === undefined ? {} : { verbatim }),
+    };
   }
   return null;
 }
@@ -61,30 +74,8 @@ export function useThinkingLine(turnActive: boolean): number {
   return index;
 }
 
-function contextualStatus(toolKind: string | null): string | null {
-  switch (toolKind) {
-    case 'read':
-      return t`Reading…`;
-    case 'search':
-      return t`Having a look around…`;
-    case 'fetch':
-      return t`Retrieving…`;
-    case 'edit':
-      return t`Drafting…`;
-    case 'delete':
-      return t`Tidying up…`;
-    case 'execute':
-      return t`Trying it out…`;
-    case 'think':
-      return t`Turning it over…`;
-    default:
-      return null;
-  }
-}
-
-export function workingStatusText(toolKind: string | null, thinkingLine: number): string {
-  const contextual = contextualStatus(toolKind);
-  if (contextual !== null) return contextual;
+export function workingStatus(tool: WorkingStatus | null, thinkingLine: number): WorkingStatus {
+  if (tool !== null) return tool;
   const lines = thinkingStatusLines();
-  return lines[((thinkingLine % lines.length) + lines.length) % lines.length];
+  return { text: lines[((thinkingLine % lines.length) + lines.length) % lines.length] };
 }

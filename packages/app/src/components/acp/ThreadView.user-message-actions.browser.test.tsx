@@ -199,9 +199,12 @@ function mountWith(items: RenderedItem[], info?: Partial<ThreadInfo>) {
     items,
     plan: [],
     turnActive: false,
+    turns: [],
     tokenUsage: null,
     terminals: {},
     permissionsByToolCall: {},
+    toolCallSpans: {},
+    thoughtSpans: {},
   };
   return render(<ThreadView info={makeInfo(info)} />);
 }

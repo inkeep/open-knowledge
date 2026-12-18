@@ -1,5 +1,11 @@
-import { describe, expect, test, vi } from 'vitest';
-import { absoluteTime, timeAgo, timeBefore } from './time-display';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import {
+  absoluteTime,
+  formatDuration,
+  formatSpanDuration,
+  timeAgo,
+  timeBefore,
+} from './time-display';
 
 const NOW = new Date(2026, 11, 6, 12, 0, 0).getTime();
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -99,5 +105,54 @@ describe('absoluteTime', () => {
     for (const at of [null, undefined, '', 'not a time'])
       expect(absoluteTime(at, 'en', 'date', NOW)).toBeNull();
     expect(absoluteTime('1970-01-01T00:00:00Z', 'en', 'date', NOW)).toBeNull();
+  });
+});
+
+describe('formatDuration', () => {
+  test.each([
+    [0, '0s'],
+    [45_000, '45s'],
+    [59_999, '59s'],
+    [180_000, '3m 0s'],
+    [192_000, '3m 12s'],
+    [3_605_000, '1h 0m 5s'],
+    [3_725_000, '1h 2m 5s'],
+    [-5_000, '0s'],
+  ])('%d ms reads as %s', (ms, expected) => {
+    expect(formatDuration(ms, 'en')).toBe(expected);
+  });
+
+  test('follows the locale it is given, not the runtime default', () => {
+    expect(formatDuration(192_000, 'es')).toBe('3min 12s');
+    expect(formatDuration(192_000, 'ko')).toBe('3분 12초');
+  });
+
+  test('reads the same where Intl.DurationFormat is missing', () => {
+    onTestFinished(() => vi.unstubAllGlobals());
+    vi.stubGlobal('Intl', Object.create(Intl, { DurationFormat: { value: undefined } }));
+
+    expect(formatDuration(45_000, 'en')).toBe('45s');
+    expect(formatDuration(192_000, 'en')).toBe('3m 12s');
+    expect(formatDuration(3_605_000, 'en')).toBe('1h 0m 5s');
+    expect(formatDuration(192_000, 'es')).toBe('3min 12s');
+    expect(formatDuration(192_000, 'ko')).toBe('3분 12초');
+  });
+});
+
+describe('formatSpanDuration', () => {
+  test.each([
+    [0, '0ms'],
+    [340, '340ms'],
+    [999, '999ms'],
+    [1000, '1s'],
+    [28_400, '28s'],
+    [192_000, '3m 12s'],
+  ])('%d ms reads as %s', (ms, expected) => {
+    expect(formatSpanDuration(ms, 'en')).toBe(expected);
+  });
+
+  test('follows the locale it is given, not the runtime default', () => {
+    expect(formatSpanDuration(340, 'ru')).toBe('340 мс');
+    expect(formatSpanDuration(28_000, 'ko')).toBe('28초');
   });
 });

@@ -5837,9 +5837,6 @@ msgstr "Draft a spec"
 msgid "Draft a technical spec for my project. Start with an overview, then add cross-linked pages for the architecture, the key modules, and the open questions, all linked from a specs index."
 msgstr "Draft a technical spec for my project. Start with an overview, then add cross-linked pages for the architecture, the key modules, and the open questions, all linked from a specs index."
 
-msgid "Drafting…"
-msgstr "Drafting…"
-
 msgid "Drag {keyName} to reorder"
 msgstr "Drag {keyName} to reorder"
 
@@ -6437,6 +6434,9 @@ msgstr "failed"
 
 msgid "Failed"
 msgstr "Failed"
+
+msgid "Failed after {duration}"
+msgstr "Failed after {duration}"
 
 msgid "Failed to add item"
 msgstr "Failed to add item"
@@ -7260,9 +7260,6 @@ msgstr "Has access"
 msgid "Have an OpenKnowledge account?"
 msgstr "Have an OpenKnowledge account?"
 
-msgid "Having a look around…"
-msgstr "Having a look around…"
-
 msgid "Heading 1"
 msgstr "Heading 1"
 
@@ -7719,6 +7716,9 @@ msgstr "Installs the OpenKnowledge Skill for this agent."
 
 msgid "installs:"
 msgstr "installs:"
+
+msgid "Interrupted after {duration}"
+msgstr "Interrupted after {duration}"
 
 msgid "Invalid input — pick a different folder."
 msgstr "Invalid input — pick a different folder."
@@ -10022,9 +10022,6 @@ msgstr "Nothing changed."
 msgid "Nothing changes today, and you can keep {plan} until it ends. You'll finish in Stripe."
 msgstr "Nothing changes today, and you can keep {plan} until it ends. You'll finish in Stripe."
 
-msgid "Nothing from {agentName} for {stalledMinutes, plural, one {# minute} other {# minutes}}. If it looks stuck, Stop and try again."
-msgstr "Nothing from {agentName} for {stalledMinutes, plural, one {# minute} other {# minutes}}. If it looks stuck, Stop and try again."
-
 msgid "Nothing in {brain} was deleted."
 msgstr "Nothing in {brain} was deleted."
 
@@ -11627,9 +11624,6 @@ msgstr "Reading file…"
 msgid "Reading the current languages…"
 msgstr "Reading the current languages…"
 
-msgid "Reading…"
-msgstr "Reading…"
-
 msgid "Reads a file"
 msgstr "Reads a file"
 
@@ -12430,9 +12424,6 @@ msgstr "Resume sync?"
 
 msgid "Resuming the chat"
 msgstr "Resuming the chat"
-
-msgid "Retrieving…"
-msgstr "Retrieving…"
 
 msgid "Retry"
 msgstr "Retry"
@@ -16483,8 +16474,8 @@ msgstr "This workspace's payment didn't go through. We've let the owners know. T
 msgid "Those branches can't be confirmed. Review the problems below."
 msgstr "Those branches can't be confirmed. Review the problems below."
 
-msgid "Tidying up…"
-msgstr "Tidying up…"
+msgid "Thought for <0>{duration}</0>"
+msgstr "Thought for <0>{duration}</0>"
 
 msgid "Timeline"
 msgstr "Timeline"
@@ -16778,9 +16769,6 @@ msgstr "Trying again now"
 msgid "Trying again to create {name}"
 msgstr "Trying again to create {name}"
 
-msgid "Trying it out…"
-msgstr "Trying it out…"
-
 msgid "Turn a folder on this computer into a brain in this workspace."
 msgstr "Turn a folder on this computer into a brain in this workspace."
 
@@ -16807,9 +16795,6 @@ msgstr "Turn on the Slidev plugin in Settings to download Slidev for slide previ
 
 msgid "Turn on to allow motion access. Nothing is sent by shaking."
 msgstr "Turn on to allow motion access. Nothing is sent by shaking."
-
-msgid "Turning it over…"
-msgstr "Turning it over…"
 
 msgid "Two of you now."
 msgstr "Two of you now."
@@ -17774,8 +17759,14 @@ msgstr "Word wrap"
 msgid "Work directly, no plan step"
 msgstr "Work directly, no plan step"
 
+msgid "Worked for {duration}"
+msgstr "Worked for {duration}"
+
 msgid "Working"
 msgstr "Working"
+
+msgid "Working for {duration}"
+msgstr "Working for {duration}"
 
 msgid "Working offline"
 msgstr "Working offline"

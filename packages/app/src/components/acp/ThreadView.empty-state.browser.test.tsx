@@ -50,9 +50,12 @@ function signedOutModel(): ThreadRenderModel {
     ],
     plan: [],
     turnActive: false,
+    turns: [],
     tokenUsage: null,
     terminals: {},
     permissionsByToolCall: {},
+    toolCallSpans: {},
+    thoughtSpans: {},
   };
 }
 

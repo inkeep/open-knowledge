@@ -169,20 +169,61 @@ describe('ThreadPersistenceStore', () => {
     expect(all).toHaveLength(2);
   });
 
-  test('resolveEventLog reports a log that ends mid-turn', async () => {
+  test('resolveEventLog reports when the turn a log leaves open last wrote', async () => {
     const store = await makeStore();
     store.appendEvents(T1, [
       ev(0),
       { kind: 'turn_started', ts: 1 },
       { kind: 'turn_ended', stopReason: 'end_turn', ts: 2 },
       { kind: 'turn_started', ts: 3 },
+      {
+        kind: 'session_update',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'half an answer' },
+        },
+        ts: 7,
+      },
     ]);
     await store.whenIdle(T1);
-    expect((await store.resolveEventLog(T1)).midTurn).toBe(true);
-    store.appendEvents(T1, [{ kind: 'turn_ended', stopReason: 'cancelled', ts: 4 }]);
+    expect((await store.resolveEventLog(T1)).openTurn).toEqual({ lastTs: 7 });
+    store.appendEvents(T1, [{ kind: 'turn_ended', stopReason: 'cancelled', ts: 8 }]);
     await store.whenIdle(T1);
-    expect((await store.resolveEventLog(T1)).midTurn).toBe(false);
-    expect((await store.resolveEventLog('missing')).count).toBe(0);
+    expect((await store.resolveEventLog(T1)).openTurn).toBeNull();
+    const missing = await store.resolveEventLog('missing');
+    expect(missing.count).toBe(0);
+    expect(missing.openTurn).toBeNull();
+  });
+
+  test('resolveEventLog reports an open turn whose last entry a torn write left unreadable', async () => {
+    const store = await makeStore();
+    store.appendEvents(T1, [ev(0), { kind: 'turn_started', ts: 1 }]);
+    await store.whenIdle(T1);
+    appendFileSync(store.eventsPath(T1), '{"kind":"session_update","update":{"sessionUp');
+    store.appendEvents(T1, [{ kind: 'title_changed', title: 'Renamed', ts: 3 }]);
+    await store.whenIdle(T1);
+
+    const resolved = await store.resolveEventLog(T1);
+    await expect(readAll(store, T1, 2, 3)).resolves.toEqual([
+      { seq: 2, event: { kind: 'agent_stderr', line: '[unreadable log entry]', ts: 0 } },
+    ]);
+    expect(resolved.count).toBe(3);
+    expect(resolved.openTurn).toEqual({ lastTs: null });
+  });
+
+  test.for([
+    ['a bare null', 'null'],
+    ['an entry with no time', '{"kind":"session_update"}'],
+    ['an entry whose time is not a number', '{"kind":"session_update","ts":"5"}'],
+  ])('resolveEventLog reports no time for an open turn ending in %s', async ([, line]) => {
+    const store = await makeStore();
+    store.appendEvents(T1, [ev(0), { kind: 'turn_started', ts: 1 }]);
+    await store.whenIdle(T1);
+    appendFileSync(store.eventsPath(T1), `${line}\n`);
+
+    const resolved = await store.resolveEventLog(T1);
+    expect(resolved.count).toBe(3);
+    expect(resolved.openTurn).toEqual({ lastTs: null });
   });
 
   test('thread metadata keeps the path key used by earlier builds', async () => {

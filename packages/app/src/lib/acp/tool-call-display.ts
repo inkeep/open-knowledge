@@ -30,6 +30,7 @@ export interface ToolCallDisplay {
   text: string;
   glyph: ToolCallGlyph;
   preview?: string;
+  verbatim?: true;
 }
 
 const PREVIEW_KEYS = [
@@ -384,6 +385,7 @@ export function describeToolCall(call: ToolCallFacts): ToolCallDisplay {
   const redundant = value !== undefined && text.includes(value);
   return {
     text,
+    verbatim: true,
     glyph: KIND_GLYPHS[call.toolKind] ?? 'other',
     ...(value === undefined || redundant ? {} : { preview: ellipsize(value) }),
   };

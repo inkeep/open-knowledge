@@ -63,6 +63,21 @@ describe('WorkingAvatar', () => {
     );
   });
 
+  test('remounts the status line when only its detail changes, so a new command animates in', async () => {
+    await setMotion('no-preference');
+    const { rerender } = render(
+      <WorkingAvatar status="bash" detail="pnpm build" testId="working" />,
+    );
+    const first = screen.getByText('pnpm build');
+    rerender(<WorkingAvatar status="bash" detail="pnpm test" testId="working" />);
+    const second = screen.getByText('pnpm test');
+
+    expect(first.isConnected).toBe(false);
+    expect(second.parentElement?.getAnimations()).toEqual(
+      expect.arrayContaining([expect.any(CSSAnimation)]),
+    );
+  });
+
   test('keeps the swap fade and the shimmer on separate elements', async () => {
     await setMotion('no-preference');
     renderAvatar('Reading…');

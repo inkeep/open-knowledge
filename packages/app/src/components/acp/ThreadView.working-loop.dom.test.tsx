@@ -100,9 +100,12 @@ describe('live-turn working row', () => {
         items: [message],
         plan: [],
         turnActive: true,
+        turns: [],
         tokenUsage: null,
         terminals: {},
         permissionsByToolCall: {},
+        toolCallSpans: {},
+        thoughtSpans: {},
       };
       const { getByTestId } = render(<ThreadView info={info()} />);
       expect(getByTestId('agent-thread-working')).toBeTruthy();
@@ -125,9 +128,12 @@ describe('live-turn working row', () => {
         items: [message],
         plan: [],
         turnActive: true,
+        turns: [],
         tokenUsage: null,
         terminals: {},
         permissionsByToolCall: {},
+        toolCallSpans: {},
+        thoughtSpans: {},
       };
       const { rerender, queryByTestId } = render(<ThreadView info={info()} />);
       act(() => {
