@@ -80,8 +80,8 @@ export function validatePackageSurface(packageJson, pack) {
   if (typeof packageJson.description !== 'string' || packageJson.description.trim().length < 40) {
     errors.push('package description must be at least 40 characters');
   }
-  if (packageJson.homepage !== 'https://openknowledge.ai') {
-    errors.push('package homepage must be https://openknowledge.ai');
+  if (packageJson.homepage !== 'https://openknowledge.com') {
+    errors.push('package homepage must be https://openknowledge.com');
   }
 
   const keywords = new Set(Array.isArray(packageJson.keywords) ? packageJson.keywords : []);
