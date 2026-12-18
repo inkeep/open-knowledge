@@ -6937,6 +6937,9 @@ msgstr "Le dossier a été remplacé"
 msgid "Folders and empty files can't be attached — drop the files themselves."
 msgstr "Les dossiers et les fichiers vides ne peuvent pas être joints — déposez les fichiers eux-mêmes."
 
+msgid "Folders can't be dropped here. Drop the files inside the folder instead."
+msgstr "Les dossiers ne peuvent pas être déposés ici. Déposez plutôt les fichiers du dossier."
+
 msgid "Folders first"
 msgstr "Dossiers d’abord"
 

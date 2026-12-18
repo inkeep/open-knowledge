@@ -2,7 +2,7 @@ import { uploadRefusal, uploadRefusalOfNameReason } from '@inkeep/openknowledge-
 import { t } from '@lingui/core/macro';
 import type { DaemonWriteRefusal } from '@/lib/daemon-upload-path';
 import { cloudUploadFailureCopy } from './cloud-upload-queue.ts';
-import { unsupportedFileTypeMessage } from './upload-failure.ts';
+import { folderDropMessage } from './upload-failure.ts';
 import { messageCopy, type UploadFailureCopy, uploadRefusalCopy } from './upload-refusal-copy.ts';
 
 export function daemonWriteRefusalCopy(
@@ -16,8 +16,8 @@ export function daemonWriteRefusalCopy(
       );
     case 'unreadable':
       return cloudUploadFailureCopy({ kind: 'unreadable' }, fileName);
-    case 'unsupported-file':
-      return messageCopy(unsupportedFileTypeMessage());
+    case 'not-a-file':
+      return messageCopy(folderDropMessage());
     case 'name-refused':
       return uploadRefusalCopy(
         uploadRefusalOfNameReason(fileName, refusal.nameReason, refusal.clashesWith),

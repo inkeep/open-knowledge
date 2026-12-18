@@ -66,6 +66,10 @@ export function unsupportedFileTypeMessage(): string {
   return t`This file type can't be uploaded. Try a different file.`;
 }
 
+export function folderDropMessage(): string {
+  return t`Folders can't be dropped here. Drop the files inside the folder instead.`;
+}
+
 type ProblemCopy = (problem: ProblemDetails) => string;
 
 function storageQuotaExceededMessage(problem: ProblemDetails): string {

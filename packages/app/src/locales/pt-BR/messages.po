@@ -6937,6 +6937,9 @@ msgstr "A pasta foi substituída"
 msgid "Folders and empty files can't be attached — drop the files themselves."
 msgstr "Pastas e arquivos vazios não podem ser anexados — solte os próprios arquivos."
 
+msgid "Folders can't be dropped here. Drop the files inside the folder instead."
+msgstr "Não é possível soltar pastas aqui. Solte os arquivos da pasta em vez disso."
+
 msgid "Folders first"
 msgstr "Pastas primeiro"
 

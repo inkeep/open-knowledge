@@ -6937,6 +6937,9 @@ msgstr "فولڈر تبدیل کر دیا گیا"
 msgid "Folders and empty files can't be attached — drop the files themselves."
 msgstr "فولڈرز اور خالی فائلیں منسلک نہیں کی جا سکتیں — خود فائلیں چھوڑیں۔"
 
+msgid "Folders can't be dropped here. Drop the files inside the folder instead."
+msgstr "فولڈرز یہاں نہیں چھوڑے جا سکتے۔ اس کے بجائے فولڈر کے اندر کی فائلیں چھوڑیں۔"
+
 msgid "Folders first"
 msgstr "پہلے فولڈر"
 

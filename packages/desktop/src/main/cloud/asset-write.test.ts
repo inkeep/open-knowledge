@@ -1392,7 +1392,7 @@ describe('createAssetWriter', () => {
     expect(handoffs).toEqual([]);
   });
 
-  test('a dropped path that vanished is unreadable and a dropped folder is unsupported', async () => {
+  test('a dropped path that vanished is unreadable and a dropped folder is not a file', async () => {
     await expect(
       writer().write(BRAIN, dropRequest(join(dropped, 'missing.png'), 'missing.png')),
     ).resolves.toEqual({ ok: false, reason: 'unreadable' });
@@ -1402,7 +1402,7 @@ describe('createAssetWriter', () => {
     );
     await expect(writer().write(BRAIN, dropRequest(dropped, 'desktop'))).resolves.toEqual({
       ok: false,
-      reason: 'unsupported-file',
+      reason: 'not-a-file',
     });
     expect(listTree(folder)).toEqual(['notes:dir']);
   });

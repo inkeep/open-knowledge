@@ -664,7 +664,7 @@ describe('FileTree external file drop in a Desktop window showing a Cloud brain'
 
   test('with a bound folder reports a refusal in today’s copy under the file name', async () => {
     const host = openDesktopCloudWindow({ bound: true });
-    host.answer({ ok: false, reason: 'unsupported-file' });
+    host.answer({ ok: false, reason: 'disk' });
     const dropZone = await renderEmptyTree();
     await folderStateReadAs(true);
 
@@ -673,8 +673,27 @@ describe('FileTree external file drop in a Desktop window showing a Cloud brain'
     await waitFor(() =>
       expect(shownNotices()).toContainEqual({
         type: 'error',
-        title: "This file type can't be uploaded. Try a different file.",
+        title: 'The file could not be saved. Try again.',
         description: 'photo.png',
+      }),
+    );
+    expect(shownNotices().filter((shown) => shown.type === 'success')).toEqual([]);
+    expect(windowUploadRequests()).toEqual([]);
+  });
+
+  test('with a bound folder says a dropped folder cannot be dropped, under the folder name', async () => {
+    const host = openDesktopCloudWindow({ bound: true });
+    host.answer({ ok: false, reason: 'not-a-file' });
+    const dropZone = await renderEmptyTree();
+    await folderStateReadAs(true);
+
+    drop(dropZone, [new File([], 'Bases')]);
+
+    await waitFor(() =>
+      expect(shownNotices()).toContainEqual({
+        type: 'error',
+        title: "Folders can't be dropped here. Drop the files inside the folder instead.",
+        description: 'Bases',
       }),
     );
     expect(shownNotices().filter((shown) => shown.type === 'success')).toEqual([]);

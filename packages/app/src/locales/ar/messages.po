@@ -6937,6 +6937,9 @@ msgstr "تم استبدال المجلد"
 msgid "Folders and empty files can't be attached — drop the files themselves."
 msgstr "لا يمكن إرفاق المجلدات والملفات الفارغة — أفلت الملفات نفسها."
 
+msgid "Folders can't be dropped here. Drop the files inside the folder instead."
+msgstr "لا يمكن إفلات المجلدات هنا. أفلت الملفات الموجودة داخل المجلد بدلاً من ذلك."
+
 msgid "Folders first"
 msgstr "المجلدات أولًا"
 
