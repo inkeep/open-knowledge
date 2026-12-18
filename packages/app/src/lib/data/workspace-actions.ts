@@ -34,6 +34,7 @@ import {
 import { patchCachedReads } from './cached-reads';
 import { isPublicApiResourceMissing } from './public-api-resource';
 import { accountQueryPrefix, serverReadsLanded } from './query-client';
+import { forgetMentionPeople } from './resources/mention-people';
 import { settingsAccessReads, type WorkspaceAction } from './settings-access';
 import {
   type SettingsLayerScope,
@@ -447,7 +448,10 @@ export const memberRemoval: WorkspaceActionDefinition<
       throw error;
     }
   },
-  storeLanded: (client, scope, { userId }) => listRemovedMember(client, scope, userId),
+  storeLanded: async (client, scope, { userId }) => {
+    await listRemovedMember(client, scope, userId);
+    forgetMentionPeople();
+  },
 };
 
 type WorkspaceMemberPage = PublicApiOutputs['workspaces']['members']['list'];
