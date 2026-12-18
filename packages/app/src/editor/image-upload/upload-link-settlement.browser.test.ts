@@ -419,14 +419,14 @@ function partRefusedOnRelease(cloud: Cloud): HeldPart {
   return { sent: sent.promise, refuse: () => answer.resolve() };
 }
 
-function dragSelection(editor: Editor, from: number, to: number, release: Point): void {
+function dragSelectionToSouthernCoast(editor: Editor, from: number, to: number): void {
   editor.commands.setTextSelection({ from, to });
-  const grab = insideText(editor, DROPPED, 3);
   const transfer = new DataTransfer();
-  for (const [type, at] of [
-    ['dragstart', grab],
-    ['drop', release],
+  for (const [type, text, offset] of [
+    ['dragstart', DROPPED, 3],
+    ['drop', 'Southern coast', 4],
   ] as const) {
+    const at = insideText(editor, text, offset);
     editor.view.dom.dispatchEvent(
       new DragEvent(type, {
         bubbles: true,
@@ -542,12 +542,7 @@ describe('a dropped file linked in the page while it uploads to the Cloud', () =
     await dropAt(editor, 'inside a paragraph');
     await part.sent;
     const dropped = droppedLink(editor);
-    dragSelection(
-      editor,
-      dropped.from,
-      dropped.from + DROPPED.length,
-      insideText(editor, 'Southern coast', 4),
-    );
+    dragSelectionToSouthernCoast(editor, dropped.from, dropped.from + DROPPED.length);
     expect(pageOf(editor).markdown).toContain(`Sout[${DROPPED}](${DROPPED})hern coast`);
     expect(pageOf(editor).markdown).toContain('Northern coast');
     part.refuse();
@@ -566,12 +561,7 @@ describe('a dropped file linked in the page while it uploads to the Cloud', () =
     await dropAt(editor, 'inside a paragraph');
     await part.sent;
     const dropped = droppedLink(editor);
-    dragSelection(
-      editor,
-      dropped.from,
-      dropped.from + DROPPED.length + 2,
-      insideText(editor, 'Southern coast', 4),
-    );
+    dragSelectionToSouthernCoast(editor, dropped.from, dropped.from + DROPPED.length + 2);
     expect(pageOf(editor).markdown).toContain(`Sout[${DROPPED}](${DROPPED})Nohern coast`);
     part.refuse();
     await untilFailureShown();
@@ -594,12 +584,7 @@ describe('a dropped file linked in the page while it uploads to the Cloud', () =
     await part.sent;
     const [earlier, dropped] = linksIn(editor);
     if (earlier === undefined || dropped === undefined) throw new Error('expected two links');
-    dragSelection(
-      editor,
-      earlier.from,
-      dropped.from + DROPPED.length,
-      insideText(editor, 'Southern coast', 4),
-    );
+    dragSelectionToSouthernCoast(editor, earlier.from, dropped.from + DROPPED.length);
     expect(pageOf(editor).markdown).toContain(
       `Sout[${DROPPED}](${DROPPED}) Nort[${DROPPED}](${DROPPED})hern coast`,
     );
@@ -973,12 +958,7 @@ describe('a dropped file linked in a shared page while a collaborator edits it',
     await dropAt(editor, 'inside a paragraph');
     await part.sent;
     const dropped = droppedLink(editor);
-    dragSelection(
-      editor,
-      dropped.from,
-      dropped.from + DROPPED.length,
-      insideText(editor, 'Southern coast', 4),
-    );
+    dragSelectionToSouthernCoast(editor, dropped.from, dropped.from + DROPPED.length);
     expect(pageOf(editor).markdown).toContain(`Sout[${DROPPED}](${DROPPED})hern coast`);
     collaboratorAppends(COLLABORATOR_EDIT);
     expect(editor.state.doc.textContent).toContain(`hern coast${COLLABORATOR_EDIT}`);

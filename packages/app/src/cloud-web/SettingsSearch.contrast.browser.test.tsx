@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { THEME_CASES, withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
@@ -38,7 +38,9 @@ describe.each(DEFAULT_THEME_CASES)('in the $id $kind theme', (theme) => {
       themeProvider: true,
     });
     await shell.shownAt('/acme/~/settings/general');
-    await screen.findByRole('heading', { level: 1, name: 'General' });
+    await expect
+      .element(page.getByRole('heading', { level: 1, name: 'General', exact: true }))
+      .toBeVisible();
     const root = document.documentElement;
     await vi.waitFor(() => {
       expect(root.dataset.colorTheme).toBe(theme.id === 'default' ? undefined : theme.id);

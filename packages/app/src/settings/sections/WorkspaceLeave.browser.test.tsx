@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { createShellRouter } from '@/cloud-web/router';
 import { readShellQuery, shellQueries } from '@/cloud-web/shell-data';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -169,8 +169,8 @@ function openAddress(address: string) {
 }
 
 async function chooseLeave(user: Pick<typeof userEvent, 'click'>) {
-  await user.click(await screen.findByRole('button', { name: `More actions for ${YOU}` }));
-  await user.click(await screen.findByRole('menuitem', { name: 'Leave workspace' }));
+  await user.click(page.getByRole('button', { name: `More actions for ${YOU}`, exact: true }));
+  await user.click(page.getByRole('menuitem', { name: 'Leave workspace', exact: true }));
 }
 
 describe('leaving from your own Members row', () => {
