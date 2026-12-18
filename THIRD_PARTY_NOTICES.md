@@ -741,13 +741,6 @@ Homepage: https://json-render.dev
 
 Copyright 2025 Vercel Inc.
 
-### `@modelcontextprotocol/core@2.3.0`
-Homepage: https://modelcontextprotocol.io
-
-Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.
-
-See the [full Model Context Protocol license terms](#model-context-protocol-license-terms).
-
 ### `@modelcontextprotocol/core@2.5.0`
 Homepage: https://modelcontextprotocol.io
 
@@ -755,14 +748,7 @@ Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.
 
 See the [full Model Context Protocol license terms](#model-context-protocol-license-terms).
 
-### `@modelcontextprotocol/node@2.1.1`
-Homepage: https://modelcontextprotocol.io
-
-Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.
-
-See the [full Model Context Protocol license terms](#model-context-protocol-license-terms).
-
-### `@modelcontextprotocol/server@2.3.0`
+### `@modelcontextprotocol/node@2.1.2`
 Homepage: https://modelcontextprotocol.io
 
 Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.
@@ -1302,10 +1288,8 @@ Copyright 2025 OpenAI
 
 ## Model Context Protocol license terms
 
-- `@modelcontextprotocol/core@2.3.0`
 - `@modelcontextprotocol/core@2.5.0`
-- `@modelcontextprotocol/node@2.1.1`
-- `@modelcontextprotocol/server@2.3.0`
+- `@modelcontextprotocol/node@2.1.2`
 - `@modelcontextprotocol/server@2.5.0`
 
 ```
@@ -10657,12 +10641,7 @@ Homepage: https://hocuspocus.dev
 
 Copyright (c) 2023, Tiptap GmbH
 
-### `@hono/node-server@1.19.19`
-Homepage: https://github.com/honojs/node-server
-
-Copyright (c) 2022 - present, Yusuke Wada and Hono contributors
-
-### `@hono/node-server@2.1.11`
+### `@hono/node-server@2.1.13`
 Homepage: https://github.com/honojs/node-server
 
 Copyright (c) 2022 - present, Yusuke Wada and Hono contributors

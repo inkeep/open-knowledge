@@ -126,8 +126,7 @@ overrides:
   # the lockfile's consumers of an entry before adding or changing it.
   # ---
   '@babel/core@7': ~7.29.6
-  '@hono/node-server@1': ~1.19.19
-  '@hono/node-server@2': ~2.1.11
+  '@hono/node-server@2': ~2.1.13
   '@opentelemetry/core@2': ~2.9.0
   'body-parser@2': ~2.4.0
   'brace-expansion@2': ~2.1.8
