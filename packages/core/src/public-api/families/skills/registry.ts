@@ -17,7 +17,7 @@ import {
   PAGE_PAGINATION,
   pageLimitSchema,
 } from '../../schemas.ts';
-import { readErrors } from '../shared.ts';
+import { notFoundError } from '../shared.ts';
 
 const registryBase = '/v1/skill-registry';
 
@@ -33,8 +33,8 @@ const meta = {
 } as const;
 const listErrors = { ...causes('REGISTRY_UNREACHABLE'), TOO_MANY_REQUESTS: {} };
 const sourceErrors = {
-  ...readErrors,
-  ...causes('REGISTRY_UNREACHABLE', 'URL_NOT_ALLOWED'),
+  NOT_FOUND: notFoundError,
+  ...causes('BRAIN_BUSY', 'REGISTRY_UNREACHABLE', 'URL_NOT_ALLOWED'),
   TOO_MANY_REQUESTS: {},
 };
 const anySource =

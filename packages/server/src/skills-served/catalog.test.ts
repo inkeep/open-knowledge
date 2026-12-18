@@ -706,7 +706,7 @@ describe('storage skill catalog', () => {
       '.claude/skills/csv/SKILL.md': { content: csv, mirrored: false },
     });
     const catalog = createSkillCatalog(store);
-    const listing = await catalog.listServedSkillsWithContent?.({ maxBytes: 1024 * 1024 });
+    const listing = await catalog.listServedSkillsWithContent({ maxBytes: 1024 * 1024 });
 
     if (listing?.kind !== 'listed') throw new Error('expected the skills to be listed');
     expect(store.calls.catalogSnapshot).toBe(1);
@@ -725,9 +725,9 @@ describe('storage skill catalog', () => {
     const catalog = createSkillCatalog(
       memoryStore({ '.claude/skills/pdf/SKILL.md': PDF, '.claude/skills/csv/SKILL.md': PDF }),
     );
-    expect(
-      await catalog.listServedSkillsWithContent?.({ maxBytes: Buffer.byteLength(PDF) }),
-    ).toEqual({ kind: 'too-large' });
+    expect(await catalog.listServedSkillsWithContent({ maxBytes: Buffer.byteLength(PDF) })).toEqual(
+      { kind: 'too-large' },
+    );
   });
 
   test('an identical copy stops loading when its request is cancelled during the read', async () => {
@@ -770,7 +770,7 @@ describe('storage skill catalog', () => {
     const catalogSnapshot = store.calls.catalogSnapshot;
 
     await expect(
-      catalog.listServedSkillsWithContent?.({ signal: controller.signal, maxBytes: 1024 * 1024 }),
+      catalog.listServedSkillsWithContent({ signal: controller.signal, maxBytes: 1024 * 1024 }),
     ).rejects.toThrow('read deadline');
     expect(store.calls.statStoredHeads).toBe(statStoredHeads);
     expect(store.calls.catalogSnapshot).toBe(catalogSnapshot);
@@ -802,7 +802,7 @@ describe('storage skill catalog', () => {
             : store.ledger.readStoredHead(name),
       },
     });
-    const listing = await catalog.listServedSkillsWithContent?.({ maxBytes: 1024 * 1024 });
+    const listing = await catalog.listServedSkillsWithContent({ maxBytes: 1024 * 1024 });
 
     if (listing?.kind !== 'listed') throw new Error('expected the skills to be listed');
     expect(guideReads).toBe(2);

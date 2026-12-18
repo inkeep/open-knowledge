@@ -90,7 +90,7 @@ import {
   removeDocumentAccess,
   updateDocumentAccess,
 } from './document-access-procedures.ts';
-import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
+import { BRAIN_ACCESS_CAUSES, documentAccessCauses } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { ChangedBeforeFailureSchema, FailedDocSchema } from './errors/causes/write-progress.ts';
 import { withErrorTypes } from './errors/contract-error-types.ts';
@@ -1154,9 +1154,8 @@ const CommentTooLargeSchema = z
 const commentReadProcedure = (...[route, meta]: Parameters<typeof procedure>) =>
   procedure(route, { earlierAnswer: commentAnswerFilledIn, ...meta }).errors({
     NOT_FOUND: { data: CommentMissingSchema.optional() },
-    ...BRAIN_ACCESS_CAUSES,
+    ...documentAccessCauses(meta.permission),
     ...causes('STORAGE_ERROR'),
-    PAYLOAD_TOO_LARGE: { data: CommentTooLargeSchema },
   });
 function declaresAuthorOnly(permission: PublicApiPermission): boolean {
   const { requires } = permission;
@@ -1199,7 +1198,11 @@ const getDocument = procedure(
     effect: 'read',
   },
 )
-  .errors({ NOT_FOUND: { data: NotFoundResourceSchema }, ...causes('BRAIN_BUSY') })
+  .errors({
+    ...documentAccessCauses(documentViewPermission),
+    NOT_FOUND: { data: NotFoundResourceSchema },
+    ...causes('BRAIN_BUSY'),
+  })
   .input(z.strictObject(documentIdRef))
   .output(DocumentSchema);
 
@@ -1219,6 +1222,7 @@ const lookupDocument = procedure(
   },
 )
   .errors({
+    ...documentAccessCauses(documentViewPermission),
     NOT_FOUND: { data: NotFoundResourceSchema },
     ...causes('BRAIN_BUSY', 'RESERVED_DOCUMENT_NAME'),
   })
@@ -1242,6 +1246,7 @@ const getDocumentContent = procedure(
   },
 )
   .errors({
+    ...documentAccessCauses(documentViewPermission),
     ...operationTooLarge,
     NOT_FOUND: { data: NotFoundResourceSchema },
     ...causes('BRAIN_BUSY'),
@@ -1266,6 +1271,7 @@ const lookupDocumentContent = procedure(
   },
 )
   .errors({
+    ...documentAccessCauses(documentViewPermission),
     ...operationTooLarge,
     NOT_FOUND: { data: NotFoundResourceSchema },
     ...causes('BRAIN_BUSY', 'RESERVED_DOCUMENT_NAME'),
@@ -1429,6 +1435,7 @@ const listDocumentHeadings = procedure(
   },
 )
   .errors({
+    ...documentAccessCauses(documentViewPermission),
     ...operationTooLarge,
     NOT_FOUND: { data: NotFoundResourceSchema },
     PRECONDITION_FAILED: {},
@@ -1540,7 +1547,6 @@ const searchBrain = procedure(
   },
 )
   .errors({
-    ...BRAIN_ACCESS_CAUSES,
     NOT_FOUND: {},
     GATEWAY_TIMEOUT: {},
     ...causes(
@@ -1588,7 +1594,7 @@ const allHostsLinkIndexRead = (route: PublicApiRoute) =>
       stability: 'stable',
       effect: 'read',
     },
-  ).errors({ ...BRAIN_ACCESS_CAUSES, NOT_FOUND: {}, ...causes('DERIVED_INDEX_BUILDING') });
+  ).errors({ NOT_FOUND: {}, ...causes('DERIVED_INDEX_BUILDING') });
 const documentPathOrder = {
   kind: 'fields',
   keys: [{ field: 'path', direction: 'asc', comparison: 'code_point' }],
@@ -1596,7 +1602,6 @@ const documentPathOrder = {
 const linkIndexListDescription = (description: string, pointer = unindexedDocumentsPointer) =>
   `${description}\n\n${[linkIndexAvailability, pointer, linkListRestart, PUBLIC_API_HOST_COVERAGE['all-hosts']].filter(Boolean).join(' ')}`;
 const linkIndexListErrors = {
-  ...BRAIN_ACCESS_CAUSES,
   NOT_FOUND: {},
   PRECONDITION_FAILED: {},
   ...causes('DERIVED_INDEX_BUILDING'),
@@ -1691,7 +1696,7 @@ const listForwardLinks = procedure(
     pagination: page,
   },
 )
-  .errors(linkIndexListErrors)
+  .errors({ ...documentAccessCauses(linkingDocumentViewPermission), ...linkIndexListErrors })
   .input(
     z.strictObject({
       brainId: BrainApiIdSchema,
@@ -2327,10 +2332,7 @@ const listInvitations = procedure(
     },
   },
 )
-  .errors({
-    ...BRAIN_ACCESS_CAUSES,
-    ...causes('CURSOR_STALE', 'CONCURRENT_OPERATION'),
-  })
+  .errors(causes('CURSOR_STALE', 'CONCURRENT_OPERATION'))
   .input(invitationListInput)
   .output(InvitationPageSchema);
 
@@ -2440,7 +2442,7 @@ const getSentInvitation = procedure(
 )
   .errors({
     FORBIDDEN: {},
-    ...BRAIN_ACCESS_CAUSES,
+    ...causes('DOCUMENT_SHARE_ONLY', 'WORKSPACE_READ_ONLY'),
     SERVICE_UNAVAILABLE: {},
     ...causes('TEAM_WORKSPACE_REQUIRED'),
   })

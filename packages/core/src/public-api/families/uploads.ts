@@ -492,7 +492,6 @@ export const readAssetById = procedure(
   {
     credentials: 'api-client',
     permission: brainReadPermission,
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'read',
   },

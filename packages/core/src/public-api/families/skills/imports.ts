@@ -17,7 +17,7 @@ import {
   brainReadPermission,
   brainRef,
   changeSummary,
-  readErrors,
+  notFoundError,
   skillFilesAction,
 } from '../shared.ts';
 import { BrainSkillMetadataSchema, skillCommitErrors, skillCopyField } from './brain-skills.ts';
@@ -241,8 +241,15 @@ export const getSkillUpstream = procedure(
   },
 )
   .errors({
-    ...readErrors,
-    ...causes('REGISTRY_UNREACHABLE', 'CONCURRENT_OPERATION', 'DOCUMENT_ALREADY_EXISTS'),
+    NOT_FOUND: notFoundError,
+    ...causes(
+      'BRAIN_BUSY',
+      'STORAGE_ERROR',
+      'REGISTRY_UNREACHABLE',
+      'URL_NOT_ALLOWED',
+      'CONCURRENT_OPERATION',
+      'DOCUMENT_ALREADY_EXISTS',
+    ),
   })
   .input(z.strictObject({ ...importedSkillRef, folderId: skillCopyField }))
   .output(SkillUpstreamSchema);

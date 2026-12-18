@@ -135,7 +135,7 @@ export type SkillContentListing =
 
 export interface SkillCatalog {
   readServedSkillBytes?(path: string): Promise<Uint8Array<ArrayBuffer> | undefined>;
-  listServedSkillsWithContent?(options: SkillContentListOptions): Promise<SkillContentListing>;
+  listServedSkillsWithContent(options: SkillContentListOptions): Promise<SkillContentListing>;
   listServedSkills(filter?: { readonly name: string }): Promise<readonly ServedSkill[]>;
   listServedSkillsWithRevision(): Promise<RevisionedSkillListing>;
   revision(): Promise<string | undefined>;

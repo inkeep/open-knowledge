@@ -424,361 +424,6 @@
         "required": ["path", "text"],
         "description": "One file of a skill from its source."
       },
-      "InsufficientRole": {
-        "title": "InsufficientRole",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "INSUFFICIENT_ROLE",
-            "description": "`INSUFFICIENT_ROLE` corresponds to HTTP `403`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "permission": {
-                "description": "Permission required for this operation.",
-                "type": "string",
-                "x-extensible-enum": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ],
-                "examples": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ]
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "reasons": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
-              }
-            },
-            "description": "Error details for `INSUFFICIENT_ROLE`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "Your role does not allow this action. Ask someone who manages access to change your role. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "DocumentShareOnly": {
-        "title": "DocumentShareOnly",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "DOCUMENT_SHARE_ONLY",
-            "description": "`DOCUMENT_SHARE_ONLY` corresponds to HTTP `403`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "permission": {
-                "description": "Permission required for this operation.",
-                "type": "string",
-                "x-extensible-enum": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ],
-                "examples": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ]
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "reasons": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
-              }
-            },
-            "description": "Error details for `DOCUMENT_SHARE_ONLY`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "A document share gives view access only. A brain Owner can give a workspace member a role that allows editing, commenting and sharing. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "BrainActionSuperseded": {
-        "title": "BrainActionSuperseded",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "BRAIN_ACTION_SUPERSEDED",
-            "description": "`BRAIN_ACTION_SUPERSEDED` corresponds to HTTP `403`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "permission": {
-                "description": "Permission required for this operation.",
-                "type": "string",
-                "x-extensible-enum": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ],
-                "examples": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ]
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              }
-            },
-            "description": "Error details for `BRAIN_ACTION_SUPERSEDED`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "Brain access changed while the request ran. Ask a brain Owner to confirm your access. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "RenamedPath": {
-        "type": "object",
-        "properties": {
-          "fromPath": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Brain-relative path before the rename."
-          },
-          "toPath": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Brain-relative path after the rename."
-          }
-        },
-        "required": ["fromPath", "toPath"],
-        "description": "The old and new paths of an item renamed before the operation stopped."
-      },
-      "TrashEntryReference": {
-        "type": "object",
-        "properties": {
-          "trashEntryId": {
-            "type": "string",
-            "minLength": 1,
-            "description": "ID of the trash entry."
-          }
-        },
-        "required": ["trashEntryId"],
-        "description": "A trash entry holding something the operation moved to the trash."
-      },
-      "BrainActionStale": {
-        "title": "BrainActionStale",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "BRAIN_ACTION_STALE",
-            "description": "`BRAIN_ACTION_STALE` corresponds to HTTP `503`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "permission": {
-                "description": "Permission required for this operation.",
-                "type": "string",
-                "x-extensible-enum": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ],
-                "examples": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ]
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              }
-            },
-            "description": "Error details for `BRAIN_ACTION_STALE`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "Current brain access could not be confirmed. Retry the same request after the delay in `Retry-After`.",
-        "additionalProperties": false
-      },
-      "StorageError": {
-        "title": "StorageError",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "STORAGE_ERROR",
-            "description": "`STORAGE_ERROR` corresponds to HTTP `503`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "renamedPaths": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/RenamedPath"
-                },
-                "description": "Paths renamed before the failure. They keep the new name."
-              },
-              "kept": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Paths that kept their old name."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "trashEntries": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/TrashEntryReference"
-                },
-                "description": "Trash entries holding what the operation moved to the trash before it stopped. Pass each `trashEntryId` to `brains_trash_restore` to recover it."
-              },
-              "moveState": {
-                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
-                "type": "string",
-                "enum": [
-                  "nothing_written",
-                  "destination_removed",
-                  "destination_stray",
-                  "destination_retained",
-                  "destination_retained_blocking",
-                  "destination_unreadable",
-                  "partially_applied"
-                ]
-              },
-              "droppedLocations": {
-                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "sourceState": {
-                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
-                "type": "string",
-                "enum": ["intact", "lossy", "unknown"]
-              }
-            },
-            "description": "Error details for `STORAGE_ERROR`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "A save or a later step failed. If `committed` is true, some or all changes took effect. Retry the same request only when the answer carries `Retry-After`, after that delay.",
-        "additionalProperties": false
-      },
       "MissingResource": {
         "type": "object",
         "properties": {
@@ -827,367 +472,6 @@
         },
         "description": "What was not found. Each operation narrows `resource` to the values it returns."
       },
-      "WorkspaceReadOnly": {
-        "title": "WorkspaceReadOnly",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "WORKSPACE_READ_ONLY",
-            "description": "`WORKSPACE_READ_ONLY` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "permission": {
-                "description": "Permission required for this operation.",
-                "type": "string",
-                "x-extensible-enum": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ],
-                "examples": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ]
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "reasons": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
-              }
-            },
-            "description": "Error details for `WORKSPACE_READ_ONLY`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The workspace is read-only because its plan or trial ended. A workspace Owner can subscribe in **Billing** to restore write access. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "BrainSettingUp": {
-        "title": "BrainSettingUp",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "BRAIN_SETTING_UP",
-            "description": "`BRAIN_SETTING_UP` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "reasons": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
-              }
-            },
-            "description": "Error details for `BRAIN_SETTING_UP`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The brain is still being set up. Retry the same request after the delay in `Retry-After`.",
-        "additionalProperties": false
-      },
-      "BrainReopening": {
-        "title": "BrainReopening",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "BRAIN_REOPENING",
-            "description": "`BRAIN_REOPENING` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "permission": {
-                "description": "Permission required for this operation.",
-                "type": "string",
-                "x-extensible-enum": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ],
-                "examples": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ]
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "reasons": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
-              }
-            },
-            "description": "Error details for `BRAIN_REOPENING`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The brain is reopening. Retry the same request after the delay in `Retry-After`.",
-        "additionalProperties": false
-      },
-      "BrainCreationFailed": {
-        "title": "BrainCreationFailed",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "BRAIN_CREATION_FAILED",
-            "description": "`BRAIN_CREATION_FAILED` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "permission": {
-                "description": "Permission required for this operation.",
-                "type": "string",
-                "x-extensible-enum": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ],
-                "examples": [
-                  "can_comment",
-                  "can_delete",
-                  "can_edit",
-                  "can_manage_owners",
-                  "can_rename",
-                  "can_share",
-                  "can_view"
-                ]
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "reasons": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
-              }
-            },
-            "description": "Error details for `BRAIN_CREATION_FAILED`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The brain could not finish setting up, so it cannot be changed. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
-      "CapacityNotice": {
-        "type": "object",
-        "properties": {
-          "state": {
-            "type": "string",
-            "description": "Storage status of the brain’s database. A `full` brain may reject writes. Treat an unknown status as a warning and follow `message`.",
-            "x-extensible-enum": ["near_full", "full"],
-            "examples": ["near_full", "full"]
-          },
-          "usedBytes": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Storage used by the brain in bytes, excluding assets."
-          },
-          "stopBytes": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991,
-            "description": "The size at which the brain becomes `full`. A `full` brain leaves `full` only once `usedBytes` drops below `resumeBelowBytes`, so it can be `full` below this size."
-          },
-          "resumeBelowBytes": {
-            "type": "integer",
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991,
-            "description": "Usage must fall below this size to leave the current state. A full brain can return to `near_full` or directly to `ok` if usage falls below both thresholds."
-          },
-          "message": {
-            "type": "string",
-            "description": "Storage warning and recommended action for the user."
-          }
-        },
-        "required": ["state", "usedBytes", "stopBytes", "resumeBelowBytes", "message"],
-        "description": "Storage warning for a brain that is `near_full` or `full`. For a Cloud brain’s storage at any time, read `usage.databaseStorage` from `brains_get` with `includeUsage`, which can lag the brain by up to an hour."
-      },
-      "ChangedBeforeFailureDocument": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Full path of the document that changed, including the file extension."
-          },
-          "rewrites": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991,
-            "description": "How many links, embeds and cover images changed in this document."
-          }
-        },
-        "required": ["path", "rewrites"],
-        "additionalProperties": {},
-        "description": "A document changed before the operation stopped."
-      },
-      "StorageLimitReached": {
-        "title": "StorageLimitReached",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "STORAGE_LIMIT_REACHED",
-            "description": "`STORAGE_LIMIT_REACHED` corresponds to HTTP `507`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "capacity": {
-                "description": "Storage details and recommended action. Omitted when you can access only shared documents.",
-                "$ref": "#/components/schemas/CapacityNotice"
-              },
-              "committed": {
-                "type": "boolean",
-                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
-              },
-              "assetPath": {
-                "type": "string",
-                "description": "The asset that was being moved."
-              },
-              "strandedDocs": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
-              },
-              "rewrittenDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "removedDocs": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
-                },
-                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
-              },
-              "failedDoc": {
-                "type": "string",
-                "description": "The document the operation stopped at and could not change."
-              },
-              "reasons": {
-                "minItems": 1,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
-              }
-            },
-            "description": "Error details for `STORAGE_LIMIT_REACHED`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "The workspace reached the storage its plan allows. Delete content or ask a workspace Owner to upgrade the plan. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
       "BrainBusy": {
         "title": "BrainBusy",
         "type": "object",
@@ -1220,36 +504,6 @@
         },
         "required": ["code", "message"],
         "description": "The brain is busy with other requests. Without `strandedDocs`, nothing was done; with it, an asset move already changed those documents. Retry the same request only when the answer carries `Retry-After`, after that delay.",
-        "additionalProperties": false
-      },
-      "NotImplemented": {
-        "title": "NotImplemented",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "NOT_IMPLEMENTED",
-            "description": "`NOT_IMPLEMENTED` corresponds to HTTP `501`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "operations": {
-                "description": "Requested operations this server cannot run, when it names them. An empty list means it runs none of the operations the family offers.",
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            },
-            "description": "Error details for `NOT_IMPLEMENTED`."
-          }
-        },
-        "required": ["code", "message"],
-        "description": "This server or brain does not support the operation. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "Me": {
@@ -2282,6 +1536,248 @@
         ],
         "description": "The accepted document invitation, with the link to open the document."
       },
+      "InsufficientRole": {
+        "title": "InsufficientRole",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "INSUFFICIENT_ROLE",
+            "description": "`INSUFFICIENT_ROLE` corresponds to HTTP `403`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "permission": {
+                "description": "Permission required for this operation.",
+                "type": "string",
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ]
+              },
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              },
+              "reasons": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
+              }
+            },
+            "description": "Error details for `INSUFFICIENT_ROLE`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "Your role does not allow this action. Ask someone who manages access to change your role. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "DocumentShareOnly": {
+        "title": "DocumentShareOnly",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "DOCUMENT_SHARE_ONLY",
+            "description": "`DOCUMENT_SHARE_ONLY` corresponds to HTTP `403`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "permission": {
+                "description": "Permission required for this operation.",
+                "type": "string",
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ]
+              },
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              },
+              "reasons": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
+              }
+            },
+            "description": "Error details for `DOCUMENT_SHARE_ONLY`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "A document share gives view access only. A brain Owner can give a workspace member a role that allows editing, commenting and sharing. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "BrainActionSuperseded": {
+        "title": "BrainActionSuperseded",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "BRAIN_ACTION_SUPERSEDED",
+            "description": "`BRAIN_ACTION_SUPERSEDED` corresponds to HTTP `403`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "permission": {
+                "description": "Permission required for this operation.",
+                "type": "string",
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ]
+              },
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              }
+            },
+            "description": "Error details for `BRAIN_ACTION_SUPERSEDED`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "Brain access changed while the request ran. Ask a brain Owner to confirm your access. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "BrainActionStale": {
+        "title": "BrainActionStale",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "BRAIN_ACTION_STALE",
+            "description": "`BRAIN_ACTION_STALE` corresponds to HTTP `503`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "permission": {
+                "description": "Permission required for this operation.",
+                "type": "string",
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ]
+              },
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              }
+            },
+            "description": "Error details for `BRAIN_ACTION_STALE`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "Current brain access could not be confirmed. Retry the same request after the delay in `Retry-After`.",
+        "additionalProperties": false
+      },
       "BillingUnavailable": {
         "title": "BillingUnavailable",
         "type": "object",
@@ -2344,6 +1840,244 @@
         },
         "required": ["folder", "items", "total"],
         "description": "The items in a folder that are still moving to another folder."
+      },
+      "WorkspaceReadOnly": {
+        "title": "WorkspaceReadOnly",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "WORKSPACE_READ_ONLY",
+            "description": "`WORKSPACE_READ_ONLY` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "permission": {
+                "description": "Permission required for this operation.",
+                "type": "string",
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ]
+              },
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              },
+              "reasons": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
+              }
+            },
+            "description": "Error details for `WORKSPACE_READ_ONLY`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The workspace is read-only because its plan or trial ended. A workspace Owner can subscribe in **Billing** to restore write access. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "BrainSettingUp": {
+        "title": "BrainSettingUp",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "BRAIN_SETTING_UP",
+            "description": "`BRAIN_SETTING_UP` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              },
+              "reasons": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
+              }
+            },
+            "description": "Error details for `BRAIN_SETTING_UP`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The brain is still being set up. Retry the same request after the delay in `Retry-After`.",
+        "additionalProperties": false
+      },
+      "BrainReopening": {
+        "title": "BrainReopening",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "BRAIN_REOPENING",
+            "description": "`BRAIN_REOPENING` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "permission": {
+                "description": "Permission required for this operation.",
+                "type": "string",
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ]
+              },
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              },
+              "reasons": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
+              }
+            },
+            "description": "Error details for `BRAIN_REOPENING`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The brain is reopening. Retry the same request after the delay in `Retry-After`.",
+        "additionalProperties": false
+      },
+      "BrainCreationFailed": {
+        "title": "BrainCreationFailed",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "BRAIN_CREATION_FAILED",
+            "description": "`BRAIN_CREATION_FAILED` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "permission": {
+                "description": "Permission required for this operation.",
+                "type": "string",
+                "x-extensible-enum": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ],
+                "examples": [
+                  "can_comment",
+                  "can_delete",
+                  "can_edit",
+                  "can_manage_owners",
+                  "can_rename",
+                  "can_share",
+                  "can_view"
+                ]
+              },
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              },
+              "reasons": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
+              }
+            },
+            "description": "Error details for `BRAIN_CREATION_FAILED`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The brain could not finish setting up, so it cannot be changed. Retrying the same request does not help.",
+        "additionalProperties": false
       },
       "BrainAccessBlocked": {
         "title": "BrainAccessBlocked",
@@ -2568,6 +2302,129 @@
         },
         "required": ["code", "message"],
         "description": "A Personal workspace has only one person. Use a Team workspace for members, invitations, sharing and company access. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
+      "CapacityNotice": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "Storage status of the brain’s database. A `full` brain may reject writes. Treat an unknown status as a warning and follow `message`.",
+            "x-extensible-enum": ["near_full", "full"],
+            "examples": ["near_full", "full"]
+          },
+          "usedBytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Storage used by the brain in bytes, excluding assets."
+          },
+          "stopBytes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The size at which the brain becomes `full`. A `full` brain leaves `full` only once `usedBytes` drops below `resumeBelowBytes`, so it can be `full` below this size."
+          },
+          "resumeBelowBytes": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "Usage must fall below this size to leave the current state. A full brain can return to `near_full` or directly to `ok` if usage falls below both thresholds."
+          },
+          "message": {
+            "type": "string",
+            "description": "Storage warning and recommended action for the user."
+          }
+        },
+        "required": ["state", "usedBytes", "stopBytes", "resumeBelowBytes", "message"],
+        "description": "Storage warning for a brain that is `near_full` or `full`. For a Cloud brain’s storage at any time, read `usage.databaseStorage` from `brains_get` with `includeUsage`, which can lag the brain by up to an hour."
+      },
+      "ChangedBeforeFailureDocument": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full path of the document that changed, including the file extension."
+          },
+          "rewrites": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many links, embeds and cover images changed in this document."
+          }
+        },
+        "required": ["path", "rewrites"],
+        "additionalProperties": {},
+        "description": "A document changed before the operation stopped."
+      },
+      "StorageLimitReached": {
+        "title": "StorageLimitReached",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "STORAGE_LIMIT_REACHED",
+            "description": "`STORAGE_LIMIT_REACHED` corresponds to HTTP `507`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "capacity": {
+                "description": "Storage details and recommended action. Omitted when you can access only shared documents.",
+                "$ref": "#/components/schemas/CapacityNotice"
+              },
+              "committed": {
+                "type": "boolean",
+                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
+              },
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              },
+              "rewrittenDocs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
+              },
+              "removedDocs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
+              },
+              "failedDoc": {
+                "type": "string",
+                "description": "The document the operation stopped at and could not change."
+              },
+              "reasons": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Everything the capability check found blocking this request, in priority order. The first entry is this error’s code in lowercase, such as `plan_limit` for `PLAN_LIMIT`. It matches the capability’s `reasons`. New values may appear."
+              }
+            },
+            "description": "Error details for `STORAGE_LIMIT_REACHED`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The workspace reached the storage its plan allows. Delete content or ask a workspace Owner to upgrade the plan. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "SharedDocument": {
@@ -7297,6 +7154,119 @@
         "required": ["message", "file", "line", "column"],
         "description": "A settings file error and its location."
       },
+      "RenamedPath": {
+        "type": "object",
+        "properties": {
+          "fromPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brain-relative path before the rename."
+          },
+          "toPath": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Brain-relative path after the rename."
+          }
+        },
+        "required": ["fromPath", "toPath"],
+        "description": "The old and new paths of an item renamed before the operation stopped."
+      },
+      "TrashEntryReference": {
+        "type": "object",
+        "properties": {
+          "trashEntryId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "ID of the trash entry."
+          }
+        },
+        "required": ["trashEntryId"],
+        "description": "A trash entry holding something the operation moved to the trash."
+      },
+      "StorageError": {
+        "title": "StorageError",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "STORAGE_ERROR",
+            "description": "`STORAGE_ERROR` corresponds to HTTP `503`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "committed": {
+                "type": "boolean",
+                "description": "If `true`, the server applied some or all of the changes before the error. Check which steps succeeded. Do not repeat the request. If `false`, no changes were applied."
+              },
+              "renamedPaths": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RenamedPath"
+                },
+                "description": "Paths renamed before the failure. They keep the new name."
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Paths that kept their old name."
+              },
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              },
+              "trashEntries": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TrashEntryReference"
+                },
+                "description": "Trash entries holding what the operation moved to the trash before it stopped. Pass each `trashEntryId` to `brains_trash_restore` to recover it."
+              },
+              "moveState": {
+                "description": "Sent when a skill move between scopes failed: the state of the files afterward. `nothing_written` means no files changed. Other values describe the destination or indicate a partial move.",
+                "type": "string",
+                "enum": [
+                  "nothing_written",
+                  "destination_removed",
+                  "destination_stray",
+                  "destination_retained",
+                  "destination_retained_blocking",
+                  "destination_unreadable",
+                  "partially_applied"
+                ]
+              },
+              "droppedLocations": {
+                "description": "Sent when a skill move between scopes failed: source installations removed before the failure. Reinstalling at the destination copies the retained files to additional locations.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "sourceState": {
+                "description": "Sent when a skill move could not remove its source: the state of the source. If `intact`, the retained copy is redundant. Otherwise, compare both copies before deleting either.",
+                "type": "string",
+                "enum": ["intact", "lossy", "unknown"]
+              }
+            },
+            "description": "Error details for `STORAGE_ERROR`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "A save or a later step failed. If `committed` is true, some or all changes took effect. Retry the same request only when the answer carries `Retry-After`, after that delay.",
+        "additionalProperties": false
+      },
       "GitOperationInProgress": {
         "title": "GitOperationInProgress",
         "type": "object",
@@ -7322,6 +7292,36 @@
         },
         "required": ["code", "message"],
         "description": "Git is busy, needs attention or is on another branch than folder sync. Unless it is busy, finish or abort the Git operation or align the branches. Retry the same request only when the answer carries `Retry-After`, after that delay.",
+        "additionalProperties": false
+      },
+      "NotImplemented": {
+        "title": "NotImplemented",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "NOT_IMPLEMENTED",
+            "description": "`NOT_IMPLEMENTED` corresponds to HTTP `501`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "operations": {
+                "description": "Requested operations this server cannot run, when it names them. An empty list means it runs none of the operations the family offers.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Error details for `NOT_IMPLEMENTED`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "This server or brain does not support the operation. Retrying the same request does not help.",
         "additionalProperties": false
       },
       "BrainServer": {
@@ -22781,6 +22781,77 @@
           }
         }
       },
+      "AudienceAndDocumentSharesAndMembersForbiddenResponse": {
+        "description": "Forbidden",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["FORBIDDEN", "ACCOUNT_DEACTIVATED"],
+                          "x-enumDescriptions": {
+                            "FORBIDDEN": "You don’t have permission to perform this operation.",
+                            "ACCOUNT_DEACTIVATED": "This account was deleted. Reactivate it or sign out. The `openknowledge-auth-error` header is `account_deactivated`. Retrying the same request does not help."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/BrainActionSuperseded"
+                },
+                {
+                  "$ref": "#/components/schemas/InsufficientRole"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": [
+                              "FORBIDDEN",
+                              "ACCOUNT_DEACTIVATED",
+                              "BRAIN_ACTION_SUPERSEDED",
+                              "INSUFFICIENT_ROLE"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "description": "Bearer challenge when the credential has insufficient scope.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "openknowledge-auth-error": {
+            "$ref": "#/components/headers/OpenknowledgeAuthError"
+          }
+        }
+      },
       "BadRequest": {
         "description": "Bad Request",
         "content": {
@@ -23869,6 +23940,125 @@
           }
         }
       },
+      "ConcurrentOperationOrCursorStaleOrPrincipalMismatch": {
+        "description": "Conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ConcurrentOperation"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["CURSOR_STALE", "PRINCIPAL_MISMATCH"],
+                          "x-enumDescriptions": {
+                            "CURSOR_STALE": "The list changed since the cursor was issued. Discard it and restart from the first page. Retrying the same request does not help.",
+                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["CONCURRENT_OPERATION", "CURSOR_STALE", "PRINCIPAL_MISMATCH"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "openknowledge-auth-error": {
+            "$ref": "#/components/headers/OpenknowledgeAuthError"
+          },
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        }
+      },
+      "ConcurrentOperationOrPrincipalMismatch": {
+        "description": "Conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ConcurrentOperation"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["PRINCIPAL_MISMATCH"],
+                          "x-enumDescriptions": {
+                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["CONCURRENT_OPERATION", "PRINCIPAL_MISMATCH"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "openknowledge-auth-error": {
+            "$ref": "#/components/headers/OpenknowledgeAuthError"
+          },
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        }
+      },
       "ConflictOrPrincipalMismatch": {
         "description": "Conflict",
         "content": {
@@ -23993,80 +24183,6 @@
           },
           "openknowledge-auth-error": {
             "$ref": "#/components/headers/OpenknowledgeAuthError"
-          }
-        }
-      },
-      "ConflictResponse": {
-        "description": "Conflict",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/BrainCreationFailed"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainReopening"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainSettingUp"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["PRINCIPAL_MISMATCH"],
-                          "x-enumDescriptions": {
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/WorkspaceReadOnly"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "BRAIN_CREATION_FAILED",
-                              "BRAIN_REOPENING",
-                              "BRAIN_SETTING_UP",
-                              "PRINCIPAL_MISMATCH",
-                              "WORKSPACE_READ_ONLY"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError"
-          },
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
           }
         }
       },
@@ -25707,6 +25823,57 @@
           }
         }
       },
+      "ForbiddenOrBrainActionSuperseded": {
+        "description": "Forbidden",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["FORBIDDEN"],
+                          "x-enumDescriptions": {
+                            "FORBIDDEN": "You don’t have permission to perform this operation."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/BrainActionSuperseded"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["FORBIDDEN", "BRAIN_ACTION_SUPERSEDED"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
       "ForbiddenOrBrainActionSupersededOrInsufficientRole": {
         "description": "Forbidden",
         "content": {
@@ -26056,84 +26223,6 @@
                 }
               ]
             }
-          }
-        }
-      },
-      "GetAndListConflictResponse": {
-        "description": "Conflict",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/BrainCreationFailed"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainReopening"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainSettingUp"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["PRINCIPAL_MISMATCH"],
-                          "x-enumDescriptions": {
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/WorkspaceReadOnly"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "BRAIN_CREATION_FAILED",
-                              "BRAIN_REOPENING",
-                              "BRAIN_SETTING_UP",
-                              "CONCURRENT_OPERATION",
-                              "PRINCIPAL_MISMATCH",
-                              "WORKSPACE_READ_ONLY"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError"
-          },
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
           }
         }
       },
@@ -26490,86 +26579,6 @@
                 }
               ]
             }
-          }
-        }
-      },
-      "ListConflictResponse": {
-        "description": "Conflict",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/BrainCreationFailed"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainReopening"
-                },
-                {
-                  "$ref": "#/components/schemas/BrainSettingUp"
-                },
-                {
-                  "$ref": "#/components/schemas/ConcurrentOperation"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["CURSOR_STALE", "PRINCIPAL_MISMATCH"],
-                          "x-enumDescriptions": {
-                            "CURSOR_STALE": "The list changed since the cursor was issued. Discard it and restart from the first page. Retrying the same request does not help.",
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/WorkspaceReadOnly"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "BRAIN_CREATION_FAILED",
-                              "BRAIN_REOPENING",
-                              "BRAIN_SETTING_UP",
-                              "CONCURRENT_OPERATION",
-                              "CURSOR_STALE",
-                              "PRINCIPAL_MISMATCH",
-                              "WORKSPACE_READ_ONLY"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError"
-          },
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
           }
         }
       },
@@ -27128,6 +27137,62 @@
                         "properties": {
                           "code": {
                             "enum": ["PRINCIPAL_MISMATCH"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "openknowledge-auth-error": {
+            "$ref": "#/components/headers/OpenknowledgeAuthError"
+          }
+        }
+      },
+      "PrincipalMismatchOrWorkspaceReadOnly": {
+        "description": "Conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "enum": ["PRINCIPAL_MISMATCH"],
+                          "x-enumDescriptions": {
+                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                },
+                {
+                  "$ref": "#/components/schemas/WorkspaceReadOnly"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["PRINCIPAL_MISMATCH", "WORKSPACE_READ_ONLY"]
                           }
                         }
                       }
@@ -27734,152 +27799,6 @@
                               "BRAIN_ACTION_STALE",
                               "BRAIN_IMPORTING",
                               "MEMBERSHIP_PENDING",
-                              "STORAGE_ERROR"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "Retry-After": {
-            "$ref": "#/components/headers/RetryAfter"
-          }
-        }
-      },
-      "SkillRegistryForbiddenResponse": {
-        "description": "Forbidden",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["FORBIDDEN", "ACCOUNT_DEACTIVATED", "OUTSIDE_BRAIN"],
-                          "x-enumDescriptions": {
-                            "FORBIDDEN": "You don’t have permission to perform this operation.",
-                            "ACCOUNT_DEACTIVATED": "This account was deleted. Reactivate it or sign out. The `openknowledge-auth-error` header is `account_deactivated`. Retrying the same request does not help.",
-                            "OUTSIDE_BRAIN": "The path is outside this server’s scope, for example in a nested brain. No changes were applied. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/BrainActionSuperseded"
-                },
-                {
-                  "$ref": "#/components/schemas/DocumentShareOnly"
-                },
-                {
-                  "$ref": "#/components/schemas/InsufficientRole"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "FORBIDDEN",
-                              "ACCOUNT_DEACTIVATED",
-                              "BRAIN_ACTION_SUPERSEDED",
-                              "DOCUMENT_SHARE_ONLY",
-                              "INSUFFICIENT_ROLE",
-                              "OUTSIDE_BRAIN"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "WWW-Authenticate": {
-            "description": "Bearer challenge when the credential has insufficient scope.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError"
-          }
-        }
-      },
-      "SkillRegistryServiceUnavailableResponse": {
-        "description": "Service Unavailable",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["SERVICE_UNAVAILABLE", "REGISTRY_UNREACHABLE"],
-                          "x-enumDescriptions": {
-                            "SERVICE_UNAVAILABLE": "The service is temporarily unavailable.",
-                            "REGISTRY_UNREACHABLE": "The skill registry could not be reached or read. Retry the same request after the delay in `Retry-After`."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/BrainActionStale"
-                },
-                {
-                  "$ref": "#/components/schemas/MembershipPending"
-                },
-                {
-                  "$ref": "#/components/schemas/StorageError"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": [
-                              "SERVICE_UNAVAILABLE",
-                              "BRAIN_ACTION_STALE",
-                              "MEMBERSHIP_PENDING",
-                              "REGISTRY_UNREACHABLE",
                               "STORAGE_ERROR"
                             ]
                           }
@@ -29708,13 +29627,13 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SkillRegistryForbiddenResponse"
+            "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
           },
           "404": {
             "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -29725,17 +29644,11 @@
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/SkillRegistryServiceUnavailableResponse"
+            "$ref": "#/components/responses/ServiceUnavailableOrRegistryUnreachableOrMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -29827,13 +29740,13 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/SkillRegistryForbiddenResponse"
+            "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
           },
           "404": {
             "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -29844,17 +29757,11 @@
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/SkillRegistryServiceUnavailableResponse"
+            "$ref": "#/components/responses/ServiceUnavailableOrRegistryUnreachableOrMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -37465,13 +37372,13 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponse"
+            "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/WorkspaceNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ListConflictResponse"
+            "$ref": "#/components/responses/ConcurrentOperationOrCursorStaleOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -37483,13 +37390,10 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainActionStaleOrMembershipPending"
+            "$ref": "#/components/responses/ServiceUnavailableOrMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -37613,7 +37517,75 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponse"
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["FORBIDDEN", "ACCOUNT_DEACTIVATED"],
+                              "x-enumDescriptions": {
+                                "FORBIDDEN": "You don’t have permission to perform this operation.",
+                                "ACCOUNT_DEACTIVATED": "This account was deleted. Reactivate it or sign out. The `openknowledge-auth-error` header is `account_deactivated`. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentShareOnly"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InsufficientRole"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "FORBIDDEN",
+                                  "ACCOUNT_DEACTIVATED",
+                                  "DOCUMENT_SHARE_ONLY",
+                                  "INSUFFICIENT_ROLE"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "WWW-Authenticate": {
+                "description": "Bearer challenge when the credential has insufficient scope.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError"
+              }
+            }
           },
           "404": {
             "$ref": "#/components/responses/WorkspacesInvitationsNotFound"
@@ -37624,15 +37596,6 @@
               "application/json": {
                 "schema": {
                   "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
                     {
                       "allOf": [
                         {
@@ -37669,9 +37632,6 @@
                             "properties": {
                               "code": {
                                 "enum": [
-                                  "BRAIN_CREATION_FAILED",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_SETTING_UP",
                                   "PRINCIPAL_MISMATCH",
                                   "TEAM_WORKSPACE_REQUIRED",
                                   "WORKSPACE_READ_ONLY"
@@ -37690,9 +37650,6 @@
             "headers": {
               "openknowledge-auth-error": {
                 "$ref": "#/components/headers/OpenknowledgeAuthError"
-              },
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter"
               }
             }
           },
@@ -37706,13 +37663,10 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainActionStaleOrMembershipPending"
+            "$ref": "#/components/responses/ServiceUnavailableOrMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -39380,13 +39334,76 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponse"
+            "$ref": "#/components/responses/AudienceAndDocumentSharesAndMembersForbiddenResponse"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/GetAndListConflictResponse"
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["PRINCIPAL_MISMATCH"],
+                              "x-enumDescriptions": {
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/WorkspaceReadOnly"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "CONCURRENT_OPERATION",
+                                  "PRINCIPAL_MISMATCH",
+                                  "WORKSPACE_READ_ONLY"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -39402,9 +39419,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -39532,13 +39546,13 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponse"
+            "$ref": "#/components/responses/AudienceAndDocumentSharesAndMembersForbiddenResponse"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ListConflictResponse"
+            "$ref": "#/components/responses/ConcurrentOperationOrCursorStaleOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -39554,9 +39568,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -39812,13 +39823,13 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponse"
+            "$ref": "#/components/responses/AudienceAndDocumentSharesAndMembersForbiddenResponse"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/GetAndListConflictResponse"
+            "$ref": "#/components/responses/ConcurrentOperationOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -39834,9 +39845,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -41663,13 +41671,13 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponse"
+            "$ref": "#/components/responses/AudienceAndDocumentSharesAndMembersForbiddenResponse"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/GetAndListConflictResponse"
+            "$ref": "#/components/responses/ConcurrentOperationOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -41685,9 +41693,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -42317,7 +42322,7 @@
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponse"
+            "$ref": "#/components/responses/ForbiddenOrAccountDeactivatedOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/WorkspaceNotFound"
@@ -42328,15 +42333,6 @@
               "application/json": {
                 "schema": {
                   "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
                     {
                       "allOf": [
                         {
@@ -42358,9 +42354,6 @@
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
                     },
                     {
-                      "$ref": "#/components/schemas/WorkspaceReadOnly"
-                    },
-                    {
                       "allOf": [
                         {
                           "$ref": "#/components/schemas/ErrorBody"
@@ -42370,14 +42363,7 @@
                             "required": ["code"],
                             "properties": {
                               "code": {
-                                "enum": [
-                                  "BRAIN_CREATION_FAILED",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_SETTING_UP",
-                                  "PRINCIPAL_MISMATCH",
-                                  "SAME_WORKSPACE",
-                                  "WORKSPACE_READ_ONLY"
-                                ]
+                                "enum": ["PRINCIPAL_MISMATCH", "SAME_WORKSPACE"]
                               }
                             }
                           }
@@ -42392,9 +42378,6 @@
             "headers": {
               "openknowledge-auth-error": {
                 "$ref": "#/components/headers/OpenknowledgeAuthError"
-              },
-              "Retry-After": {
-                "$ref": "#/components/headers/RetryAfter"
               }
             }
           },
@@ -42408,13 +42391,10 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainActionStaleOrMembershipPending"
+            "$ref": "#/components/responses/ServiceUnavailableOrMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -43505,13 +43485,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithOutsideBrain"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -43528,17 +43508,11 @@
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableResponseWithStorageError"
+            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -43901,13 +43875,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -43929,9 +43903,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -44057,13 +44028,13 @@
             "$ref": "#/components/responses/CommentsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatchOrWorkspaceReadOnly"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "413": {
-            "$ref": "#/components/responses/CommentsPayloadTooLarge"
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
@@ -44079,9 +44050,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -44547,13 +44515,13 @@
             "$ref": "#/components/responses/CommentsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatchOrWorkspaceReadOnly"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "413": {
-            "$ref": "#/components/responses/CommentsPayloadTooLarge"
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
@@ -44569,9 +44537,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -45123,13 +45088,13 @@
             "$ref": "#/components/responses/CommentsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatchOrWorkspaceReadOnly"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
           "413": {
-            "$ref": "#/components/responses/CommentsPayloadTooLarge"
+            "$ref": "#/components/responses/PayloadTooLarge"
           },
           "415": {
             "$ref": "#/components/responses/UnsupportedMediaType"
@@ -45145,9 +45110,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -45601,15 +45563,6 @@
                       "$ref": "#/components/schemas/BrainAccessBlocked"
                     },
                     {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
-                    {
                       "$ref": "#/components/schemas/ConcurrentOperation"
                     },
                     {
@@ -45621,23 +45574,16 @@
                           "type": "object",
                           "properties": {
                             "code": {
-                              "enum": ["CURSOR_STALE", "PRINCIPAL_MISMATCH", "SHARING_CONFLICT"],
+                              "enum": ["CURSOR_STALE", "PRINCIPAL_MISMATCH"],
                               "x-enumDescriptions": {
                                 "CURSOR_STALE": "The list changed since the cursor was issued. Discard it and restart from the first page. Retrying the same request does not help.",
-                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help.",
-                                "SHARING_CONFLICT": "The request conflicts with the document’s current sharing settings. Retrying the same request does not help."
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
                               }
                             }
                           }
                         }
                       ],
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                    },
-                    {
-                      "$ref": "#/components/schemas/TeamWorkspaceRequired"
-                    },
-                    {
-                      "$ref": "#/components/schemas/WorkspaceReadOnly"
                     },
                     {
                       "allOf": [
@@ -45651,15 +45597,9 @@
                               "code": {
                                 "enum": [
                                   "BRAIN_ACCESS_BLOCKED",
-                                  "BRAIN_CREATION_FAILED",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_SETTING_UP",
                                   "CONCURRENT_OPERATION",
                                   "CURSOR_STALE",
-                                  "PRINCIPAL_MISMATCH",
-                                  "SHARING_CONFLICT",
-                                  "TEAM_WORKSPACE_REQUIRED",
-                                  "WORKSPACE_READ_ONLY"
+                                  "PRINCIPAL_MISMATCH"
                                 ]
                               }
                             }
@@ -45701,9 +45641,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -46234,15 +46171,6 @@
                       "$ref": "#/components/schemas/BrainAccessBlocked"
                     },
                     {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
-                    {
                       "$ref": "#/components/schemas/ConcurrentOperation"
                     },
                     {
@@ -46265,9 +46193,6 @@
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
                     },
                     {
-                      "$ref": "#/components/schemas/WorkspaceReadOnly"
-                    },
-                    {
                       "allOf": [
                         {
                           "$ref": "#/components/schemas/ErrorBody"
@@ -46279,12 +46204,8 @@
                               "code": {
                                 "enum": [
                                   "BRAIN_ACCESS_BLOCKED",
-                                  "BRAIN_CREATION_FAILED",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_SETTING_UP",
                                   "CONCURRENT_OPERATION",
-                                  "PRINCIPAL_MISMATCH",
-                                  "WORKSPACE_READ_ONLY"
+                                  "PRINCIPAL_MISMATCH"
                                 ]
                               }
                             }
@@ -46326,9 +46247,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -46595,7 +46513,7 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/DocumentsNotFound"
@@ -46619,7 +46537,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrMembershipPending"
+            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
@@ -46834,7 +46752,7 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/DocumentsNotFound"
@@ -46858,7 +46776,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrMembershipPending"
+            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
@@ -46960,7 +46878,7 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/DocumentsNotFound"
@@ -46984,7 +46902,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrMembershipPending"
+            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
@@ -47064,7 +46982,7 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/DocumentsNotFound"
@@ -47088,7 +47006,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrMembershipPending"
+            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
@@ -48228,7 +48146,7 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/DocumentsNotFound"
@@ -48252,7 +48170,7 @@
             "$ref": "#/components/responses/InternalServerError"
           },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableOrBrainImportingOrMembershipPending"
+            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
@@ -52060,13 +51978,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithOutsideBrain"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -52083,17 +52001,11 @@
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableResponseWithStorageError"
+            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -52205,13 +52117,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithOutsideBrain"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/GetAndListConflictResponse"
+            "$ref": "#/components/responses/ConcurrentOperationOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -52228,17 +52140,11 @@
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableResponseWithStorageError"
+            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -55064,13 +54970,13 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalid"
+            "$ref": "#/components/responses/BadRequestOrAgentHeaderInvalidOrUrlNotAllowed"
           },
           "401": {
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithOutsideBrain"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
@@ -55081,15 +54987,6 @@
               "application/json": {
                 "schema": {
                   "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/BrainCreationFailed"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainReopening"
-                    },
-                    {
-                      "$ref": "#/components/schemas/BrainSettingUp"
-                    },
                     {
                       "$ref": "#/components/schemas/ConcurrentOperation"
                     },
@@ -55116,9 +55013,6 @@
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
                     },
                     {
-                      "$ref": "#/components/schemas/WorkspaceReadOnly"
-                    },
-                    {
                       "allOf": [
                         {
                           "$ref": "#/components/schemas/ErrorBody"
@@ -55129,13 +55023,9 @@
                             "properties": {
                               "code": {
                                 "enum": [
-                                  "BRAIN_CREATION_FAILED",
-                                  "BRAIN_REOPENING",
-                                  "BRAIN_SETTING_UP",
                                   "CONCURRENT_OPERATION",
                                   "DOCUMENT_ALREADY_EXISTS",
-                                  "PRINCIPAL_MISMATCH",
-                                  "WORKSPACE_READ_ONLY"
+                                  "PRINCIPAL_MISMATCH"
                                 ]
                               }
                             }
@@ -55171,9 +55061,6 @@
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
-          },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
           },
           "503": {
             "description": "Service Unavailable",
@@ -55250,9 +55137,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -57373,13 +57257,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -57481,9 +57365,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -59322,13 +59203,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -59350,9 +59231,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -59462,13 +59340,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -59490,9 +59368,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -59657,13 +59532,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSuperseded"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -59685,9 +59560,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -59831,13 +59703,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -59859,9 +59731,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -60002,13 +59871,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -60030,9 +59899,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -60202,13 +60068,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -60230,9 +60096,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -60355,13 +60218,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -60383,9 +60246,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -60531,13 +60391,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -60559,9 +60419,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -60721,13 +60578,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -60749,9 +60606,6 @@
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -60879,13 +60733,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithOutsideBrain"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -60902,17 +60756,11 @@
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableResponseWithStorageError"
+            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"
@@ -61163,13 +61011,13 @@
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithOutsideBrain"
+            "$ref": "#/components/responses/ForbiddenOrBrainActionSupersededOrInsufficientRole"
           },
           "404": {
             "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "$ref": "#/components/responses/PrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -61186,17 +61034,11 @@
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           },
-          "501": {
-            "$ref": "#/components/responses/NotImplemented"
-          },
           "503": {
-            "$ref": "#/components/responses/ServiceUnavailableResponseWithStorageError"
+            "$ref": "#/components/responses/ServiceUnavailableResponseWithMembershipPending"
           },
           "504": {
             "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "507": {
-            "$ref": "#/components/responses/StorageLimitReached"
           },
           "4XX": {
             "$ref": "#/components/responses/UnlistedStatus"

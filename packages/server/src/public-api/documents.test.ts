@@ -4441,6 +4441,39 @@ describe('document-scoped request authority', () => {
     };
   }
 
+  test.each([
+    { reason: 'stale', code: 'BRAIN_ACTION_STALE' },
+    { reason: 'superseded', code: 'BRAIN_ACTION_SUPERSEDED' },
+  ] as const)(
+    'every document read answers a request whose access is $reason with its declared $code',
+    async ({ reason, code }) => {
+      const { api, authorize } = fixture();
+      authorize.mockResolvedValue({
+        outcome: 'resolved',
+        context: { workspaceId: 'local', actor: { kind: 'principal', id: 'guest' } },
+        resourceAccess: {
+          ...FILE_GUEST_ACCESS,
+          documentAccess: {
+            ...FILE_GUEST_ACCESS.documentAccess,
+            assertRequestCurrent() {
+              throw new BrainActionDeniedError(reason, { permission: 'can_view' });
+            },
+          },
+        },
+      });
+      const byId = { brainId: 'local', documentId: ONE_ID };
+      const byPath = { brainId: 'local', path: 'notes/one.md' };
+      for (const read of [
+        () => api.brains.documents.get(byId),
+        () => api.brains.documents.lookup(byPath),
+        () => api.brains.documents.content.get(byId),
+        () => api.brains.documents.content.lookup(byPath),
+        () => api.brains.documents.headings.list(byId),
+      ])
+        await expect(read()).rejects.toMatchObject({ code, defined: true });
+    },
+  );
+
   test('a file guest reading through a link path gets the not-found a hidden file gets', async () => {
     const { api } = scoped(undefined, undefined, (path) =>
       path.startsWith('alias/') ? `notes/${path.slice('alias/'.length)}` : undefined,

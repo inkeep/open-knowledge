@@ -1171,7 +1171,6 @@ export const getFolderSyncCapabilities = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncReadPermission(localServing.capabilities),
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'read',
   },
@@ -1539,7 +1538,6 @@ export const getFolderSyncBatch = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncReadPermission(localServing.bookkeeping),
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'read',
   },
@@ -1932,7 +1930,6 @@ export const readFolderSyncSnapshot = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncReadPermission(),
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'read',
   },

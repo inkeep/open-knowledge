@@ -71,7 +71,6 @@ export const listAssetVersions = procedure(
       reason: 'the most recently recorded version first',
     },
     permission: cloudBrainReadPermission,
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'read',
     pagination: PAGE_PAGINATION,
@@ -112,7 +111,6 @@ export const getAssetVersion = procedure(
   {
     credentials: 'api-client',
     permission: cloudBrainReadPermission,
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'read',
   },

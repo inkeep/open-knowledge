@@ -14,7 +14,6 @@ import {
   RetryableSchema,
 } from '../brain-request-refusal.ts';
 import { StorageRefusalReasonsSchema } from '../capabilities.ts';
-import { BRAIN_ACCESS_CAUSES } from '../errors/causes/brain-access.ts';
 import { causes } from '../errors/causes/index.ts';
 import {
   AssetPathSchema,
@@ -343,20 +342,7 @@ export const assetMoveTooLarge = {
   },
 } as const;
 
-export const BRAIN_READ_CAUSE_CODES = [
-  'BRAIN_BUSY',
-  'STORAGE_ERROR',
-  'NOT_IMPLEMENTED',
-  'OUTSIDE_BRAIN',
-] as const;
-
 export const keyedChangeErrors = causes('IDEMPOTENCY_KEY_REUSED');
-
-export const readErrors = {
-  NOT_FOUND: notFoundError,
-  ...BRAIN_ACCESS_CAUSES,
-  ...causes(...BRAIN_READ_CAUSE_CODES),
-} as const;
 
 export const PUBLIC_API_HOST_COVERAGE = {
   'all-hosts': 'Available locally and in the cloud.',

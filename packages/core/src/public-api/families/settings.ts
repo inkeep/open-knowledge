@@ -15,11 +15,19 @@ import { causes } from '../errors/causes/index.ts';
 import { brainRelationAction } from '../permission.ts';
 import { responseEnum } from '../response-enum.ts';
 import { carryingMeta } from '../schema-meta.ts';
-import { BrainApiIdSchema, brainBase, readErrors } from './shared.ts';
+import { BrainApiIdSchema, brainBase, notFoundError } from './shared.ts';
+
+const settingsReadErrors = { NOT_FOUND: notFoundError, ...causes('BRAIN_BUSY') } as const;
 
 const settingsWriteErrors = {
-  ...readErrors,
-  ...causes('GIT_OPERATION_IN_PROGRESS', 'SETTINGS_UNREADABLE'),
+  ...settingsReadErrors,
+  ...causes(
+    'STORAGE_ERROR',
+    'NOT_IMPLEMENTED',
+    'OUTSIDE_BRAIN',
+    'GIT_OPERATION_IN_PROGRESS',
+    'SETTINGS_UNREADABLE',
+  ),
 } as const;
 
 const BRAIN_SETTING_SOURCES = [...SETTING_SOURCES, 'unreadable'] as const;
@@ -127,7 +135,7 @@ export const getBrainSettings = procedure(
     },
   },
 )
-  .errors(readErrors)
+  .errors(settingsReadErrors)
   .input(z.strictObject({ brainId: BrainApiIdSchema }))
   .output(BrainSettingsAnswerSchema);
 
