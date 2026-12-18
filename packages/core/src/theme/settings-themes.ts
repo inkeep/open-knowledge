@@ -129,10 +129,10 @@ export const SettingsThemeUnusableSchema = LocalSettingsThemeUnusableSchema.exte
   description: 'A saved theme that failed to load and the reason it failed.',
 });
 
-export const DeletedSettingsThemeSchema = responseUnion(
+export const SettingsThemeDeletedSchema = responseUnion(
   z.discriminatedUnion('kind', [SettingsThemeSchema, SettingsThemeUnusableSchema]),
   {
-    id: 'DeletedSettingsTheme',
+    id: 'SettingsThemeDeleted',
     description:
       'The deleted theme. Check `kind` before reading the theme details or the reason it failed to load.',
   },
@@ -197,7 +197,7 @@ export function resolveThemeCreate(input: z.infer<typeof SettingsThemeCreateInpu
 export const SettingsThemeCreateSchema =
   SettingsThemeCreateInputSchema.transform(resolveThemeCreate);
 
-export const SettingsThemeUpdateSchema = z
+export const SettingsThemeReplaceSchema = z
   .strictObject({
     schemaVersion: z
       .literal(SETTINGS_THEME_SCHEMA_VERSION)
@@ -207,7 +207,7 @@ export const SettingsThemeUpdateSchema = z
     }),
   })
   .meta({
-    id: 'SettingsThemeUpdate',
+    id: 'SettingsThemeReplace',
     description: 'A replacement color scheme for a custom theme.',
   });
 
@@ -216,7 +216,7 @@ export function settingsThemeInputs(themeId: typeof SettingsThemeIdSchema) {
   const remove = get.extend({ ifMatch: SettingsThemeIfMatchSchema });
   return {
     get,
-    replace: SettingsThemeUpdateSchema.extend(remove.shape),
+    replace: SettingsThemeReplaceSchema.extend(remove.shape),
     remove,
     deleteInput: z.strictObject({
       params: get,
@@ -232,6 +232,6 @@ export type LocalSettingsThemeRecord = z.infer<typeof LocalSettingsThemeRecordSc
 export type LocalSettingsThemeUnusableAnswer = z.input<typeof LocalSettingsThemeUnusableSchema>;
 export type SettingsTheme = z.infer<typeof SettingsThemeSchema>;
 export type SettingsThemeRecord = z.infer<typeof SettingsThemeRecordSchema>;
-export type DeletedSettingsTheme = z.input<typeof DeletedSettingsThemeSchema>;
+export type SettingsThemeDeleted = z.input<typeof SettingsThemeDeletedSchema>;
 export type SettingsThemeCreate = z.infer<typeof SettingsThemeCreateSchema>;
-export type SettingsThemeUpdate = z.infer<typeof SettingsThemeUpdateSchema>;
+export type SettingsThemeReplace = z.infer<typeof SettingsThemeReplaceSchema>;

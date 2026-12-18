@@ -1,6 +1,4 @@
 export {
-  type DeletedSettingsTheme,
-  DeletedSettingsThemeSchema,
   type LocalSettingsThemeRecord,
   LocalSettingsThemeRecordSchema,
   type LocalSettingsThemeResource,
@@ -13,6 +11,8 @@ export {
   type SettingsTheme,
   type SettingsThemeCreate,
   SettingsThemeCreateSchema,
+  type SettingsThemeDeleted,
+  SettingsThemeDeletedSchema,
   type SettingsThemeId,
   SettingsThemeIdSchema,
   SettingsThemeIfMatchSchema,
@@ -20,7 +20,7 @@ export {
   SettingsThemeListSchema,
   type SettingsThemeRecord,
   SettingsThemeRecordSchema,
+  type SettingsThemeReplace,
+  SettingsThemeReplaceSchema,
   SettingsThemeSchema,
-  type SettingsThemeUpdate,
-  SettingsThemeUpdateSchema,
 } from './theme/settings-themes.ts';

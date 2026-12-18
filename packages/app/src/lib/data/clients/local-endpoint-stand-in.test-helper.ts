@@ -17,7 +17,7 @@ import {
   type LocalEndpointState,
   LocalMySettingsSchema,
   LocalSettingsThemeDeleteInputSchema,
-  LocalSettingsThemeUpdateSchema,
+  LocalSettingsThemeReplaceSchema,
   localEndpointContract,
 } from '@inkeep/openknowledge-core/local-api';
 import {
@@ -335,10 +335,10 @@ function personalThemesStandIn() {
       return theme;
     },
     update: async (request: Request) => {
-      const body = LocalSettingsThemeUpdateSchema.omit({ themeId: true }).parse(
+      const body = LocalSettingsThemeReplaceSchema.omit({ themeId: true }).parse(
         await request.json(),
       );
-      const input = LocalSettingsThemeUpdateSchema.parse({
+      const input = LocalSettingsThemeReplaceSchema.parse({
         ...body,
         themeId: new URL(request.url).pathname.split('/').at(-1),
       });

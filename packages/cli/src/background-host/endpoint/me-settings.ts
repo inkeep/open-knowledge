@@ -8,8 +8,8 @@ import {
   LocalSettingsThemeDeleteInputSchema,
   LocalSettingsThemeGetSchema,
   type LocalSettingsThemeList,
-  type LocalSettingsThemeUpdate,
-  LocalSettingsThemeUpdateSchema,
+  type LocalSettingsThemeReplace,
+  LocalSettingsThemeReplaceSchema,
 } from '@inkeep/openknowledge-core/local-api';
 import { PAGE_LIMIT_DEFAULT } from '@inkeep/openknowledge-core/public-api';
 import type { BackgroundHostPaths } from '@inkeep/openknowledge-core/server';
@@ -61,7 +61,7 @@ export type MySettingsChanged =
 
 export type MyThemeWrite =
   | { readonly kind: 'create'; readonly input: SettingsThemeCreate }
-  | { readonly kind: 'replace'; readonly input: LocalSettingsThemeUpdate }
+  | { readonly kind: 'replace'; readonly input: LocalSettingsThemeReplace }
   | { readonly kind: 'delete'; readonly input: LocalSettingsThemeDelete };
 
 export interface MyThemesPage {
@@ -181,7 +181,7 @@ export function checkMyThemeWrite(
         : { kind: 'invalid', issues: issuesOf(parsed.error.issues) };
     }
     case 'replace': {
-      const parsed = LocalSettingsThemeUpdateSchema.safeParse({ ...body, themeId });
+      const parsed = LocalSettingsThemeReplaceSchema.safeParse({ ...body, themeId });
       return parsed.success
         ? { kind: 'write', write: { kind, input: parsed.data } }
         : { kind: 'invalid', issues: issuesOf(parsed.error.issues) };

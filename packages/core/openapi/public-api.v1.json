@@ -2153,7 +2153,7 @@
             "$ref": "#/components/schemas/AcceptedDocumentInvitationForYou"
           },
           {
-            "$ref": "#/components/schemas/UnknownInvitationForYou"
+            "$ref": "#/components/schemas/UnknownAcceptedInvitationForYou"
           }
         ],
         "description": "The accepted invitation as you see it. A workspace invitation names the workspace you joined in `workspaceId`; a document invitation carries the link to open the document in `url`. Access can take a moment to apply.",
@@ -3578,7 +3578,7 @@
         "description": "The saved settings or theme could not be read, so nothing changed. Retrying the same request does not help.",
         "additionalProperties": false
       },
-      "DeletedSettingsTheme": {
+      "SettingsThemeDeleted": {
         "oneOf": [
           {
             "$ref": "#/components/schemas/SettingsTheme"
@@ -3587,7 +3587,7 @@
             "$ref": "#/components/schemas/SettingsThemeUnusable"
           },
           {
-            "$ref": "#/components/schemas/UnknownDeletedSettingsTheme"
+            "$ref": "#/components/schemas/UnknownSettingsThemeDeleted"
           }
         ],
         "description": "The deleted theme. Check `kind` before reading the theme details or the reason it failed to load.",
@@ -5010,7 +5010,7 @@
             "$ref": "#/components/schemas/DocumentInvitationCreation"
           },
           {
-            "$ref": "#/components/schemas/UnknownInvitationResend"
+            "$ref": "#/components/schemas/UnknownInvitationCreation"
           }
         ],
         "description": "The created invitation and its email outcome. Save the invitation link if present. Later reads omit it.",
@@ -10338,7 +10338,7 @@
             "$ref": "#/components/schemas/Symlink"
           },
           {
-            "$ref": "#/components/schemas/UnknownFileEntry"
+            "$ref": "#/components/schemas/UnknownFileListEntry"
           }
         ],
         "description": "Document, asset, folder or symlink. Use `kind` to identify its type. Each entry matches the response from its individual endpoint, and documents and assets add `historyBytes`.",
@@ -20103,6 +20103,34 @@
         "required": ["kind"],
         "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
+      "UnknownFileListEntry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["document", "asset", "folder", "symlink"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "id": {
+            "type": "string",
+            "description": "Opaque ID of the listed entry. New document IDs start with `doc_`, assets with `ast_`, folders with `fld_` and symbolic links with `sym_`."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Full path relative to the brain root, including the extension for files and without a trailing slash for folders. Examples include `guides/setup.md` and `images/logo.png`."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the brain first recorded the entry. For an incomplete upload, this is the start of the latest attempt. An ISO 8601 UTC timestamp."
+          }
+        },
+        "required": ["kind", "id", "path", "createdAt"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
       "UnknownFileReference": {
         "type": "object",
         "properties": {
@@ -20574,6 +20602,80 @@
         "required": ["kind", "document", "role", "etag", "sharedBy", "sharedAt", "createdAt"],
         "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
+      "UnknownInvitationCreation": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["workspace", "document"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Unique invitation ID."
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Unique workspace ID."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Invited email address, lowercased.",
+            "examples": ["jordan@acme.com"]
+          },
+          "status": {
+            "type": "string",
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "declined", "canceled", "expired"],
+            "examples": ["pending", "accepted", "declined", "canceled", "expired"]
+          },
+          "invitedBy": {
+            "description": "The person who most recently sent, resent or changed the invitation.",
+            "$ref": "#/components/schemas/User"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation was created."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation last changed, or when it was created if unchanged."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation stops being acceptable."
+          },
+          "emailDelivery": {
+            "type": "string",
+            "description": "`sent`: the email provider accepted it. `failed`: rejected or no answer, not retried. `off`: emails are disabled. Other values: uncertain. Unless `sent`, share `invitationUrl` or resend later.",
+            "x-extensible-enum": ["sent", "failed", "off"],
+            "examples": ["sent", "failed", "off"]
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "workspaceId",
+          "email",
+          "status",
+          "invitedBy",
+          "createdAt",
+          "updatedAt",
+          "expiresAt",
+          "emailDelivery"
+        ],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
       "UnknownCommentThreadTarget": {
         "type": "object",
         "properties": {
@@ -20653,7 +20755,7 @@
         "required": ["kind"],
         "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
-      "UnknownDeletedSettingsTheme": {
+      "UnknownSettingsThemeDeleted": {
         "type": "object",
         "properties": {
           "kind": {
@@ -20698,6 +20800,77 @@
           }
         },
         "required": ["kind", "index", "subject"],
+        "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
+      },
+      "UnknownAcceptedInvitationForYou": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "not": {
+              "enum": ["workspace", "document"]
+            },
+            "description": "A kind outside the listed variants."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Unique invitation ID."
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Unique workspace ID."
+          },
+          "workspaceAlias": {
+            "type": "string",
+            "description": "Current alias of the inviting workspace, the first segment of its address (`/<workspaceAlias>/...`)."
+          },
+          "workspaceName": {
+            "type": "string",
+            "description": "Display name of the inviting workspace."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "description": "Invited email address, lowercased.",
+            "examples": ["jordan@acme.com"]
+          },
+          "status": {
+            "type": "string",
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "declined", "canceled", "expired"],
+            "examples": ["pending", "accepted", "declined", "canceled", "expired"]
+          },
+          "invitedBy": {
+            "description": "The person who most recently sent, resent or changed the invitation.",
+            "$ref": "#/components/schemas/User"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation was created."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the invitation stops being acceptable."
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "workspaceId",
+          "workspaceAlias",
+          "workspaceName",
+          "email",
+          "status",
+          "invitedBy",
+          "createdAt",
+          "expiresAt"
+        ],
         "description": "An object whose kind this version does not recognize. Keep it and rely only on the fields this schema requires."
       },
       "UnknownFolderSyncOperationResult": {
@@ -33213,7 +33386,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DeletedSettingsTheme"
+                  "$ref": "#/components/schemas/SettingsThemeDeleted"
                 }
               }
             }
