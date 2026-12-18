@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { cp, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -37,6 +37,7 @@ async function defaultListAppsInMount(mountPath) {
 export async function withMountedDmg(dmgPath, callback, deps = {}) {
   const runCommand = deps.runCommand ?? defaultRunCommand;
   const mkdtempImpl = deps.mkdtemp ?? mkdtemp;
+  const realpathImpl = deps.realpath ?? realpath;
   const cpImpl = deps.cp ?? cp;
   const rmImpl = deps.rm ?? rm;
   const listAppsInMount = deps.listAppsInMount ?? defaultListAppsInMount;
@@ -44,7 +45,7 @@ export async function withMountedDmg(dmgPath, callback, deps = {}) {
 
   const abs = resolve(dmgPath);
   const mountRoot = await mkdtempImpl(join(tmpdir(), 'ok-dmg-mount-'));
-  const appCopyRoot = await mkdtempImpl(join(tmpdir(), 'ok-dmg-app-'));
+  let appCopyRoot = await mkdtempImpl(join(tmpdir(), 'ok-dmg-app-'));
 
   const warn = deps.warn ?? ((msg) => process.stderr.write(`[dmg-mount] ${msg}\n`));
   const describe = (err) => err?.message ?? String(err);
@@ -116,6 +117,7 @@ export async function withMountedDmg(dmgPath, callback, deps = {}) {
     }
 
     const appName = apps[0];
+    appCopyRoot = await realpathImpl(appCopyRoot);
     const appCopyPath = join(appCopyRoot, appName);
     await cpImpl(join(mountRoot, appName), appCopyPath, {
       recursive: true,

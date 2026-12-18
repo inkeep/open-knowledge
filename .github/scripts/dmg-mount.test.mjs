@@ -1,5 +1,15 @@
 import { EventEmitter } from 'node:events';
-import { cp, mkdir, mkdtemp, readlink, rm, symlink, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readlink,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -20,6 +30,7 @@ function makeDeps({ attachFails = false, apps = ['OpenKnowledge.app'], proc } = 
         }
       },
       mkdtemp: async (prefix) => `${prefix}${++tmpCounter}`,
+      realpath: async (p) => p,
       cp: async () => {},
       rm: async (p) => {
         removed.push(p);
@@ -63,6 +74,50 @@ describe('withMountedDmg', () => {
     expect(attach).toContain('-nobrowse');
     expect(attach).toContain('-readonly');
     expect(attach).toContain('-mountpoint');
+  });
+
+  test('passes the canonical app path through a symlinked temp directory and removes the copy', async ({
+    onTestFinished,
+  }) => {
+    const scratch = await mkdtemp(join(tmpdir(), 'ok-dmg-path-test-'));
+    onTestFinished(() => rm(scratch, { recursive: true, force: true }));
+    const mount = join(scratch, 'mount');
+    const copies = join(scratch, 'copies');
+    const alias = join(scratch, 'alias');
+    await mkdir(join(mount, 'OpenKnowledge.app'), { recursive: true });
+    await mkdir(copies);
+    await symlink('copies', alias, 'dir');
+
+    await withMountedDmg(
+      '/tmp/OpenKnowledge.dmg',
+      async (appPath) => {
+        expect(appPath).toBe(await realpath(appPath));
+      },
+      {
+        runCommand: async () => {},
+        process: new EventEmitter(),
+        mkdtemp: async (prefix) =>
+          prefix.includes('ok-dmg-mount-') ? mount : mkdtemp(join(alias, 'app-')),
+      },
+    );
+
+    expect(await readdir(copies)).toEqual([]);
+  });
+
+  test('detaches and cleans up both directories if resolving the copy root fails', async () => {
+    const { calls, deps, removed } = makeDeps();
+    deps.realpath = async () => {
+      throw new Error('cannot resolve copy root');
+    };
+
+    await expect(withMountedDmg('/tmp/OpenKnowledge.dmg', async () => {}, deps)).rejects.toThrow(
+      'cannot resolve copy root',
+    );
+    expect(calls.filter((c) => c[1] === 'detach')).toHaveLength(1);
+    expect(removed).toEqual([
+      expect.stringContaining('ok-dmg-app-'),
+      expect.stringContaining('ok-dmg-mount-'),
+    ]);
   });
 
   test('copies an Electron-shaped bundle without absolutizing its relative symlinks', async () => {
@@ -198,6 +253,7 @@ describe('withMountedDmg', () => {
         }
       },
       mkdtemp: async (prefix) => `${prefix}${++tmpCounter}`,
+      realpath: async (p) => p,
       cp: async () => {},
       rm: async (p) => {
         removed.push(p);
