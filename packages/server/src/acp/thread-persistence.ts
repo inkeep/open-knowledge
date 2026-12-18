@@ -71,7 +71,7 @@ export interface PersistedThreadMeta {
 
 export interface ResolvedEventLog {
   count: number;
-  midTurn: boolean;
+  openTurn: { lastTs: number | null } | null;
   firstMessageUnsettled: boolean;
   userMessageDigests: ReadonlyMap<number, string>;
 }
@@ -435,12 +435,14 @@ export class ThreadPersistenceStore {
     const path = this.eventsPath(threadId);
     const userMessageDigests = new Map<number, string>();
     if (!existsSync(path)) {
-      return { count: 0, midTurn: false, firstMessageUnsettled: false, userMessageDigests };
+      return { count: 0, openTurn: null, firstMessageUnsettled: false, userMessageDigests };
     }
     let count = 0;
     let midTurn = false;
+    let lastLine = '';
     let first = FIRST_MESSAGE_UNSEEN;
     await this.forEachCompleteLine(path, (line) => {
+      lastLine = line;
       const waiting = firstMessageWaiting(first);
       if (line.startsWith('{"kind":"turn_started"')) {
         midTurn = true;
@@ -457,7 +459,8 @@ export class ThreadPersistenceStore {
       return true;
     });
     const firstMessageUnsettled = firstMessageWaiting(first);
-    return { count, midTurn, firstMessageUnsettled, userMessageDigests };
+    const openTurn = midTurn ? { lastTs: savedEventTs(lastLine) } : null;
+    return { count, openTurn, firstMessageUnsettled, userMessageDigests };
   }
 
   async readEvents(
@@ -573,12 +576,21 @@ async function fileEndsWithNewline(path: string): Promise<boolean> {
   }
 }
 
-function parseEventLine(line: string): ThreadEvent {
+function readEventLine(line: string): ThreadEvent | null {
   try {
     return JSON.parse(line) as ThreadEvent;
   } catch {
-    return { kind: 'agent_stderr', line: '[unreadable log entry]', ts: 0 };
+    return null;
   }
+}
+
+function savedEventTs(line: string): number | null {
+  const ts: unknown = readEventLine(line)?.ts;
+  return typeof ts === 'number' ? ts : null;
+}
+
+function parseEventLine(line: string): ThreadEvent {
+  return readEventLine(line) ?? { kind: 'agent_stderr', line: '[unreadable log entry]', ts: 0 };
 }
 
 async function canonicalPath(p: string): Promise<string> {

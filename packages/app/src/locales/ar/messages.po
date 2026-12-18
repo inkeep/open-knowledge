@@ -5837,9 +5837,6 @@ msgstr "صُغ مواصفات"
 msgid "Draft a technical spec for my project. Start with an overview, then add cross-linked pages for the architecture, the key modules, and the open questions, all linked from a specs index."
 msgstr "صُغ مواصفات تقنية لمشروعي. ابدأ بنظرة عامة، ثم أضف صفحات مترابطة للبنية، والوحدات الرئيسية، والأسئلة المفتوحة، وكلها مرتبطة من فهرس المواصفات."
 
-msgid "Drafting…"
-msgstr "يجري الصياغة…"
-
 msgid "Drag {keyName} to reorder"
 msgstr "اسحب {keyName} لإعادة الترتيب"
 
@@ -6437,6 +6434,9 @@ msgstr "فشل"
 
 msgid "Failed"
 msgstr "فشل"
+
+msgid "Failed after {duration}"
+msgstr "فشل بعد {duration}"
 
 msgid "Failed to add item"
 msgstr "فشلت إضافة العنصر"
@@ -7260,9 +7260,6 @@ msgstr "لديه حق الوصول"
 msgid "Have an OpenKnowledge account?"
 msgstr "هل لديك حساب على OpenKnowledge؟"
 
-msgid "Having a look around…"
-msgstr "يجري إلقاء نظرة…"
-
 msgid "Heading 1"
 msgstr "عنوان 1"
 
@@ -7719,6 +7716,9 @@ msgstr "يثبّت مهارة OpenKnowledge لهذا الوكيل."
 
 msgid "installs:"
 msgstr "التثبيتات:"
+
+msgid "Interrupted after {duration}"
+msgstr "انقطع بعد {duration}"
 
 msgid "Invalid input — pick a different folder."
 msgstr "إدخال غير صالح — اختر مجلدًا مختلفًا."
@@ -10022,9 +10022,6 @@ msgstr "لم يتغير شيء."
 msgid "Nothing changes today, and you can keep {plan} until it ends. You'll finish in Stripe."
 msgstr "لا شيء يتغير اليوم، ويمكنك الاحتفاظ بخطة {plan} حتى تنتهي. ستُكمل العملية في Stripe."
 
-msgid "Nothing from {agentName} for {stalledMinutes, plural, one {# minute} other {# minutes}}. If it looks stuck, Stop and try again."
-msgstr "لا شيء من {agentName} منذ {stalledMinutes, plural, zero {# دقيقة} one {دقيقة واحدة} two {دقيقتين} few {# دقائق} many {# دقيقة} other {# دقيقة}}. إن بدا عالقًا، أوقفه وحاول مجددًا."
-
 msgid "Nothing in {brain} was deleted."
 msgstr "لم يُحذف أي شيء في {brain}."
 
@@ -11627,9 +11624,6 @@ msgstr "يجري قراءة الملف…"
 msgid "Reading the current languages…"
 msgstr "جارٍ قراءة اللغات الحالية…"
 
-msgid "Reading…"
-msgstr "يجري القراءة…"
-
 msgid "Reads a file"
 msgstr "يقرأ ملفًا"
 
@@ -12430,9 +12424,6 @@ msgstr "هل تريد استئناف المزامنة؟"
 
 msgid "Resuming the chat"
 msgstr "جارٍ استئناف المحادثة"
-
-msgid "Retrieving…"
-msgstr "يجري الاسترجاع…"
 
 msgid "Retry"
 msgstr "إعادة المحاولة"
@@ -16483,8 +16474,8 @@ msgstr "لم يكتمل الدفع لمساحة العمل هذه. أبلغنا 
 msgid "Those branches can't be confirmed. Review the problems below."
 msgstr "يتعذّر تأكيد هذه الفروع. راجع المشكلات أدناه."
 
-msgid "Tidying up…"
-msgstr "يجري الترتيب…"
+msgid "Thought for <0>{duration}</0>"
+msgstr "فكّر لمدة <0>{duration}</0>"
 
 msgid "Timeline"
 msgstr "الخط الزمني"
@@ -16778,9 +16769,6 @@ msgstr "تجري المحاولة مرة أخرى الآن"
 msgid "Trying again to create {name}"
 msgstr "جارٍ محاولة إنشاء {name} مجددًا"
 
-msgid "Trying it out…"
-msgstr "يجري التجريب…"
-
 msgid "Turn a folder on this computer into a brain in this workspace."
 msgstr "حوّل مجلدًا على هذا الكمبيوتر إلى دماغ في مساحة العمل هذه."
 
@@ -16807,9 +16795,6 @@ msgstr "فعّل ملحق Slidev في الإعدادات لتنزيل Slidev ل�
 
 msgid "Turn on to allow motion access. Nothing is sent by shaking."
 msgstr "فعّله للسماح بالوصول إلى مستشعرات الحركة. لا يُرسل الهزّ أي شيء."
-
-msgid "Turning it over…"
-msgstr "يجري تقليب الفكرة…"
 
 msgid "Two of you now."
 msgstr "أرى منك اثنين الآن."
@@ -17774,8 +17759,14 @@ msgstr "التفاف النص"
 msgid "Work directly, no plan step"
 msgstr "العمل مباشرة، دون خطوة تخطيط"
 
+msgid "Worked for {duration}"
+msgstr "عمل لمدة {duration}"
+
 msgid "Working"
 msgstr "يعمل"
+
+msgid "Working for {duration}"
+msgstr "يعمل منذ {duration}"
 
 msgid "Working offline"
 msgstr "العمل دون اتصال"

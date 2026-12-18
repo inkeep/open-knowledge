@@ -300,8 +300,12 @@ const OTHER_SOURCE_ROWS: readonly Row[] = [
 
 const DONE = 'done';
 
-const rowText = ({ label, preview }: Row): string =>
-  [label, ...(preview === undefined ? [] : [preview]), DONE].join('');
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const rowText = ({ label, preview }: Row): RegExp =>
+  new RegExp(
+    `^${escapeRegExp([label, ...(preview === undefined ? [] : [preview])].join(''))}(?:\\d+(?:ms|s))?${escapeRegExp(DONE)}$`,
+  );
 
 async function expectRows(surface: Locator, rows: readonly Row[]): Promise<void> {
   const cards = surface.getByTestId('agent-thread-tool-call');

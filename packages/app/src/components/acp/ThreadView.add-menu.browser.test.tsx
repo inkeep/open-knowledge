@@ -120,9 +120,12 @@ function makeModel(overrides?: Partial<ThreadRenderModel>): ThreadRenderModel {
     items: [],
     plan: [],
     turnActive: true,
+    turns: [],
     tokenUsage: null,
     terminals: {},
     permissionsByToolCall: {},
+    toolCallSpans: {},
+    thoughtSpans: {},
     ...overrides,
   };
 }

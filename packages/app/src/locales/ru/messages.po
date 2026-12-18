@@ -5839,9 +5839,6 @@ msgstr "Написать спецификацию"
 msgid "Draft a technical spec for my project. Start with an overview, then add cross-linked pages for the architecture, the key modules, and the open questions, all linked from a specs index."
 msgstr "Напишите техническую спецификацию моего проекта. Начните с обзора, затем добавьте связанные перекрёстными ссылками страницы об архитектуре, ключевых модулях и открытых вопросах и соберите ссылки на них в указателе спецификаций."
 
-msgid "Drafting…"
-msgstr "Набрасывает черновик…"
-
 msgid "Drag {keyName} to reorder"
 msgstr "Перетащите свойство {keyName}, чтобы изменить порядок"
 
@@ -6439,6 +6436,9 @@ msgstr "ошибка"
 
 msgid "Failed"
 msgstr "Ошибка"
+
+msgid "Failed after {duration}"
+msgstr "Ошибка через {duration}"
 
 msgid "Failed to add item"
 msgstr "Не удалось добавить элемент"
@@ -7262,9 +7262,6 @@ msgstr "Есть доступ"
 msgid "Have an OpenKnowledge account?"
 msgstr "Уже есть аккаунт OpenKnowledge?"
 
-msgid "Having a look around…"
-msgstr "Осматривается…"
-
 msgid "Heading 1"
 msgstr "Заголовок 1"
 
@@ -7721,6 +7718,9 @@ msgstr "Устанавливает навык OpenKnowledge для этого а
 
 msgid "installs:"
 msgstr "установок:"
+
+msgid "Interrupted after {duration}"
+msgstr "Прерван через {duration}"
 
 msgid "Invalid input — pick a different folder."
 msgstr "Недопустимое значение — выберите другую папку."
@@ -10024,9 +10024,6 @@ msgstr "Ничего не изменилось."
 msgid "Nothing changes today, and you can keep {plan} until it ends. You'll finish in Stripe."
 msgstr "Сегодня ничего не изменится, и вы сможете пользоваться тарифом {plan} до его окончания. Завершить отмену нужно будет в Stripe."
 
-msgid "Nothing from {agentName} for {stalledMinutes, plural, one {# minute} other {# minutes}}. If it looks stuck, Stop and try again."
-msgstr "Агент {agentName} не отвечает уже {stalledMinutes, plural, one {# минуту} few {# минуты} many {# минут} other {# минуты}}. Если он завис, нажмите «Остановить» и повторите попытку."
-
 msgid "Nothing in {brain} was deleted."
 msgstr "В мозге {brain} ничего не удалено."
 
@@ -11629,9 +11626,6 @@ msgstr "Чтение файла…"
 msgid "Reading the current languages…"
 msgstr "Чтение текущих языков…"
 
-msgid "Reading…"
-msgstr "Читает…"
-
 msgid "Reads a file"
 msgstr "Читает файл"
 
@@ -12432,9 +12426,6 @@ msgstr "Возобновить синхронизацию?"
 
 msgid "Resuming the chat"
 msgstr "Возобновление чата"
-
-msgid "Retrieving…"
-msgstr "Извлекает данные…"
 
 msgid "Retry"
 msgstr "Повторить"
@@ -16485,8 +16476,8 @@ msgstr "Платёж за это рабочее пространство не п
 msgid "Those branches can't be confirmed. Review the problems below."
 msgstr "Эти ветки подтвердить невозможно. Проверьте проблемы, перечисленные ниже."
 
-msgid "Tidying up…"
-msgstr "Наводит порядок…"
+msgid "Thought for <0>{duration}</0>"
+msgstr "Думал <0>{duration}</0>"
 
 msgid "Timeline"
 msgstr "Хронология"
@@ -16780,9 +16771,6 @@ msgstr "Повторяем попытку"
 msgid "Trying again to create {name}"
 msgstr "Повторная попытка создать {name}"
 
-msgid "Trying it out…"
-msgstr "Пробует…"
-
 msgid "Turn a folder on this computer into a brain in this workspace."
 msgstr "Превратите папку на этом компьютере в мозг в этом рабочем пространстве."
 
@@ -16809,9 +16797,6 @@ msgstr "Включите плагин Slidev в настройках, чтобы
 
 msgid "Turn on to allow motion access. Nothing is sent by shaking."
 msgstr "Включите, чтобы разрешить доступ к датчикам движения. При встряхивании ничего не отправляется."
-
-msgid "Turning it over…"
-msgstr "Прокручивает в голове…"
 
 msgid "Two of you now."
 msgstr "Теперь вас двое."
@@ -17776,8 +17761,14 @@ msgstr "Перенос строк"
 msgid "Work directly, no plan step"
 msgstr "Работать сразу, без этапа планирования"
 
+msgid "Worked for {duration}"
+msgstr "Работал {duration}"
+
 msgid "Working"
 msgstr "Выполняется"
+
+msgid "Working for {duration}"
+msgstr "Работает уже {duration}"
 
 msgid "Working offline"
 msgstr "Работа без сети"

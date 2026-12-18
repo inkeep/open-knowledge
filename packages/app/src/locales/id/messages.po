@@ -5837,9 +5837,6 @@ msgstr "Susun spesifikasi"
 msgid "Draft a technical spec for my project. Start with an overview, then add cross-linked pages for the architecture, the key modules, and the open questions, all linked from a specs index."
 msgstr "Susun spesifikasi teknis untuk proyek saya. Mulai dengan ikhtisar, lalu tambahkan halaman yang saling tertaut untuk arsitekturnya, modul-modul utamanya, dan pertanyaan terbuka, semuanya tertaut dari sebuah indeks spesifikasi."
 
-msgid "Drafting…"
-msgstr "Menyusun…"
-
 msgid "Drag {keyName} to reorder"
 msgstr "Seret {keyName} untuk menata ulang"
 
@@ -6437,6 +6434,9 @@ msgstr "gagal"
 
 msgid "Failed"
 msgstr "Gagal"
+
+msgid "Failed after {duration}"
+msgstr "Gagal setelah {duration}"
 
 msgid "Failed to add item"
 msgstr "Gagal menambahkan item"
@@ -7260,9 +7260,6 @@ msgstr "Punya akses"
 msgid "Have an OpenKnowledge account?"
 msgstr "Punya akun OpenKnowledge?"
 
-msgid "Having a look around…"
-msgstr "Melihat-lihat sekitar…"
-
 msgid "Heading 1"
 msgstr "Judul 1"
 
@@ -7719,6 +7716,9 @@ msgstr "Menginstal keterampilan OpenKnowledge untuk agen ini."
 
 msgid "installs:"
 msgstr "pemasangan:"
+
+msgid "Interrupted after {duration}"
+msgstr "Terhenti setelah {duration}"
 
 msgid "Invalid input — pick a different folder."
 msgstr "Masukan tidak valid — pilih folder lain."
@@ -10022,9 +10022,6 @@ msgstr "Tidak ada yang berubah."
 msgid "Nothing changes today, and you can keep {plan} until it ends. You'll finish in Stripe."
 msgstr "Hari ini tidak ada yang berubah, dan Anda bisa tetap memakai {plan} sampai berakhir. Anda akan menyelesaikannya di Stripe."
 
-msgid "Nothing from {agentName} for {stalledMinutes, plural, one {# minute} other {# minutes}}. If it looks stuck, Stop and try again."
-msgstr "Tidak ada kabar dari {agentName} selama {stalledMinutes, plural, other {# menit}}. Jika tampak macet, hentikan dan coba lagi."
-
 msgid "Nothing in {brain} was deleted."
 msgstr "Tidak ada yang dihapus di {brain}."
 
@@ -11627,9 +11624,6 @@ msgstr "Membaca berkas…"
 msgid "Reading the current languages…"
 msgstr "Membaca bahasa saat ini…"
 
-msgid "Reading…"
-msgstr "Membaca…"
-
 msgid "Reads a file"
 msgstr "Membaca berkas"
 
@@ -12430,9 +12424,6 @@ msgstr "Lanjutkan sinkronisasi?"
 
 msgid "Resuming the chat"
 msgstr "Melanjutkan obrolan"
-
-msgid "Retrieving…"
-msgstr "Mengambil…"
 
 msgid "Retry"
 msgstr "Coba lagi"
@@ -16483,8 +16474,8 @@ msgstr "Pembayaran ruang kerja ini tidak berhasil. Kami sudah memberi tahu pemil
 msgid "Those branches can't be confirmed. Review the problems below."
 msgstr "Cabang-cabang tersebut tidak dapat dikonfirmasi. Tinjau masalah di bawah."
 
-msgid "Tidying up…"
-msgstr "Merapikan…"
+msgid "Thought for <0>{duration}</0>"
+msgstr "Berpikir selama <0>{duration}</0>"
 
 msgid "Timeline"
 msgstr "Lini masa"
@@ -16778,9 +16769,6 @@ msgstr "Sedang mencoba lagi"
 msgid "Trying again to create {name}"
 msgstr "Mencoba lagi membuat {name}"
 
-msgid "Trying it out…"
-msgstr "Mencobanya…"
-
 msgid "Turn a folder on this computer into a brain in this workspace."
 msgstr "Jadikan folder di komputer ini sebagai otak di ruang kerja ini."
 
@@ -16807,9 +16795,6 @@ msgstr "Aktifkan plugin Slidev di Pengaturan untuk mengunduh Slidev bagi pratinj
 
 msgid "Turn on to allow motion access. Nothing is sent by shaking."
 msgstr "Aktifkan untuk mengizinkan akses sensor gerak. Mengguncang tidak mengirim apa pun."
-
-msgid "Turning it over…"
-msgstr "Membolak-balikkannya…"
 
 msgid "Two of you now."
 msgstr "Sekarang kamu ada dua."
@@ -17774,8 +17759,14 @@ msgstr "Bungkus baris"
 msgid "Work directly, no plan step"
 msgstr "Bekerja langsung, tanpa tahap perencanaan"
 
+msgid "Worked for {duration}"
+msgstr "Telah bekerja selama {duration}"
+
 msgid "Working"
 msgstr "Bekerja"
+
+msgid "Working for {duration}"
+msgstr "Bekerja selama {duration}"
 
 msgid "Working offline"
 msgstr "Bekerja secara luring"

@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
 import { Readable, Writable } from 'node:stream';
+import { setImmediate as nextMacrotask } from 'node:timers/promises';
 import {
   client as acpClient,
   methods as acpMethods,
@@ -65,6 +66,15 @@ export function settleWhileProgressing<T>(
   return Promise.race([promise, expiry]).finally(() => {
     if (timer !== undefined) clearTimeout(timer);
   });
+}
+
+export function afterEarlierUpdates(): Promise<void> {
+  return nextMacrotask();
+}
+
+export function settleAfterEarlierUpdates<T>(response: Promise<T>): Promise<T> {
+  // UPSTREAM(@agentclientprotocol/sdk@1.1.0): a response settles the moment it is read, while each notification read before it still awaits every registered handler in microtasks; one macrotask lets those finish first, unless the stream has ended, when the SDK abandons them.
+  return response.finally(afterEarlierUpdates);
 }
 
 export class HandshakeTimeoutError extends Error {

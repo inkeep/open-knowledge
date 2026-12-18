@@ -201,9 +201,12 @@ function makeModel(overrides?: Partial<ThreadRenderModel>): ThreadRenderModel {
     items: [],
     plan: [],
     turnActive: true,
+    turns: [],
     tokenUsage: null,
     terminals: {},
     permissionsByToolCall: {},
+    toolCallSpans: {},
+    thoughtSpans: {},
     ...overrides,
   };
 }
@@ -1716,6 +1719,23 @@ describe('ThreadView tool-call grouping', () => {
     expect(screen.getAllByTestId('agent-thread-tool-call')).toHaveLength(3);
   });
 
+  test('expanding by keyboard keeps focus on the run when its first call has no details', async () => {
+    const [first, second, third] = reads(3);
+    model = makeModel({
+      turnActive: false,
+      items: [{ ...first, locations: [] }, second, third].filter((item) => item !== undefined),
+    });
+    render(<ThreadView info={makeInfo({ status: 'ready' })} />);
+
+    screen.getByTestId('agent-thread-tool-group-expand').focus();
+    await userEvent.keyboard('{Enter}');
+
+    const [head] = screen.getAllByTestId('agent-thread-tool-call');
+    expect(screen.getAllByTestId('agent-thread-tool-call')).toHaveLength(3);
+    expect(head?.textContent).toContain('Read');
+    await vi.waitFor(() => expect(head?.contains(document.activeElement)).toBe(true));
+  });
+
   test('leaves a pair alone, and a call of another tool splits the run around it', () => {
     model = makeModel({ turnActive: false, items: reads(2) });
     render(<ThreadView info={makeInfo({ status: 'ready' })} />);
@@ -2142,69 +2162,6 @@ describe('ThreadView queue rescue on Stop', () => {
     fireEvent.keyDown(composer, { key: 'Escape' });
 
     expect(composer.value).toBe('just this');
-  });
-});
-
-describe('ThreadView stalled turn', () => {
-  test('a silent turn says how long the agent has been quiet', () => {
-    model = makeModel({ turnActive: true });
-    render(
-      <ThreadView info={makeInfo({ status: 'running', stalledSince: Date.now() - 4 * 60_000 })} />,
-    );
-    const strip = screen.getByTestId('agent-thread-stalled');
-    const region = screen.getByTestId('agent-thread-stalled-region');
-    expect(region.getAttribute('role')).toBe('status');
-    expect(region.getAttribute('aria-live')).toBe('polite');
-    expect(strip.textContent).toContain('for 4 minutes');
-    expect(strip.textContent).toContain('If it looks stuck, Stop and try again.');
-  });
-
-  test('a stall that appears mid-session shows its real age on first paint', () => {
-    model = makeModel({ turnActive: true });
-    const { rerender } = render(<ThreadView info={makeInfo({ status: 'running' })} />);
-    expect(screen.queryByTestId('agent-thread-stalled')).toBeNull();
-
-    rerender(
-      <ThreadView info={makeInfo({ status: 'running', stalledSince: Date.now() - 3 * 60_000 })} />,
-    );
-    expect(screen.getByTestId('agent-thread-stalled').textContent).toContain('for 3 minutes');
-  });
-
-  test('a stall that just started reads as one minute, never zero', () => {
-    model = makeModel({ turnActive: true });
-    render(<ThreadView info={makeInfo({ status: 'running', stalledSince: Date.now() })} />);
-    expect(screen.getByTestId('agent-thread-stalled').textContent).toContain('for 1 minute.');
-  });
-
-  test('the live region is already in the DOM before a stall, so the text lands in it', () => {
-    model = makeModel({ turnActive: true });
-    const { rerender } = render(<ThreadView info={makeInfo({ status: 'running' })} />);
-    const region = screen.getByTestId('agent-thread-stalled-region');
-    expect(region.textContent).toBe('');
-
-    rerender(
-      <ThreadView info={makeInfo({ status: 'running', stalledSince: Date.now() - 5 * 60_000 })} />,
-    );
-    expect(screen.getByTestId('agent-thread-stalled-region')).toBe(region);
-    expect(region.textContent).toContain('for 5 minutes');
-  });
-
-  test('pressing Stop retires the notice instead of telling you to press it again', () => {
-    model = makeModel({ turnActive: true });
-    render(
-      <ThreadView info={makeInfo({ status: 'running', stalledSince: Date.now() - 60_000 })} />,
-    );
-    expect(screen.getByTestId('agent-thread-stalled')).toBeTruthy();
-
-    fireEvent.click(screen.getByTestId('agent-thread-cancel'));
-    expect(cancel).toHaveBeenCalledWith('thread-1');
-    expect(screen.queryByTestId('agent-thread-stalled')).toBeNull();
-  });
-
-  test('once the turn is over the notice goes away', () => {
-    model = makeModel({ turnActive: false });
-    render(<ThreadView info={makeInfo({ status: 'ready', stalledSince: Date.now() - 60_000 })} />);
-    expect(screen.queryByTestId('agent-thread-stalled')).toBeNull();
   });
 });
 
@@ -3612,9 +3569,12 @@ describe('the transcript renders both sides as markdown', () => {
       items: [{ kind: 'message', role: 'user', text: '> quoted', messageId: 'u1' }],
       plan: [],
       turnActive: false,
+      turns: [],
       tokenUsage: null,
       terminals: {},
       permissionsByToolCall: {},
+      toolCallSpans: {},
+      thoughtSpans: {},
     };
     render(<ThreadView info={makeInfo()} />);
     const bubble = screen.getByTestId('agent-thread-user-message');
@@ -3626,9 +3586,12 @@ describe('the transcript renders both sides as markdown', () => {
       items: [{ kind: 'message', role: 'user', text: 'hello', messageId: 'u1' }],
       plan: [],
       turnActive: false,
+      turns: [],
       tokenUsage: null,
       terminals: {},
       permissionsByToolCall: {},
+      toolCallSpans: {},
+      thoughtSpans: {},
     };
     render(<ThreadView info={makeInfo()} />);
     expect(screen.getByTestId('agent-thread-user-message').className).not.toContain(

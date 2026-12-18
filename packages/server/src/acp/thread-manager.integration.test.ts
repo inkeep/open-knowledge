@@ -1,4 +1,4 @@
-import type { ChildProcess } from 'node:child_process';
+import { type ChildProcess, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -72,6 +72,7 @@ import { MCP_SESSION_ID_HEADER } from '../mcp/agent-identity.ts';
 import { brainCaller } from '../mcp/brain/shared/caller.ts';
 import { callerPresenceKey } from '../mcp/brain/shared/presence.ts';
 import { isProcessAlive } from '../process-alive.ts';
+import { sleepSyncMs } from '../sleep-sync.ts';
 import { logsCurrentPath } from '../telemetry-file-sink.ts';
 import { RUNTIME_VERSION } from '../version-constants.ts';
 import { withLocalAcquisitionRegistry } from './acquisition-contract.test-helper.ts';
@@ -1711,6 +1712,144 @@ process.stdin.on('data', (chunk) => {
 
     await manager.closeThread(info.threadId);
   }, 30_000);
+
+  test('every update an agent sends before answering a prompt is stored inside that turn, and a queued prompt starts after them', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const agentPath = join(localDir, 'ordered-agent.mjs');
+    writeFileSync(
+      agentPath,
+      `
+const send = (...messages) =>
+  process.stdout.write(messages.map((message) => JSON.stringify(message) + '\\n').join(''));
+const update = (body) => ({
+  jsonrpc: '2.0',
+  method: 'session/update',
+  params: { sessionId: 's1', update: body },
+});
+const say = (text) => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+const answer = (id, result) => ({ jsonrpc: '2.0', id, result });
+let heldPromptId = null;
+let buffer = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  let idx = buffer.indexOf('\\n');
+  while (idx !== -1) {
+    const line = buffer.slice(0, idx);
+    buffer = buffer.slice(idx + 1);
+    idx = buffer.indexOf('\\n');
+    if (line.trim() === '') continue;
+    const msg = JSON.parse(line);
+    if (msg.method === 'initialize') {
+      send(answer(msg.id, { protocolVersion: 1, agentCapabilities: {} }));
+    } else if (msg.method === 'session/new') {
+      send(answer(msg.id, { sessionId: 's1' }));
+    } else if (msg.method === 'session/prompt' && heldPromptId === null) {
+      heldPromptId = msg.id;
+      send(update({ sessionUpdate: 'tool_call', toolCallId: 'edit', title: 'Edit', status: 'in_progress' }));
+      send({
+        jsonrpc: '2.0',
+        id: 'permission',
+        method: 'session/request_permission',
+        params: {
+          sessionId: 's1',
+          toolCall: { toolCallId: 'edit' },
+          options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }],
+        },
+      });
+    } else if (msg.method === 'session/prompt') {
+      send(say('Second turn done.'), answer(msg.id, { stopReason: 'end_turn' }));
+    } else if (msg.id === 'permission') {
+      send(
+        update({ sessionUpdate: 'tool_call_update', toolCallId: 'edit', status: 'completed' }),
+        say('First turn done.'),
+        answer(heldPromptId, { stopReason: 'end_turn' }),
+      );
+    } else if (msg.id !== undefined && msg.method !== undefined) {
+      send(answer(msg.id, {}));
+    }
+  }
+});
+`,
+    );
+    writeFileSync(
+      join(localDir, 'acp-agents.json'),
+      JSON.stringify([
+        { id: 'ordered-agent', name: 'Ordered Agent', command: 'node', args: [agentPath] },
+      ]),
+    );
+    const manager = makeManager(contentDir, localDir);
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'ordered-agent' } });
+
+    const events: Array<{ seq: number; event: ThreadEvent }> = [];
+    await manager.subscribe(info.threadId, 0, (frame: ThreadServerFrame) => {
+      if (frame.op === 'event') events.push({ seq: frame.seq, event: frame.event });
+      if (frame.op === 'events') {
+        for (const [i, event] of frame.events.entries()) {
+          events.push({ seq: frame.fromSeq + i, event });
+        }
+      }
+    });
+    const waitFor = async (pred: () => boolean, what: string): Promise<void> => {
+      try {
+        await waitUntil(pred, 15_000, what);
+      } catch (err) {
+        throw new Error(
+          `${err instanceof Error ? err.message : String(err)}; events: ${JSON.stringify(events.map((e) => e.event.kind))}`,
+        );
+      }
+    };
+
+    await waitFor(
+      () => manager.getInfo(info.threadId)?.status === 'ready',
+      'the agent to go ready',
+    );
+    manager.sendPrompt(info.threadId, 'Edit the file');
+    await waitFor(
+      () => events.some((e) => e.event.kind === 'permission_request'),
+      'the first turn to ask for permission',
+    );
+    manager.sendPrompt(info.threadId, 'Then summarize');
+    expect(manager.getInfo(info.threadId)?.queue).toHaveLength(1);
+    const request = events.find((e) => e.event.kind === 'permission_request')?.event;
+    if (request?.kind !== 'permission_request') throw new Error('unreachable');
+    manager.respondPermission(info.threadId, request.requestId, {
+      kind: 'selected',
+      optionId: 'allow',
+    });
+    await waitFor(
+      () =>
+        events.filter((e) => e.event.kind === 'turn_ended').length === 2 &&
+        manager.getInfo(info.threadId)?.status === 'ready',
+      'both turns to end',
+    );
+
+    const seqs = events.map((e) => e.seq);
+    expect([...seqs].sort((a, b) => a - b)).toEqual(seqs);
+    const transcript = events.flatMap(({ event }) => {
+      if (event.kind === 'user_message') return [`user: ${event.content}`];
+      if (event.kind === 'turn_started' || event.kind === 'turn_ended') return [event.kind];
+      if (event.kind !== 'session_update') return [];
+      const update = event.update as { sessionUpdate: string; content?: { text?: string } };
+      const text = update.content?.text;
+      return [text === undefined ? update.sessionUpdate : `${update.sessionUpdate}: ${text}`];
+    });
+    expect(transcript).toEqual([
+      'user: Edit the file',
+      'turn_started',
+      'tool_call',
+      'tool_call_update',
+      'agent_message_chunk: First turn done.',
+      'turn_ended',
+      'user: Then summarize',
+      'turn_started',
+      'agent_message_chunk: Second turn done.',
+      'turn_ended',
+    ]);
+
+    await manager.closeThread(info.threadId);
+  }, 30_000);
 });
 
 const RESUMABLE_AGENT_TOOL_NAME = 'mcp__open-knowledge-cloud__projects';
@@ -2707,6 +2846,97 @@ describe('AcpThreadManager persistence + resume', () => {
     await restarted.subscribe(threadId, 0, collector(replayed));
     expect(replayed.map(({ event }) => event)).toEqual(cutMidTurn);
     await restarted.destroy();
+  }, 45_000);
+
+  test('a turn a host crash left open ends at its last saved event when the chat resumes', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-crashed-resume', { FAKE_CAPS: 'resume,load' });
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-crashed-resume', 'hello there');
+    await manager.closeThread(threadId);
+    const cutMidTurn: ThreadEvent[] = [
+      { kind: 'status', status: 'spawning', ts: 1 },
+      { kind: 'user_message', content: 'hello there', beforeReady: true, ts: 2 },
+      { kind: 'status', status: 'ready', ts: 3 },
+      { kind: 'turn_started', ts: 4 },
+      {
+        kind: 'session_update',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'half an answer' },
+        },
+        ts: 5,
+      },
+    ];
+    writeFileSync(
+      join(localDir, 'threads', `${threadId}.ndjson`),
+      cutMidTurn.map((event) => `${JSON.stringify(event)}\n`).join(''),
+    );
+
+    const restarted = makeManager(contentDir, localDir);
+    await restarted.init();
+    await restarted.resumeThread(threadId, 'carry on');
+    await waitUntil(
+      () =>
+        restarted.getInfo(threadId)?.status === 'ready' &&
+        !internals(restarted).turnActive(threadId),
+      15_000,
+      'resumed turn ended',
+    );
+    const replayed: Collected = [];
+    await restarted.subscribe(threadId, 0, collector(replayed));
+    const stored = replayed.map(({ event }) => event);
+    expect(stored.slice(0, cutMidTurn.length)).toEqual(cutMidTurn);
+    expect(stored[cutMidTurn.length]).toEqual({
+      kind: 'turn_ended',
+      stopReason: 'cancelled',
+      ts: 5,
+    });
+  }, 45_000);
+
+  test('a turn a host crash left open with an unreadable last entry ends when the chat resumes', async () => {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeResumableAgentEntry(localDir, 'fake-crashed-garbled', { FAKE_CAPS: 'resume,load' });
+    const manager = makeManager(contentDir, localDir);
+    await manager.init();
+    const threadId = await runOneTurn(manager, 'fake-crashed-garbled', 'hello there');
+    await manager.closeThread(threadId);
+    const readable: ThreadEvent[] = [
+      { kind: 'status', status: 'spawning', ts: 1 },
+      { kind: 'user_message', content: 'hello there', beforeReady: true, ts: 2 },
+      { kind: 'status', status: 'ready', ts: 3 },
+      { kind: 'turn_started', ts: 4 },
+    ];
+    const tornThenRenamed = `{"kind":"session_update","update":{"sessionUpdate":"agent_mes${JSON.stringify({ kind: 'title_changed', title: 'Renamed', ts: 6 })}`;
+    writeFileSync(
+      join(localDir, 'threads', `${threadId}.ndjson`),
+      `${readable.map((event) => `${JSON.stringify(event)}\n`).join('')}${tornThenRenamed}\n`,
+    );
+
+    const restarted = makeManager(contentDir, localDir);
+    await restarted.init();
+    const resumedAt = Date.now();
+    await restarted.resumeThread(threadId, 'carry on');
+    await waitUntil(
+      () =>
+        restarted.getInfo(threadId)?.status === 'ready' &&
+        !internals(restarted).turnActive(threadId),
+      15_000,
+      'resumed turn ended',
+    );
+    const replayed: Collected = [];
+    await restarted.subscribe(threadId, 0, collector(replayed));
+    const stored = replayed.map(({ event }) => event);
+    expect(stored.slice(0, readable.length + 1)).toEqual([
+      ...readable,
+      { kind: 'agent_stderr', line: '[unreadable log entry]', ts: 0 },
+    ]);
+    const ended = stored[readable.length + 1];
+    expect(ended).toMatchObject({ kind: 'turn_ended', stopReason: 'cancelled' });
+    expect(ended?.ts).toBeGreaterThanOrEqual(resumedAt);
   }, 45_000);
 
   test('the host environment note written for a thread at its creation follows the ACP note on the first prompt only', async () => {
@@ -9463,6 +9693,24 @@ describe('AcpThreadManager steering into the running turn', () => {
     }
     if (text.includes('LAST')) say('last words;');
     if (text.includes('EXIT')) process.exit(1);
+    if (text.includes('SUMMARIZE')) {
+      process.stdout.write(
+        [
+          {
+            jsonrpc: '2.0',
+            method: 'session/update',
+            params: {
+              sessionId: 'sess-1',
+              update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'summary;' } },
+            },
+          },
+          { jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } },
+        ]
+          .map((message) => JSON.stringify(message) + '\\n')
+          .join(''),
+      );
+      return;
+    }
     finish();
   } finally {
     globalThis.active -= 1;
@@ -9475,11 +9723,11 @@ describe('AcpThreadManager steering into the running turn', () => {
         agentId === 'hand-off-agent' ? { steering: 'concurrent-prompt' } : {},
     });
 
-  test('a steer sent as a second prompt keeps the turn running across the hand-off', async () => {
+  test('a steer sent as a second prompt keeps the turn running across the hand-off, and the update sent with its answer is stored before the turn ends', async () => {
     const { manager, threadId, events, release, wire } = await handOffTurn();
     expect(manager.getInfo(threadId)?.steerMode).toBe('into-turn');
 
-    manager.steerPrompt(threadId, 'second thought');
+    manager.steerPrompt(threadId, 'second thought, then SUMMARIZE');
     await waitUntil(
       () => agentText(events).includes('handed-off;'),
       10_000,
@@ -9499,8 +9747,17 @@ describe('AcpThreadManager steering into the running turn', () => {
     release();
     await turnsEnded(events, 1);
     await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 10_000, 'ready');
+    await waitUntil(
+      () => agentText(events).includes('summary;'),
+      10_000,
+      'the update sent with the answer to be stored',
+    );
 
-    expect(userMessages(events)).toEqual(['WAIT first', 'second thought']);
+    const ended = events.findIndex((e) => e.event.kind === 'turn_ended');
+    expect(agentText(events.slice(0, ended))).toMatch(
+      /WAIT first;ran:second thought, then SUMMARIZE;handed-off;summary;$/,
+    );
+    expect(userMessages(events)).toEqual(['WAIT first', 'second thought, then SUMMARIZE']);
     expect(turnsStarted(events)).toBe(1);
     expect(stopReasons(events)).toEqual(['end_turn']);
     expect(wire()).not.toContain('session/cancel');
@@ -13064,6 +13321,209 @@ describe('agent failures reach the server log', () => {
       expect(exitLine?.obj).not.toHaveProperty('machineDetail');
       expect(JSON.stringify(exitLine)).not.toContain('ran out of memory');
       expect(JSON.stringify(exitLine)).not.toContain('fixture-exit-secret');
+    },
+    30_000,
+  );
+
+  test.skipIf(process.platform === 'win32')(
+    'an agent that exits right after answering a prompt, while the server is busy, still reports its crash',
+    async () => {
+      const contentDir = tmp();
+      const localDir = tmp();
+      const answerFile = join(localDir, 'answer-now');
+      const answeredFile = join(localDir, 'answered');
+      const agentPath = join(localDir, 'answer-then-exit-agent.mjs');
+      writeFileSync(
+        agentPath,
+        `
+const { existsSync, writeFileSync } = process.getBuiltinModule('node:fs');
+const write = (msg, done) => process.stdout.write(JSON.stringify(msg) + '\\n', done);
+let buffer = '';
+process.stdin.setEncoding('utf8');
+process.stdin.on('data', (chunk) => {
+  buffer += chunk;
+  let idx = buffer.indexOf('\\n');
+  while (idx !== -1) {
+    const line = buffer.slice(0, idx);
+    buffer = buffer.slice(idx + 1);
+    idx = buffer.indexOf('\\n');
+    if (line.trim() === '') continue;
+    const msg = JSON.parse(line);
+    if (msg.method === 'initialize') {
+      write({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1, agentCapabilities: {} } });
+    } else if (msg.method === 'session/new') {
+      write({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 's1' } });
+    } else if (msg.method === 'session/prompt') {
+      write({
+        jsonrpc: '2.0',
+        method: 'session/update',
+        params: {
+          sessionId: 's1',
+          update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Working.' } },
+        },
+      });
+      const poll = setInterval(() => {
+        if (!existsSync(${JSON.stringify(answerFile)})) return;
+        clearInterval(poll);
+        write({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }, () => {
+          writeFileSync(${JSON.stringify(answeredFile)}, String(process.pid));
+          process.exit(7);
+        });
+      }, 2);
+    } else if (msg.id !== undefined && msg.method !== undefined) {
+      write({ jsonrpc: '2.0', id: msg.id, result: {} });
+    }
+  }
+});
+`,
+      );
+      writeFileSync(
+        join(localDir, 'acp-agents.json'),
+        JSON.stringify([
+          { id: 'answer-then-exit', name: 'Answer Then Exit', command: 'node', args: [agentPath] },
+        ]),
+      );
+      const manager = makeManager(contentDir, localDir);
+      const info = await manager.createThread({
+        agent: { source: 'custom', id: 'answer-then-exit' },
+      });
+      const kinds: string[] = [];
+      const turnEndReasons: string[] = [];
+      const statuses: StatusEvent[] = [];
+      await manager.subscribe(info.threadId, 0, (frame) => {
+        const events =
+          frame.op === 'event' ? [frame.event] : frame.op === 'events' ? frame.events : [];
+        for (const event of events) {
+          kinds.push(event.kind);
+          if (event.kind === 'turn_ended') turnEndReasons.push(event.stopReason);
+        }
+        collectStatuses(statuses)(frame);
+      });
+      await waitUntil(
+        () => manager.getInfo(info.threadId)?.status === 'ready',
+        15_000,
+        'the agent to go ready',
+      );
+      manager.sendPrompt(info.threadId, 'Answer, then quit');
+      await waitUntil(
+        () => kinds.includes('session_update'),
+        15_000,
+        'the agent to receive the prompt',
+      );
+
+      writeFileSync(answerFile, 'now');
+      const busyUntil = Math.min(realNow() + 10_000, testDeadline);
+      const exitedUnreaped = (): boolean => {
+        const remainingMs = busyUntil - realNow();
+        if (remainingMs <= 0 || !existsSync(answeredFile)) return false;
+        const pid = readFileSync(answeredFile, 'utf8');
+        if (!/^\d+$/.test(pid)) return false;
+        const ps = spawnSync('ps', ['-o', 'stat=', '-p', pid], {
+          encoding: 'utf8',
+          timeout: Math.ceil(remainingMs),
+        });
+        if (ps.error !== undefined) {
+          throw new Error(`ps could not read process ${pid}: ${ps.error.message}`);
+        }
+        if (ps.status !== 0 && ps.stderr.trim() !== '') {
+          throw new Error(
+            `ps could not read process ${pid}: exit ${ps.status} ${ps.stderr.trim()}`,
+          );
+        }
+        return ps.status === 0 && ps.stdout.trimStart().startsWith('Z');
+      };
+      let unreaped = exitedUnreaped();
+      while (!unreaped && realNow() < busyUntil) {
+        sleepSyncMs(5);
+        unreaped = exitedUnreaped();
+      }
+      expect(unreaped).toBe(true);
+
+      await waitUntil(
+        () => statuses.some((event) => event.detail?.startsWith('agent exited (7)') === true),
+        15_000,
+        'the agent exit to be reported',
+      );
+      const exit = statuses.find((event) => event.detail?.startsWith('agent exited (7)') === true);
+      expect(turnEndReasons).toEqual(['end_turn']);
+      expect(exit?.status).toBe('exited');
+      expect(exit?.failure?.reason).toBe('exited');
+      expect(exit?.failure?.exit?.exitCode).toBe(7);
+    },
+    30_000,
+  );
+
+  async function crashMidTurn(exitStatement: string): Promise<{
+    exits: { code: unknown; signal: unknown }[];
+    failureReasons: (string | undefined)[];
+  }> {
+    const contentDir = tmp();
+    const localDir = tmp();
+    const dieFile = join(localDir, 'die-now');
+    const lines: { obj: Record<string, unknown>; msg: string }[] = [];
+    writeRequestingAgentEntry(
+      localDir,
+      'mid-turn-crasher',
+      `
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Working.' } });
+  const fs = await import('node:fs');
+  while (!fs.existsSync(${JSON.stringify(dieFile)})) {
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  ${exitStatement};
+`,
+    );
+    const manager = makeManager(contentDir, localDir, { log: capturingLog(lines) });
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'mid-turn-crasher' },
+    });
+    const kinds: string[] = [];
+    const statuses: StatusEvent[] = [];
+    await manager.subscribe(info.threadId, 0, (frame) => {
+      const events =
+        frame.op === 'event' ? [frame.event] : frame.op === 'events' ? frame.events : [];
+      for (const event of events) kinds.push(event.kind);
+      collectStatuses(statuses)(frame);
+    });
+    await waitUntil(
+      () => manager.getInfo(info.threadId)?.status === 'ready',
+      15_000,
+      'the agent to go ready',
+    );
+    manager.sendPrompt(info.threadId, 'Start, then crash');
+    await waitUntil(() => kinds.includes('session_update'), 15_000, 'the agent to start the turn');
+
+    writeFileSync(dieFile, 'now');
+    await waitUntil(
+      () => statuses.some((event) => event.failure?.reason === 'prompt'),
+      15_000,
+      'the failed prompt to be reported',
+    );
+    const exitLines = () => lines.filter((line) => line.obj.kind === 'process-exit');
+    await waitUntil(() => exitLines().length > 0, 5_000, 'the agent process exit to be logged');
+
+    const history: StatusEvent[] = [];
+    await manager.subscribe(info.threadId, 0, collectStatuses(history));
+    return {
+      exits: exitLines().map((line) => ({ code: line.obj.code, signal: line.obj.signal })),
+      failureReasons: history
+        .filter((event) => event.failure !== undefined)
+        .map((event) => event.failure?.reason),
+    };
+  }
+
+  test('an agent that exits with a code while a turn runs logs that exit once', async () => {
+    const { exits, failureReasons } = await crashMidTurn('process.exit(7)');
+    expect(exits).toEqual([{ code: 7, signal: null }]);
+    expect(failureReasons).toEqual(['prompt']);
+  }, 30_000);
+
+  test.skipIf(process.platform === 'win32')(
+    'an agent killed by a signal while a turn runs logs that exit once',
+    async () => {
+      const { exits, failureReasons } = await crashMidTurn("process.kill(process.pid, 'SIGKILL')");
+      expect(exits).toEqual([{ code: null, signal: 'SIGKILL' }]);
+      expect(failureReasons).toEqual(['prompt']);
     },
     30_000,
   );
