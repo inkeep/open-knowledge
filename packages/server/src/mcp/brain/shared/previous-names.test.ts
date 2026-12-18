@@ -37,6 +37,7 @@ test('brain-storage-full from a server that predates the merged name reads as st
 
 test.each([
   ['aborted', 'api-canceled'],
+  ['api-cancelled', 'api-canceled'],
   ['timeout', 'api-timeout'],
   ['api-rate-limited', 'rate-limited'],
   ['malformed-response', 'api-unreadable'],
