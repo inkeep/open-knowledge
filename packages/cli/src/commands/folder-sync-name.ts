@@ -10,6 +10,7 @@ import {
   WorkspacePageSchema,
   withOwnId,
 } from '@inkeep/openknowledge-core/public-api';
+import { isSafePathSegment } from '@inkeep/openknowledge-core/resource-ids';
 import {
   FederatedBrainError,
   namesLocalBrain,
@@ -58,13 +59,21 @@ function unreadable(selector: string): NameLookup {
   );
 }
 
+type CloudSelector = { kind: 'scoped'; scope: string; name: string } | { kind: 'id'; id: string };
+
+function cloudSelector(selector: string): CloudSelector | null {
+  if (namesLocalBrain(selector)) return null;
+  const scoped = scopedName.safeParse(selector.split('/'));
+  if (scoped.success) return { kind: 'scoped', scope: scoped.data[0], name: scoped.data[1] };
+  return isSafePathSegment(selector) ? { kind: 'id', id: selector } : null;
+}
+
 export async function lookupFolderSyncName(
   selector: string,
   options: { home: string; env: NodeJS.ProcessEnv },
 ): Promise<NameLookup> {
-  const parsed = scopedName.safeParse(selector.split('/'));
-  if (!parsed.success || namesLocalBrain(selector)) return { kind: 'missing' };
-  const [scope, name] = parsed.data;
+  const target = cloudSelector(selector);
+  if (target === null) return { kind: 'missing' };
   try {
     const access = createAppCloudBrains(options).api();
     if (!access)
@@ -77,11 +86,12 @@ export async function lookupFolderSyncName(
     const api = createPublicApiClient({
       connection: { connectionType: agentConnectionType(process.env, 'cli') },
       origin: access.origin,
-      projectWorkspace: scope,
+      ...(target.kind === 'scoped' && { projectWorkspace: target.scope }),
       token: () => credential.token,
       validation: 'except-outputs',
     });
-    const brain = await api.brains.get({ brainId: name }).then(
+    const brainId = target.kind === 'scoped' ? target.name : target.id;
+    const brain = await api.brains.get({ brainId }).then(
       (detail) => brainIdentity.parse(withOwnId(detail, 'brainId')),
       (error: unknown) => {
         const { source, kind } = classifyPublicApiError(error);
@@ -98,6 +108,7 @@ export async function lookupFolderSyncName(
       );
     const address = brain.origin === null ? null : parseCloudBrainUrl(brain.origin);
     if (!address || address.projectId !== brain.id) return unreadable(selector);
+    if (target.kind === 'id') return { kind: 'found', projectUrl: address.projectUrl };
     const workspaces = paginate(async (cursor) => {
       const page = await api.workspaces.list(cursor);
       return workspacePage.parse({
@@ -106,7 +117,7 @@ export async function lookupFolderSyncName(
       });
     }, {});
     for await (const workspace of workspaces) {
-      if (workspace.id === brain.workspaceId && workspace.alias === scope)
+      if (workspace.id === brain.workspaceId && workspace.alias === target.scope)
         return { kind: 'found', projectUrl: address.projectUrl };
     }
     return { kind: 'missing' };
