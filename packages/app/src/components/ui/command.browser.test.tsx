@@ -1,5 +1,5 @@
-import { cleanup, screen } from '@testing-library/react';
-import { useEffect, useRef, useState } from 'react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { Button } from '@/components/ui/base-button';
@@ -14,10 +14,12 @@ import { textMeasurement } from '../../../tests/foundation/theme-contrast.test-h
 import {
   Command,
   CommandDialog,
+  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
   CommandShortcut,
+  useSelectFirstItemOn,
 } from './command';
 
 type Visibility = { content: string; overlay: string };
@@ -30,7 +32,7 @@ function overlayOf(content: HTMLElement): HTMLElement {
 
 function recordVisibilityAtCapture(content: HTMLElement): { seen: Visibility | null } {
   const record: { seen: Visibility | null } = { seen: null };
-  (window as unknown as { okDesktop?: unknown }).okDesktop = {
+  vi.stubGlobal('okDesktop', {
     bugReport: {
       captureScreenshot: async () => {
         record.seen = {
@@ -40,7 +42,7 @@ function recordVisibilityAtCapture(content: HTMLElement): { seen: Visibility | n
         return null;
       },
     },
-  };
+  });
   return record;
 }
 
@@ -55,7 +57,7 @@ function renderLauncherDialog(): HTMLElement {
 
 afterEach(async () => {
   cleanup();
-  (window as unknown as { okDesktop?: unknown }).okDesktop = undefined;
+  vi.unstubAllGlobals();
   await vi.waitFor(() =>
     expect(document.documentElement.hasAttribute('data-bug-report-capturing')).toBe(false),
   );
@@ -284,4 +286,198 @@ describe('the highlighted command row', () => {
       ).toBeGreaterThanOrEqual(Math.max(...secondary));
     });
   }
+});
+
+describe('CommandDialog runtime contracts', () => {
+  withAppStylesheet();
+
+  test('exports the full Command API surface', async () => {
+    const mod = await import('./command');
+    for (const name of [
+      'Command',
+      'CommandDialog',
+      'CommandEmpty',
+      'CommandGroup',
+      'CommandInput',
+      'CommandItem',
+      'CommandList',
+      'CommandSeparator',
+      'CommandShortcut',
+    ] as const) {
+      expect(typeof mod[name]).toBe('function');
+    }
+  });
+
+  test('top-anchors the dialog content at runtime', async () => {
+    const content = renderLauncherDialog();
+    await Promise.allSettled(content.getAnimations().map((animation) => animation.finished));
+    expect(content.getBoundingClientRect().top).toBeCloseTo(innerHeight * 0.12, 0);
+    const style = getComputedStyle(content);
+    expect(style.overflow).toBe('hidden');
+    expect(style.padding).toBe('0px');
+  });
+
+  test('the dialog and command avoid a second scale transition and placement state', () => {
+    const content = renderLauncherDialog();
+    const command = content.querySelector('[data-slot="command"]');
+    if (!command) throw new Error('missing command');
+    for (const surface of [content, command]) {
+      expect(getComputedStyle(surface).transitionProperty).not.toContain('scale');
+      expect(surface.hasAttribute('data-placement')).toBe(false);
+    }
+  });
+
+  function renderTwoItemCommand(vimBindings?: boolean) {
+    renderWithI18n(
+      <Command {...(vimBindings === undefined ? {} : { vimBindings })}>
+        <CommandInput placeholder="Search" />
+        <CommandList>
+          <CommandItem value="alpha">alpha</CommandItem>
+          <CommandItem value="beta">beta</CommandItem>
+        </CommandList>
+      </Command>,
+    );
+    const input = screen.getByRole('combobox');
+    input.focus();
+    return userEvent.keyboard('{ArrowDown}');
+  }
+
+  const selectedValue = () =>
+    document.querySelector('[data-slot="command-item"][data-selected="true"]')?.textContent;
+  const selectedItemId = () =>
+    document.querySelector('[data-slot="command-item"][data-selected="true"]')?.id;
+
+  test('cmdk moves the selection on Ctrl+P when vim bindings are left at their default', async () => {
+    await renderTwoItemCommand();
+    expect(selectedValue()).toBe('beta');
+
+    await userEvent.keyboard('{Control>}p{/Control}');
+
+    expect(selectedValue()).toBe('alpha');
+  });
+
+  test('opting out of vim bindings leaves the selection untouched on Ctrl+P', async () => {
+    await renderTwoItemCommand(false);
+    expect(selectedValue()).toBe('beta');
+
+    await userEvent.keyboard('{Control>}p{/Control}');
+
+    expect(selectedValue()).toBe('beta');
+  });
+
+  function renderDeferredFilterCommand(rows: readonly string[], onRun: (row: string) => void) {
+    function DeferredFilterCommand() {
+      const [query, setQuery] = useState('');
+      const deferredQuery = useDeferredValue(query).toLowerCase();
+      return (
+        <Command shouldFilter={false}>
+          <CommandInput value={query} onValueChange={setQuery} placeholder="Search" />
+          <CommandList>
+            <CommandGroup heading="Commands">
+              {rows
+                .filter((row) => row.toLowerCase().includes(deferredQuery))
+                .map((row) => (
+                  <CommandItem key={row} value={row} onSelect={() => onRun(row)}>
+                    {row}
+                  </CommandItem>
+                ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      );
+    }
+    renderWithI18n(<DeferredFilterCommand />);
+    return screen.getByRole('combobox');
+  }
+
+  test('a query that hides the selected row and its neighbours selects the first remaining row, and Enter runs it', async () => {
+    const onRun = vi.fn();
+    const input = renderDeferredFilterCommand(
+      ['New file', 'New folder', 'Report a bug', 'Settings', 'Report history'],
+      onRun,
+    );
+    expect(selectedValue()).toBe('New file');
+
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'report' } });
+    });
+
+    expect(selectedValue()).toBe('Report a bug');
+    expect(input.getAttribute('aria-activedescendant')).toBe(selectedItemId());
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onRun).toHaveBeenCalledExactlyOnceWith('Report a bug');
+  });
+
+  test('a query that moves a better row above the surviving selection selects the new top row, and Enter runs it', async () => {
+    const onRun = vi.fn();
+    const rows = [
+      { label: 'Open graph', keywords: 'show' },
+      { label: 'Show hidden files', keywords: '' },
+    ];
+    function RankedCommand() {
+      const [query, setQuery] = useState('');
+      const deferredQuery = useDeferredValue(query).toLowerCase();
+      const ranked = rows
+        .filter((row) => `${row.label} ${row.keywords}`.toLowerCase().includes(deferredQuery))
+        .map((row) => ({ row, rank: row.label.toLowerCase().includes(deferredQuery) ? 0 : 1 }))
+        .sort((a, b) => a.rank - b.rank);
+      const listRef = useRef<HTMLDivElement>(null);
+      useSelectFirstItemOn(listRef, deferredQuery);
+      return (
+        <Command shouldFilter={false}>
+          <CommandInput value={query} onValueChange={setQuery} placeholder="Search" />
+          <CommandList ref={listRef}>
+            {ranked.map(({ row }) => (
+              <CommandItem key={row.label} value={row.label} onSelect={() => onRun(row.label)}>
+                {row.label}
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      );
+    }
+    renderWithI18n(<RankedCommand />);
+    const input = screen.getByRole('combobox');
+    expect(selectedValue()).toBe('Open graph');
+
+    await act(async () => {
+      fireEvent.change(input, { target: { value: 'show' } });
+    });
+
+    expect(selectedValue()).toBe('Show hidden files');
+    expect(input.getAttribute('aria-activedescendant')).toBe(selectedItemId());
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onRun).toHaveBeenCalledExactlyOnceWith('Show hidden files');
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(selectedValue()).toBe('Open graph');
+  });
+
+  test('removing rows around a selected row that survives leaves the selection where it was', async () => {
+    function RowList({ rows }: { rows: readonly string[] }) {
+      return (
+        <Command shouldFilter={false}>
+          <CommandInput placeholder="Search" />
+          <CommandList>
+            {rows.map((row) => (
+              <CommandItem key={row} value={row}>
+                {row}
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      );
+    }
+    const { rerender } = renderWithI18n(<RowList rows={['alpha', 'beta', 'gamma', 'delta']} />);
+    const input = screen.getByRole('combobox');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(selectedValue()).toBe('beta');
+
+    await act(async () => {
+      rerender(<RowList rows={['alpha', 'beta']} />);
+    });
+
+    expect(selectedValue()).toBe('beta');
+    expect(input.getAttribute('aria-activedescendant')).toBe(selectedItemId());
+  });
 });

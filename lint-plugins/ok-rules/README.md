@@ -215,7 +215,7 @@ The `theme` check reads the `options` object, not the whole prop list, so a `the
 
 Both halves are load-bearing. A themeless renderer falls back to pierre's `pierre-dark` and `pierre-light` themes, and the app's web, desktop and browser-test builds resolve `@pierre/theming/themes` to [`pierre-theming-themes-shim.ts`](../../packages/app/src/lib/pierre-theming-themes-shim.ts), which ships no theme. Pierre's theme resolution then rejects with `No valid theme loader registered for "pierre-dark"` and the pane renders empty, so a themeless call site shows no diff at all. And `diffStyle: 'split'` renders the two sides as separate DOM subtrees, so the change-stepper's DOM-order adjacency grouping counts roughly 2x the real groups — the displayed denominator desyncs from the anchors the stepper can actually reach.
 
-Runtime assertions cover the per-component behavior in `ActivityPanelDiffView.dom.test.tsx` (`pre[data-diff-type="single"]` for unified; the injected `:host` token block for theme). Lint is the right layer for the codebase-wide "no call site omits it" half — [PRECEDENTS.md #lint-rules-are-oxlint-plugins](../../PRECEDENTS.md#custom-lint-enforcement).
+Runtime assertions cover the per-component behavior in `ActivityPanelDiffView.browser.test.tsx` (`pre[data-diff-type="single"]` for unified; the injected `:host` token block for theme). Lint is the right layer for the codebase-wide "no call site omits it" half — [PRECEDENTS.md #lint-rules-are-oxlint-plugins](../../PRECEDENTS.md#custom-lint-enforcement).
 
 The rule does NOT catch:
 - a `@pierre/diffs` constructor called by a name other than `UnresolvedFile` or `PierreFile`: `new File(...)` under its own name, or any other alias. The rule matches the identifier as written, so the `File as PierreFile` import in [`ConflictFilePreview.tsx`](../../packages/app/src/components/ConflictFilePreview.tsx) is covered and a different alias is not
@@ -223,7 +223,7 @@ The rule does NOT catch:
 - the other `@pierre/diffs/react` renderers, `<File>`, `<FileDiff>`, `<PatchDiff>`, `<UnresolvedFile>` and `<CodeView>`: the JSX half looks at `MultiFileDiff` only. `ActivityPanelDiffView.tsx` renders `<FileDiff>`, which the runtime complement below guards instead
 - a theme reaching the renderer through a spread or a variable (`options={{ ...baseOptions }}`, `options={opts}`) — the check reads the object literal, and there is no occurrence today
 
-Runtime complement: `packages/app/src/components/ActivityPanelDiffView.dom.test.tsx` asserts the rendered result on the one surface this migration adds — `pre[data-diff-type="single"]` for unified, and the injected `:host` token block for theme.
+Runtime complement: `packages/app/src/components/ActivityPanelDiffView.browser.test.tsx` asserts the rendered result on the one surface this migration adds — `pre[data-diff-type="single"]` for unified, and the injected `:host` token block for theme.
 
 **Scope** (`RULE_SCOPES['no-themeless-pierre-diff']` in [`scope.mjs`](scope.mjs)). @pierre/diffs render contract. Every construction site passes an explicit theme and renders unified. Scoped to production .tsx under packages/app/src; the fixture is opted in so its deliberate violations are what the rule's fixture test counts.
 
