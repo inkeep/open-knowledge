@@ -1,5 +1,5 @@
 diff --git a/packages/just-bash/src/Bash.ts b/packages/just-bash/src/Bash.ts
-index 6179ec10..444cabf3 100644
+index 26f62cdc..eb008cc0 100644
 --- a/packages/just-bash/src/Bash.ts
 +++ b/packages/just-bash/src/Bash.ts
 @@ -20,6 +20,7 @@ import {
@@ -10,7 +10,7 @@ index 6179ec10..444cabf3 100644
  import {
    type CustomCommand,
    createLazyCustomCommand,
-@@ -200,6 +201,12 @@ export interface BashOptions {
+@@ -201,6 +202,12 @@ export interface BashOptions {
     * Useful for testing with mock clocks.
     */
    sleep?: (ms: number) => Promise<void>;
@@ -23,7 +23,7 @@ index 6179ec10..444cabf3 100644
    /**
     * Custom commands to register alongside built-in commands.
     * These take precedence over built-ins with the same name.
-@@ -334,6 +341,7 @@ export class Bash {
+@@ -335,6 +342,7 @@ export class Bash {
    private limits: Required<ExecutionLimits>;
    private secureFetch?: SecureFetch;
    private sleepFn?: (ms: number) => Promise<void>;
@@ -31,7 +31,7 @@ index 6179ec10..444cabf3 100644
    private traceFn?: TraceCallback;
    private logger?: BashLogger;
    private defenseInDepthConfig?: DefenseInDepthConfig | boolean;
-@@ -401,6 +409,8 @@ export class Bash {
+@@ -408,6 +416,8 @@ export class Bash {
      // Store sleep function if provided (for mock clocks in testing)
      this.sleepFn = options.sleep;
  
@@ -40,7 +40,7 @@ index 6179ec10..444cabf3 100644
      // Store trace callback if provided (for performance profiling)
      this.traceFn = options.trace;
  
-@@ -907,6 +917,7 @@ export class Bash {
+@@ -921,6 +931,7 @@ export class Bash {
              requireDefenseContext: defenseBox?.isEnabled() === true,
              jsBootstrapCode: this.jsBootstrapCode,
              invokeTool: this.invokeToolFn,
@@ -291,7 +291,7 @@ index 00000000..9d31c96a
 +  });
 +});
 diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
-index 22ea54f1..118f62d8 100644
+index 98e684f7..269e7407 100644
 --- a/packages/just-bash/src/commands/grep/grep.ts
 +++ b/packages/just-bash/src/commands/grep/grep.ts
 @@ -5,6 +5,7 @@ import {
@@ -330,7 +330,7 @@ index 22ea54f1..118f62d8 100644
    }
    const compiled: RegexResult[] = [];
    for (const pattern of patterns) {
-@@ -147,10 +156,17 @@ function compilePatterns(
+@@ -148,10 +157,17 @@ function compilePatterns(
        return { invalid: pattern };
      }
    }
@@ -350,7 +350,7 @@ index 22ea54f1..118f62d8 100644
  }
  
  /**
-@@ -497,7 +513,11 @@ export const grepCommand: RuntimeCommand = {
+@@ -499,7 +515,11 @@ export const grepCommand: RuntimeCommand = {
          exitCode: 2,
        };
      }
@@ -363,7 +363,7 @@ index 22ea54f1..118f62d8 100644
  
      // If no files and stdin is provided (including empty string), read from
      // stdin. grep runs regex over text — decode bytes to UTF-8 so multibyte
-@@ -518,6 +538,7 @@ export const grepCommand: RuntimeCommand = {
+@@ -521,6 +541,7 @@ export const grepCommand: RuntimeCommand = {
          matchBeyondMaxCount: false,
          kResetGroup,
          preFilter,
@@ -371,7 +371,7 @@ index 22ea54f1..118f62d8 100644
          maxWork: getMatcherWorkLimit(ctx),
          maxMatches: ctx.limits.maxArrayElements,
          signal: ctx.signal,
-@@ -721,6 +742,7 @@ export const grepCommand: RuntimeCommand = {
+@@ -725,6 +746,7 @@ export const grepCommand: RuntimeCommand = {
                matchBeyondMaxCount: false,
                kResetGroup,
                preFilter,
@@ -379,7 +379,7 @@ index 22ea54f1..118f62d8 100644
                maxWork: getMatcherWorkLimit(ctx),
                maxMatches: ctx.limits.maxArrayElements,
                signal: ctx.signal,
-@@ -729,6 +751,7 @@ export const grepCommand: RuntimeCommand = {
+@@ -733,6 +755,7 @@ export const grepCommand: RuntimeCommand = {
              return { file, result };
            } catch (error) {
              rethrowFatalExecutionError(error);
@@ -388,10 +388,10 @@ index 22ea54f1..118f62d8 100644
            }
          }),
 diff --git a/packages/just-bash/src/commands/rg/rg-search.ts b/packages/just-bash/src/commands/rg/rg-search.ts
-index 124bc975..232764c5 100644
+index 6646807f..12340931 100644
 --- a/packages/just-bash/src/commands/rg/rg-search.ts
 +++ b/packages/just-bash/src/commands/rg/rg-search.ts
-@@ -24,6 +24,10 @@ import {
+@@ -28,6 +28,10 @@ import {
    type RegexResult,
    searchContent,
  } from "../search-engine/index.js";
@@ -402,7 +402,7 @@ index 124bc975..232764c5 100644
  import { FileTypeRegistry } from "./file-types.js";
  import { GitignoreManager, loadGitignores } from "./gitignore.js";
  import type { RgOptions } from "./rg-options.js";
-@@ -282,6 +286,10 @@ export async function executeSearch(
+@@ -287,6 +291,10 @@ export async function executeSearch(
      for (const lease of patternSourceLeases) lease.release();
    }
  
@@ -413,15 +413,15 @@ index 124bc975..232764c5 100644
    // If no paths are given and stdin was provided, search stdin (like real rg).
    // Pipeline stages and explicit redirections can provide an empty stdin, which
    // must still suppress rg's fallback recursive search of the current directory.
-@@ -317,6 +325,7 @@ export async function executeSearch(
+@@ -322,6 +330,7 @@ export async function executeSearch(
        passthru: options.passthru,
        multiline: options.multiline,
        kResetGroup,
 +      lineMatcher,
        maxWork: ctx.limits.maxLoopIterations,
        maxMatches: ctx.limits.maxArrayElements,
-       signal: ctx.signal,
-@@ -406,6 +415,7 @@ export async function executeSearch(
+       maxOutputBytes: Math.min(
+@@ -415,6 +424,7 @@ export async function executeSearch(
      effectiveLineNumbers,
      stderr,
      kResetGroup,
@@ -429,7 +429,7 @@ index 124bc975..232764c5 100644
    );
  }
  
-@@ -1115,7 +1125,8 @@ async function searchFiles(
+@@ -1182,7 +1192,8 @@ async function searchFiles(
    showFilename: boolean,
    effectiveLineNumbers: boolean,
    collectedErrors: string,
@@ -439,14 +439,14 @@ index 124bc975..232764c5 100644
  ): Promise<ExecResult> {
    let stdout = "";
    let anyMatch = false;
-@@ -1186,6 +1197,7 @@ async function searchFiles(
+@@ -1253,6 +1264,7 @@ async function searchFiles(
              passthru: options.passthru,
              multiline: options.multiline,
              kResetGroup,
 +            lineMatcher,
              maxWork: ctx.limits.maxLoopIterations,
              maxMatches: ctx.limits.maxArrayElements,
-             signal: ctx.signal,
+             maxOutputBytes: Math.min(
 diff --git a/packages/just-bash/src/commands/rg/rg.line-matcher.test.ts b/packages/just-bash/src/commands/rg/rg.line-matcher.test.ts
 new file mode 100644
 index 00000000..b19036a0
@@ -607,7 +607,7 @@ index 00000000..b19036a0
 +});
 diff --git a/packages/just-bash/src/commands/search-engine/line-matcher.test.ts b/packages/just-bash/src/commands/search-engine/line-matcher.test.ts
 new file mode 100644
-index 00000000..a29b8a48
+index 00000000..7b1c1a8c
 --- /dev/null
 +++ b/packages/just-bash/src/commands/search-engine/line-matcher.test.ts
 @@ -0,0 +1,402 @@
@@ -977,7 +977,7 @@ index 00000000..a29b8a48
 +describe("compileLineMatcher", () => {
 +  it("offers the regex's source, the source re2js compiled and its flags", () => {
 +    const factory = recordingLineMatcherFactory(re2LineTest);
-+    const { regex } = buildRegex("(?P<word>fo+)/\\d", {
++    const { regex } = buildRegex("(?P<word>fo+)/\\u0041", {
 +      mode: "perl",
 +      ignoreCase: true,
 +      wholeWord: true,
@@ -986,8 +986,8 @@ index 00000000..a29b8a48
 +    expect(compileLineMatcher(factory, regex)).toBeDefined();
 +    expect(factory.requests).toEqual([
 +      {
-+        source: "\\b(?:(?<word>fo+)/\\d)\\b",
-+        re2Source: "\\b(?:(?P<word>fo+)\\/\\d)\\b",
++        source: "\\b(?:(?<word>fo+)/\\u0041)\\b",
++        re2Source: "\\b(?:(?<word>fo+)/\\x{0041})\\b",
 +        flags: "gi",
 +      },
 +    ]);
@@ -1119,10 +1119,10 @@ index 00000000..dbbd22d0
 +  }
 +}
 diff --git a/packages/just-bash/src/commands/search-engine/matcher.ts b/packages/just-bash/src/commands/search-engine/matcher.ts
-index 0979a9d5..3ccc96d8 100644
+index e4f9cb1f..fbb8a6e7 100644
 --- a/packages/just-bash/src/commands/search-engine/matcher.ts
 +++ b/packages/just-bash/src/commands/search-engine/matcher.ts
-@@ -8,6 +8,11 @@ import {
+@@ -10,6 +10,11 @@ import {
  } from "../../interpreter/errors.js";
  import { UserRegex } from "../../regex/index.js";
  import type { LineRegex } from "./alternation.js";
@@ -1134,7 +1134,7 @@ index 0979a9d5..3ccc96d8 100644
  import type { PreFilter } from "./regex.js";
  
  /**
-@@ -26,6 +31,16 @@ export function preFilterMatches(preFilter: PreFilter, line: string): boolean {
+@@ -28,6 +33,16 @@ export function preFilterMatches(preFilter: PreFilter, line: string): boolean {
    return false;
  }
  
@@ -1151,7 +1151,7 @@ index 0979a9d5..3ccc96d8 100644
  /**
   * Apply a replacement pattern using capture groups from a regex match
   * Supports: $& (full match), $1-$9 (numbered groups), $<name> (named groups)
-@@ -90,6 +105,7 @@ export interface SearchOptions {
+@@ -129,6 +144,7 @@ export interface SearchOptions {
     * is present. Pre-computed by buildRegex from the source pattern.
     */
    preFilter?: PreFilter | null;
@@ -1159,15 +1159,15 @@ index 0979a9d5..3ccc96d8 100644
    /** Maximum synchronous matching/formatting work units. */
    maxWork?: number;
    /** Maximum retained match objects. */
-@@ -156,6 +172,7 @@ export function searchContent(
+@@ -198,6 +214,7 @@ export function searchContent(
      multiline = false,
      kResetGroup,
      preFilter,
 +    lineMatcher,
      maxWork,
      maxMatches,
-     signal,
-@@ -226,6 +243,18 @@ export function searchContent(
+     maxOutputBytes,
+@@ -281,6 +298,18 @@ export function searchContent(
    const lastIdx =
      lineCount > 0 && lines[lineCount - 1] === "" ? lineCount - 1 : lineCount;
  
@@ -1186,7 +1186,7 @@ index 0979a9d5..3ccc96d8 100644
    // Fast path: count only mode
    if (countOnly || countMatches) {
      let matchCount = 0;
-@@ -239,10 +268,17 @@ export function searchContent(
+@@ -294,10 +323,17 @@ export function searchContent(
        if (maxCount > 0 && matchingLineCount >= maxCount) break;
        const countBeforeLine = matchCount;
        const line = lines[i];
@@ -1205,7 +1205,7 @@ index 0979a9d5..3ccc96d8 100644
          continue;
        }
        regex.lastIndex = 0;
-@@ -259,7 +295,7 @@ export function searchContent(
+@@ -314,7 +350,7 @@ export function searchContent(
          }
        } else {
          // Count lines (with matches, or without matches if inverted)
@@ -1214,7 +1214,7 @@ index 0979a9d5..3ccc96d8 100644
            matchCount++;
          }
        }
-@@ -273,6 +309,13 @@ export function searchContent(
+@@ -328,6 +364,13 @@ export function searchContent(
  
    // Fast path: no context needed (most common case)
    if (beforeContext === 0 && afterContext === 0 && !passthru) {
@@ -1228,7 +1228,7 @@ index 0979a9d5..3ccc96d8 100644
      const outputLines: string[] = [];
      let hasMatch = false;
      let matchCount = 0;
-@@ -284,18 +327,21 @@ export function searchContent(
+@@ -339,18 +382,21 @@ export function searchContent(
        if (maxCount > 0 && matchCount >= maxCount) break;
  
        const line = lines[i];
@@ -1254,7 +1254,7 @@ index 0979a9d5..3ccc96d8 100644
  
        if (matches !== invertMatch) {
          hasMatch = true;
-@@ -397,8 +443,11 @@ export function searchContent(
+@@ -483,8 +529,11 @@ export function searchContent(
      for (let i = 0; i < lastIdx; i++) {
        chargeWork();
        const line = lines[i];
@@ -1267,7 +1267,7 @@ index 0979a9d5..3ccc96d8 100644
          matches = false;
        } else {
          regex.lastIndex = 0;
-@@ -427,6 +476,15 @@ export function searchContent(
+@@ -513,6 +562,15 @@ export function searchContent(
    }
  
    // Slow path: context lines needed
@@ -1283,7 +1283,7 @@ index 0979a9d5..3ccc96d8 100644
    const outputLines: string[] = [];
    let matchCount = 0;
    let lastPrintedLine = -1;
-@@ -439,11 +497,14 @@ export function searchContent(
+@@ -525,11 +583,14 @@ export function searchContent(
      if (maxCount > 0 && matchCount >= maxCount) break;
      const line = lines[i];
      let matches: boolean;
@@ -1301,7 +1301,7 @@ index 0979a9d5..3ccc96d8 100644
      }
      if (matches !== invertMatch) {
        if (
-@@ -484,11 +545,10 @@ export function searchContent(
+@@ -570,11 +631,10 @@ export function searchContent(
        chargeWork();
        lastPrintedLine = i;
        const line = lines[i];
@@ -1332,10 +1332,10 @@ index d0208f7d..d494d0ee 100644
  export type {
    CommandContextOptions,
 diff --git a/packages/just-bash/src/interpreter/builtin-dispatch.ts b/packages/just-bash/src/interpreter/builtin-dispatch.ts
-index eb410a86..7acebf02 100644
+index d9b2f8c4..57e748fa 100644
 --- a/packages/just-bash/src/interpreter/builtin-dispatch.ts
 +++ b/packages/just-bash/src/interpreter/builtin-dispatch.ts
-@@ -97,6 +97,13 @@ export type RunCommandFn = (
+@@ -102,6 +102,13 @@ export type RunCommandFn = (
    stdinUnavailable?: boolean,
  ) => Promise<ExecResult>;
  
@@ -1349,7 +1349,7 @@ index eb410a86..7acebf02 100644
  interface RevocableCommandContext {
    context: RuntimeCommandContext;
    revoke(): void;
-@@ -985,6 +992,9 @@ export async function executeExternalCommand(
+@@ -993,6 +1000,9 @@ export async function executeExternalCommand(
      requireDefenseContext: ctx.requireDefenseContext,
      jsBootstrapCode: ctx.jsBootstrapCode,
      invokeTool: ctx.invokeTool,
@@ -1360,7 +1360,7 @@ index eb410a86..7acebf02 100644
    const originalCommand = (cmd as RuntimeCommand).internalOriginalCommand;
    let revokeOriginalCommandContext = () => {};
 diff --git a/packages/just-bash/src/interpreter/interpreter.ts b/packages/just-bash/src/interpreter/interpreter.ts
-index 4d1f940e..5959ecb6 100644
+index d9765b71..7a2b40fd 100644
 --- a/packages/just-bash/src/interpreter/interpreter.ts
 +++ b/packages/just-bash/src/interpreter/interpreter.ts
 @@ -22,6 +22,7 @@ import type {
@@ -1371,7 +1371,7 @@ index 4d1f940e..5959ecb6 100644
  import {
    decodedTextFromResult,
    latin1FromBytes,
-@@ -152,6 +153,7 @@ export interface InterpreterOptions {
+@@ -157,6 +158,7 @@ export interface InterpreterOptions {
      argsJson: string,
      abortSignal: AbortSignal,
    ) => Promise<string>;
@@ -1379,7 +1379,7 @@ index 4d1f940e..5959ecb6 100644
  }
  
  export class Interpreter {
-@@ -178,6 +180,7 @@ export class Interpreter {
+@@ -183,6 +185,7 @@ export class Interpreter {
        requireDefenseContext: options.requireDefenseContext ?? false,
        jsBootstrapCode: options.jsBootstrapCode,
        invokeTool: options.invokeTool,
@@ -1388,7 +1388,7 @@ index 4d1f940e..5959ecb6 100644
    }
  
 diff --git a/packages/just-bash/src/interpreter/types.ts b/packages/just-bash/src/interpreter/types.ts
-index 0f19557b..19be792c 100644
+index 41bb201d..a31ecd21 100644
 --- a/packages/just-bash/src/interpreter/types.ts
 +++ b/packages/just-bash/src/interpreter/types.ts
 @@ -8,6 +8,7 @@ import type {
@@ -1399,17 +1399,17 @@ index 0f19557b..19be792c 100644
  import type { ExecutionScope } from "../execution-scope.js";
  import type { IFileSystem } from "../fs/interface.js";
  import type { ExecutionLimits } from "../limits.js";
-@@ -530,4 +531,5 @@ export interface InterpreterContext {
+@@ -526,4 +527,5 @@ export interface InterpreterContext {
      argsJson: string,
      abortSignal: AbortSignal,
    ) => Promise<string>;
 +  lineMatcherFactory?: LineMatcherFactory;
  }
 diff --git a/packages/just-bash/src/regex/user-regex.ts b/packages/just-bash/src/regex/user-regex.ts
-index 653f0d90..9995192e 100644
+index 47808363..5b7b1373 100644
 --- a/packages/just-bash/src/regex/user-regex.ts
 +++ b/packages/just-bash/src/regex/user-regex.ts
-@@ -613,6 +613,10 @@ export class UserRegex implements RegexLike {
+@@ -746,6 +746,10 @@ export class UserRegex implements RegexLike {
      return this._flags;
    }
  

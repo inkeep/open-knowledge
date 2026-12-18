@@ -38,6 +38,14 @@ describe('exec reads and writes through links', () => {
     expect(await exec('cat CLAUDE.md')).toMatchObject({ exitCode: 0, stdout: 'alpha\n' });
   });
 
+  test('sed -i on a page link replaces the link and leaves the target unchanged', async () => {
+    const run = await exec("sed -i 's/alpha/beta/' CLAUDE.md && cat CLAUDE.md docs/a.md");
+
+    expect(run).toMatchObject({ exitCode: 0, stdout: 'beta\nalpha\n', stderr: '' });
+    expect(run.changes?.catalog.removedSymlinks).toEqual(['CLAUDE.md']);
+    expect(run.changes?.wrote).toEqual([{ path: 'CLAUDE.md', op: 'create', bytes: 5 }]);
+  });
+
   test('an append and a sed through a folder link change the real document', async () => {
     const run = await exec(
       "echo x >> .claude/skills/s/SKILL.md && sed -i 's/body/text/' .claude/skills/s/SKILL.md && cat .agents/skills/s/SKILL.md",

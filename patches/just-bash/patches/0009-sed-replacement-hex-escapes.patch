@@ -1,8 +1,8 @@
 diff --git a/packages/just-bash/src/commands/sed/executor.ts b/packages/just-bash/src/commands/sed/executor.ts
-index 5e16306f..5176427a 100644
+index 3568c4a5..52f237c9 100644
 --- a/packages/just-bash/src/commands/sed/executor.ts
 +++ b/packages/just-bash/src/commands/sed/executor.ts
-@@ -407,6 +407,22 @@ function globalReplace(
+@@ -422,6 +422,22 @@ function globalReplace(
    return result.finish();
  }
  
@@ -25,14 +25,14 @@ index 5e16306f..5176427a 100644
  function processReplacement(
    replacement: string,
    match: string,
-@@ -439,6 +455,14 @@ function processReplacement(
+@@ -467,6 +483,14 @@ function processReplacement(
            i += 2;
            continue;
          }
 +        if (next === "x") {
 +          const hex = decodeHexEscapes(replacement, i);
 +          if (hex) {
-+            result += hex.decoded;
++            appendPart(hex.decoded);
 +            i = hex.end;
 +            continue;
 +          }

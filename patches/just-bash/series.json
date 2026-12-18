@@ -1,7 +1,7 @@
 {
   "upstream": "https://github.com/vercel-labs/just-bash.git",
-  "base": "9ab0e0d34c1d24978cd40ae890a91ccb223cc606",
-  "baseNote": "just-bash main after the 3.6.0 release; already contains #521 chunked byte-string conversion, so OK's patches/just-bash@3.6.0.patch is not needed on this base",
+  "base": "d24d395cb311cf79f074dbe87a8bacffc9b804f9",
+  "baseNote": "just-bash@3.6.5 includes fast-xml-parser 5.12.1, public matcher reset, a 16,384-unit regex limit and fatal error propagation.",
   "patches": [
     {
       "file": "patches/0001-pipeline-streaming-foundation-pr453.patch",
@@ -23,9 +23,9 @@
     },
     {
       "file": "patches/0004-grep-independent-pattern-alternatives.patch",
-      "source": "this queue; grep compiles each -e, -f and newline-separated pattern on its own and matches the earliest, then longest, of their matches, ported from OK's just-bash@2.14.5 grep patch (PRD-9854). Upstream #551 fixes only the BRE $-before-\\| part",
+      "source": "this queue keeps anchors, group names and \\K local to individual grep patterns and selects the longest match at the earliest position. Upstream handles empty matches for -o.",
       "upstreamPr": null,
-      "dropWhen": "upstream grep keeps anchors, \\K and group names local to each of several patterns, prints the longest match at the earliest position with -o, accepts several -P patterns, and ends an -o scan after an empty match at the end of a line"
+      "dropWhen": "upstream grep independently matches patterns from -e, -f and newlines, accepts several -P patterns and selects the longest match at the earliest position"
     },
     {
       "file": "patches/0005-printf-echo-raw-escape-bytes.patch",
@@ -82,32 +82,26 @@
       "dropWhen": "upstream grep and rg report through BashOptions.trace whether a search had a literal prefilter, or OK stops reading that event"
     },
     {
-      "file": "patches/0014-refresh-xml-parser.patch",
-      "source": "this queue updates the fast-xml-parser version bundled into the Node yq command by the frozen build",
-      "upstreamPr": null,
-      "dropWhen": "the upstream build locks fast-xml-parser at 5.12.1 or later or no longer bundles it"
-    },
-    {
-      "file": "patches/0015-omit-cpython-emscripten-vendor.patch",
+      "file": "patches/0014-omit-cpython-emscripten-vendor.patch",
       "source": "this queue omits the CPython runtime from the package because OpenKnowledge disables Python in just-bash",
       "upstreamPr": null,
       "dropWhen": "upstream removes vendor/cpython-emscripten from the published package files or OK enables Python in just-bash with verified PSF-2.0 redistribution notices"
     },
     {
-      "file": "patches/0016-re2js-2-11.patch",
-      "source": "this queue pins re2js at 2.11.0 in the manifest and frozen lockfile, so a long literal pattern compiles in linear time instead of quadratic; UserRegex moves to the public Matcher.resetMatcherInput, which 2.x accepts with a string, and the [^]] spec case that 2.x now matches stops being skipped",
+      "file": "patches/0015-re2js-2-11.patch",
+      "source": "this queue locks re2js 2.11.0 for linear compilation of long literals. The upstream ^2.10.0 range already allows it.",
       "upstreamPr": null,
       "dropWhen": "the upstream build locks re2js 2.11.0 or later"
     },
     {
-      "file": "patches/0017-bound-user-regex-size.patch",
-      "source": "this queue refuses a user regular expression longer than 32768 UTF-16 code units, before and after translation, and a grep pattern list whose union would be longer before or after translation, with an ExecutionLimitError that grep, rg and its ignore files, sed, awk, find, [[ =~ ]], array pattern substitution, jq and xan no longer swallow, retry or echo; the compiled pattern cache keeps patterns up to that size within its 256 KiB source budget, so a long pattern used on every line compiles once",
+      "file": "patches/0016-bound-user-regex-size.patch",
+      "source": "this queue applies the native pattern limit to translated RE2 source and to the entire grep union before compiling individual patterns. The cache retains long patterns within a total source budget of 256 KiB.",
       "upstreamPr": null,
-      "dropWhen": "upstream bounds user regular expression size with a refusal its commands surface, and caches compiled patterns of that size"
+      "dropWhen": "upstream bounds translated patterns and grep unions before compiling members and reuses compiled patterns up to that limit within a bounded cache"
     },
     {
-      "file": "patches/0018-report-first-execution-limit.patch",
-      "source": "this queue records the first execution limit on the shared scope and returns its type from Bash.exec, including limits converted to command results or hidden by redirection. The Node and Worker builds use async context to keep concurrent calls independent. A heredoc over its limit reports string_length and an oversized pattern regex_size. Every limit whose diagnostic reports output or pipeline size reports output_size. When a later command rejects the call after a limit was recorded, Bash.exec resolves with that limit instead of rejecting.",
+      "file": "patches/0017-report-first-execution-limit.patch",
+      "source": "this queue records the first typed limit per Bash.exec in async context, including nested shells, handled errors and redirected diagnostics. It distinguishes heredoc, regex and output limits and preserves the first limit if a later filesystem operation rejects.",
       "upstreamPr": null,
       "dropWhen": "upstream returns the first typed limit across commands and nested shells independently of exit status and diagnostics, including heredoc, pattern, output and pipeline limits and a call a later command rejects"
     }

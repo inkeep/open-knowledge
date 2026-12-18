@@ -1,6 +1,6 @@
 import { isAbsolute, resolve } from 'node:path';
 /*
- * UPSTREAM(just-bash@3.6.0+9242e5af2196): before 2.14.3 the sandbox-containment gate
+ * UPSTREAM(just-bash@3.6.5+2f2f67975331): before 2.14.3 the sandbox-containment gate
  * hardcoded the POSIX separator, so every backslash-separated path below the
  * root failed containment on Windows. The vendored build in patches/just-bash
  * must stay at or above that floor.

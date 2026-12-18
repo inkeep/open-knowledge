@@ -1798,17 +1798,33 @@ describe('CrdtFileSystem refuses writes it cannot honor', () => {
     ]);
   });
 
-  test('a refusal thrown through a redirection is recorded like one a command swallows, and settles', async () => {
+  test('a failed redirection and a silent sed failure both record the refused write', async () => {
     const redirected = await run({ 'a.md': 'a\n' }, 'echo x > .openknowledge/x.md; echo after');
     const swallowed = await run(
       { 'a.md': 'a\n' },
       "sed -n 'w .openknowledge/x.md' a.md; echo after",
     );
 
-    expect(redirected.result.exitCode).not.toBe(0);
+    expect(redirected.result).toMatchObject({
+      exitCode: 0,
+      stdout: 'after\n',
+      stderr: 'bash: .openknowledge/x.md: Permission denied\n',
+    });
     expect(swallowed.result).toMatchObject({ exitCode: 0, stdout: 'after\n' });
     expect(redirected.refusals).toEqual([refusal('reserved-path', 'open', '.openknowledge/x.md')]);
     expect(swallowed.refusals).toEqual(redirected.refusals);
+  });
+
+  test('a refused redirect discards earlier writes even when the next command succeeds', async () => {
+    const result = await runBrainCommand({
+      store: memoryStore({ 'a.md': 'a\n' }),
+      command: 'echo staged >> a.md; echo x > .openknowledge/x.md; echo after',
+    });
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toBe('after\n');
+    expect(result.refusal).toEqual(refusal('reserved-path', 'open', '.openknowledge/x.md'));
+    expect(result.changes).toBeUndefined();
   });
 
   test('an ordinary filesystem error through a redirection fails the command with no refusal', async () => {

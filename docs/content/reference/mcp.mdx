@@ -153,6 +153,8 @@ Use `exec` to run shell commands inside a brain. It can't reach the network or f
 | Move a file | `mv img/logo.png brand/logo.png` |
 | Copy a folder | `cp -r notes archive` |
 
+If the file that `sed -i`, `sort -o` or a `sed` `w` or `W` command writes is a symbolic link, the new file replaces the link and the target stays unchanged. To keep the link, write to its target path instead. If only the folder is a link, they edit the real file. Redirects such as `>>` write through a link to its target.
+
 **Before a rewrite**, read the page. Pass the `version` from `enrichedPaths` in `base`, keyed by path. This lets OpenKnowledge merge later edits. If you append and then replace text, read the updated file again in the same command before replacing it.
 
 **After a write**, check `wrote` for changes and `unchanged` for attempts that had no effect. A shell error can leave earlier writes in place. A refused write cancels the whole command, even if the shell exits successfully.
@@ -419,6 +421,7 @@ For `asset-not-ready`, wait if the upload is active. Restart an incomplete uploa
 | `exec` working folder or `base` path | 4,096 characters, excluding a leading `/brain/` |
 | `base` | 10,000 entries, 256 characters per version |
 | Shell output | 512 KiB, with 8 MiB for pipes and redirects |
+| Shell regular expressions | 16,384 UTF-16 code units before and after translation. For `grep` and `rg`, the limit applies to the combined pattern, including groups and separators added to join patterns. |
 | Writes per shell command | 100 files and 24 MiB |
 | Shell time | 60 seconds per command, including up to 20 seconds of content searches |
 

@@ -60,7 +60,7 @@ index 00000000..6fb1f4d7
 +  });
 +});
 diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
-index ff85e3fe..4b253091 100644
+index be6941fc..137d993c 100644
 --- a/packages/just-bash/src/commands/grep/grep.ts
 +++ b/packages/just-bash/src/commands/grep/grep.ts
 @@ -437,6 +437,9 @@ export const grepCommand: RuntimeCommand = {
@@ -73,8 +73,8 @@ index ff85e3fe..4b253091 100644
      if (patterns.length === 0 && !invertMatch && !filesWithoutMatch) {
        return { stdout: "", stderr: "", exitCode: 1 };
      }
-@@ -521,7 +524,7 @@ export const grepCommand: RuntimeCommand = {
-         onlyMatching,
+@@ -524,7 +527,7 @@ export const grepCommand: RuntimeCommand = {
+         skipEmptyOnlyMatching: true,
          beforeContext,
          afterContext,
 -        maxCount,
@@ -82,8 +82,8 @@ index ff85e3fe..4b253091 100644
          matchBeyondMaxCount: false,
          kResetGroup,
          preFilter,
-@@ -724,7 +727,7 @@ export const grepCommand: RuntimeCommand = {
-               onlyMatching,
+@@ -728,7 +731,7 @@ export const grepCommand: RuntimeCommand = {
+               skipEmptyOnlyMatching: true,
                beforeContext,
                afterContext,
 -              maxCount,

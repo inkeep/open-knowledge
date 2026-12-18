@@ -1,5 +1,5 @@
 diff --git a/packages/just-bash/src/commands/grep/grep.multiple-patterns.test.ts b/packages/just-bash/src/commands/grep/grep.multiple-patterns.test.ts
-index 97e0fcd9..61a93b04 100644
+index 97e0fcd9..5e1d74e3 100644
 --- a/packages/just-bash/src/commands/grep/grep.multiple-patterns.test.ts
 +++ b/packages/just-bash/src/commands/grep/grep.multiple-patterns.test.ts
 @@ -52,4 +52,77 @@ describe("grep with multiple -e patterns", () => {
@@ -65,7 +65,7 @@ index 97e0fcd9..61a93b04 100644
 +
 +    const result = await env.exec("grep -o -e foo -e 'q*' /test.txt");
 +
-+    expect(result.stdout).toBe("foo\n\n");
++    expect(result.stdout).toBe("foo\n");
 +    expect(result.stderr).toBe("");
 +    expect(result.exitCode).toBe(0);
 +  });
@@ -87,7 +87,7 @@ index f9707357..49378a68 100644
 @@ -69,37 +69,33 @@ describe("grep -P with multiple patterns", () => {
      "/one.txt": "apple\n",
    };
- 
+
 -  it("refuses more than one pattern from a file", async () => {
 +  it("matches any of several patterns from a file", async () => {
      const env = new Bash({ files });
@@ -101,7 +101,7 @@ index f9707357..49378a68 100644
 +    expect(result.stderr).toBe("");
 +    expect(result.exitCode).toBe(0);
    });
- 
+
 -  it("refuses a -e pattern combined with a -f pattern", async () => {
 +  it("combines a -e pattern with a -f pattern", async () => {
      const env = new Bash({ files });
@@ -115,7 +115,7 @@ index f9707357..49378a68 100644
 +    expect(result.stderr).toBe("");
 +    expect(result.exitCode).toBe(0);
    });
- 
+
 -  it("refuses a newline-separated PATTERNS operand", async () => {
 +  it("splits a newline-separated PATTERNS operand", async () => {
      const env = new Bash({ files });
@@ -131,7 +131,7 @@ index f9707357..49378a68 100644
 +    expect(result.stderr).toBe("");
 +    expect(result.exitCode).toBe(0);
    });
- 
+
 -  it("folds duplicate patterns before counting", async () => {
 +  it("accepts duplicate patterns", async () => {
      const env = new Bash({ files: { ...files, "/dup.txt": "apple\napple\n" } });
@@ -140,14 +140,14 @@ index f9707357..49378a68 100644
 @@ -123,7 +119,7 @@ describe("grep -P with multiple patterns", () => {
      expect(result.exitCode).toBe(0);
    });
- 
+
 -  it("short-circuits an empty pattern file before the -P check", async () => {
 +  it("short-circuits an empty pattern file", async () => {
      const env = new Bash({ files: { ...files, "/empty.txt": "" } });
      const result = await env.exec("grep -P -f /empty.txt /hay.txt");
      expect(result.stdout).toBe("");
 diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
-index 4b253091..35cb52f5 100644
+index 137d993c..39729f36 100644
 --- a/packages/just-bash/src/commands/grep/grep.ts
 +++ b/packages/just-bash/src/commands/grep/grep.ts
 @@ -5,7 +5,6 @@ import {
@@ -175,12 +175,12 @@ index 4b253091..35cb52f5 100644
    searchContent,
  } from "../search-engine/index.js";
 +import type { PreFilter } from "../search-engine/regex.js";
- 
+
  /**
   * The name GNU grep prints for the `-` operand. It appears wherever a real
-@@ -109,33 +116,57 @@ function splitPatternFile(content: string): string[] {
+@@ -109,33 +116,59 @@ function splitPatternFile(content: string): string[] {
  }
- 
+
  /**
 - * OR-combine several patterns into one regex source.
 + * Compile grep's patterns into one matcher.
@@ -226,7 +226,8 @@ index 4b253091..35cb52f5 100644
 +  for (const pattern of patterns) {
 +    try {
 +      compiled.push(buildRegex(pattern, options));
-+    } catch {
++    } catch (error) {
++      rethrowFatalExecutionError(error);
 +      return { invalid: pattern };
 +    }
    }
@@ -250,14 +251,15 @@ index 4b253091..35cb52f5 100644
 +): RegexResult | null {
 +  try {
 +    return buildRegexUnion(patterns, options);
-+  } catch {
++  } catch (error) {
++    rethrowFatalExecutionError(error);
 +    return null;
    }
 -  return { pattern: patterns.map((p) => `(?:${p})`).join("|"), mode };
  }
- 
+
  const grepHelp = {
-@@ -453,61 +484,20 @@ export const grepCommand: RuntimeCommand = {
+@@ -453,63 +486,20 @@ export const grepCommand: RuntimeCommand = {
          : perlRegex
            ? "perl"
            : "basic";
@@ -281,7 +283,8 @@ index 4b253091..35cb52f5 100644
 -      for (const p of patterns) {
 -        try {
 -          buildRegex(p, { mode: regexMode });
--        } catch {
+-        } catch (error) {
+-          rethrowFatalExecutionError(error);
 -          return {
 -            stdout: "",
 -            stderr: `grep: invalid regular expression: ${p}\n`,
@@ -309,7 +312,8 @@ index 4b253091..35cb52f5 100644
 -      regex = regexResult.regex;
 -      kResetGroup = regexResult.kResetGroup;
 -      preFilter = regexResult.preFilter;
--    } catch {
+-    } catch (error) {
+-      rethrowFatalExecutionError(error);
 +    const compiled = compilePatterns(patterns, {
 +      mode: regexMode,
 +      ignoreCase,
@@ -325,7 +329,7 @@ index 4b253091..35cb52f5 100644
        };
      }
 +    const { regex, kResetGroup, preFilter } = compiled;
- 
+
      // If no files and stdin is provided (including empty string), read from
      // stdin. grep runs regex over text — decode bytes to UTF-8 so multibyte
 diff --git a/packages/just-bash/src/commands/search-engine/alternation.test.ts b/packages/just-bash/src/commands/search-engine/alternation.test.ts
@@ -537,10 +541,10 @@ index fe7c0882..fb496a99 100644
    type RegexMode,
    type RegexOptions,
 diff --git a/packages/just-bash/src/commands/search-engine/matcher.ts b/packages/just-bash/src/commands/search-engine/matcher.ts
-index e46341bd..0979a9d5 100644
+index 90ed9c48..e4f9cb1f 100644
 --- a/packages/just-bash/src/commands/search-engine/matcher.ts
 +++ b/packages/just-bash/src/commands/search-engine/matcher.ts
-@@ -6,7 +6,8 @@ import {
+@@ -8,7 +8,8 @@ import {
    ExecutionAbortedError,
    ExecutionLimitError,
  } from "../../interpreter/errors.js";
@@ -548,9 +552,9 @@ index e46341bd..0979a9d5 100644
 +import { UserRegex } from "../../regex/index.js";
 +import type { LineRegex } from "./alternation.js";
  import type { PreFilter } from "./regex.js";
- 
+
  /**
-@@ -16,7 +17,7 @@ import type { PreFilter } from "./regex.js";
+@@ -18,7 +19,7 @@ import type { PreFilter } from "./regex.js";
   * For case-insensitive filters, the line is lowercased once per call. Both the
   * needles and the line are compared in lowercase.
   */
@@ -559,7 +563,7 @@ index e46341bd..0979a9d5 100644
    const haystack = preFilter.ignoreCase ? line.toLowerCase() : line;
    const needles = preFilter.needles;
    for (let i = 0; i < needles.length; i++) {
-@@ -116,10 +117,23 @@ export interface SearchResult {
+@@ -157,10 +158,23 @@ export interface SearchResult {
   * - Only matching (-o)
   * - Context lines (-A, -B, -C)
   * - Max count (-m)
@@ -583,32 +587,32 @@ index e46341bd..0979a9d5 100644
    options: SearchOptions = {},
  ): SearchResult {
    const {
-@@ -148,7 +162,7 @@ export function searchContent(
+@@ -191,7 +205,7 @@ export function searchContent(
    } = options;
- 
+
    // Multiline mode: search entire content as one string
 -  if (multiline) {
 +  if (multiline && regex instanceof UserRegex) {
      return searchContentMultiline(content, regex, {
        invertMatch,
        showLineNumbers,
-@@ -328,7 +342,7 @@ export function searchContent(
- 
+@@ -399,7 +413,7 @@ export function searchContent(
+
            // Apply replacement if specified
            let outputLine = line;
 -          if (replace !== null) {
 +          if (replace !== null && regex instanceof UserRegex) {
              regex.lastIndex = 0;
+             let lineReplaceBytes = 0;
              // Use replacer function to skip empty matches (ripgrep behavior)
-             outputLine = regex.replace(line, (...args) => {
 diff --git a/packages/just-bash/src/commands/search-engine/regex.ts b/packages/just-bash/src/commands/search-engine/regex.ts
-index f47f77f4..60aa20a9 100644
+index 4b7fc89d..0a74ffe5 100644
 --- a/packages/just-bash/src/commands/search-engine/regex.ts
 +++ b/packages/just-bash/src/commands/search-engine/regex.ts
-@@ -168,10 +168,36 @@ export function buildRegex(
-   pattern: string,
-   options: RegexOptions,
- ): RegexResult {
+@@ -193,10 +193,36 @@ export function buildRegex(
+     );
+   }
+
 +  const { source, kResetGroup } = translatePattern(pattern, options.mode);
 +  return compileSource(source, options, kResetGroup);
 +}
@@ -637,25 +641,25 @@ index f47f77f4..60aa20a9 100644
 +): { source: string; kResetGroup?: number } {
    let regexPattern: string;
    let kResetGroup: number | undefined;
- 
+
 -  switch (options.mode) {
 +  switch (mode) {
      case "fixed":
        // Escape all regex special characters for literal match
        regexPattern = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-@@ -185,7 +211,7 @@ export function buildRegex(
+@@ -210,7 +236,7 @@ export function buildRegex(
        regexPattern = regexPattern.replace(/\(\?P<([^>]+)>/g, "(?<$1>");
- 
+
        // Handle Perl-specific features only in perl mode
 -      if (options.mode === "perl") {
 +      if (mode === "perl") {
          // Handle \Q...\E (quote metacharacters)
          regexPattern = handleQuoteMetachars(regexPattern);
- 
-@@ -209,6 +235,15 @@ export function buildRegex(
+
+@@ -234,6 +260,15 @@ export function buildRegex(
        break;
    }
- 
+
 +  return { source: regexPattern, kResetGroup };
 +}
 +

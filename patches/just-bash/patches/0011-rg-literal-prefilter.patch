@@ -1,8 +1,8 @@
 diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
-index 118f62d8..219f5e23 100644
+index 269e7407..2a04fc68 100644
 --- a/packages/just-bash/src/commands/grep/grep.ts
 +++ b/packages/just-bash/src/commands/grep/grep.ts
-@@ -705,31 +705,6 @@ export const grepCommand: RuntimeCommand = {
+@@ -708,31 +708,6 @@ export const grepCommand: RuntimeCommand = {
                content = await ctx.fs.readFile(filePath);
              }
  
@@ -35,10 +35,10 @@ index 118f62d8..219f5e23 100644
                invertMatch,
                showLineNumbers,
 diff --git a/packages/just-bash/src/commands/rg/rg-search.ts b/packages/just-bash/src/commands/rg/rg-search.ts
-index 232764c5..401044ef 100644
+index 12340931..2e2aa317 100644
 --- a/packages/just-bash/src/commands/rg/rg-search.ts
 +++ b/packages/just-bash/src/commands/rg/rg-search.ts
-@@ -28,6 +28,7 @@ import {
+@@ -32,6 +32,7 @@ import {
    compileLineMatcher,
    type LineMatcher,
  } from "../search-engine/line-matcher.js";
@@ -46,7 +46,7 @@ index 232764c5..401044ef 100644
  import { FileTypeRegistry } from "./file-types.js";
  import { GitignoreManager, loadGitignores } from "./gitignore.js";
  import type { RgOptions } from "./rg-options.js";
-@@ -183,6 +184,7 @@ export async function executeSearch(
+@@ -187,6 +188,7 @@ export async function executeSearch(
    let aggregatePatternInputBytes = 0;
    let regex: UserRegex;
    let kResetGroup: number | undefined;
@@ -54,17 +54,15 @@ index 232764c5..401044ef 100644
    try {
      // Read patterns from files (-f/--file). Patterns are regex source — decode
      // bytes to UTF-8 so unicode-class patterns work. Scan incrementally instead
-@@ -275,6 +277,9 @@ export async function executeSearch(
+@@ -279,6 +281,7 @@ export async function executeSearch(
        );
        regex = regexResult.regex;
        kResetGroup = regexResult.kResetGroup;
-+      // A multiline match can span lines, so only line-mode searches skip
-+      // lines and files that lack every required literal.
 +      preFilter = options.multiline ? undefined : regexResult.preFilter;
-     } catch {
+     } catch (error) {
+       rethrowFatalExecutionError(error);
        return {
-         stdout: "",
-@@ -325,6 +330,7 @@ export async function executeSearch(
+@@ -330,6 +333,7 @@ export async function executeSearch(
        passthru: options.passthru,
        multiline: options.multiline,
        kResetGroup,
@@ -72,7 +70,7 @@ index 232764c5..401044ef 100644
        lineMatcher,
        maxWork: ctx.limits.maxLoopIterations,
        maxMatches: ctx.limits.maxArrayElements,
-@@ -416,6 +422,7 @@ export async function executeSearch(
+@@ -425,6 +429,7 @@ export async function executeSearch(
      stderr,
      kResetGroup,
      lineMatcher,
@@ -80,7 +78,7 @@ index 232764c5..401044ef 100644
    );
  }
  
-@@ -1127,6 +1134,7 @@ async function searchFiles(
+@@ -1194,6 +1199,7 @@ async function searchFiles(
    collectedErrors: string,
    kResetGroup: number | undefined,
    lineMatcher: LineMatcher | undefined,
@@ -88,7 +86,7 @@ index 232764c5..401044ef 100644
  ): Promise<ExecResult> {
    let stdout = "";
    let anyMatch = false;
-@@ -1197,6 +1205,7 @@ async function searchFiles(
+@@ -1264,6 +1270,7 @@ async function searchFiles(
              passthru: options.passthru,
              multiline: options.multiline,
              kResetGroup,
@@ -131,10 +129,10 @@ index b19036a0..5402ff7d 100644
  
    it("prints what it prints without one when the matcher declines", async () => {
 diff --git a/packages/just-bash/src/commands/search-engine/matcher.ts b/packages/just-bash/src/commands/search-engine/matcher.ts
-index 3ccc96d8..37596ee0 100644
+index fbb8a6e7..1001e5a6 100644
 --- a/packages/just-bash/src/commands/search-engine/matcher.ts
 +++ b/packages/just-bash/src/commands/search-engine/matcher.ts
-@@ -102,7 +102,8 @@ export interface SearchOptions {
+@@ -141,7 +141,8 @@ export interface SearchOptions {
    kResetGroup?: number;
    /**
     * Optional substring fast-path: skip RE2 entirely for lines where no needle
@@ -144,7 +142,7 @@ index 3ccc96d8..37596ee0 100644
     */
    preFilter?: PreFilter | null;
    lineMatcher?: LineMatcher;
-@@ -151,6 +152,14 @@ export function searchContent(
+@@ -192,6 +193,14 @@ export function searchContent(
    content: string,
    regex: LineRegex,
    options: SearchOptions = {},
@@ -159,14 +157,15 @@ index 3ccc96d8..37596ee0 100644
  ): SearchResult {
    const {
      invertMatch = false,
-@@ -195,13 +204,26 @@ export function searchContent(
+@@ -238,7 +247,6 @@ export function searchContent(
        showByteOffset,
        replace,
        kResetGroup,
 -      preFilter,
        maxWork,
        maxMatches,
-       signal,
+       maxOutputBytes,
+@@ -246,6 +254,20 @@ export function searchContent(
      });
    }
  
@@ -187,24 +186,24 @@ index 3ccc96d8..37596ee0 100644
    let work = 0;
    const chargeWork = (amount = 1): void => {
      if (signal?.aborted) throw new ExecutionAbortedError();
-@@ -607,7 +629,6 @@ function searchContentMultiline(
+@@ -693,7 +715,6 @@ function searchContentMultiline(
      showByteOffset: boolean;
      replace: string | null;
      kResetGroup?: number;
 -    preFilter?: PreFilter | null;
      maxWork?: number;
      maxMatches?: number;
-     signal?: AbortSignal;
-@@ -628,7 +649,6 @@ function searchContentMultiline(
+     maxOutputBytes?: number;
+@@ -715,7 +736,6 @@ function searchContentMultiline(
      showByteOffset,
      replace,
      kResetGroup,
 -    preFilter,
      maxWork,
      maxMatches,
-     signal,
-@@ -646,16 +666,6 @@ function searchContentMultiline(
-     }
+     maxOutputBytes,
+@@ -748,16 +768,6 @@ function searchContentMultiline(
+     lines.push(value);
    };
  
 -  // File-level preFilter: if no needle appears anywhere in the content, no line can match.

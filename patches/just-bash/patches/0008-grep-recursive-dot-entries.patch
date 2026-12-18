@@ -31,10 +31,10 @@ index 00000000..9db40096
 +  });
 +});
 diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
-index 35cb52f5..22ea54f1 100644
+index 39729f36..98e684f7 100644
 --- a/packages/just-bash/src/commands/grep/grep.ts
 +++ b/packages/just-bash/src/commands/grep/grep.ts
-@@ -1072,7 +1072,6 @@ async function* expandRecursiveWithTypes(
+@@ -1077,7 +1077,6 @@ async function* expandRecursiveWithTypes(
        const entries = await ctx.fs.readdirWithFileTypes(fullPath);
        for (const entry of entries) {
          useTraversalOperation(budget);
@@ -42,7 +42,7 @@ index 35cb52f5..22ea54f1 100644
  
          const entryPath = path === "." ? entry.name : `${path}/${entry.name}`;
          yield* expandRecursiveWithTypes(
-@@ -1091,7 +1090,6 @@ async function* expandRecursiveWithTypes(
+@@ -1096,7 +1095,6 @@ async function* expandRecursiveWithTypes(
        const entries = await ctx.fs.readdir(fullPath);
        for (const entry of entries) {
          useTraversalOperation(budget);

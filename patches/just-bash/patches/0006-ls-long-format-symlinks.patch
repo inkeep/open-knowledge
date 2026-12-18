@@ -73,10 +73,10 @@ index b3288e47..ba9a407d 100644
 +  });
  });
 diff --git a/packages/just-bash/src/commands/ls/ls.ts b/packages/just-bash/src/commands/ls/ls.ts
-index 6e4319e9..1e7c6ba6 100644
+index d7f46dfe..bf19f612 100644
 --- a/packages/just-bash/src/commands/ls/ls.ts
 +++ b/packages/just-bash/src/commands/ls/ls.ts
-@@ -134,6 +134,28 @@ function classifySuffix(stat: FsStat): string {
+@@ -132,6 +132,31 @@ function classifySuffix(stat: FsStat): string {
    return "";
  }
  
@@ -96,7 +96,10 @@ index 6e4319e9..1e7c6ba6 100644
 +    : String(size).padStart(5);
 +  const dateStr = formatDate(linkStat.mtime ?? new Date(0));
 +  const targetStat = classifyFiles
-+    ? await ctx.fs.stat(fullPath).catch(() => undefined)
++    ? await ctx.fs.stat(fullPath).catch((error) => {
++        rethrowFatalExecutionError(error);
++        return undefined;
++      })
 +    : undefined;
 +  const suffix = targetStat ? classifySuffix(targetStat) : "";
 +  return `lrwxrwxrwx 1 user user ${sizeStr} ${dateStr} ${name} -> ${target}${suffix}\n`;
@@ -105,7 +108,7 @@ index 6e4319e9..1e7c6ba6 100644
  const lsHelp = {
    name: "ls",
    summary: "list directory contents",
-@@ -235,6 +257,19 @@ export const lsCommand: RuntimeCommand = {
+@@ -233,6 +258,19 @@ export const lsCommand: RuntimeCommand = {
          traversalBudget.visit(0);
          const fullPath = ctx.fs.resolvePath(ctx.cwd, path);
          try {
@@ -125,7 +128,7 @@ index 6e4319e9..1e7c6ba6 100644
            const stat = await ctx.fs.stat(fullPath);
            if (longFormat) {
              const mode = stat.isDirectory ? "drwxr-xr-x" : "-rw-r--r--";
-@@ -490,6 +525,16 @@ async function listPath(
+@@ -491,6 +529,16 @@ async function listPath(
          ? classifySuffix(await ctx.fs.lstat(fullPath))
          : "";
        if (longFormat) {
@@ -142,7 +145,7 @@ index 6e4319e9..1e7c6ba6 100644
          const size = stat.size ?? 0;
          const sizeStr = humanReadable
            ? formatHumanSize(size).padStart(5)
-@@ -594,6 +639,16 @@ async function listPath(
+@@ -595,6 +643,16 @@ async function listPath(
              const entryPath =
                fullPath === "/" ? `/${entry}` : `${fullPath}/${entry}`;
              try {
