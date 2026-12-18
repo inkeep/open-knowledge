@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
@@ -189,6 +190,64 @@ async function importedBrain(content: string) {
     close,
   };
 }
+
+test('a rescan stores a new oversized page as raw Markdown and keeps formatting on later edits', async () => {
+  runtime = await openLocalBrainRuntime({
+    folder,
+    projectDir: folder,
+    stateRoot: stateDir,
+    resident: async () => undefined,
+    invalidateResident: async () => undefined,
+    onError: (error) => {
+      throw error;
+    },
+  });
+  const { db, bindingId, generation } = runtime.project;
+  const header = '---\ntitle: Notes\n---\n\n';
+  const heading = '# Café\n\n';
+  const paragraph = 'x'.repeat(DOCUMENT_OPEN_BYTE_LIMIT - Buffer.byteLength(header + heading));
+  const atLimit = header + heading + paragraph;
+  const oversized = `${atLimit}!`;
+  for (const [content, expected] of [
+    [oversized, [['rawMdxFallback', `${heading}${paragraph}!`]]],
+    [
+      atLimit,
+      [
+        ['heading', 'Café'],
+        ['paragraph', paragraph],
+      ],
+    ],
+    [
+      oversized,
+      [
+        ['heading', 'Café'],
+        ['paragraph', `${paragraph}!`],
+      ],
+    ],
+  ] as const) {
+    await writeFile(join(folder, 'note.md'), content);
+    await runtime.files.reconcile();
+    const page = runtime.storage.docRegistry.lookupForLoad(storedDocumentPath('note.md'));
+    if (!page) throw new Error('Missing page after rescan');
+    const replayed = await replayFromScratch(db, page.id, page.epoch);
+    const replica = await custodyReplica(db, `${bindingId}:${generation}:1`, page.id);
+    try {
+      expectSameDocument(replayed, replica);
+      expect(replayed.getText('source').toString()).toBe(content);
+      const blocks = replayed
+        .getXmlFragment('default')
+        .toArray()
+        .map((block) => {
+          if (!(block instanceof Y.XmlElement)) throw new Error('Expected a page block');
+          return [block.nodeName, block.toArray().join('')];
+        });
+      expect(blocks).toEqual(expected);
+    } finally {
+      replayed.destroy();
+      replica.destroy();
+    }
+  }
+});
 
 test('each external file edit stores only its own change and the log replays to the accepted document', async () => {
   const lines = paragraphs('Imported');

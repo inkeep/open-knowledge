@@ -1,8 +1,13 @@
 import { createHash } from 'node:crypto';
-import type { DocumentPath } from '@inkeep/openknowledge-core';
+import {
+  type DocumentPath,
+  isDocumentOverOpenByteLimit,
+  parsedBodyOf,
+} from '@inkeep/openknowledge-core';
+import { rawSourceDoc } from '@inkeep/openknowledge-core/markdown';
 import { pathHasSecretBearingDirSegment } from '@inkeep/openknowledge-core/secret-paths';
 import { CustodyStore, type DocMapping, resolveDeleteVsEdit } from '@inkeep/openknowledge-daemon';
-import { stageFileContent } from '@inkeep/openknowledge-server';
+import { type PrecomputedParse, stageFileContent } from '@inkeep/openknowledge-server';
 import {
   type DocId,
   type DocLifetime,
@@ -284,6 +289,14 @@ function claimedSince(
   return movedPageFile === undefined ? undefined : 'moved-page-file';
 }
 
+function oversizedPageParse(rawContent: string, byteLength: number): PrecomputedParse | undefined {
+  if (!isDocumentOverOpenByteLimit(byteLength)) return undefined;
+  return {
+    rawContent,
+    parsedJson: rawSourceDoc(parsedBodyOf(rawContent), 'Page exceeds the editing limit'),
+  };
+}
+
 export async function createLocalFile(
   storage: Pick<BrainStorageBundle, 'transactCanonical' | 'docRegistry'>,
   binding: LocalNamespaceBinding,
@@ -305,7 +318,12 @@ export async function createLocalFile(
       const content = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(file.bytes);
       const update =
         docClass === 'markdown'
-          ? stageFileContent(undefined, content, undefined, embedResolverFor(embeds, file.relPath))
+          ? stageFileContent(
+              undefined,
+              content,
+              oversizedPageParse(content, file.bytes.byteLength),
+              embedResolverFor(embeds, file.relPath),
+            )
           : stageTextOnlyContent(undefined, content);
       const claim = await storage.transactCanonical((tx): LocalFileCreateClaim | undefined => {
         assertBinding(tx, binding);
