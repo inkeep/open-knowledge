@@ -3,12 +3,19 @@ import {
   type CloudBrain,
   classifyPublicApiError,
   type PublicApiClient,
+  publicApiRefusalRetryAfterMs,
+  publicApiResponseIssueFields,
 } from '@inkeep/openknowledge-core/public-api';
 import type {
   DocumentItem,
   PrincipalSuccess as Principal,
 } from '@inkeep/openknowledge-core/schemas/api';
 import { principalCreatedAtOf } from '@inkeep/openknowledge-core/schemas/api';
+import {
+  type AccessRetry,
+  NO_AUTOMATIC_RETRY,
+  RETRY_WITH_BACKOFF,
+} from '@/lib/brain-admission-state';
 import {
   accessFromCapabilities,
   type BrainAccess,
@@ -19,7 +26,8 @@ import type { CloudBrainRef } from '@/lib/data/clients/clients';
 import { documentNameParts } from '@/lib/listed-entry';
 import type { PendingBrainRecord } from '@/lib/pending-brain-record';
 import type { PrincipalIdentity } from '@/lib/principal-identity';
-import { warnPublicApiFailure } from '@/lib/public-api-failure';
+import { warnPublicApiFailure, warnUnreadablePublicApiResponse } from '@/lib/public-api-failure';
+import { recheckReleaseFloorAfterUnreadableAnswer } from '@/lib/release-floor-recheck';
 import { toIsoString } from '@/lib/time';
 import type { FileAccess } from './file-access';
 import { AccountSessionSignedOut, type SignedInAccount } from './shell-data';
@@ -45,7 +53,10 @@ export type BrainAccessClassification =
     }
   | SavedBrainAccess
   | FileAccess
-  | { readonly kind: 'none' | 'signed-out' | 'unavailable' | 'offline' };
+  | {
+      readonly kind: 'none' | 'signed-out' | 'unavailable' | 'offline';
+      readonly retry?: AccessRetry;
+    };
 
 export interface SavedBrainAccess {
   readonly kind: 'saved';
@@ -96,16 +107,51 @@ export function describeAccessFailure(error: unknown, read: AccessRead) {
   };
 }
 
+export function accessRetryOf(error: unknown): AccessRetry {
+  const after = publicApiRefusalRetryAfterMs(error, Date.now());
+  if (after !== undefined) return { kind: 'after', ms: after };
+  const { kind, status } = classifyPublicApiError(error);
+  return status === undefined && (kind === 'network' || kind === 'timeout')
+    ? RETRY_WITH_BACKOFF
+    : NO_AUTOMATIC_RETRY;
+}
+
+export function accessFailure(
+  error: unknown,
+  read: AccessRead,
+): {
+  readonly kind: 'none' | 'signed-out' | 'unavailable' | 'offline';
+  readonly retry?: AccessRetry;
+} {
+  const kind = brainAccessFailure(error, read);
+  return kind === 'unavailable' ? { kind, retry: accessRetryOf(error) } : { kind };
+}
+
+const ACCESS_READ_PROCEDURE: Readonly<Record<AccessRead, string>> = {
+  account: 'me.get',
+  project: 'workspaces.brains.get',
+  file: 'brains.documents.lookup',
+};
+
 export function brainAccessFailure(
   error: unknown,
   read: AccessRead,
 ): 'none' | 'signed-out' | 'unavailable' | 'offline' {
   if (error instanceof AccountSessionSignedOut) return 'signed-out';
-  const { source, code, status } = classifyPublicApiError(error);
+  const { source, code, status, kind } = classifyPublicApiError(error);
   if (source === 'api' && code === 'UNAUTHORIZED') return 'signed-out';
   if (status === 403 || status === 404) return 'none';
   if (status === undefined && navigator.onLine === false) return 'offline';
   warnPublicApiFailure('project-access-unavailable', error, { read });
+  if (kind === 'malformed-response') {
+    warnUnreadablePublicApiResponse(
+      'brain-access',
+      ACCESS_READ_PROCEDURE[read],
+      status ?? null,
+      publicApiResponseIssueFields(error),
+    );
+    void recheckReleaseFloorAfterUnreadableAnswer();
+  }
   return 'unavailable';
 }
 
@@ -135,7 +181,7 @@ export async function readBrainMembership(
     }
   } catch (error) {
     signal.throwIfAborted();
-    return { kind: brainAccessFailure(error, 'project') };
+    return accessFailure(error, 'project');
   }
 }
 
@@ -169,7 +215,7 @@ export async function readBrainAccess(
     return await file;
   } catch (error) {
     signal.throwIfAborted();
-    return { kind: brainAccessFailure(error, 'file') };
+    return accessFailure(error, 'file');
   }
 }
 

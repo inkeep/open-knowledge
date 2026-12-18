@@ -13,7 +13,9 @@ import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { type ReactNode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
+import { BannerToaster, unmountBannerToasts } from '@/components/header-banner-toast.test-helper';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { reportAppUpdateRequired, resetAppUpdateRequiredForTests } from '@/lib/app-update-required';
 import { clients } from '@/lib/data/clients/installed-clients';
 import { queryClient } from '@/lib/data/query-client';
 import {
@@ -536,6 +538,23 @@ describe('a brain that cannot be opened', () => {
     expect(alert.textContent).toContain('Check your connection and try again.');
     expect(page.textContent).not.toContain(HANDBOOK.name);
     expect(page.textContent).not.toContain(HANDBOOK.alias);
+  });
+
+  test('a connection failure in a build too old for the cloud says to update instead of only to check the connection', async () => {
+    installed = installSettingsApi({ workspaces: [ACME], brains: [HANDBOOK] });
+    onTestFinished(resetAppUpdateRequiredForTests);
+    onTestFinished(unmountBannerToasts);
+    renderWithI18n(<BannerToaster />);
+    reportAppUpdateRequired({
+      source: 'release-floor',
+      appVersion: '1.0.0-beta.10',
+      minAppVersion: '1.0.0-beta.11',
+    });
+    openInRouter(<BrainUnavailable reason="could-not-connect" />);
+    await screen.findByRole('heading', { name: "Couldn't open this brain" });
+    const banner = await screen.findByTestId('app-update-required-banner');
+    expect(banner.textContent).toContain('This page is out of date and can no longer sync.');
+    expect(within(banner).getByRole('button', { name: 'Reload' })).toBeTruthy();
   });
 
   test('a refused page offline offers no Try again and does not promise to load on reconnect', async () => {

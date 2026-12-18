@@ -2,13 +2,16 @@ import { COLLABORATION_CLOSE_REASON } from '@inkeep/openknowledge-core/cloud-req
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import {
   brainAdmissionAllowed,
+  brainSyncPausedForAccess,
   holdBrainAdmission,
   noteBrainAccessChecked,
+  pauseBrainAdmission,
   recheckBrainAccess,
   registerBrainAccessRecheck,
   releaseBrainAdmission,
   watchBrainCollaborationRefusals,
 } from './brain-admission';
+import { RETRY_WITH_BACKOFF } from './brain-admission-state';
 import { switchBrainScope } from './brain-scope';
 import { reportBrainAccountChanged } from './brain-session-ended';
 import { bindCollaborationIdentity } from './collaboration-identity';
@@ -21,6 +24,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   for (const stop of cleanup.splice(0).reverse()) stop();
+  noteBrainAccessChecked('/team/project', 'awaiting');
+  releaseBrainAdmission();
   switchBrainScope({ brainPath: null });
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -110,7 +115,7 @@ test('socket reopen respects freshness and a policy close bypasses it', async ()
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   const recheck = vi.fn(async () => {});
   const session = fixture(recheck);
-  noteBrainAccessChecked('/team/project', true);
+  noteBrainAccessChecked('/team/project', 'confirmed');
   session.websocket.emit('open', {});
   session.websocket.emit('open', {});
   expect(recheck).not.toHaveBeenCalled();
@@ -123,7 +128,7 @@ test('socket reopen respects freshness and a policy close bypasses it', async ()
 test('a fresh entry check quiets a passive recheck in the brain it checked, not in another', async () => {
   const recheck = vi.fn(async () => {});
   fixture(recheck);
-  noteBrainAccessChecked('/team/next', true);
+  noteBrainAccessChecked('/team/next', 'confirmed');
   switchBrainScope({ brainPath: '/team/next' });
   await recheckBrainAccess('passive');
   expect(recheck).not.toHaveBeenCalled();
@@ -192,4 +197,148 @@ test('a recheck for an authorization change still runs its own check when the ch
   expect(recheck).toHaveBeenCalledTimes(2);
   await recheckBrainAccess('authorization-changed');
   expect(recheck).toHaveBeenCalledTimes(3);
+});
+
+test('a held brain whose check keeps failing pauses sync and rechecks on its own until the check answers', async () => {
+  vi.useFakeTimers();
+  cleanup.push(() => vi.useRealTimers());
+  const recheck = vi.fn(async () => {
+    noteBrainAccessChecked('/team/project', 'failed', RETRY_WITH_BACKOFF);
+  });
+  const session = fixture(recheck);
+  holdBrainAdmission();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(recheck).toHaveBeenCalledOnce();
+  expect(brainSyncPausedForAccess()).toBe(true);
+  expect(session.websocket.shouldConnect).toBe(false);
+  await vi.advanceTimersByTimeAsync(1_999);
+  expect(recheck).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(recheck).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(recheck).toHaveBeenCalledTimes(3);
+  recheck.mockImplementation(async () => {
+    noteBrainAccessChecked('/team/project', 'confirmed');
+    releaseBrainAdmission();
+  });
+  await vi.advanceTimersByTimeAsync(8_000);
+  expect(recheck).toHaveBeenCalledTimes(4);
+  expect(brainSyncPausedForAccess()).toBe(false);
+  expect(brainAdmissionAllowed()).toBe(true);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(recheck).toHaveBeenCalledTimes(4);
+});
+
+test('a failed recheck over an admitted brain neither pauses sync nor schedules a retry', async () => {
+  vi.useFakeTimers();
+  cleanup.push(() => vi.useRealTimers());
+  const recheck = vi.fn(async () => {});
+  fixture(recheck);
+  noteBrainAccessChecked('/team/project', 'failed', RETRY_WITH_BACKOFF);
+  expect(brainSyncPausedForAccess()).toBe(false);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(recheck).not.toHaveBeenCalled();
+});
+
+test('leaving the brain stops the automatic recheck', async () => {
+  vi.useFakeTimers();
+  cleanup.push(() => vi.useRealTimers());
+  const recheck = vi.fn(async () => {
+    noteBrainAccessChecked('/team/project', 'failed', RETRY_WITH_BACKOFF);
+  });
+  fixture(recheck);
+  holdBrainAdmission();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(brainSyncPausedForAccess()).toBe(true);
+  switchBrainScope({ brainPath: '/team/other' });
+  expect(brainSyncPausedForAccess()).toBe(false);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(recheck).toHaveBeenCalledOnce();
+});
+
+test('a check that fails before entering the brain still pauses sync once the saved view holds it', async () => {
+  vi.useFakeTimers();
+  cleanup.push(() => vi.useRealTimers());
+  const recheck = vi.fn(async () => {});
+  fixture(recheck);
+  noteBrainAccessChecked('/team/project', 'failed', RETRY_WITH_BACKOFF);
+  switchBrainScope({ brainPath: '/team/project' });
+  expect(brainSyncPausedForAccess()).toBe(false);
+  pauseBrainAdmission();
+  expect(brainSyncPausedForAccess()).toBe(true);
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(recheck).toHaveBeenCalledOnce();
+});
+
+test('an automatic recheck that lands on a check still running schedules the next one once that check settles', async () => {
+  vi.useFakeTimers();
+  cleanup.push(() => vi.useRealTimers());
+  const slowRead = Promise.withResolvers<void>();
+  const recheck = vi.fn(async () => {
+    noteBrainAccessChecked('/team/project', 'failed', RETRY_WITH_BACKOFF);
+    await slowRead.promise;
+  });
+  fixture(recheck);
+  holdBrainAdmission();
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(recheck).toHaveBeenCalledOnce();
+  slowRead.resolve();
+  await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(recheck).toHaveBeenCalledTimes(2);
+  expect(brainSyncPausedForAccess()).toBe(true);
+});
+
+test('a failed recheck while the brain syncs does not make a later hold look paused before its own check', async () => {
+  vi.useFakeTimers();
+  cleanup.push(() => vi.useRealTimers());
+  const recheck = vi.fn(async () => {});
+  fixture(recheck);
+  noteBrainAccessChecked('/team/project', 'confirmed');
+  noteBrainAccessChecked('/team/project', 'failed', RETRY_WITH_BACKOFF);
+  holdBrainAdmission();
+  expect(brainSyncPausedForAccess()).toBe(false);
+});
+
+test('the automatic recheck waits exactly the delay the server asked for', async () => {
+  vi.useFakeTimers();
+  cleanup.push(() => vi.useRealTimers());
+  const recheck = vi.fn(async () => {
+    noteBrainAccessChecked('/team/project', 'failed', { kind: 'after', ms: 10_000 });
+  });
+  fixture(recheck);
+  holdBrainAdmission();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(recheck).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(9_999);
+  expect(recheck).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(recheck).toHaveBeenCalledTimes(2);
+});
+
+test('a refusal that names no retry stays paused without rechecking on its own', async () => {
+  vi.useFakeTimers();
+  cleanup.push(() => vi.useRealTimers());
+  const recheck = vi.fn(async () => {
+    noteBrainAccessChecked('/team/project', 'failed', { kind: 'none' });
+  });
+  fixture(recheck);
+  holdBrainAdmission();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(brainSyncPausedForAccess()).toBe(true);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(recheck).toHaveBeenCalledOnce();
+});
+
+test('the retry the server named before entering the brain still governs once the saved view holds it', async () => {
+  vi.useFakeTimers();
+  cleanup.push(() => vi.useRealTimers());
+  const recheck = vi.fn(async () => {});
+  fixture(recheck);
+  noteBrainAccessChecked('/team/project', 'failed', { kind: 'none' });
+  switchBrainScope({ brainPath: '/team/project' });
+  pauseBrainAdmission();
+  expect(brainSyncPausedForAccess()).toBe(true);
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(recheck).not.toHaveBeenCalled();
 });

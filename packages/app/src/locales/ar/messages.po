@@ -2121,9 +2121,6 @@ msgstr "قبول حذفهم"
 msgid "Access changes in it are still being applied, so it can't be deleted right now. Try again in a few minutes."
 msgstr "لا تزال تغييرات الوصول فيها قيد التطبيق، لذا لا يمكن حذفها الآن. أعد المحاولة بعد بضع دقائق."
 
-msgid "Access could not be checked. You can keep working."
-msgstr "تعذّر التحقق من صلاحية الوصول. يمكنك متابعة العمل."
-
 msgid "Access to {0}"
 msgstr "الوصول إلى {0}"
 
@@ -4475,6 +4472,9 @@ msgstr "تعذر التحقق ممن يمكنه فتح هذا الدماغ."
 
 msgid "Couldn't check who's already invited."
 msgstr "تعذّر التحقق ممن تمت دعوتهم بالفعل."
+
+msgid "Couldn't check your access to this brain, so new edits haven't reached the cloud. They are kept on this device."
+msgstr "تعذر التحقق من وصولك إلى هذا الدماغ، لذا لم تصل التعديلات الجديدة إلى السحابة. يُحتفظ بها على هذا الجهاز."
 
 msgid "Couldn't check your payment."
 msgstr "تعذّر التحقق من دفعتك."
@@ -14163,6 +14163,9 @@ msgstr "المزامنة متوقفة مؤقتًا. لا يمكن قراءة س�
 
 msgid "Sync keeps trying on its own and catches up when the cloud answers."
 msgstr "تواصل المزامنة المحاولة تلقائيًا وستكتمل عندما تستجيب السحابة."
+
+msgid "Sync paused"
+msgstr "توقفت المزامنة مؤقتًا"
 
 msgid "Sync paused because {path} became a link. Nothing syncs in either direction until you decide."
 msgstr "توقفت المزامنة مؤقتًا لأن {path} أصبح رابطًا. لن يُزامَن أي شيء في أي اتجاه حتى تقرر."

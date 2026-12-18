@@ -598,6 +598,7 @@ function memberCapabilitySchemas<const Role extends string>(subject: {
         description: `${subject.assignable} Empty when \`allowed\` is \`false\`.`,
       }),
     },
+    refused: { assignableRoles: [] },
     agrees: {
       check: (entry) => entry.allowed === entry.assignableRoles.length > 0,
       message: 'changeRole is allowed exactly when it has a role to assign',

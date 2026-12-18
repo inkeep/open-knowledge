@@ -24,6 +24,7 @@ import { defaultCollabWsUrl } from '@/lib/cc1';
 import { CLOUD_CREATION_SETTLES_WITHIN_MS } from '@/lib/cloud-creation-window';
 import { getCollaborationLiveness } from '@/lib/collaboration-liveness-runtime';
 import { clients } from '@/lib/data/clients/installed-clients';
+import { readEndpointReleaseFloor } from '@/lib/release-floor-recheck';
 import { setServerSkillMoves } from '@/lib/server-skill-moves';
 import '@/lib/desktop-bridge-types';
 
@@ -275,6 +276,7 @@ export function loadCloudBrainConfig(
     ...CLOUD_COLLAB_POLL_LIMITS,
   });
   const readFloor = (): void => {
+    globalThis.clearTimeout(reread);
     void readReleaseFloor(release.signal).then(
       (verdict) => {
         if (release.signal.aborted) return;
@@ -309,28 +311,6 @@ interface LoopState {
 interface LiveCloudCollabUrl {
   brainId: CloudBrainId;
   collabUrl: string;
-}
-
-async function readEndpointReleaseFloor(signal: AbortSignal): Promise<CloudReleaseFloorVerdict> {
-  const thisComputer = clients().thisComputer;
-  if (thisComputer === null) return { kind: 'supported' };
-  const release = await thisComputer.api.cloudRelease.get(undefined, { signal });
-  switch (release.kind) {
-    case 'current':
-      return { kind: 'supported' };
-    case 'outdated':
-      return {
-        kind: 'outdated',
-        reason: {
-          source: 'release-floor',
-          appVersion: release.appVersion,
-          minAppVersion: release.minAppVersion,
-        },
-      };
-    case 'unavailable':
-    case 'unknown':
-      return { kind: 'unknown' };
-  }
 }
 
 function applyServedBrainFacts(signal: AbortSignal): void {

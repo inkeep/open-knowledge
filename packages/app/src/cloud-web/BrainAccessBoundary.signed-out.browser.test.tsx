@@ -47,7 +47,6 @@ const member = {
   updatedAt: '2026-10-02T10:30:00.000Z',
   ...brainCapabilities({ kind: 'role', role: 'editor', workspaceReadOnly: false }),
 };
-const UNVERIFIED = 'Access could not be checked. You can keep working.';
 let signedIn: boolean;
 let deactivatedAt: string | null;
 let accountReads: number;
@@ -166,7 +165,6 @@ test('an access check the ended session interrupted leaves only the signed-out s
   await act(async () => checked);
   await waitFor(() => expect(screen.getByTestId('entry-answer').textContent).toBe('unavailable'));
   expect(screen.getByText('Editor')).toBeTruthy();
-  expect(screen.queryByText(UNVERIFIED)).toBeNull();
   expect(screen.getByText("You're signed out")).toBeTruthy();
 });
 

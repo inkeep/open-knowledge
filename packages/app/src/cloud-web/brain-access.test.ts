@@ -9,11 +9,18 @@ import type { PrincipalSuccess as Principal } from '@inkeep/openknowledge-core/s
 import { describe, expect, test, vi } from 'vitest';
 import { VIEW_ONLY_ACCESS } from '@/lib/brain-capabilities';
 import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
+import { subscribeUnreadablePublicApiAnswers } from '@/lib/public-api-failure';
 import {
   type BrainAccessClassification,
   brainAccessPermissions,
   readBrainAccess,
 } from './brain-access';
+
+function withRetryAfter(response: Response, seconds: string): Response {
+  const headers = new Headers(response.headers);
+  headers.set('retry-after', seconds);
+  return new Response(response.body, { status: response.status, headers });
+}
 
 const cloudBrainId = '11111111-2222-4333-8444-555555555555';
 const brainFields = {
@@ -128,11 +135,15 @@ describe('brain access classification', () => {
     ],
   ] as const)('keeps a %s 401 retryable at brain and file entry', async (_kind, answer) => {
     const membership = client(answer);
-    expect(await readBrainAccess(membership.api, input, new AbortController().signal)).toEqual({
+    expect(
+      await readBrainAccess(membership.api, input, new AbortController().signal),
+    ).toMatchObject({
       kind: 'unavailable',
     });
     const fileLookup = client(() => error(404), answer);
-    expect(await readBrainAccess(fileLookup.api, input, new AbortController().signal)).toEqual({
+    expect(
+      await readBrainAccess(fileLookup.api, input, new AbortController().signal),
+    ).toMatchObject({
       kind: 'unavailable',
     });
     expect(fileLookup.requests).toHaveLength(2);
@@ -305,7 +316,7 @@ describe('brain access classification', () => {
     'keeps status %i distinct from concealed brain denial, even with a file share',
     async (status) => {
       const { api } = client(() => error(status));
-      expect(await readBrainAccess(api, input, new AbortController().signal)).toEqual({
+      expect(await readBrainAccess(api, input, new AbortController().signal)).toMatchObject({
         kind: status === 401 ? 'signed-out' : 'unavailable',
       });
     },
@@ -317,16 +328,65 @@ describe('brain access classification', () => {
         () => error(404),
         () => error(status),
       );
-      expect(await readBrainAccess(api, input, new AbortController().signal)).toEqual({
+      expect(await readBrainAccess(api, input, new AbortController().signal)).toMatchObject({
         kind: status === 401 ? 'signed-out' : 'unavailable',
       });
     },
   );
+  test('reports a brain answer this build cannot read as unreadable, and a 503 as not', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const unreadable = vi.fn();
+    const stop = subscribeUnreadablePublicApiAnswers(unreadable);
+    try {
+      const { api: broken } = client(() => Response.json({ ...brain, createdAt: 42 }));
+      expect(await readBrainAccess(broken, input, new AbortController().signal)).toMatchObject({
+        kind: 'unavailable',
+      });
+      expect(unreadable).toHaveBeenCalledOnce();
+      const { api: busy } = client(() => error(503));
+      await readBrainAccess(busy, input, new AbortController().signal);
+      expect(unreadable).toHaveBeenCalledOnce();
+    } finally {
+      stop();
+      vi.restoreAllMocks();
+    }
+  });
+  test.each([
+    {
+      name: 'a 503 that names a delay',
+      answer: () => withRetryAfter(error(503), '7'),
+      retry: { kind: 'after', ms: 7_000 },
+    },
+    { name: 'a 503 that names none', answer: () => error(503), retry: { kind: 'none' } },
+    {
+      name: 'a gateway timeout that names none',
+      answer: () => new Response('upstream timed out', { status: 504 }),
+      retry: { kind: 'none' },
+    },
+    {
+      name: 'no answer at all',
+      answer: () => {
+        throw new TypeError('Failed to fetch');
+      },
+      retry: { kind: 'backoff' },
+    },
+  ])('carries the retry the server gave for $name', async ({ answer, retry }) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { api } = client(answer);
+      expect(await readBrainAccess(api, input, new AbortController().signal)).toEqual({
+        kind: 'unavailable',
+        retry,
+      });
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
   test('reports a network failure on the brain read even when the file is shared', async () => {
     const { api } = client(() => {
       throw new TypeError('Failed to fetch');
     });
-    expect(await readBrainAccess(api, input, new AbortController().signal)).toEqual({
+    expect(await readBrainAccess(api, input, new AbortController().signal)).toMatchObject({
       kind: 'unavailable',
     });
   });

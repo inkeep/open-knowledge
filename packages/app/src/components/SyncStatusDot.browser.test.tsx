@@ -14,6 +14,7 @@ import { ProviderPool } from '@/editor/provider-pool';
 import { offerRecoveryCopy, retireRecoveryCopy } from '@/editor/recovery-copy-offers';
 import { clearRecoveryFailure, reportRecoveryFailure } from '@/editor/recovery-failure';
 import { dynamicActivate } from '@/lib/activate-locale';
+import { registerBrainAccessRecheck } from '@/lib/brain-admission';
 import { resolveStorageNamespace } from '@/lib/brain-capabilities';
 import { getBrainScope, getBrainScopeSignal, switchBrainScope } from '@/lib/brain-scope';
 import { CollaborationLifecycle } from '@/lib/collaboration-lifecycle';
@@ -129,6 +130,7 @@ function modelIssues(
       recoveryFailed: false,
       problems,
       account: null,
+      accessPaused: false,
     },
     Date.now(),
   ).issues;
@@ -543,6 +545,36 @@ test('edits not saved offers Try again, which resends what this device holds, an
   await userEvent.click(retry);
   expect(pool.resyncUnsavedWork).toHaveBeenCalledOnce();
   pool.save('roadmap');
+});
+
+test('sync paused for an access check says so in gray and its Try again rechecks access, not the save', async () => {
+  const recheck = vi.fn(async () => {});
+  const stop = registerBrainAccessRecheck(recheck);
+  try {
+    show({ kind: 'access-paused', pages: [] });
+    expect(shownNoticeCards()).toHaveLength(0);
+    const popover = await openPopover();
+    expect(within(popover).getByText(/Couldn't check your access to this brain/)).toBeTruthy();
+    await userEvent.click(within(popover).getByRole('button', { name: 'Try again' }));
+    expect(recheck).toHaveBeenCalledOnce();
+    expect(pool.resyncUnsavedWork).not.toHaveBeenCalled();
+  } finally {
+    stop();
+  }
+});
+
+test('edits held past the stuck limit while access is unchecked raise a toast whose Try again rechecks access', async () => {
+  const recheck = vi.fn(async () => {});
+  const stop = registerBrainAccessRecheck(recheck);
+  try {
+    show({ kind: 'access-paused-unsaved', pages: ['roadmap'] });
+    const toast = await findToast('Edits not saved yet');
+    await userEvent.click(within(toast).getByRole('button', { name: 'Try again' }));
+    expect(recheck).toHaveBeenCalledOnce();
+    expect(pool.resyncUnsavedWork).not.toHaveBeenCalled();
+  } finally {
+    stop();
+  }
 });
 
 function resyncLine(spy: { mock: { calls: unknown[][] } }): Record<string, unknown> {

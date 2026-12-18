@@ -5,6 +5,7 @@ import type { ProviderPool } from '@/editor/provider-pool';
 import { recoveryCopyOffers, subscribeRecoveryCopyOffers } from '@/editor/recovery-copy-offers';
 import { useRecoveryFailure } from '@/editor/recovery-failure';
 import { useAppUpdateRequired } from '@/lib/app-update-required';
+import { brainSyncPausedForAccess, subscribeBrainAdmission } from '@/lib/brain-admission';
 import {
   getBrowserBrainEditAccess,
   getBrowserBrainPrincipal,
@@ -100,6 +101,7 @@ function sameFacts(current: SyncFacts, next: SyncFacts): boolean {
     samePages(current.keptPages, next.keptPages) &&
     current.recoveryFailed === next.recoveryFailed &&
     current.account === next.account &&
+    current.accessPaused === next.accessPaused &&
     current.pending === next.pending &&
     samePages(current.unreadable, next.unreadable) &&
     sameHeldPages(current.creating, next.creating) &&
@@ -177,12 +179,15 @@ function subscribeSharedModel(listener: () => void): () => void {
   };
 }
 
-type StuckStatus = Extract<ShownSyncStatus, { kind: 'stuck' }>;
+type StuckStatus = Extract<ShownSyncStatus, { kind: 'stuck' | 'access-paused-unsaved' }>;
 
 let stuckShownAt: number | null = null;
 
 function stuckIssue(model: SyncDotModel | null): StuckStatus | undefined {
-  return model?.issues.find((issue): issue is StuckStatus => issue.kind === 'stuck');
+  return model?.issues.find(
+    (issue): issue is StuckStatus =>
+      issue.kind === 'stuck' || issue.kind === 'access-paused-unsaved',
+  );
 }
 
 function logStuckChange(next: SyncDotModel | null): void {
@@ -409,6 +414,11 @@ export function useBrainSyncStatus(): BrainSyncStatus {
   const { problems, keptPages, account } = useSyncProblems(cloud);
   const movingToCloud = useMovingToCloud();
   const recoveryFailed = useRecoveryFailure() !== null;
+  const accessPaused = useSyncExternalStore(
+    subscribeBrainAdmission,
+    brainSyncPausedForAccess,
+    brainSyncPausedForAccess,
+  );
   const facts: SyncFacts | null =
     pending === null || unreadable === null || held === null
       ? null
@@ -426,6 +436,7 @@ export function useBrainSyncStatus(): BrainSyncStatus {
           recoveryFailed,
           problems,
           account,
+          accessPaused: cloud && accessPaused,
         };
   const model = useSyncExternalStore(subscribeSharedModel, readSharedModel, readSharedModel);
 

@@ -1,12 +1,10 @@
 import { Trans } from '@lingui/react/macro';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { HeaderBanner } from '@/components/HeaderBanner';
-import { NoticeActionControl } from '@/components/notice-card';
 import { type BrainBootstrap, presentBrainBootstrap } from '@/lib/api-config';
 import {
   brainAdmissionAllowed,
   pauseBrainAdmission,
-  recheckBrainAccess,
   releaseBrainAdmission,
 } from '@/lib/brain-admission';
 import {
@@ -17,7 +15,7 @@ import {
   useBrowserBrainId,
 } from '@/lib/brain-capabilities';
 import { enterBrain, getBrainScope, setBrainDataPath, switchBrainScope } from '@/lib/brain-scope';
-import { saveBrainWorkBeforeSwitch, useAccountSessionEnded } from '@/lib/brain-session-ended';
+import { saveBrainWorkBeforeSwitch } from '@/lib/brain-session-ended';
 import { startEarlyCollaboration } from '@/lib/cloud-startup';
 import { watchCollaborationSignOut } from '@/lib/collaboration-identity';
 import type { CloudBrainRef } from '@/lib/data/clients/clients';
@@ -200,14 +198,8 @@ function BrainEntryBoundary({ access, brainPath, children }: BoundaryProps) {
       refreshReads(queryClient, permissionReads);
     previous.current = presented;
   }, [presented]);
-  const [retryPending, setRetryPending] = useState(false);
-  const contentRef = useRef<HTMLDivElement>(null);
-  const accountSessionEnded = useAccountSessionEnded();
-  const unverified = !accountSessionEnded && access.kind === 'unavailable' && candidate !== access;
-  const [unverifiedDismissed, setUnverifiedDismissed] = useState(false);
-  if (!unverified && unverifiedDismissed) setUnverifiedDismissed(false);
   return (
-    <div ref={contentRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+    <div tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
       {notice !== null && (
         <HeaderBanner
           severity="info"
@@ -219,32 +211,6 @@ function BrainEntryBoundary({ access, brainPath, children }: BoundaryProps) {
           ) : (
             <Trans>Your brain access changed. You can view this brain.</Trans>
           )}
-        </HeaderBanner>
-      )}
-      {unverified && !unverifiedDismissed && (
-        <HeaderBanner
-          severity="info"
-          testId="access-unverified-notice"
-          onDismiss={() => setUnverifiedDismissed(true)}
-          actions={
-            <NoticeActionControl
-              variant="outline"
-              focusableWhenDisabled={false}
-              action={{
-                kind: 'retry',
-                busy: retryPending,
-                onSelect: async () => {
-                  setRetryPending(true);
-                  await recheckBrainAccess().finally(() => {
-                    setRetryPending(false);
-                    contentRef.current?.focus();
-                  });
-                },
-              }}
-            />
-          }
-        >
-          <Trans>Access could not be checked. You can keep working.</Trans>
         </HeaderBanner>
       )}
       {presented === null ? (

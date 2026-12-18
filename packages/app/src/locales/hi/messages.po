@@ -2121,9 +2121,6 @@ msgstr "उनका विलोपन स्वीकारें"
 msgid "Access changes in it are still being applied, so it can't be deleted right now. Try again in a few minutes."
 msgstr "इसमें पहुँच के बदलाव अभी लागू हो रहे हैं, इसलिए इसे अभी हटाया नहीं जा सकता। कुछ मिनट बाद फिर कोशिश करें।"
 
-msgid "Access could not be checked. You can keep working."
-msgstr "पहुँच की जाँच नहीं हो सकी। आप काम जारी रख सकते हैं।"
-
 msgid "Access to {0}"
 msgstr "{0} तक पहुँच"
 
@@ -4475,6 +4472,9 @@ msgstr "यह जाँचा नहीं जा सका कि यह ब�
 
 msgid "Couldn't check who's already invited."
 msgstr "यह जाँचा नहीं जा सका कि कौन पहले से आमंत्रित है।"
+
+msgid "Couldn't check your access to this brain, so new edits haven't reached the cloud. They are kept on this device."
+msgstr "इस ब्रेन तक आपकी पहुँच जाँची नहीं जा सकी, इसलिए नए बदलाव क्लाउड तक नहीं पहुँचे। ये इस डिवाइस पर रखे गए हैं।"
 
 msgid "Couldn't check your payment."
 msgstr "आपके भुगतान की जाँच नहीं हो सकी।"
@@ -14163,6 +14163,9 @@ msgstr "सिंक रुका हुआ है। यह ब्रेन क
 
 msgid "Sync keeps trying on its own and catches up when the cloud answers."
 msgstr "सिंक अपने आप कोशिश करता रहेगा और क्लाउड के जवाब देने पर अपडेट हो जाएगा।"
+
+msgid "Sync paused"
+msgstr "सिंक रुका हुआ है"
 
 msgid "Sync paused because {path} became a link. Nothing syncs in either direction until you decide."
 msgstr "सिंक रुक गया है क्योंकि {path} एक लिंक बन गया। आपके निर्णय तक किसी भी दिशा में कुछ सिंक नहीं होता।"

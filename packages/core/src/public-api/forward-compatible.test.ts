@@ -9,6 +9,7 @@ import {
 import { openapi } from '@orpc/openapi';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { brainCapabilities } from './capabilities.ts';
 import { publicApiContract } from './contract.ts';
 import { createContractClient } from './contract-client.ts';
 import { CAUSES, isCauseCode } from './errors/causes/index.ts';
@@ -76,6 +77,64 @@ describe('forward-compatible output schemas', () => {
     expect(await client.brains.trash.empty({ brainId: 'local' })).toStrictEqual({
       removed: 1,
       failed: 0,
+    });
+  });
+
+  describe('a capability the answer leaves out', () => {
+    const brainId = '0195ca00-0000-7000-8000-0000000000a1';
+    const { capabilities } = brainCapabilities({
+      kind: 'role',
+      role: 'editor',
+      workspaceReadOnly: false,
+    });
+    const { createDocuments: _left, ...reported } = capabilities;
+    const answer = {
+      id: brainId,
+      kind: 'cloud',
+      workspaceId: 'workspace',
+      name: 'One',
+      alias: 'one',
+      description: '',
+      audience: 'team',
+      status: 'ready',
+      origin: null,
+      url: null,
+      collabUrl: null,
+      lastOpenedAt: null,
+      createdAt: '2026-09-01T09:00:00.000Z',
+      updatedAt: '2026-10-02T10:30:00.000Z',
+      owners: [],
+    };
+    const reading = (body: unknown) =>
+      createContractClient(publicApiContract, {
+        connection: { connectionType: 'cli' },
+        validation: 'full',
+        origin: 'https://api.example',
+        fetch: async () => Response.json(body),
+      });
+
+    it('reads the brain and refuses only the missing action', async () => {
+      const brain = await reading({
+        ...answer,
+        capabilities: { ...reported, createDocumentsRenamed: { allowed: true, reasons: [] } },
+      }).workspaces.brains.get({ workspaceId: 'workspace', brainId });
+      expect(brain.capabilities.createDocuments).toEqual({
+        allowed: false,
+        reasons: ['not_reported'],
+      });
+      expect(brain.capabilities.edit).toEqual(capabilities.edit);
+    });
+
+    it('still rejects a reported action that contradicts itself', async () => {
+      await expect(
+        reading({
+          ...answer,
+          capabilities: {
+            ...capabilities,
+            edit: { allowed: true, reasons: ['insufficient_role'] },
+          },
+        }).workspaces.brains.get({ workspaceId: 'workspace', brainId }),
+      ).rejects.toThrow();
     });
   });
 

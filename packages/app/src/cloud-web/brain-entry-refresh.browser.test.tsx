@@ -365,14 +365,13 @@ test.each([401, 503])(
     await screen.findByText('Editor');
     status = refusalStatus;
     await act(() => recheckBrainAccess());
-    await screen.findByText('Access could not be checked. You can keep working.');
+    await settleBannerToasts();
     expect(screen.getByText('Editor')).toBeTruthy();
     expect(brainAdmissionAllowed()).toBe(true);
     status = 200;
     await act(() => recheckBrainAccess());
     await screen.findByText('Editor');
     expect(brainAdmissionAllowed()).toBe(true);
-    expect(screen.queryByText('Access could not be checked. You can keep working.')).toBeNull();
   },
 );
 test('reclassification releases an admission hold even if permissions are unchanged', async () => {
@@ -563,7 +562,7 @@ test('a failed recheck does not delay a passive return or reconnection', async (
   await screen.findByText('Editor');
   status = 503;
   await act(() => recheckBrainAccess());
-  await screen.findByText('Access could not be checked. You can keep working.');
+  await settleBannerToasts();
   status = 200;
   canEdit = false;
   act(() => window.dispatchEvent(new Event('focus')));
@@ -580,7 +579,7 @@ test('a kept file view keeps file-only shell chrome during a failed recheck', as
   await screen.findByText('File chrome');
   status = 503;
   await act(() => recheckBrainAccess());
-  await screen.findByText('Access could not be checked. You can keep working.');
+  await settleBannerToasts();
   expect(screen.getByText('File chrome')).toBeTruthy();
   expect(screen.queryByText('Project chrome')).toBeNull();
 });
@@ -618,5 +617,4 @@ test('router switches with mixed roles are fresh entry and an unavailable destin
   expect(await screen.findByText('unavailable')).toBeTruthy();
   await settleBannerToasts();
   expect(screen.queryByText('Editor')).toBeNull();
-  expect(screen.queryByText('Access could not be checked. You can keep working.')).toBeNull();
 });

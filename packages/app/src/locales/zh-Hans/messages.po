@@ -2121,9 +2121,6 @@ msgstr "接受对方的删除"
 msgid "Access changes in it are still being applied, so it can't be deleted right now. Try again in a few minutes."
 msgstr "其中的访问权限变更仍在应用中，因此暂时无法删除。请几分钟后重试。"
 
-msgid "Access could not be checked. You can keep working."
-msgstr "无法检查访问权限。你可以继续工作。"
-
 msgid "Access to {0}"
 msgstr "{0} 的访问权限"
 
@@ -4475,6 +4472,9 @@ msgstr "无法检查谁可以打开此大脑。"
 
 msgid "Couldn't check who's already invited."
 msgstr "无法检查谁已被邀请。"
+
+msgid "Couldn't check your access to this brain, so new edits haven't reached the cloud. They are kept on this device."
+msgstr "无法检查你对此大脑的访问权限，因此新的编辑尚未到达云端。它们保留在此设备上。"
 
 msgid "Couldn't check your payment."
 msgstr "无法核实你的付款。"
@@ -14163,6 +14163,9 @@ msgstr "同步已暂停。无法读取此大脑同步来源分支的记录。"
 
 msgid "Sync keeps trying on its own and catches up when the cloud answers."
 msgstr "同步会自动持续重试，并在云端响应后完成同步。"
+
+msgid "Sync paused"
+msgstr "同步已暂停"
 
 msgid "Sync paused because {path} became a link. Nothing syncs in either direction until you decide."
 msgstr "由于 {path} 变成了链接，同步已暂停。在你做出决定之前，双向都不会同步任何内容。"

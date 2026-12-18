@@ -1,7 +1,12 @@
 import {
+  type AccessCheckOutcome,
+  type AccessRetry,
+  automaticRecheckDelayMs,
   type BrainAdmissionEvent,
   INITIAL_BRAIN_ADMISSION,
+  NO_AUTOMATIC_RETRY,
   passiveRecheckIsQuiet,
+  pausedForAccess,
   transitionBrainAdmission,
 } from './brain-admission-state';
 import { getBrowserBrainPrincipal } from './brain-capabilities';
@@ -28,12 +33,48 @@ let admission = INITIAL_BRAIN_ADMISSION;
 let recheck: (() => Promise<void>) | null = null;
 let checking: Promise<void> | null = null;
 let following: Promise<void> | null = null;
+let automaticRecheck: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
+
+function pausedHere(): boolean {
+  return pausedForAccess(admission, getBrainScope().brainPath);
+}
+
+function armAutomaticRecheck(): void {
+  if (automaticRecheck !== null) clearTimeout(automaticRecheck);
+  automaticRecheck = null;
+  const delay = automaticRecheckDelayMs(admission.failedRetry, admission.failedChecks);
+  if (delay === null) return;
+  automaticRecheck = setTimeout(() => {
+    automaticRecheck = null;
+    void recheckBrainAccess().finally(() => {
+      if (
+        automaticRecheck === null &&
+        pausedHere() &&
+        recheck !== null &&
+        brainSessionCollaborationAllowed()
+      )
+        armAutomaticRecheck();
+    });
+  }, delay);
+}
+
+function scheduleAutomaticRecheck(previousFailures: number): void {
+  if (!pausedHere()) {
+    if (automaticRecheck !== null) clearTimeout(automaticRecheck);
+    automaticRecheck = null;
+    return;
+  }
+  if (automaticRecheck !== null && admission.failedChecks === previousFailures) return;
+  armAutomaticRecheck();
+}
 
 function admit(event: BrainAdmissionEvent, notify: 'always' | 'on-change'): void {
   const next = transitionBrainAdmission(admission, event);
   if (notify === 'on-change' && next === admission) return;
+  const previousFailures = admission.failedChecks;
   admission = next;
+  scheduleAutomaticRecheck(previousFailures);
   for (const listener of listeners) listener();
 }
 
@@ -44,6 +85,10 @@ export function subscribeBrainAdmission(listener: () => void): () => void {
 
 export function brainAdmissionAllowed(): boolean {
   return admission.collaboration === 'admitted';
+}
+
+export function brainSyncPausedForAccess(): boolean {
+  return pausedHere();
 }
 
 export function releaseBrainAdmission(): void {
@@ -57,13 +102,13 @@ export function registerBrainAccessRecheck(next: () => Promise<void>): () => voi
   };
 }
 
-export function noteBrainAccessChecked(brainPath: string, definitive: boolean): void {
-  admission = transitionBrainAdmission(admission, {
-    kind: 'entry-checked',
-    brainPath,
-    definitive,
-  });
-  if (definitive) freshness.confirm(stampFetch());
+export function noteBrainAccessChecked(
+  brainPath: string,
+  outcome: AccessCheckOutcome,
+  retry: AccessRetry = NO_AUTOMATIC_RETRY,
+): void {
+  admit({ kind: 'entry-checked', brainPath, outcome, retry }, 'on-change');
+  if (outcome === 'confirmed') freshness.confirm(stampFetch());
   else freshness.invalidate();
 }
 
