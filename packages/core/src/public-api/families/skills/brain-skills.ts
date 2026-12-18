@@ -84,7 +84,7 @@ const WRITE_RULE = 'Changes the copy `brains_skills_get` shows, unless `folderId
 
 export const skillCopyField = FolderIdSchema.optional().meta({
   description:
-    'Folder ID of the copy to use. Look up its path without `/SKILL.md` with `brains_folders_lookup`. Omit it for the listed copy. A folder without this skill answers `404`.',
+    'Folder ID of the copy to use, such as the `folderId` of one of the skill’s `forks`. Omit it for the listed copy. A folder without this skill answers `404`.',
 });
 
 const SkillFrontmatterInputSchema = z
@@ -124,6 +124,11 @@ const BrainSkillForkSchema = z
     path: z.string().min(1).meta({ description: "Brain-relative path of that copy's SKILL.md." }),
     description: z.string().nullable().meta({
       description: 'The copy’s `description` from frontmatter, or `null` if absent.',
+    }),
+    folderId: FolderIdSchema.nullable().optional().meta({
+      'x-openknowledge-omitted-when': 'not_supported',
+      description:
+        'Folder ID of that copy, to pass as `folderId` to read or change it, or `null` when the server keeps no folder IDs or the copy moved during the read. Omitted for Global skills, which pick a copy by `host`.',
     }),
   })
   .meta({
@@ -542,7 +547,7 @@ export const deleteSkill = procedure(
     operationId: 'brains_skills_delete',
     summary: 'Delete a skill',
     description:
-      'Moves one copy of the skill to the trash and removes links to it. A skill with more than one copy answers `409` `SKILL_FORKED` unless `folderId` names one: pass the folder of its `path`, without `/SKILL.md`, to `brains_folders_lookup`. Other copies stay and appear in `warnings`. If that folder is gone or holds no copy, nothing is deleted and the answer is `existed: false`, or `412` with `If-Match`.',
+      'Moves one copy of the skill to the trash and removes links to it. A skill with more than one copy answers `409` `SKILL_FORKED` unless `folderId` names one: the `folderId` of one of its `forks`, or of any copy in that `409`’s `data.copies`. Other copies stay and appear in `warnings`. If that folder is gone or holds no copy, nothing is deleted and the answer is `existed: false`, or `412` with `If-Match`.',
   },
   {
     credentials: 'api-client',
@@ -570,7 +575,7 @@ export const deleteSkill = procedure(
       query: z.strictObject({
         folderId: FolderIdSchema.optional().meta({
           description:
-            'ID of the folder of the copy to delete, as `brains_folders_lookup` returns it. Needed when the skill has more than one copy.',
+            'ID of the folder of the copy to delete: the `folderId` of one of the skill’s `forks`, or of any copy in a `409`’s `data.copies`. Needed when the skill has more than one copy.',
         }),
       }),
       body: z.undefined().optional(),
@@ -653,7 +658,7 @@ export const duplicateSkill = procedure(
       }),
       folderId: FolderIdSchema.optional().meta({
         description:
-          'ID of the folder of the copy to duplicate, as `brains_folders_lookup` returns it. Without it, the copy `brains_skills_get` shows is duplicated.',
+          'ID of the folder of the copy to duplicate: the `folderId` of one of the skill’s `forks`, or the ID `brains_folders_lookup` returns. Without it, the copy `brains_skills_get` shows is duplicated.',
       }),
       idempotencyKey: fileChangeIdempotencyKey,
     }),

@@ -43615,6 +43615,17 @@
                               }
                             ]
                           },
+                          "folderId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "x-openknowledge-omitted-when": "not_supported"
+                          },
                           "host": {
                             "minLength": 1,
                             "type": "string"
@@ -43878,6 +43889,17 @@
                         }
                       ]
                     },
+                    "folderId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-openknowledge-omitted-when": "not_supported"
+                    },
                     "host": {
                       "minLength": 1,
                       "type": "string"
@@ -44267,6 +44289,17 @@
                         }
                       ]
                     },
+                    "folderId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-openknowledge-omitted-when": "not_supported"
+                    },
                     "host": {
                       "minLength": 1,
                       "type": "string"
@@ -44655,6 +44688,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "folderId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "x-openknowledge-omitted-when": "not_supported"
                     },
                     "host": {
                       "minLength": 1,
