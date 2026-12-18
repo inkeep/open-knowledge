@@ -1697,9 +1697,6 @@ importers:
       hono:
         specifier: ~4.13.18
         version: 4.13.20
-      ignore:
-        specifier: ^5.3.2
-        version: 5.3.2
       jsonc-parser:
         specifier: ^3.3.1
         version: 3.3.1

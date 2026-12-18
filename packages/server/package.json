@@ -422,7 +422,6 @@
     "file-type": "^22.0.1",
     "happy-dom": "^21.0.4",
     "hono": "^4.13.18",
-    "ignore": "^5.3.2",
     "jsonc-parser": "^3.3.1",
     "just-bash": "file:../../patches/just-bash/just-bash-9242e5af2196.tgz",
     "mermaid": "^11.14.0",

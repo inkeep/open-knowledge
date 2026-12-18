@@ -21,8 +21,7 @@ import {
   type ReadableSpan,
   SimpleSpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import ignore from 'ignore';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { configureTestGitRepository } from '../../../test-support/configure-git-fixture.test-helper.ts';
 import {
   AmbiguousIgnoreDirectoryError,
@@ -43,12 +42,22 @@ import {
   VCS_AND_DEPENDENCY_DIRS,
 } from './content-filter.ts';
 import { gitExecutable } from './git-preflight.ts';
+import * as gitignore from './gitignore-matcher.ts';
 import { getLogger, installTestLoggers, loggerFactory } from './logger.ts';
 import { getMetrics } from './metrics.ts';
 
 vi.mock('node:fs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:fs')>()),
 }));
+
+function failNextIgnoreAdd(message: string) {
+  const matcher = gitignore.createGitignoreMatcher();
+  matcher.add = () => {
+    throw new Error(message);
+  };
+  const factory = vi.spyOn(gitignore, 'createGitignoreMatcher').mockReturnValueOnce(matcher);
+  onTestFinished(() => factory.mockRestore());
+}
 
 describe('ContentFilter', () => {
   let brainDir: string;
@@ -68,6 +77,41 @@ describe('ContentFilter', () => {
     await rm(brainDir, { recursive: true, force: true });
     await rm(xdgDir, { recursive: true, force: true });
   });
+
+  test.each([
+    ['*a*a*a*a*a*a*b', 'aaaaaab/note.md', `${'a'.repeat(96)}.md`],
+    ['*a*a*a*a*a*a*c*b', 'aaaaaacb/note.md', `${'a'.repeat(110)}b/note.md`],
+    ['a/**/**/**/**/**/**/b', 'a/b/note.md', `a/${'x/'.repeat(38)}note.md`],
+    [`${'**/a/'.repeat(10)}**/b`, `${'a/'.repeat(10)}b/note.md`, `${'a/'.repeat(50)}note.md`],
+  ])('live ignore rules finish matching %s on a near miss', (pattern, match, miss) => {
+    writeFileSync(join(brainDir, '.gitignore'), pattern);
+    const filter = createLiveIgnoreFilter();
+
+    expect(filter.isExcluded(match, { regularFile: true })).toBe(true);
+    expect(filter.isExcluded(miss, { regularFile: true })).toBe(false);
+  });
+
+  test('live ignore rules finish compiling a bracket full of unfinished class names', () => {
+    writeFileSync(join(brainDir, '.gitignore'), `[${'[:'.repeat(2_000_000)}x].md`);
+    const filter = createLiveIgnoreFilter();
+
+    expect(filter.isExcluded('x.md', { regularFile: true })).toBe(true);
+    expect(filter.isExcluded('y.md', { regularFile: true })).toBe(false);
+  });
+
+  function createLiveIgnoreFilter() {
+    return createContentFilter({
+      projectDir: brainDir,
+      contentDir: brainDir,
+      liveIgnoreFiles: true,
+      skipUnreadableIgnoreFiles: true,
+      normalizeIgnorePaths: true,
+      includeIgnoreRules: true,
+      includeGitExcludes: false,
+      includeAssets: false,
+      textOnlyDocuments: true,
+    });
+  }
 
   test.each([
     ['sync', createContentFilter],
@@ -2504,22 +2548,15 @@ describe('ContentFilter', () => {
         },
       });
 
-      const sampleProto = Object.getPrototypeOf(ignore());
-      const addSpy = vi.spyOn(sampleProto, 'add').mockImplementationOnce(() => {
-        throw new Error('forced ignore.add failure');
-      });
+      failNextIgnoreAdd('forced ignore.add failure');
 
-      try {
-        const result = await filter.rebuildIgnorePatterns();
-        expect(result.ok).toBe(false);
-        if (result.ok) throw new Error('unreachable');
-        expect(result.error.message).toContain('forced ignore.add failure');
-        expect(calls).toBe(0);
-        expect(filter.isExcluded('drafts/foo.md')).toBe(true);
-        expect(filter.isExcluded('docs/guide.md')).toBe(false);
-      } finally {
-        addSpy.mockRestore();
-      }
+      const result = await filter.rebuildIgnorePatterns();
+      expect(result.ok).toBe(false);
+      if (result.ok) throw new Error('unreachable');
+      expect(result.error.message).toContain('forced ignore.add failure');
+      expect(calls).toBe(0);
+      expect(filter.isExcluded('drafts/foo.md')).toBe(true);
+      expect(filter.isExcluded('docs/guide.md')).toBe(false);
     });
 
     test('rolls back state on error (ig + watcherGlobs + dirCount)', async () => {
@@ -2532,25 +2569,18 @@ describe('ContentFilter', () => {
       expect(filter.isExcluded('docs/screenshot.png')).toBe(false);
       expect(filter.getWatcherIgnoreGlobs()).toContain('dist/');
 
-      const sampleProto = Object.getPrototypeOf(ignore());
-      const addSpy = vi.spyOn(sampleProto, 'add').mockImplementationOnce(() => {
-        throw new Error('boom');
-      });
+      failNextIgnoreAdd('boom');
 
       writeFileSync(join(brainDir, '.gitignore'), 'archive/\nnode_modules/\n');
 
-      try {
-        const result = await filter.rebuildIgnorePatterns();
-        expect(result.ok).toBe(false);
+      const result = await filter.rebuildIgnorePatterns();
+      expect(result.ok).toBe(false);
 
-        expect(filter.isExcluded('drafts/x.md')).toBe(true);
-        expect(filter.isExcluded('archive/x.md')).toBe(false);
-        expect(filter.getWatcherIgnoreGlobs()).toContain('dist/');
-        expect(filter.getWatcherIgnoreGlobs()).not.toContain('node_modules/');
-        expect(filter.isExcluded('docs/screenshot.png')).toBe(false);
-      } finally {
-        addSpy.mockRestore();
-      }
+      expect(filter.isExcluded('drafts/x.md')).toBe(true);
+      expect(filter.isExcluded('archive/x.md')).toBe(false);
+      expect(filter.getWatcherIgnoreGlobs()).toContain('dist/');
+      expect(filter.getWatcherIgnoreGlobs()).not.toContain('node_modules/');
+      expect(filter.isExcluded('docs/screenshot.png')).toBe(false);
     });
 
     test('callback throws are logged but do not roll back the rebuild', async () => {
@@ -2624,17 +2654,10 @@ describe('ContentFilter', () => {
     test('failed rebuild still emits the span, with ERROR status', async () => {
       const filter = createContentFilter({ projectDir: brainDir, contentDir: brainDir });
 
-      const sampleProto = Object.getPrototypeOf(ignore());
-      const addSpy = vi.spyOn(sampleProto, 'add').mockImplementationOnce(() => {
-        throw new Error('boom');
-      });
+      failNextIgnoreAdd('boom');
 
-      try {
-        const result = await filter.rebuildIgnorePatterns();
-        expect(result.ok).toBe(false);
-      } finally {
-        addSpy.mockRestore();
-      }
+      const result = await filter.rebuildIgnorePatterns();
+      expect(result.ok).toBe(false);
 
       const spans = exporter
         .getFinishedSpans()

@@ -1098,12 +1098,12 @@ describe('a file handed to the app inside a brain folder', () => {
     },
   );
 
-  test("in a brain on this computer whose ignore rules cannot be evaluated, a file lands on that brain at the document, as when the brain's rules cannot be read", async () => {
+  test('in a brain on this computer whose ignore rules hold a very long wildcard rule that misses the file, a file lands on that brain at the document', async () => {
     const brain = brainFolder();
     file('brain/.gitignore', `${'a'.repeat(34_000)}*\n`);
     const handed = file('brain/notes/plan.md');
     const asked = dirname(handed);
-    expect(await judgeBrainFile(brain, handed)).toMatchObject({ kind: 'undecided' });
+    expect(await judgeBrainFile(brain, handed)).toEqual({ kind: 'not-ignored' });
     const r = linkRig({
       owners: { [asked]: { kind: 'local-brain', projectId: brainId(1), folder: brain, asked } },
       openLoneFile: loneFileAsProductionAnswers,
