@@ -255,7 +255,7 @@ const usage = () =>
   [
     `Usage: ${brainCliProduct().cliCommandName} upload <file> [--brain <scope/name|brainId>] [options]`,
     '',
-    'Upload any local file, up to the per-file upload limit (100 MiB by default), to a cloud brain and print its path. Markdown, code, config, text and diagram files that are valid UTF-8 and at most 512 KiB become editable documents. Larger files and invalid UTF-8 stay read-only as assets.',
+    'Upload any local file to a cloud brain and print its path. We recommend files of 100 MB or less. The per-file upload limit depends on the server your account uses. Markdown, code, config, text and diagram files that are valid UTF-8 and at most 512 KiB become editable documents. Larger files and invalid UTF-8 stay read-only as assets.',
     '',
     'Options:',
     '  --brain <brain>      the brain, as scope/name, a short name, or a brain id; defaults to the app or folder pin',
