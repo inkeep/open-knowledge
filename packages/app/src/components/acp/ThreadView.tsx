@@ -235,6 +235,8 @@ import { useSetting } from '@/settings/root/use-setting';
 import { AgentChoiceSub } from './AgentChoiceSub';
 import { AgentMarkdown } from './AgentMarkdown';
 import { AgentNoticeAnnouncer } from './AgentNoticeAnnouncer';
+import { AgentReplyActions } from './AgentReplyActions';
+import { agentTurnCopies } from './agent-turn-copy';
 import { BinaryConsentPrompt } from './BinaryConsentPrompt';
 import { setChatFileLinkScope } from './chat-file-links';
 import {
@@ -1439,6 +1441,11 @@ export function ThreadView({
     }
   };
 
+  const replayPending = state === null || state.lastSeq < state.replayThroughSeq;
+  const turnCopies = agentTurnCopies(
+    visibleItems,
+    archived && !replayPending ? undefined : model?.openTurn,
+  );
   let lastUserTurnIndex = -1;
   for (let index = visibleItems.length - 1; index >= 0; index -= 1) {
     const item = visibleItems[index];
@@ -1602,7 +1609,7 @@ export function ThreadView({
                     displayedStartStatus={displayedStartStatus}
                     justSettled={startOutcome === 'ready'}
                     archived={archived}
-                    replayPending={state === null || state.lastSeq < state.replayThroughSeq}
+                    replayPending={replayPending}
                     agent={info.agent}
                     authOffer={authOffer}
                     onAuthAction={runAuthAction}
@@ -1667,6 +1674,7 @@ export function ThreadView({
                               actionable={!archived && status !== 'exited' && status !== 'error'}
                               toolsLive={!archived && !cancelPending}
                               streaming={turnActive && index === visibleItems.length - 1}
+                              turnCopy={turnCopies.get(index)}
                               terminals={model.terminals}
                               permissionsByToolCall={model.permissionsByToolCall}
                               inToolRun={group !== undefined}
@@ -2435,6 +2443,7 @@ function ThreadItem({
   actionable,
   toolsLive,
   streaming,
+  turnCopy,
   terminals,
   permissionsByToolCall,
   inToolRun,
@@ -2458,6 +2467,7 @@ function ThreadItem({
   actionable: boolean;
   toolsLive: boolean;
   streaming: boolean;
+  turnCopy: string | undefined;
   terminals: Record<string, RenderedTerminal>;
   permissionsByToolCall: Record<string, RenderedPermission>;
   inToolRun: boolean;
@@ -2485,6 +2495,7 @@ function ThreadItem({
           cloudPageFilenames={cloudPageFilenames}
           item={item}
           streaming={streaming}
+          turnCopy={turnCopy}
           agent={agent}
           onResend={onResend}
           canSendHere={canSendHere}
@@ -3046,6 +3057,7 @@ function MessageBubble({
   cloudPageFilenames,
   item,
   streaming,
+  turnCopy,
   agent,
   onResend,
   canSendHere,
@@ -3054,6 +3066,7 @@ function MessageBubble({
   cloudPageFilenames?: ListedPageFilenames;
   item: Extract<RenderedItem, { kind: 'message' }>;
   streaming?: boolean;
+  turnCopy?: string;
   agent: ThreadInfo['agent'];
   onResend: (
     text: string,
@@ -3081,10 +3094,11 @@ function MessageBubble({
   if (item.role !== 'user') {
     return (
       <div
-        className="w-full wrap-break-word text-sm text-foreground"
+        className="group/agent-reply w-full wrap-break-word text-sm text-foreground"
         data-testid="agent-thread-agent-message"
       >
         <AgentMarkdown text={item.text} cloudPageFilenames={cloudPageFilenames} />
+        {turnCopy === undefined ? null : <AgentReplyActions text={turnCopy} />}
       </div>
     );
   }

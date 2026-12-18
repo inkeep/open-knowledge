@@ -38,6 +38,7 @@ type RenderedMessage =
       role: 'agent' | 'thought';
       text: string;
       messageId: string;
+      turn: number;
     };
 
 export interface RenderedToolCall {
@@ -179,6 +180,7 @@ export interface ThreadRenderModel {
   items: RenderedItem[];
   plan: PlanEntry[];
   turnActive: boolean;
+  openTurn?: number;
   tokenUsage: { used?: number; size?: number } | null;
   terminals: Record<string, RenderedTerminal>;
   permissionsByToolCall: Record<string, RenderedPermission>;
@@ -218,6 +220,7 @@ export class ThreadRenderModelBuilder {
   private items: RenderedItem[] = [];
   private plan: PlanEntry[] = [];
   private turnActive = false;
+  private turn = 0;
   private tokenUsage: ThreadRenderModel['tokenUsage'] = null;
   private terminals: Record<string, RenderedTerminal> = {};
   private toolCallIndex = new Map<string, number>();
@@ -254,6 +257,7 @@ export class ThreadRenderModelBuilder {
         items: [...this.items],
         plan: this.plan,
         turnActive: this.turnActive,
+        ...(this.turnActive ? { openTurn: this.turn } : {}),
         tokenUsage: this.tokenUsage,
         terminals: { ...this.terminals },
         permissionsByToolCall: { ...this.permissionsByToolCall },
@@ -267,6 +271,7 @@ export class ThreadRenderModelBuilder {
     this.items = [];
     this.plan = [];
     this.turnActive = false;
+    this.turn = 0;
     this.tokenUsage = null;
     this.terminals = {};
     this.toolCallIndex = new Map();
@@ -316,6 +321,7 @@ export class ThreadRenderModelBuilder {
     this.settleFirstMessage(event, seq);
     switch (event.kind) {
       case 'user_message': {
+        if (!this.turnActive) this.turn += 1;
         const shownAt =
           event.resendOfSeq === undefined
             ? undefined
@@ -352,6 +358,7 @@ export class ThreadRenderModelBuilder {
         });
         break;
       case 'turn_started':
+        if (!this.turnActive) this.turn += 1;
         this.turnActive = true;
         break;
       case 'turn_ended':
@@ -656,7 +663,11 @@ export class ThreadRenderModelBuilder {
       return;
     }
     this.messageIndex.set(key, this.items.length);
-    this.items.push({ kind: 'message', role, text, messageId });
+    this.items.push(
+      role === 'user'
+        ? { kind: 'message', role, text, messageId }
+        : { kind: 'message', role, text, messageId, turn: this.turn },
+    );
   }
 
   private stopUnfinishedToolCalls(): void {

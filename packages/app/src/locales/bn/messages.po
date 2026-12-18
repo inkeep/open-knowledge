@@ -4248,6 +4248,9 @@ msgstr "রেফারেন্স কপি করুন"
 msgid "Copy relative path"
 msgstr "আপেক্ষিক পথ কপি করুন"
 
+msgid "Copy reply"
+msgstr "উত্তর কপি করুন"
+
 msgid "Copy selected file or folder"
 msgstr "নির্বাচিত ফাইল বা ফোল্ডার কপি করুন"
 

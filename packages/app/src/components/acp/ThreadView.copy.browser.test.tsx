@@ -75,6 +75,13 @@ function mountThread(events: ThreadEvent[], overrides: Partial<ThreadInfo> = {})
       <div data-testid="elsewhere" className="fixed right-0 bottom-0 size-8" />
     </I18nProvider>,
   );
+  return info;
+}
+
+function deliver(info: ThreadInfo, fromSeq: number, events: ThreadEvent[]): void {
+  getAgentThreadClient().receiveServerFrame(
+    JSON.stringify({ op: 'events', threadId: info.threadId, fromSeq, events }),
+  );
 }
 
 function clipboardAccepts() {
@@ -196,6 +203,195 @@ describe('copying your own message in an agent thread', () => {
     expect(status.textContent).toBe('');
     await transitionsSettled();
     expect(shownOpacity(earlier)).toBe(0);
+  });
+});
+
+const agentSays = (text: string, ts: number): ThreadEvent => ({
+  kind: 'session_update',
+  update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } },
+  ts,
+});
+
+const agentThinks = (text: string, ts: number): ThreadEvent => ({
+  kind: 'session_update',
+  update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text } },
+  ts,
+});
+
+const completedToolCall = (toolCallId: string, ts: number): ThreadEvent => ({
+  kind: 'session_update',
+  update: {
+    sessionUpdate: 'tool_call',
+    toolCallId,
+    title: 'Run tests',
+    kind: 'execute',
+    status: 'completed',
+  },
+  ts,
+});
+
+const REPLY = 'Here is **the plan**:\n\n- one\n- two';
+
+describe('copying an agent reply', () => {
+  test('says "Copied" by the reply and puts its exact Markdown on the clipboard', async () => {
+    const write = clipboardAccepts();
+    mountThread([userMessage('Plan it', 1), agentSays(REPLY, 2)]);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Copy reply' }));
+
+    await vi.waitFor(() =>
+      expect(statusIn('agent-thread-agent-reply-actions')).toHaveTextContent('Copied'),
+    );
+    expect(write).toHaveBeenCalledWith(REPLY);
+  });
+
+  test('a refused copy says it could not copy', async () => {
+    clipboardRefuses();
+    mountThread([userMessage('Plan it', 1), agentSays(REPLY, 2)]);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Copy reply' }));
+
+    await vi.waitFor(() =>
+      expect(statusIn('agent-thread-agent-reply-actions').textContent).toBe("Couldn't copy"),
+    );
+  });
+
+  test('offers copy only once the turn has ended', async () => {
+    const events: ThreadEvent[] = [
+      userMessage('Plan it', 1),
+      { kind: 'turn_started', ts: 2 },
+      agentSays(REPLY, 3),
+    ];
+    const info = mountThread(events, { status: 'running' });
+    await screen.findByText('the plan');
+    expect(screen.queryByRole('button', { name: 'Copy reply' })).toBeNull();
+
+    deliver(info, events.length, [{ kind: 'turn_ended', stopReason: 'end_turn', ts: 4 }]);
+
+    expect(await screen.findByRole('button', { name: 'Copy reply' })).toBeVisible();
+  });
+
+  test('a turn with tool work between its replies gets one copy, under the last reply, holding every reply', async () => {
+    const write = clipboardAccepts();
+    mountThread([
+      userMessage('Check the tests', 1),
+      agentSays('First I ran **the tests**.', 2),
+      completedToolCall('tool-1', 3),
+      agentThinks('They all passed.', 4),
+      agentSays('All **green**.', 5),
+    ]);
+
+    const copies = await screen.findAllByRole('button', { name: 'Copy reply' });
+    expect(copies).toHaveLength(1);
+    const lastReply = screen.getAllByTestId('agent-thread-agent-message').at(-1);
+    if (lastReply === undefined) throw new Error('no agent reply');
+    await userEvent.click(within(lastReply).getByRole('button', { name: 'Copy reply' }));
+
+    await vi.waitFor(() =>
+      expect(write).toHaveBeenCalledWith('First I ran **the tests**.\n\nAll **green**.'),
+    );
+  });
+
+  test('each turn copies only its own replies', async () => {
+    const write = clipboardAccepts();
+    mountThread([
+      userMessage('Plan it', 1),
+      agentSays(REPLY, 2),
+      userMessage('Shorter', 3),
+      agentSays('One and two.', 4),
+    ]);
+
+    const [first, second] = await screen.findAllByRole('button', { name: 'Copy reply' });
+    if (first === undefined || second === undefined) throw new Error('expected two copies');
+    await userEvent.click(first);
+    await vi.waitFor(() => expect(write).toHaveBeenLastCalledWith(REPLY));
+    await userEvent.click(second);
+
+    await vi.waitFor(() => expect(write).toHaveBeenLastCalledWith('One and two.'));
+  });
+
+  test('no Copy while tool work runs after a reply; once the turn ends, one Copy holds both replies', async () => {
+    const write = clipboardAccepts();
+    const events: ThreadEvent[] = [
+      userMessage('Check the tests', 1),
+      { kind: 'turn_started', ts: 2 },
+      agentSays('First I ran **the tests**.', 3),
+      completedToolCall('tool-1', 4),
+    ];
+    const info = mountThread(events, { status: 'running' });
+    await screen.findByText('the tests');
+    expect(screen.queryByRole('button', { name: 'Copy reply' })).toBeNull();
+
+    deliver(info, events.length, [
+      agentSays('All **green**.', 5),
+      { kind: 'turn_ended', stopReason: 'end_turn', ts: 6 },
+    ]);
+
+    const copies = await screen.findAllByRole('button', { name: 'Copy reply' });
+    expect(copies).toHaveLength(1);
+    await userEvent.click(copies[0] as HTMLElement);
+    await vi.waitFor(() =>
+      expect(write).toHaveBeenCalledWith('First I ran **the tests**.\n\nAll **green**.'),
+    );
+  });
+
+  test('a message sent while the agent works does not split its turn', async () => {
+    const write = clipboardAccepts();
+    const events: ThreadEvent[] = [
+      userMessage('Plan it', 1),
+      { kind: 'turn_started', ts: 2 },
+      agentSays('First part.', 3),
+      userMessage('Also cover testing', 4),
+      agentSays('Second part.', 5),
+    ];
+    const info = mountThread(events, { status: 'running' });
+    await screen.findByText('Second part.');
+    expect(screen.queryByRole('button', { name: 'Copy reply' })).toBeNull();
+
+    deliver(info, events.length, [{ kind: 'turn_ended', stopReason: 'end_turn', ts: 6 }]);
+
+    const copies = await screen.findAllByRole('button', { name: 'Copy reply' });
+    expect(copies).toHaveLength(1);
+    await userEvent.click(copies[0] as HTMLElement);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith('First part.\n\nSecond part.'));
+  });
+
+  test('a resent prompt keeps the earlier answer copyable and copies only its own reply', async () => {
+    const write = clipboardAccepts();
+    const events: ThreadEvent[] = [
+      userMessage('Plan it', 1),
+      { kind: 'turn_started', ts: 2 },
+      agentSays(REPLY, 3),
+      { kind: 'turn_ended', stopReason: 'end_turn', ts: 4 },
+      { kind: 'user_message', content: 'Plan it', resendOfSeq: 0, ts: 5 },
+      { kind: 'turn_started', ts: 6 },
+      agentSays('A new plan.', 7),
+    ];
+    const info = mountThread(events, { status: 'running' });
+    await screen.findByText('A new plan.');
+    const earlier = await screen.findAllByRole('button', { name: 'Copy reply' });
+    expect(earlier).toHaveLength(1);
+
+    deliver(info, events.length, [{ kind: 'turn_ended', stopReason: 'end_turn', ts: 8 }]);
+
+    await vi.waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'Copy reply' })).toHaveLength(2),
+    );
+    const [, latest] = screen.getAllByRole('button', { name: 'Copy reply' });
+    await userEvent.click(latest as HTMLElement);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledWith('A new plan.'));
+  });
+
+  test('the copy icon is hidden until the reply is hovered', async () => {
+    clipboardAccepts();
+    mountThread([userMessage('Plan it', 1), agentSays(REPLY, 2)]);
+    await userEvent.hover(screen.getByTestId('elsewhere'));
+    const copy = await screen.findByRole('button', { name: 'Copy reply' });
+    await vi.waitFor(() => expect(shownOpacity(copy)).toBe(0));
+
+    await userEvent.hover(screen.getByText('the plan'));
+
+    await vi.waitFor(() => expect(shownOpacity(copy)).toBe(1));
   });
 });
 

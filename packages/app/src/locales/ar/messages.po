@@ -4248,6 +4248,9 @@ msgstr "نسخ المرجع"
 msgid "Copy relative path"
 msgstr "نسخ المسار النسبي"
 
+msgid "Copy reply"
+msgstr "نسخ الرد"
+
 msgid "Copy selected file or folder"
 msgstr "نسخ الملف أو المجلد المحدد"
 

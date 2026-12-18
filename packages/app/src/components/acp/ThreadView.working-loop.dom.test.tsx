@@ -84,6 +84,7 @@ const message: RenderedItem = {
   role: 'agent',
   text: 'hello',
   messageId: 'm1',
+  turn: 1,
 };
 
 afterEach(() => {

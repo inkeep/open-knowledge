@@ -4248,6 +4248,9 @@ msgstr "Salin referensi"
 msgid "Copy relative path"
 msgstr "Salin jalur relatif"
 
+msgid "Copy reply"
+msgstr "Salin balasan"
+
 msgid "Copy selected file or folder"
 msgstr "Salin berkas atau folder terpilih"
 
