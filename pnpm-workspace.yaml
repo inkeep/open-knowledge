@@ -50,9 +50,9 @@ minimumReleaseAgeStrict: true
 minimumReleaseAgeExclude:
   - '@inkeep/*'
   - '@visimer/*'
-  # UPSTREAM(electron@45.8.0): Chromium fixes for CVE-2026-141692, CVE-2026-147989 and CVE-2026-141683
-  #   and Node.js 24.24.0 security fixes. Remove after 2026-12-19T19:48:17Z.
-  - 'electron@45.8.0'
+  # UPSTREAM(electron@45.8.2): V8 fix for CVE-2026-143945 and Chromium 156.0.8078.159
+  #   security fixes (including CVE-2026-155242). Remove after 2026-12-21T04:13:54Z.
+  - 'electron@45.8.2'
 
 # Bootstrap is explicit; running a script must not trigger an implicit install.
 verifyDepsBeforeRun: false

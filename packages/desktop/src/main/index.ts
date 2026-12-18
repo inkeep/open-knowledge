@@ -5884,7 +5884,7 @@ function installDockIcon(instanceLabel: string | null) {
   if (process.platform !== 'darwin') return;
   if (app.isPackaged) return;
   /*
-   * UPSTREAM(electron@45.8.0): macOS takes the unpackaged app's Dock name
+   * UPSTREAM(electron@45.8.2): macOS takes the unpackaged app's Dock name
    * from Electron's bundle. `app.setName()` only changes the name inside
    * Electron, so the Dock badge carries the instance label.
    */
