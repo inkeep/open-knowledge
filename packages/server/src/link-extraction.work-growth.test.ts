@@ -1,8 +1,12 @@
 import { Session } from 'node:inspector/promises';
+import { maskNonRenderingContexts } from '@inkeep/openknowledge-core/markdown/non-rendering-contexts';
 import { expect, test } from 'vitest';
 import { startWorkProfiler } from '../../../test-support/work-growth.vitest.test-helper.ts';
 import { extractLocalTargetOccurrences } from './local-target-occurrences.ts';
-import { extractMarkdownHrefOccurrencesFromMarkdown } from './markdown-link-analysis.ts';
+import {
+  extractMarkdownHrefOccurrencesFromMarkdown,
+  extractWikiLinksFromMarkdown,
+} from './markdown-link-analysis.ts';
 import { extractRenameReferences } from './rename-reference-sites.ts';
 
 const serverSource = new URL('./', import.meta.url).href;
@@ -80,5 +84,63 @@ test('unmatched label openers and unclosed titles keep the server link extractor
         .soft(largeRead.work / smallRead.work, name)
         .toBeLessThanOrEqual((large.length / small.length) ** 1.5);
     }
+  }
+});
+
+test('unmatched backtick runs of every width keep the server link scanners linear', async () => {
+  const measureWork = await startWorkProfiler(
+    Session,
+    (url) =>
+      (url.startsWith(serverSource) || url.startsWith(coreSource)) && url !== import.meta.url,
+  );
+  const source = (widths: number) =>
+    `${Array.from({ length: widths }, (_, i) => `x${'`'.repeat(i + 1)}`).join('')}${'x'.repeat(256 * widths)} [x](./x.md)\n`;
+  const small = source(16);
+  const large = source(256);
+  for (const extractor of [
+    ...extractors,
+    {
+      label: 'wiki links',
+      read: (markdown: string) =>
+        extractWikiLinksFromMarkdown(`${markdown.trimEnd()}[[visible]]`, '', 0, 'none').map(
+          ({ target }) => target,
+        ),
+      link: ['visible'],
+    },
+    {
+      label: 'masked page',
+      read: (markdown: string) => maskNonRenderingContexts(markdown) === markdown,
+      link: true,
+    },
+  ]) {
+    const smallRead = await measureWork(() => extractor.read(small));
+    const largeRead = await measureWork(() => extractor.read(large));
+    expect.soft(smallRead.result, extractor.label).toEqual(extractor.link);
+    expect.soft(largeRead.result, extractor.label).toEqual(extractor.link);
+    expect(largeRead.work).toBeGreaterThan(smallRead.work);
+    expect
+      .soft(largeRead.work / smallRead.work, extractor.label)
+      .toBeLessThanOrEqual((large.length / small.length) ** 1.5);
+  }
+});
+
+test('restarts after many tags over unmatched backtick runs keep the server link scanners linear', async () => {
+  const measureWork = await startWorkProfiler(
+    Session,
+    (url) =>
+      (url.startsWith(serverSource) || url.startsWith(coreSource)) && url !== import.meta.url,
+  );
+  const source = (tags: number) => `${'<a t="`">\\``` ` '.repeat(tags)}[x](./x.md)\n`;
+  const small = source(256);
+  const large = source(4096);
+  for (const extractor of extractors) {
+    const smallRead = await measureWork(() => extractor.read(small));
+    const largeRead = await measureWork(() => extractor.read(large));
+    expect.soft(smallRead.result, extractor.label).toEqual(extractor.link);
+    expect.soft(largeRead.result, extractor.label).toEqual(extractor.link);
+    expect(largeRead.work).toBeGreaterThan(smallRead.work);
+    expect
+      .soft(largeRead.work / smallRead.work, extractor.label)
+      .toBeLessThanOrEqual((large.length / small.length) ** 1.5);
   }
 });

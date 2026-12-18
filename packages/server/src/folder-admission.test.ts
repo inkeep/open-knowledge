@@ -176,6 +176,40 @@ describe('discoverBrain refuses mounted volumes and app bundles', () => {
 });
 
 describe('unsafeFolderLocation', () => {
+  test('refuses everything in the Windows AppData folder of the home folder', () => {
+    const classify = (dir: string) =>
+      unsafeFolderLocation(dir, {
+        homeDir: 'C:\\Users\\Alex',
+        platform: 'win32',
+        isVolumeRoot: () => false,
+      });
+    expect(
+      [
+        'C:\\Users\\Alex\\AppData',
+        'C:\\Users\\Alex\\AppData\\Roaming',
+        'C:\\Users\\Alex\\AppData\\Local',
+        'C:\\Users\\Alex\\AppData\\LocalLow\\Editor',
+        'c:/users/ALEX/appdata/ROAMING/Editor',
+        'C:\\USERS\\alex\\APPDATA\\local\\Editor',
+        'C:\\Users\\Alex\\Notes',
+        'C:\\Users\\Alex\\Notes\\AppData\\Roaming',
+        'C:\\Users\\Alex\\AppData\\Packages\\Notes',
+        'C:\\Users\\Alex\\AppDataNotes',
+      ].map(classify),
+    ).toEqual([
+      'settings-folder',
+      'settings-folder',
+      'settings-folder',
+      'settings-folder',
+      'settings-folder',
+      'settings-folder',
+      null,
+      null,
+      'settings-folder',
+      null,
+    ]);
+  });
+
   test('names the unsafe kind of a folder and nothing for an ordinary folder', () => {
     const home = join(tmpRoot, 'people', 'someone');
     const volume = join(tmpRoot, 'mounts', 'USB');
@@ -313,6 +347,8 @@ describe('unsafeFolderLocation', () => {
     ['linux', ['Library', 'notes']],
     ['win32', ['Library', 'notes']],
     ['linux', ['.SSH']],
+    ['linux', ['AppData', 'Local']],
+    ['darwin', ['AppData', 'Roaming']],
   ] as const)('on %s, %j under the home folder is an ordinary folder', (platform, parts) => {
     const home = join(tmpRoot, 'people', 'someone');
     const dir = join(home, ...parts);

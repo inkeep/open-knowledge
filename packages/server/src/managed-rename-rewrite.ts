@@ -50,7 +50,7 @@ import {
   keepUntil,
   leadingMarkdownPrefixLength,
   matchFence,
-  opaqueSpanEnd,
+  opaqueSpanScanner,
   PAGE_COVER_KEYS,
   pageCoverScalars,
   type RenameRewriteResult,
@@ -1156,10 +1156,11 @@ function removeAssetReferencesInLine(
   const jsxTagEndAt = tagEndScanner(line, JSX_TAG_READING);
   const htmlTagEndAt = tagEndScanner(line, HTML_TAG_READING);
   const markdownLinkAt = markdownLinkScanner(line, { referenceUses });
+  const opaqueSpanEndAt = opaqueSpanScanner(line);
 
   while (walk.idx < line.length) {
     const { idx } = walk;
-    const opaqueEnd = referenceUses?.get(idx)?.end ?? opaqueSpanEnd(line, idx);
+    const opaqueEnd = referenceUses?.get(idx)?.end ?? opaqueSpanEndAt(idx);
     if (opaqueEnd !== null) {
       keepUntil(walk, opaqueEnd);
       continue;

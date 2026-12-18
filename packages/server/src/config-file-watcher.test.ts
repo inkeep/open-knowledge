@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -10,16 +19,42 @@ import {
   startMultiPathConfigFileWatcher,
 } from './config-file-watcher.ts';
 
-const unreadable = vi.hoisted(() => ({ paths: new Set<string>() }));
+const unreadable = vi.hoisted(() => ({ paths: new Set<string>(), deviceReads: 0 }));
+const warnedPaths = vi.hoisted(() => [] as unknown[]);
+
+vi.mock('./logger.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./logger.ts')>();
+  return {
+    ...actual,
+    getLogger: (name: string) => {
+      const real = actual.getLogger(name);
+      return Object.assign(Object.create(real) as typeof real, {
+        warn: (data: Record<string, unknown>, message?: string) => {
+          warnedPaths.push(data.path);
+          real.warn(data, message);
+        },
+      });
+    },
+  };
+});
 
 vi.mock('node:fs', async (importOriginal) => {
   const fs = await importOriginal<typeof import('node:fs')>();
-  const readFileSync = ((path: Parameters<typeof fs.readFileSync>[0], options?: unknown) => {
+  const openSync: typeof fs.openSync = (path, flags, mode) => {
     if (unreadable.paths.has(String(path)))
       throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
-    return (fs.readFileSync as (p: unknown, o?: unknown) => unknown)(path, options);
-  }) as typeof fs.readFileSync;
-  return { ...fs, readFileSync };
+    return fs.openSync(path, flags, mode);
+  };
+  const readFileSync = (...[path, options]: Parameters<typeof fs.readFileSync>) => {
+    const target =
+      typeof path === 'number' ? fs.fstatSync(path) : fs.statSync(path, { throwIfNoEntry: false });
+    if (target?.isCharacterDevice()) {
+      unreadable.deviceReads++;
+      return '';
+    }
+    return fs.readFileSync(path, options);
+  };
+  return { ...fs, openSync, readFileSync };
 });
 
 interface Fixture {
@@ -61,6 +96,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   unreadable.paths.clear();
+  unreadable.deviceReads = 0;
+  warnedPaths.length = 0;
   for (const cleanup of cleanups.splice(0)) {
     try {
       await cleanup();
@@ -284,6 +321,55 @@ describe('startMultiPathConfigFileWatcher', () => {
     }
     expect(threw).toBe(true);
   });
+
+  test.runIf(process.platform !== 'win32')(
+    'warns about a device and follows a replacement link to a regular ignore file',
+    async () => {
+      const { pathA, pathB } = multiFx;
+      writeFileSync(pathA, 'drafts/\n');
+      symlinkSync('/dev/zero', pathB);
+      expect(statSync(pathB).isCharacterDevice()).toBe(true);
+      const changed = Promise.withResolvers<[string, string]>();
+      const watcher = await startMultiPathConfigFileWatcher([pathA, pathB], (path, content) => {
+        changed.resolve([path, content]);
+      });
+      cleanups.push(watcher);
+      expect(warnedPaths).toEqual([pathB]);
+      const warnedAtStart = warnedPaths.length;
+      watcher.resync();
+      expect(unreadable.deviceReads).toBe(0);
+      expect(warnedPaths.slice(warnedAtStart)).toEqual([pathB]);
+
+      unlinkSync(pathB);
+      symlinkSync(pathA, pathB);
+      expect(await changed.promise).toEqual([pathB, 'drafts/\n']);
+    },
+  );
+
+  test.runIf(process.platform !== 'win32')(
+    'warns when a watched ignore file is replaced by a device while the watcher runs',
+    async () => {
+      const { pathA, pathB } = multiFx;
+      writeFileSync(pathA, 'drafts/\n');
+      writeFileSync(pathB, 'build/\n');
+      const readFailed = Promise.withResolvers<string>();
+      const watcher = await startMultiPathConfigFileWatcher(
+        [pathA, pathB],
+        () => {},
+        (decision, _kind, path) => {
+          if (decision === 'drop-read-failed') readFailed.resolve(path);
+        },
+      );
+      cleanups.push(watcher);
+      expect(warnedPaths).toEqual([]);
+
+      unlinkSync(pathA);
+      symlinkSync('/dev/zero', pathA);
+      expect(await readFailed.promise).toBe(pathA);
+      expect(warnedPaths).toEqual([pathA]);
+      expect(unreadable.deviceReads).toBe(0);
+    },
+  );
 
   test('fires onChange with the path that changed when one of multiple watched files appears', async () => {
     const events: Array<{ path: string; content: string }> = [];

@@ -1,9 +1,6 @@
 import { posix } from 'node:path';
-import {
-  parseWikiLink,
-  SUPPORTED_DOC_EXTENSIONS,
-  skipInlineCode,
-} from '@inkeep/openknowledge-core';
+import { parseWikiLink, SUPPORTED_DOC_EXTENSIONS } from '@inkeep/openknowledge-core';
+import { inlineCodeEndScanner } from '@inkeep/openknowledge-core/markdown/non-rendering-contexts';
 import { type JsxSrcRefTagSpec, stripFrontmatter } from '@inkeep/openknowledge-core/rename-links';
 import { htmlAttributeUrl } from '@inkeep/openknowledge-core/utils/link-targets';
 import { isMap, isScalar, parseDocument, type Scalar, type YAMLMap } from 'yaml';
@@ -98,9 +95,9 @@ export function leadingMarkdownPrefixLength(line: string): number {
   return match ? match[0].length : 0;
 }
 
-export function opaqueSpanEnd(line: string, idx: number): number | null {
-  if (line[idx] === '\\' && idx + 1 < line.length) return idx + 2;
-  return skipInlineCode(line, idx);
+export function opaqueSpanScanner(line: string): (idx: number) => number | null {
+  const inlineCodeEndAt = inlineCodeEndScanner(line);
+  return (idx) => (line[idx] === '\\' && idx + 1 < line.length ? idx + 2 : inlineCodeEndAt(idx));
 }
 
 export function htmlCommentEnd(line: string, idx: number): number | null {
@@ -290,9 +287,10 @@ export function rewriteWikiLinkSitesInLine(
   rewrite: SiteRewrite<WikiLinkMatch>,
 ): RenameRewriteResult {
   const walk = startLineWalk(line, leadingMarkdownPrefixLength(line));
+  const opaqueSpanEndAt = opaqueSpanScanner(line);
   while (walk.idx < line.length) {
     const { idx } = walk;
-    const opaqueEnd = opaqueSpanEnd(line, idx);
+    const opaqueEnd = opaqueSpanEndAt(idx);
     if (opaqueEnd !== null) {
       keepUntil(walk, opaqueEnd);
       continue;
@@ -340,9 +338,10 @@ export function rewriteMarkdownLinkSitesInLine(
 ): RenameRewriteResult {
   const walk = startLineWalk(line, leadingMarkdownPrefixLength(line));
   const markdownLinkAt = markdownLinkScanner(line, { referenceUses: sites.referenceUses });
+  const opaqueSpanEndAt = opaqueSpanScanner(line);
   while (walk.idx < line.length) {
     const { idx } = walk;
-    const opaqueEnd = sites.referenceUses?.get(idx)?.end ?? opaqueSpanEnd(line, idx);
+    const opaqueEnd = sites.referenceUses?.get(idx)?.end ?? opaqueSpanEndAt(idx);
     if (opaqueEnd !== null) {
       keepUntil(walk, opaqueEnd);
       continue;
@@ -370,10 +369,11 @@ export function rewriteSourceMoveFileSitesInLine(
   const tagEndAt = tagEndScanner(line);
   const jsxSrcRefTagAt = jsxSrcRefTagScanner(line);
   const markdownLinkAt = markdownLinkScanner(line, { referenceUses: sites.referenceUses });
+  const opaqueSpanEndAt = opaqueSpanScanner(line);
 
   while (walk.idx < line.length) {
     const { idx } = walk;
-    const opaqueEnd = sites.referenceUses?.get(idx)?.end ?? opaqueSpanEnd(line, idx);
+    const opaqueEnd = sites.referenceUses?.get(idx)?.end ?? opaqueSpanEndAt(idx);
     if (opaqueEnd !== null) {
       keepUntil(walk, opaqueEnd);
       continue;
@@ -448,9 +448,10 @@ function assetSiteAt(
   tagsFrom: number,
   tagEndAt: (start: number) => number | null,
   markdownLinkAt: (start: number) => MarkdownLinkMatch | null,
+  opaqueSpanEndAt: (idx: number) => number | null,
   referenceUses?: ReferenceUses,
 ): AssetSite | null {
-  const opaqueEnd = referenceUses?.get(idx)?.end ?? opaqueSpanEnd(line, idx);
+  const opaqueEnd = referenceUses?.get(idx)?.end ?? opaqueSpanEndAt(idx);
   if (opaqueEnd !== null) return { kind: 'kept', end: opaqueEnd };
   const wikiLink = readWikiLinkAt(line, idx);
   if (wikiLink) return { kind: 'wiki', match: wikiLink };
@@ -479,10 +480,19 @@ export function rewriteAssetReferenceSitesInLine(
   let tagsFrom = 0;
   const tagEndAt = tagEndScanner(line);
   const markdownLinkAt = markdownLinkScanner(line, { referenceUses: sites.referenceUses });
+  const opaqueSpanEndAt = opaqueSpanScanner(line);
 
   while (walk.idx < line.length) {
     const { idx } = walk;
-    const site = assetSiteAt(line, idx, tagsFrom, tagEndAt, markdownLinkAt, sites.referenceUses);
+    const site = assetSiteAt(
+      line,
+      idx,
+      tagsFrom,
+      tagEndAt,
+      markdownLinkAt,
+      opaqueSpanEndAt,
+      sites.referenceUses,
+    );
     if (site === null || site.kind === 'kept') {
       keepUntil(walk, site?.end ?? idx + 1);
       continue;
@@ -515,6 +525,7 @@ interface AssetReferenceVisitor {
 function visitAssetReferenceSitesInLine(line: string, visit: AssetReferenceVisitor): void {
   const tagEndAt = tagEndScanner(line);
   const markdownLinkAt = markdownLinkScanner(line, { referenceUses: visit.referenceUses });
+  const opaqueSpanEndAt = opaqueSpanScanner(line);
   const span = line.length + 1;
   const reachedWithTags = new Uint8Array(line.length);
   let firstTagWindowReached: Int32Array | undefined;
@@ -543,7 +554,15 @@ function visitAssetReferenceSitesInLine(line: string, visit: AssetReferenceVisit
     let [idx, tagsFrom] = next;
     while (idx < line.length) {
       if (!firstReach(idx, tagsFrom)) break;
-      const site = assetSiteAt(line, idx, tagsFrom, tagEndAt, markdownLinkAt, visit.referenceUses);
+      const site = assetSiteAt(
+        line,
+        idx,
+        tagsFrom,
+        tagEndAt,
+        markdownLinkAt,
+        opaqueSpanEndAt,
+        visit.referenceUses,
+      );
       if (site === null || site.kind === 'kept') {
         idx = site?.end ?? idx + 1;
       } else if (site.kind === 'tag') {
@@ -566,10 +585,11 @@ export function rewriteJsxSrcRefSitesInLine(
 ): RenameRewriteResult {
   const walk = startLineWalk(line, 0);
   const jsxSrcRefTagAt = jsxSrcRefTagScanner(line);
+  const opaqueSpanEndAt = opaqueSpanScanner(line);
 
   while (walk.idx < line.length) {
     const { idx } = walk;
-    const opaqueEnd = opaqueSpanEnd(line, idx);
+    const opaqueEnd = opaqueSpanEndAt(idx);
     if (opaqueEnd !== null) {
       keepUntil(walk, opaqueEnd);
       continue;

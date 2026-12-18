@@ -16,6 +16,7 @@ import {
   stripFrontmatter,
   type WikiLinkLookupIndex,
 } from '@inkeep/openknowledge-core';
+import { inlineCodeEndScanner } from '@inkeep/openknowledge-core/markdown/non-rendering-contexts';
 import type { JSONContent } from '@tiptap/core';
 import { buildBrainWikiLinkLookup } from './brain-wiki-link-lookup.ts';
 import { linkNamesDocumentFile } from './doc-extensions.ts';
@@ -171,26 +172,15 @@ function leadingMarkdownPrefixLength(line: string): number {
   return match ? match[0].length : 0;
 }
 
-function readInlineCode(line: string, start: number): { text: string; nextIndex: number } | null {
-  let runLength = 0;
-  while (line[start + runLength] === '`') runLength++;
-  if (runLength === 0) return null;
-  const openEnd = start + runLength;
-
-  let i = openEnd;
-  while (i < line.length) {
-    if (line[i] !== '`') {
-      i++;
-      continue;
-    }
-    let closeLen = 0;
-    while (line[i + closeLen] === '`') closeLen++;
-    if (closeLen === runLength) {
-      return { text: line.slice(openEnd, i), nextIndex: i + runLength };
-    }
-    i += closeLen;
-  }
-  return { text: line.slice(start, openEnd), nextIndex: openEnd };
+function inlineCodeReader(line: string) {
+  const inlineCodeEndAt = inlineCodeEndScanner(line);
+  return (start: number) => {
+    let openEnd = start + 1;
+    while (line[openEnd] === '`') openEnd++;
+    const nextIndex = inlineCodeEndAt(start) ?? openEnd;
+    if (nextIndex === openEnd) return { text: line.slice(start, openEnd), nextIndex };
+    return { text: line.slice(openEnd, nextIndex - (openEnd - start)), nextIndex };
+  };
 }
 
 function plainRunEnd(line: string, from: number): number {
@@ -228,6 +218,7 @@ function extractWikiLinksFromLine(
   const occurrences: InlineWikiLinkOccurrence[] = [];
   let idx = leadingMarkdownPrefixLength(line);
 
+  const inlineCodeAt = inlineCodeReader(line);
   while (idx < line.length) {
     if (line[idx] === '\\' && idx + 1 < line.length) {
       flatText += line[idx + 1];
@@ -236,12 +227,10 @@ function extractWikiLinksFromLine(
     }
 
     if (line[idx] === '`') {
-      const inlineCode = readInlineCode(line, idx);
-      if (inlineCode) {
-        flatText += inlineCode.text;
-        idx = inlineCode.nextIndex;
-        continue;
-      }
+      const inlineCode = inlineCodeAt(idx);
+      flatText += inlineCode.text;
+      idx = inlineCode.nextIndex;
+      continue;
     }
 
     if (line[idx] === '[' && line[idx + 1] === '[') {
@@ -293,6 +282,7 @@ function extractExternalWikiLinksFromLine(line: string): {
   const occurrences: Array<{ url: string; label: string | null; start: number; end: number }> = [];
   let idx = leadingMarkdownPrefixLength(line);
 
+  const inlineCodeAt = inlineCodeReader(line);
   while (idx < line.length) {
     if (line[idx] === '\\' && idx + 1 < line.length) {
       flatText += line[idx + 1];
@@ -301,12 +291,10 @@ function extractExternalWikiLinksFromLine(line: string): {
     }
 
     if (line[idx] === '`') {
-      const inlineCode = readInlineCode(line, idx);
-      if (inlineCode) {
-        flatText += inlineCode.text;
-        idx = inlineCode.nextIndex;
-        continue;
-      }
+      const inlineCode = inlineCodeAt(idx);
+      flatText += inlineCode.text;
+      idx = inlineCode.nextIndex;
+      continue;
     }
 
     if (line[idx] === '[' && line[idx + 1] === '[') {
@@ -353,6 +341,7 @@ function extractMarkdownHrefsFromLine(
   let idx = leadingMarkdownPrefixLength(line);
   const markdownLinkAt = markdownLinkScanner(line, { referenceUses });
 
+  const inlineCodeAt = inlineCodeReader(line);
   while (idx < line.length) {
     if (line[idx] === '\\' && idx + 1 < line.length) {
       flatText += line[idx + 1];
@@ -361,12 +350,10 @@ function extractMarkdownHrefsFromLine(
     }
 
     if (line[idx] === '`') {
-      const inlineCode = readInlineCode(line, idx);
-      if (inlineCode) {
-        flatText += inlineCode.text;
-        idx = inlineCode.nextIndex;
-        continue;
-      }
+      const inlineCode = inlineCodeAt(idx);
+      flatText += inlineCode.text;
+      idx = inlineCode.nextIndex;
+      continue;
     }
 
     if (line[idx] === '[' && line[idx + 1] === '[') {
@@ -417,6 +404,7 @@ function extractExternalMarkdownLinksFromLine(
   let idx = leadingMarkdownPrefixLength(line);
   const markdownLinkAt = markdownLinkScanner(line, { referenceUses });
 
+  const inlineCodeAt = inlineCodeReader(line);
   while (idx < line.length) {
     if (line[idx] === '\\' && idx + 1 < line.length) {
       flatText += line[idx + 1];
@@ -425,12 +413,10 @@ function extractExternalMarkdownLinksFromLine(
     }
 
     if (line[idx] === '`') {
-      const inlineCode = readInlineCode(line, idx);
-      if (inlineCode) {
-        flatText += inlineCode.text;
-        idx = inlineCode.nextIndex;
-        continue;
-      }
+      const inlineCode = inlineCodeAt(idx);
+      flatText += inlineCode.text;
+      idx = inlineCode.nextIndex;
+      continue;
     }
 
     if (line[idx] === '[' && line[idx + 1] === '[') {
@@ -506,17 +492,15 @@ export function extractJsxSrcOccurrencesFromMarkdown(
     }
     let idx = 0;
     const jsxSrcRefTagAt = jsxSrcRefTagScanner(line);
+    const inlineCodeAt = inlineCodeReader(line);
     while (idx < line.length) {
       if (line[idx] === '\\' && idx + 1 < line.length) {
         idx += 2;
         continue;
       }
       if (line[idx] === '`') {
-        const inlineCode = readInlineCode(line, idx);
-        if (inlineCode) {
-          idx = inlineCode.nextIndex;
-          continue;
-        }
+        idx = inlineCodeAt(idx).nextIndex;
+        continue;
       }
       if (line[idx] === '<') {
         const tag = jsxSrcRefTagAt(idx);
@@ -1069,17 +1053,15 @@ export function computeBrokenOutboundLinks(
     let idx = leadingMarkdownPrefixLength(line);
     const markdownLinkAt = markdownLinkScanner(line, { referenceUses });
     const jsxSrcRefTagAt = jsxSrcRefTagScanner(line);
+    const inlineCodeAt = inlineCodeReader(line);
     while (idx < line.length) {
       if (line[idx] === '\\' && idx + 1 < line.length) {
         idx += 2;
         continue;
       }
       if (line[idx] === '`') {
-        const inlineCode = readInlineCode(line, idx);
-        if (inlineCode) {
-          idx = inlineCode.nextIndex;
-          continue;
-        }
+        idx = inlineCodeAt(idx).nextIndex;
+        continue;
       }
       if (line[idx] === '<') {
         const tag = jsxSrcRefTagAt(idx);

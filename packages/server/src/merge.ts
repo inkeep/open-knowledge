@@ -29,8 +29,14 @@ export type ReconcileOutcome =
   | { kind: 'refused'; reason: ReconcileRefusalReason }
   | { kind: 'noop' };
 
+function trimTrailingNewlines(md: string): string {
+  let end = md.length;
+  while (end > 0 && md[end - 1] === '\n') end--;
+  return md.slice(0, end);
+}
+
 export function splitMarkdownBlocks(md: string): string[] {
-  const normalized = md.replace(/\n+$/, '');
+  const normalized = trimTrailingNewlines(md);
   if (!normalized) return [];
   const lines = normalized.split('\n');
   const blocks: string[] = [];

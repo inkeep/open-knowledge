@@ -1,10 +1,10 @@
 import {
   isExternalHref,
   maskNonRenderingContextLines,
-  skipInlineCode,
   stripFrontmatter,
 } from '@inkeep/openknowledge-core';
 import { parseMarkdownReferences } from '@inkeep/openknowledge-core/markdown';
+import { inlineCodeEndScanner } from '@inkeep/openknowledge-core/markdown/non-rendering-contexts';
 import {
   type HtmlImgMatch,
   htmlImgScanner,
@@ -175,6 +175,7 @@ function scanLine(ctx: ScanContext, line: string): void {
   const markdownLinkAt = markdownLinkScanner(line, { referenceUses: ctx.uses });
   const nestedLabelLinkAt = markdownLinkScanner(line, { nestedBracketLabels: true });
   const htmlImgAt = htmlImgScanner(line);
+  const inlineCodeEndAt = inlineCodeEndScanner(line);
   let idx = 0;
   while (idx < line.length) {
     const ch = line[idx];
@@ -185,7 +186,7 @@ function scanLine(ctx: ScanContext, line: string): void {
     }
 
     if (ch === '`') {
-      const next = skipInlineCode(line, idx);
+      const next = inlineCodeEndAt(idx);
       if (next !== null) {
         idx = next;
         continue;
