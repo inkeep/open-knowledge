@@ -11,12 +11,16 @@ import {
   type RemoteCaretElements,
   type RemoteCursorUser,
 } from './collaboration-cursor-overlay.ts';
+import { DOCUMENT_SCROLL_HOST_CLASS } from './document-scrollports.ts';
 
 const schema = new Schema({
   nodes: {
     doc: { content: '(paragraph | table)+' },
     paragraph: { content: 'text*', toDOM: () => ['p', 0] },
-    table: { content: 'tableRow+', toDOM: () => ['table', ['tbody', 0]] },
+    table: {
+      content: 'tableRow+',
+      toDOM: () => ['div', { class: 'tableWrapper' }, ['table', ['tbody', 0]]],
+    },
     tableRow: { content: '(tableHeader | tableCell)+', toDOM: () => ['tr', 0] },
     tableHeader: { content: 'text*', toDOM: () => ['th', 0] },
     tableCell: { content: 'text*', toDOM: () => ['td', 0] },
@@ -115,6 +119,128 @@ function mountCollaborativeEditor(initialText = 'Action Owner Admin') {
     setRemoteCursor,
     clearRemoteCursor,
   };
+}
+
+function mountEditorWithScrolledTable() {
+  const scrollHost = document.createElement('div');
+  scrollHost.className = DOCUMENT_SCROLL_HOST_CLASS;
+  scrollHost.style.overflowY = 'auto';
+  scrollHost.style.height = '120px';
+  scrollHost.style.width = '600px';
+
+  const host = document.createElement('div');
+  host.style.position = 'relative';
+  host.style.width = '600px';
+  host.style.minHeight = '600px';
+  host.style.fontFamily = 'sans-serif';
+  host.style.fontSize = '16px';
+  host.style.lineHeight = '24px';
+  scrollHost.append(host);
+  document.body.append(scrollHost);
+
+  const localDoc = new Y.Doc();
+  const remoteDoc = new Y.Doc();
+  const localFragment = localDoc.getXmlFragment('default');
+  const lead = new Y.XmlElement('paragraph');
+  lead.insert(0, [new Y.XmlText('Lead')]);
+  const table = new Y.XmlElement('table');
+  const headerRow = new Y.XmlElement('tableRow');
+  const header = new Y.XmlElement('tableHeader');
+  header.insert(0, [new Y.XmlText('Header Alpha')]);
+  headerRow.insert(0, [header]);
+  const bodyRows = Array.from({ length: 12 }, (_, i) => {
+    const bodyRow = new Y.XmlElement('tableRow');
+    const cell = new Y.XmlElement('tableCell');
+    cell.insert(0, [new Y.XmlText(`Row ${i}`)]);
+    bodyRow.insert(0, [cell]);
+    return bodyRow;
+  });
+  table.insert(0, [headerRow, ...bodyRows]);
+  localFragment.insert(0, [lead, table]);
+  Y.applyUpdate(remoteDoc, Y.encodeStateAsUpdate(localDoc));
+
+  const localAwareness = new Awareness(localDoc);
+  const remoteAwareness = new Awareness(remoteDoc);
+  remoteAwareness.setLocalStateField('user', { name: 'Alex', color: '#2563eb' });
+
+  const view = new EditorView(host, {
+    state: EditorState.create({
+      schema,
+      plugins: [
+        ySyncPlugin(localFragment),
+        collaborationCursorOverlayPlugin(localAwareness, {
+          caretBuilder: buildCaret,
+          selectionBuilder: (user) => ({
+            class: 'collaboration-cursor__selection',
+            style: `--presence-fill: ${user.color}`,
+          }),
+        }),
+      ],
+    }),
+  });
+
+  const posInText = (text: string): number => {
+    let found = -1;
+    view.state.doc.descendants((node, pos) => {
+      if (found < 0 && node.isText && node.text === text) found = pos + 1;
+      return found < 0;
+    });
+    assert(found > 0, `no text node "${text}"`);
+    return found;
+  };
+
+  const setRemoteCursor = (pos: number) => {
+    const ystate = ySyncPluginKey.getState(view.state);
+    const anchor = absolutePositionToRelativePosition(pos, ystate.type, ystate.binding.mapping);
+    remoteAwareness.setLocalStateField('cursor', { anchor, head: anchor });
+    applyAwarenessUpdate(
+      localAwareness,
+      encodeAwarenessUpdate(remoteAwareness, [remoteDoc.clientID]),
+      'remote',
+    );
+  };
+
+  const tableParts = () => {
+    const table = view.dom.querySelector('table');
+    const headerRow = table?.querySelector('tr');
+    const headerCell = headerRow?.querySelector('th');
+    assert(table && headerRow && headerCell);
+    return { table, headerRow, headerCell };
+  };
+
+  const headerHeight = () => tableParts().headerRow.getBoundingClientRect().height;
+
+  const scrollCaretTo = async (pos: number, offsetFromHostTop: number) => {
+    for (const animation of tableParts().headerCell.getAnimations()) animation.cancel();
+    scrollHost.scrollTop = 0;
+    const hostTop = scrollHost.getBoundingClientRect().top;
+    const target = Math.round(view.coordsAtPos(pos, 1).top - hostTop - offsetFromHostTop);
+    scrollHost.scrollTop = target;
+    await expect.poll(() => scrollHost.scrollTop).toBe(target);
+    const { table, headerCell } = tableParts();
+    const tableTop = table.getBoundingClientRect().top;
+    expect(tableTop).toBeLessThan(hostTop);
+    headerCell.animate([{ transform: `translateY(${hostTop - tableTop}px)` }], {
+      duration: 0,
+      fill: 'forwards',
+    });
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+    expect(
+      Math.abs(view.coordsAtPos(pos, 1).top - hostTop - offsetFromHostTop),
+    ).toBeLessThanOrEqual(1);
+  };
+
+  onTestFinished(() => {
+    view.destroy();
+    localAwareness.destroy();
+    remoteAwareness.destroy();
+    localDoc.destroy();
+    remoteDoc.destroy();
+  });
+
+  return { posInText, setRemoteCursor, scrollCaretTo, headerHeight };
 }
 
 function carets(): HTMLElement[] {
@@ -505,6 +631,47 @@ describe('collaboration cursor overlay layer', () => {
     view.destroy();
     localAwareness.destroy();
     remoteAwareness.destroy();
+  });
+
+  test('hides a body-row caret and its label while the pinned table header covers them', async () => {
+    const { posInText, setRemoteCursor, scrollCaretTo, headerHeight } =
+      mountEditorWithScrolledTable();
+    const rowPos = posInText('Row 5');
+    setRemoteCursor(rowPos);
+    await expect.poll(() => labels().length).toBe(1);
+    const labelHeight = labels()[0]?.offsetHeight ?? 0;
+    expect(labelHeight).toBeGreaterThan(0);
+    const clearOfHeader = headerHeight() + labelHeight + 12;
+
+    await scrollCaretTo(rowPos, clearOfHeader);
+    await expect.poll(() => carets()[0]?.style.visibility).toBe('');
+    await expect.poll(() => labels()[0]?.style.visibility).toBe('');
+
+    await scrollCaretTo(rowPos, headerHeight() + 4);
+    await expect.poll(() => carets()[0]?.style.visibility).toBe('');
+    await expect.poll(() => labels()[0]?.style.visibility).toBe('hidden');
+
+    await scrollCaretTo(rowPos, 2);
+    await expect.poll(() => carets()[0]?.style.visibility).toBe('hidden');
+    await expect.poll(() => labels()[0]?.style.visibility).toBe('hidden');
+
+    await scrollCaretTo(rowPos, clearOfHeader);
+    await expect.poll(() => carets()[0]?.style.visibility).toBe('');
+    await expect.poll(() => labels()[0]?.style.visibility).toBe('');
+  });
+
+  test('keeps a caret in the pinned table header visible with its label', async () => {
+    const { posInText, setRemoteCursor, scrollCaretTo, headerHeight } =
+      mountEditorWithScrolledTable();
+    setRemoteCursor(posInText('Row 5'));
+    await expect.poll(() => carets().length).toBe(1);
+    await scrollCaretTo(posInText('Row 5'), headerHeight() + 4);
+    await expect.poll(() => carets()[0]?.style.visibility).toBe('');
+    await expect.poll(() => labels()[0]?.style.visibility).toBe('hidden');
+
+    setRemoteCursor(posInText('Header Alpha'));
+    await expect.poll(() => carets()[0]?.style.visibility).toBe('');
+    await expect.poll(() => labels()[0]?.style.visibility).toBe('');
   });
 
   test('follows the document when moved to a new parent without a transaction and cleans up on destroy', async () => {

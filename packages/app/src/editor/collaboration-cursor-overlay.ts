@@ -4,6 +4,12 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { setMeta, ySyncPluginKey } from '@tiptap/y-tiptap';
 import type { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
+import { DOCUMENT_SCROLL_HOST_SELECTOR } from './document-scrollports';
+import {
+  overlapOutsideAnchorHeader,
+  type PinnedHeaderBand,
+  pinnedHeaderBands,
+} from './frozen-header-geometry';
 import { readRelativePosition } from './peer-relative-position';
 import { toAbsolutePosition, toRelativePosition, ySyncPositions } from './ysync-positions';
 
@@ -51,8 +57,13 @@ interface MountedCaret {
   label: HTMLElement;
   userKey: string;
   inTable: boolean;
+  labelArea: LabelArea;
   updateLabel: () => void;
   stop: () => void;
+}
+
+interface LabelArea {
+  minTop: number;
 }
 
 const physicalPlatform = { ...platform, isRTL: () => false };
@@ -70,7 +81,7 @@ function hideCaretAndLabel(entry: MountedCaret): void {
   setLabelPlacement(entry.label, null);
 }
 
-function positionLabel(caret: HTMLElement, label: HTMLElement): void {
+function positionLabel(caret: HTMLElement, label: HTMLElement, area: LabelArea): void {
   if (caret.style.visibility === 'hidden') {
     setLabelPlacement(label, null);
     return;
@@ -82,7 +93,11 @@ function positionLabel(caret: HTMLElement, label: HTMLElement): void {
     middleware: [offset({ mainAxis: 2, crossAxis: -1 }), hide()],
   })
     .then(({ x, y, middlewareData }) => {
-      if (caret.style.visibility === 'hidden' || middlewareData.hide?.referenceHidden) {
+      if (
+        caret.style.visibility === 'hidden' ||
+        middlewareData.hide?.referenceHidden ||
+        y < area.minTop
+      ) {
         setLabelPlacement(label, null);
         return;
       }
@@ -221,6 +236,28 @@ function inspectCaretDomContext(
   return { clipped, inTable };
 }
 
+interface PinnedHeaders {
+  hostTop: number;
+  bands: PinnedHeaderBand[];
+}
+
+function measurePinnedHeaders(view: EditorView): PinnedHeaders | null {
+  const scrollHost = view.dom.closest(DOCUMENT_SCROLL_HOST_SELECTOR);
+  if (!scrollHost) return null;
+  const hostTop = scrollHost.getBoundingClientRect().top;
+  return { hostTop, bands: pinnedHeaderBands(view.dom, hostTop) };
+}
+
+function pinnedTableHeaderBottom(
+  view: EditorView,
+  pos: number,
+  pinned: PinnedHeaders | null,
+): number | null {
+  if (!pinned || pinned.bands.length === 0) return null;
+  const overlap = overlapOutsideAnchorHeader(pinned.bands, () => view.domAtPos(pos).node);
+  return overlap > 0 ? pinned.hostTop + overlap : null;
+}
+
 function mountCaretEntry(
   layer: HTMLElement,
   elements: RemoteCaretElements,
@@ -232,13 +269,15 @@ function mountCaretEntry(
   const onLeave = () => label.classList.remove(HOVERED_CLASS);
   caret.addEventListener('pointerenter', onEnter);
   caret.addEventListener('pointerleave', onLeave);
-  const updateLabel = () => positionLabel(caret, label);
+  const labelArea: LabelArea = { minTop: Number.NEGATIVE_INFINITY };
+  const updateLabel = () => positionLabel(caret, label, labelArea);
   const stopAutoUpdate = autoUpdate(caret, label, updateLabel);
   return {
     caret,
     label,
     userKey,
     inTable: false,
+    labelArea,
     updateLabel,
     stop: () => {
       stopAutoUpdate();
@@ -423,6 +462,11 @@ class CollaborationCursorOverlayView {
     const live = new Set<number>();
     if (targets.length > 0) {
       const layerRect = this.layer.getBoundingClientRect();
+      let measured: PinnedHeaders | null | undefined;
+      const pinnedHeaders = (): PinnedHeaders | null => {
+        if (measured === undefined) measured = measurePinnedHeaders(this.view);
+        return measured;
+      };
 
       for (const target of targets) {
         live.add(target.clientId);
@@ -441,7 +485,7 @@ class CollaborationCursorOverlayView {
           );
           this.mounted.set(target.clientId, entry);
         }
-        this.positionCaret(entry, target.head, layerRect);
+        this.positionCaret(entry, target.head, layerRect, pinnedHeaders);
       }
     }
 
@@ -452,7 +496,12 @@ class CollaborationCursorOverlayView {
     }
   }
 
-  private positionCaret(entry: MountedCaret, head: number, layerRect: DOMRect): void {
+  private positionCaret(
+    entry: MountedCaret,
+    head: number,
+    layerRect: DOMRect,
+    pinnedHeaders: () => PinnedHeaders | null,
+  ): void {
     if (head < 0 || head > this.view.state.doc.content.size) {
       entry.inTable = false;
       hideCaretAndLabel(entry);
@@ -480,6 +529,13 @@ class CollaborationCursorOverlayView {
       hideCaretAndLabel(entry);
       return;
     }
+    const headerBottom = inTable ? pinnedTableHeaderBottom(this.view, head, pinnedHeaders()) : null;
+    if (headerBottom !== null && coords.top < headerBottom) {
+      hideCaretAndLabel(entry);
+      return;
+    }
+    entry.labelArea.minTop =
+      headerBottom === null ? Number.NEGATIVE_INFINITY : headerBottom - layerRect.top;
     entry.caret.style.left = `${coords.left - layerRect.left}px`;
     entry.caret.style.top = `${coords.top - layerRect.top}px`;
     entry.caret.style.height = `${coords.bottom - coords.top}px`;

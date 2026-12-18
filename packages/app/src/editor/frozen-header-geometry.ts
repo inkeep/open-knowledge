@@ -64,21 +64,41 @@ function isRenderingSkipped(table: HTMLTableElement, editorDom: Element): boolea
   return false;
 }
 
-export function pinnedHeaderOverlapPx(
-  editorDom: Element,
-  containerTop: number,
-  anchor: () => Node | null,
-): number {
-  let overlap = 0;
-  let anchorNode: Node | null | undefined;
+export interface PinnedHeaderBand {
+  headerRow: HTMLTableRowElement;
+  overlapPx: number;
+}
+
+export function pinnedHeaderBands(editorDom: Element, containerTop: number): PinnedHeaderBand[] {
+  const bands: PinnedHeaderBand[] = [];
   for (const { table, headerRow } of freezableTables(editorDom)) {
     const tableRect = table.getBoundingClientRect();
     const headerHeight = headerRow.getBoundingClientRect().height;
     const shift = pinnedHeaderShiftPx(containerTop, tableRect, headerHeight);
     if (shift <= 0) continue;
+    bands.push({ headerRow, overlapPx: tableRect.top + shift + headerHeight - containerTop });
+  }
+  return bands;
+}
+
+export function overlapOutsideAnchorHeader(
+  bands: readonly PinnedHeaderBand[],
+  anchor: () => Node | null,
+): number {
+  let overlap = 0;
+  let anchorNode: Node | null | undefined;
+  for (const { headerRow, overlapPx } of bands) {
     if (anchorNode === undefined) anchorNode = anchor();
     if (anchorNode && headerRow.contains(anchorNode)) continue;
-    overlap = Math.max(overlap, tableRect.top + shift + headerHeight - containerTop);
+    overlap = Math.max(overlap, overlapPx);
   }
   return overlap;
+}
+
+export function pinnedHeaderOverlapPx(
+  editorDom: Element,
+  containerTop: number,
+  anchor: () => Node | null,
+): number {
+  return overlapOutsideAnchorHeader(pinnedHeaderBands(editorDom, containerTop), anchor);
 }
