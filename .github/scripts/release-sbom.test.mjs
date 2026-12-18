@@ -428,7 +428,7 @@ test('Desktop projects only carried shell members and preserves independent prod
   for (const [id, evidence] of [
     ['papaparse@5.6.0', 'just-bash-archive'],
     ['yaml@2.9.0', 'just-bash-archive'],
-    ['re2js@1.3.3', 'production-lock'],
+    ['re2js@2.11.0', 'production-lock'],
   ]) {
     expect(byPurl(id)).toHaveLength(1);
     expect(fields(byPurl(id)[0])).toMatchObject({ 'archive.parent': shell['bom-ref'], evidence });

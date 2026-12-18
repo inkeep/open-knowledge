@@ -61,7 +61,7 @@ export async function execSettled(
   try {
     return await bash.exec(command, options);
   } catch (error) {
-    // UPSTREAM(just-bash@3.6.0+e31292f80a3b): a redirection catches only ENOENT and ENOTDIR, so any other filesystem error, a refused write included, rejects the whole exec instead of failing its command.
+    // UPSTREAM(just-bash@3.6.0+aaba9741425a): a redirection catches only ENOENT and ENOTDIR, so any other filesystem error, a refused write included, rejects the whole exec instead of failing its command.
     if (!isFilesystemError(error)) throw error;
     return { stdout: '', stderr: `bash: ${error.message}\n`, exitCode: 1 };
   }

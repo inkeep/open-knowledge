@@ -92,6 +92,18 @@
       "source": "this queue omits the CPython runtime from the package because OpenKnowledge disables Python in just-bash",
       "upstreamPr": null,
       "dropWhen": "upstream removes vendor/cpython-emscripten from the published package files or OK enables Python in just-bash with verified PSF-2.0 redistribution notices"
+    },
+    {
+      "file": "patches/0016-re2js-2-11.patch",
+      "source": "this queue pins re2js at 2.11.0 in the manifest and frozen lockfile, so a long literal pattern compiles in linear time instead of quadratic; UserRegex moves to the public Matcher.resetMatcherInput, which 2.x accepts with a string, and the [^]] spec case that 2.x now matches stops being skipped",
+      "upstreamPr": null,
+      "dropWhen": "the upstream build locks re2js 2.11.0 or later"
+    },
+    {
+      "file": "patches/0017-bound-user-regex-size.patch",
+      "source": "this queue refuses a user regular expression longer than 32768 UTF-16 code units, before and after translation, and a grep pattern list whose union would be longer before or after translation, with an ExecutionLimitError that grep, rg and its ignore files, sed, awk, find, [[ =~ ]], array pattern substitution, jq and xan no longer swallow, retry or echo; the compiled pattern cache keeps patterns up to that size within its 256 KiB source budget, so a long pattern used on every line compiles once",
+      "upstreamPr": null,
+      "dropWhen": "upstream bounds user regular expression size with a refusal its commands surface, and caches compiled patterns of that size"
     }
   ]
 }

@@ -15549,10 +15549,10 @@ Homepage: https://github.com/unjs/rc9
 Copyright (c) Pooya Parsa <pooya@pi0.io>
 Copyright (c) 2014, Hugh Kennedy
 
-### `re2js@1.3.3`
+### `re2js@2.11.0`
 Homepage: https://github.com/le0pard/re2js#readme
 
-Copyright (c) 2023 Alexey Vasiliev
+Copyright (c) 2023 Oleksii Vasyliev
 
 ### `react@19.2.5`
 Homepage: https://react.dev/
@@ -17937,21 +17937,23 @@ The following packages are patched in this repository, through pnpm's `patchedDe
 | `cmdk@1.1.1` | `patches/cmdk@1.1.1.patch` |
 | `electron-updater@6.8.4` | `patches/electron-updater@6.8.4.patch` |
 | `force-graph@1.51.4` | `patches/force-graph@1.51.4.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0001-pipeline-streaming-foundation-pr453.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0002-grep-streaming-pr630.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0003-grep-stop-at-first-selected-line.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0004-grep-independent-pattern-alternatives.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0005-printf-echo-raw-escape-bytes.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0006-ls-long-format-symlinks.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0007-tail-from-start-byte-and-long-forms-pr665.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0008-grep-recursive-dot-entries.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0009-sed-replacement-hex-escapes.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0010-grep-rg-line-matcher-hook.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0011-rg-literal-prefilter.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0012-sound-prefilter-needles.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0013-search-compile-trace-event.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0014-refresh-xml-parser.patch` |
-| `just-bash@3.6.0+e31292f80a3b` | `patches/just-bash/patches/0015-omit-cpython-emscripten-vendor.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0001-pipeline-streaming-foundation-pr453.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0002-grep-streaming-pr630.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0003-grep-stop-at-first-selected-line.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0004-grep-independent-pattern-alternatives.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0005-printf-echo-raw-escape-bytes.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0006-ls-long-format-symlinks.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0007-tail-from-start-byte-and-long-forms-pr665.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0008-grep-recursive-dot-entries.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0009-sed-replacement-hex-escapes.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0010-grep-rg-line-matcher-hook.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0011-rg-literal-prefilter.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0012-sound-prefilter-needles.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0013-search-compile-trace-event.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0014-refresh-xml-parser.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0015-omit-cpython-emscripten-vendor.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0016-re2js-2-11.patch` |
+| `just-bash@3.6.0+aaba9741425a` | `patches/just-bash/patches/0017-bound-user-regex-size.patch` |
 | `micromark@4.0.2` | `patches/micromark@4.0.2.patch` |
 | `next-validate-link@1.6.6` | `patches/next-validate-link@1.6.6.patch` |
 | `node-liblzma@2.2.0` | `patches/node-liblzma@2.2.0.patch` |

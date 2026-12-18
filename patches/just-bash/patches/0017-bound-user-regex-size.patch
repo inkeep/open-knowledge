@@ -1,0 +1,870 @@
+diff --git a/packages/just-bash/src/commands/awk/awk2.ts b/packages/just-bash/src/commands/awk/awk2.ts
+index f5ff552b..9bce4a01 100644
+--- a/packages/just-bash/src/commands/awk/awk2.ts
++++ b/packages/just-bash/src/commands/awk/awk2.ts
+@@ -374,7 +374,8 @@ function createFieldSepRegex(
+   if (regexMetachars.test(sep)) {
+     try {
+       return createUserRegex(sep);
+-    } catch {
++    } catch (error) {
++      rethrowFatalExecutionError(error);
+       return createUserRegex(escapeForRegex(sep));
+     }
+   }
+diff --git a/packages/just-bash/src/commands/awk/builtins.ts b/packages/just-bash/src/commands/awk/builtins.ts
+index 99c67a9d..a871c974 100644
+--- a/packages/just-bash/src/commands/awk/builtins.ts
++++ b/packages/just-bash/src/commands/awk/builtins.ts
+@@ -372,8 +372,8 @@ async function awkMatch(
+       ctx.RLENGTH = match[0].length;
+       return ctx.RSTART;
+     }
+-  } catch {
+-    // Invalid regex
++  } catch (error) {
++    rethrowFatalExecutionError(error);
+   }
+ 
+   ctx.RSTART = 0;
+diff --git a/packages/just-bash/src/commands/awk/interpreter/expressions.ts b/packages/just-bash/src/commands/awk/interpreter/expressions.ts
+index 5f2bafa8..268cff94 100644
+--- a/packages/just-bash/src/commands/awk/interpreter/expressions.ts
++++ b/packages/just-bash/src/commands/awk/interpreter/expressions.ts
+@@ -5,6 +5,7 @@
+  */
+ 
+ import { decodeBytesToUtf8, unsafeBytesFromLatin1 } from "../../../encoding.js";
++import { rethrowFatalExecutionError } from "../../../fatal-execution-error.js";
+ import { ExecutionLimitError } from "../../../interpreter/errors.js";
+ import { createUserRegex } from "../../../regex/index.js";
+ import {
+@@ -227,7 +228,8 @@ async function evalBinaryOp(
+           );
+     try {
+       return createUserRegex(pattern).test(toAwkString(left)) ? 1 : 0;
+-    } catch {
++    } catch (error) {
++      rethrowFatalExecutionError(error);
+       return 0;
+     }
+   }
+@@ -250,7 +252,8 @@ async function evalBinaryOp(
+           );
+     try {
+       return createUserRegex(pattern).test(toAwkString(left)) ? 0 : 1;
+-    } catch {
++    } catch (error) {
++      rethrowFatalExecutionError(error);
+       return 1;
+     }
+   }
+diff --git a/packages/just-bash/src/commands/awk/interpreter/fields.ts b/packages/just-bash/src/commands/awk/interpreter/fields.ts
+index 69324e55..4a0a8291 100644
+--- a/packages/just-bash/src/commands/awk/interpreter/fields.ts
++++ b/packages/just-bash/src/commands/awk/interpreter/fields.ts
+@@ -5,6 +5,7 @@
+  */
+ 
+ import { utf8ByteLength } from "../../../encoding.js";
++import { rethrowFatalExecutionError } from "../../../fatal-execution-error.js";
+ import { ExecutionLimitError } from "../../../interpreter/errors.js";
+ import { ConstantRegex, createUserRegex } from "../../../regex/index.js";
+ import type { AwkRuntimeContext } from "./context.js";
+@@ -149,7 +150,8 @@ export function setFieldSeparator(ctx: AwkRuntimeContext, fs: string): void {
+   } else {
+     try {
+       ctx.fieldSep = createUserRegex(fs);
+-    } catch {
++    } catch (error) {
++      rethrowFatalExecutionError(error);
+       ctx.fieldSep = createUserRegex(fs.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+     }
+   }
+diff --git a/packages/just-bash/src/commands/awk/interpreter/type-coercion.ts b/packages/just-bash/src/commands/awk/interpreter/type-coercion.ts
+index 41c74916..f3b7bef9 100644
+--- a/packages/just-bash/src/commands/awk/interpreter/type-coercion.ts
++++ b/packages/just-bash/src/commands/awk/interpreter/type-coercion.ts
+@@ -4,6 +4,7 @@
+  * Pure functions for type conversion and truthiness checking.
+  */
+ 
++import { rethrowFatalExecutionError } from "../../../fatal-execution-error.js";
+ import { createUserRegex } from "../../../regex/index.js";
+ import type { AwkValue } from "./types.js";
+ 
+@@ -67,7 +68,8 @@ export function looksLikeNumber(val: AwkValue): boolean {
+ export function matchRegex(pattern: string, text: string): boolean {
+   try {
+     return createUserRegex(pattern).test(text);
+-  } catch {
++  } catch (error) {
++    rethrowFatalExecutionError(error);
+     return false;
+   }
+ }
+diff --git a/packages/just-bash/src/commands/find/matcher.ts b/packages/just-bash/src/commands/find/matcher.ts
+index 437c1f02..155bc28e 100644
+--- a/packages/just-bash/src/commands/find/matcher.ts
++++ b/packages/just-bash/src/commands/find/matcher.ts
+@@ -1,5 +1,6 @@
+ // Matcher functions for find command
+ 
++import { rethrowFatalExecutionError } from "../../fatal-execution-error.js";
+ import { createUserRegex } from "../../regex/index.js";
+ import { matchGlob } from "../../utils/glob.js";
+ import type { EvalContext, EvalResult, Expression } from "./types.js";
+@@ -102,7 +103,8 @@ export function evaluateExpressionWithPrune(
+           pruned: false,
+           printed: false,
+         };
+-      } catch {
++      } catch (error) {
++        rethrowFatalExecutionError(error);
+         return { matches: false, pruned: false, printed: false };
+       }
+     }
+@@ -455,7 +457,8 @@ export function evaluateSimpleExpression(
+           pruned: false,
+           printed: false,
+         };
+-      } catch {
++      } catch (error) {
++        rethrowFatalExecutionError(error);
+         return { matches: false, pruned: false, printed: false };
+       }
+     }
+diff --git a/packages/just-bash/src/commands/grep/grep.ts b/packages/just-bash/src/commands/grep/grep.ts
+index edafdde8..8af0dfa1 100644
+--- a/packages/just-bash/src/commands/grep/grep.ts
++++ b/packages/just-bash/src/commands/grep/grep.ts
+@@ -20,6 +20,7 @@ import {
+   RegexAlternation,
+ } from "../search-engine/alternation.js";
+ import {
++  assertRegexUnionLength,
+   buildRegex,
+   buildRegexUnion,
+   type RegexMode,
+@@ -149,11 +150,19 @@ function compilePatterns(
+       selector: null,
+     };
+   }
++  if (patterns.length > 1) {
++    try {
++      assertRegexUnionLength(patterns, options);
++    } catch (error) {
++      rethrowFatalExecutionError(error);
++    }
++  }
+   const compiled: RegexResult[] = [];
+   for (const pattern of patterns) {
+     try {
+       compiled.push(buildRegex(pattern, options));
+-    } catch {
++    } catch (error) {
++      rethrowFatalExecutionError(error);
+       return { invalid: pattern };
+     }
+   }
+@@ -181,7 +190,8 @@ function compileUnion(
+ ): RegexResult | null {
+   try {
+     return buildRegexUnion(patterns, options);
+-  } catch {
++  } catch (error) {
++    rethrowFatalExecutionError(error);
+     return null;
+   }
+ }
+diff --git a/packages/just-bash/src/commands/query-engine/builtins/string-builtins.ts b/packages/just-bash/src/commands/query-engine/builtins/string-builtins.ts
+index 06e48f86..566b1b9c 100644
+--- a/packages/just-bash/src/commands/query-engine/builtins/string-builtins.ts
++++ b/packages/just-bash/src/commands/query-engine/builtins/string-builtins.ts
+@@ -179,7 +179,8 @@ export function evalStringBuiltin(
+         const flags =
+           args.length > 1 ? String(evaluate(value, args[1], ctx)[0]) : "";
+         return [createUserRegex(pattern, flags).test(value)];
+-      } catch {
++      } catch (error) {
++        if (error instanceof ExecutionLimitError) throw error;
+         return [false];
+       }
+     }
+@@ -213,7 +214,8 @@ export function evalStringBuiltin(
+             }),
+           },
+         ];
+-      } catch {
++      } catch (error) {
++        if (error instanceof ExecutionLimitError) throw error;
+         return [null];
+       }
+     }
+@@ -229,7 +231,8 @@ export function evalStringBuiltin(
+         const m = re.match(value);
+         if (!m || !m.groups) return [Object.create(null)];
+         return [m.groups];
+-      } catch {
++      } catch (error) {
++        if (error instanceof ExecutionLimitError) throw error;
+         return [null];
+       }
+     }
+@@ -244,7 +247,8 @@ export function evalStringBuiltin(
+         const flags =
+           args.length > 2 ? String(evaluate(value, args[2], ctx)[0]) : "";
+         return [createUserRegex(pattern, flags).replace(value, replacement)];
+-      } catch {
++      } catch (error) {
++        if (error instanceof ExecutionLimitError) throw error;
+         return [value];
+       }
+     }
+@@ -262,7 +266,8 @@ export function evalStringBuiltin(
+         return [
+           createUserRegex(pattern, effectiveFlags).replace(value, replacement),
+         ];
+-      } catch {
++      } catch (error) {
++        if (error instanceof ExecutionLimitError) throw error;
+         return [value];
+       }
+     }
+diff --git a/packages/just-bash/src/commands/rg/gitignore.ts b/packages/just-bash/src/commands/rg/gitignore.ts
+index 26be4583..6d1701f6 100644
+--- a/packages/just-bash/src/commands/rg/gitignore.ts
++++ b/packages/just-bash/src/commands/rg/gitignore.ts
+@@ -10,6 +10,7 @@
+  */
+ 
+ import type { IFileSystem } from "../../fs/interface.js";
++import { ExecutionLimitError } from "../../interpreter/errors.js";
+ import { createUserRegex, type RegexLike } from "../../regex/index.js";
+ 
+ interface GitignorePattern {
+@@ -291,7 +292,8 @@ export class GitignoreManager {
+           const parser = new GitignoreParser(dir);
+           parser.parse(content);
+           this.parsers.push(parser);
+-        } catch {
++        } catch (error) {
++          if (error instanceof ExecutionLimitError) throw error;
+           // No ignore file in this directory
+         }
+       }
+@@ -321,7 +323,8 @@ export class GitignoreManager {
+         const parser = new GitignoreParser(dir);
+         parser.parse(content);
+         this.parsers.push(parser);
+-      } catch {
++      } catch (error) {
++        if (error instanceof ExecutionLimitError) throw error;
+         // No ignore file in this directory
+       }
+     }
+@@ -435,7 +438,8 @@ export async function loadGitignores(
+       const content = await fs.readFile(absolutePath);
+       // Add patterns from custom ignore file at the root level
+       manager.addPatternsFromContent(content, startPath);
+-    } catch {
++    } catch (error) {
++      if (error instanceof ExecutionLimitError) throw error;
+       // Ignore missing files
+     }
+   }
+diff --git a/packages/just-bash/src/commands/rg/rg-search.ts b/packages/just-bash/src/commands/rg/rg-search.ts
+index 15681f48..78ea63cb 100644
+--- a/packages/just-bash/src/commands/rg/rg-search.ts
++++ b/packages/just-bash/src/commands/rg/rg-search.ts
+@@ -282,7 +282,8 @@ export async function executeSearch(
+       // A multiline match can span lines, so only line-mode searches skip
+       // lines and files that lack every required literal.
+       preFilter = options.multiline ? undefined : regexResult.preFilter;
+-    } catch {
++    } catch (error) {
++      rethrowFatalExecutionError(error);
+       return {
+         stdout: "",
+         stderr: `rg: invalid regex: ${patterns.join(", ")}\n`,
+diff --git a/packages/just-bash/src/commands/search-engine/index.ts b/packages/just-bash/src/commands/search-engine/index.ts
+index fb496a99..3779e89d 100644
+--- a/packages/just-bash/src/commands/search-engine/index.ts
++++ b/packages/just-bash/src/commands/search-engine/index.ts
+@@ -13,6 +13,7 @@ export {
+   searchContent,
+ } from "./matcher.js";
+ export {
++  assertRegexUnionLength,
+   buildRegex,
+   buildRegexUnion,
+   convertReplacement,
+diff --git a/packages/just-bash/src/commands/search-engine/regex.ts b/packages/just-bash/src/commands/search-engine/regex.ts
+index 3b2a1262..19012df4 100644
+--- a/packages/just-bash/src/commands/search-engine/regex.ts
++++ b/packages/just-bash/src/commands/search-engine/regex.ts
+@@ -2,7 +2,11 @@
+  * Regex building utilities for search commands
+  */
+ 
+-import { createUserRegex, type UserRegex } from "../../regex/index.js";
++import {
++  assertUserRegexSource,
++  createUserRegex,
++  type UserRegex,
++} from "../../regex/index.js";
+ 
+ /** POSIX character class to JavaScript regex character range mapping (Map prevents prototype pollution) */
+ const POSIX_CLASS_MAP = new Map<string, string>([
+@@ -184,10 +188,20 @@ export function buildRegexUnion(
+   patterns: readonly string[],
+   options: RegexOptions,
+ ): RegexResult {
+-  const source = patterns
+-    .map((pattern) => `(?:${translatePattern(pattern, options.mode).source})`)
++  return compileSource(unionSource(patterns, options.mode), options, undefined);
++}
++
++export function assertRegexUnionLength(
++  patterns: readonly string[],
++  options: RegexOptions,
++): void {
++  assertUserRegexSource(unionSource(patterns, options.mode));
++}
++
++function unionSource(patterns: readonly string[], mode: RegexMode): string {
++  return patterns
++    .map((pattern) => `(?:${translatePattern(pattern, mode).source})`)
+     .join("|");
+-  return compileSource(source, options, undefined);
+ }
+ 
+ function translatePattern(
+diff --git a/packages/just-bash/src/commands/sed/executor.ts b/packages/just-bash/src/commands/sed/executor.ts
+index 5176427a..6f0971c5 100644
+--- a/packages/just-bash/src/commands/sed/executor.ts
++++ b/packages/just-bash/src/commands/sed/executor.ts
+@@ -1,5 +1,6 @@
+ // Executor for sed commands
+ 
++import { rethrowFatalExecutionError } from "../../fatal-execution-error.js";
+ import { ExecutionLimitError } from "../../interpreter/errors.js";
+ import { createUserRegex } from "../../regex/index.js";
+ import { createStringBuilder } from "../../utils/string-builder.js";
+@@ -95,7 +96,8 @@ function matchesAddress(
+       const pattern = normalizeForJs(breToEre(rawPattern));
+       const regex = createUserRegex(pattern);
+       return regex.test(line);
+-    } catch {
++    } catch (error) {
++      rethrowFatalExecutionError(error);
+       return false;
+     }
+   }
+@@ -624,8 +626,8 @@ function executeCommand(
+             state.lineNumberOutput.push(state.patternSpace);
+           }
+         }
+-      } catch {
+-        // Invalid regex, skip
++      } catch (error) {
++        rethrowFatalExecutionError(error);
+       }
+       break;
+     }
+diff --git a/packages/just-bash/src/commands/xan/xan-simple.ts b/packages/just-bash/src/commands/xan/xan-simple.ts
+index f6e063ef..ce6aa816 100644
+--- a/packages/just-bash/src/commands/xan/xan-simple.ts
++++ b/packages/just-bash/src/commands/xan/xan-simple.ts
+@@ -290,7 +290,8 @@ export async function cmdSearch(
+   let regex: RegexLike;
+   try {
+     regex = createUserRegex(pattern, ignoreCase ? "i" : "");
+-  } catch {
++  } catch (error) {
++    if (error instanceof ExecutionLimitError) throw error;
+     return {
+       stdout: "",
+       stderr: `xan search: invalid regex pattern '${pattern}'\n`,
+diff --git a/packages/just-bash/src/interpreter/conditionals.ts b/packages/just-bash/src/interpreter/conditionals.ts
+index 7b3958b7..1f3bb74e 100644
+--- a/packages/just-bash/src/interpreter/conditionals.ts
++++ b/packages/just-bash/src/interpreter/conditionals.ts
+@@ -13,6 +13,7 @@
+ import type { ConditionalExpressionNode } from "../ast/types.js";
+ import { parseArithmeticExpression } from "../parser/arithmetic-parser.js";
+ import { Parser } from "../parser/parser.js";
++import { rethrowFatalExecutionError } from "../fatal-execution-error.js";
+ import { createUserRegex } from "../regex/index.js";
+ import type { ExecResult } from "../types.js";
+ import { evaluateArithmetic } from "./arithmetic.js";
+@@ -128,8 +129,8 @@ export async function evaluateConditional(
+               }
+             }
+             return match !== null;
+-          } catch {
+-            // Invalid regex pattern is a syntax error (exit code 2)
++          } catch (error) {
++            rethrowFatalExecutionError(error);
+             throw new Error("syntax error in regular expression");
+           }
+         }
+diff --git a/packages/just-bash/src/interpreter/expansion/array-pattern-ops.ts b/packages/just-bash/src/interpreter/expansion/array-pattern-ops.ts
+index 9297e2a1..3a1fc29d 100644
+--- a/packages/just-bash/src/interpreter/expansion/array-pattern-ops.ts
++++ b/packages/just-bash/src/interpreter/expansion/array-pattern-ops.ts
+@@ -9,6 +9,7 @@
+ 
+ import type { WordNode, WordPart } from "../../ast/types.js";
+ import { createUserRegex } from "../../regex/index.js";
++import { ExecutionLimitError } from "../errors.js";
+ import { getIfsSeparator } from "../helpers/ifs.js";
+ import { escapeRegex } from "../helpers/regex.js";
+ import type { InterpreterContext } from "../types.js";
+@@ -146,7 +147,8 @@ export async function handleArrayPatternReplacement(
+     for (const value of values) {
+       replacedValues.push(re.replace(value, replacement));
+     }
+-  } catch {
++  } catch (error) {
++    if (error instanceof ExecutionLimitError) throw error;
+     // Invalid regex - return values unchanged
+     replacedValues.push(...values);
+   }
+diff --git a/packages/just-bash/src/interpreter/expansion/array-prefix-suffix.ts b/packages/just-bash/src/interpreter/expansion/array-prefix-suffix.ts
+index 082605de..0dc2b9e0 100644
+--- a/packages/just-bash/src/interpreter/expansion/array-prefix-suffix.ts
++++ b/packages/just-bash/src/interpreter/expansion/array-prefix-suffix.ts
+@@ -15,6 +15,7 @@ import type {
+   WordPart,
+ } from "../../ast/types.js";
+ import { createUserRegex } from "../../regex/index.js";
++import { ExecutionLimitError } from "../errors.js";
+ import { getIfsSeparator } from "../helpers/ifs.js";
+ import { escapeRegex } from "../helpers/regex.js";
+ import type { InterpreterContext } from "../types.js";
+@@ -360,7 +361,8 @@ export async function handleArrayPatternWithPrefixSuffix(
+     try {
+       const re = createUserRegex(regexPattern, op.all ? "g" : "");
+       values = values.map((value) => re.replace(value, replacement));
+-    } catch {
++    } catch (error) {
++      if (error instanceof ExecutionLimitError) throw error;
+       // Invalid regex - leave values unchanged
+     }
+   }
+diff --git a/packages/just-bash/src/regex/compile-cache.test.ts b/packages/just-bash/src/regex/compile-cache.test.ts
+index 79273699..72245e56 100644
+--- a/packages/just-bash/src/regex/compile-cache.test.ts
++++ b/packages/just-bash/src/regex/compile-cache.test.ts
+@@ -1,5 +1,9 @@
+ import { describe, expect, it } from "vitest";
+-import { createUserRegex, type UserRegex } from "./user-regex.js";
++import {
++  createUserRegex,
++  MAX_USER_REGEX_LENGTH,
++  type UserRegex,
++} from "./user-regex.js";
+ 
+ /**
+  * The compiled RE2JS is shared between UserRegex instances built from the same
+@@ -110,23 +114,30 @@ describe("compiled pattern cache", () => {
+     expect(original.test("EVICTED-BETA")).toBe(true);
+   });
+ 
+-  it("does not retain patterns longer than 1024 characters", () => {
+-    const oversized = `${"a".repeat(1025)}|needle`;
+-    const first = createUserRegex(oversized);
+-    const second = createUserRegex(oversized);
+-    expect(compiledOf(second)).not.toBe(compiledOf(first));
+-    expect(first.test("needle")).toBe(true);
+-    expect(second.test("needle")).toBe(true);
+-    expect(second.test("haystack")).toBe(false);
+-  });
+-
+-  it("still retains a pattern of exactly 1024 characters", () => {
+-    const boundary = `${"a".repeat(1017)}|needle`;
+-    expect(boundary.length).toBe(1024);
++  it("retains a pattern at the size limit", () => {
++    const boundary = `${"a".repeat(MAX_USER_REGEX_LENGTH - 7)}|needle`;
++    expect(boundary.length).toBe(MAX_USER_REGEX_LENGTH);
+     const first = createUserRegex(boundary);
+     const second = createUserRegex(boundary);
+     expect(compiledOf(second)).toBe(compiledOf(first));
+     expect(second.test("needle")).toBe(true);
++    expect(second.test("haystack")).toBe(false);
++  });
++
++  it("evicts the oldest pattern once retained pattern source passes 256 KiB", () => {
++    const sized = (i: number) =>
++      `${i}-${"a".repeat(MAX_USER_REGEX_LENGTH - 8)}|needle`.slice(
++        0,
++        MAX_USER_REGEX_LENGTH,
++      );
++    const fits = Math.floor((256 * 1024) / MAX_USER_REGEX_LENGTH);
++    const first = createUserRegex(sized(0));
++    for (let i = 1; i < fits; i++) createUserRegex(sized(i));
++    expect(compiledOf(createUserRegex(sized(0)))).toBe(compiledOf(first));
++    createUserRegex(sized(fits));
++    const rebuilt = createUserRegex(sized(0));
++    expect(compiledOf(rebuilt)).not.toBe(compiledOf(first));
++    expect(rebuilt.test("needle")).toBe(true);
+   });
+ 
+   it("throws on every construction of an invalid pattern", () => {
+diff --git a/packages/just-bash/src/regex/index.ts b/packages/just-bash/src/regex/index.ts
+index e97c6baf..b7c5c3ef 100644
+--- a/packages/just-bash/src/regex/index.ts
++++ b/packages/just-bash/src/regex/index.ts
+@@ -16,6 +16,7 @@
+  */
+ 
+ export {
++  assertUserRegexSource,
+   ConstantRegex,
+   createUserRegex,
+   type RegexLike,
+diff --git a/packages/just-bash/src/regex/regex-size-limit.test.ts b/packages/just-bash/src/regex/regex-size-limit.test.ts
+new file mode 100644
+index 00000000..9e293019
+--- /dev/null
++++ b/packages/just-bash/src/regex/regex-size-limit.test.ts
+@@ -0,0 +1,263 @@
++import { RE2JS } from "re2js";
++import { describe, expect, it } from "vitest";
++import { Bash } from "../Bash.js";
++import { createUserRegex, MAX_USER_REGEX_LENGTH } from "./user-regex.js";
++
++const MESSAGE = `regular expression size limit exceeded (${MAX_USER_REGEX_LENGTH})`;
++const REFUSAL = `bash: ${MESSAGE}\n`;
++const AT_LIMIT = "q".repeat(MAX_USER_REGEX_LENGTH);
++const OVER_LIMIT = "q".repeat(MAX_USER_REGEX_LENGTH + 1);
++
++function shell(pattern: string) {
++  return new Bash({
++    env: { P: pattern },
++    files: { "/hay.txt": `start\n${AT_LIMIT}\nend\n` },
++  });
++}
++
++describe("regular expression size limit", () => {
++  it("compiles a pattern at the limit and refuses one past it", () => {
++    expect(createUserRegex(AT_LIMIT).test(AT_LIMIT)).toBe(true);
++    expect(() => createUserRegex(OVER_LIMIT)).toThrow(MESSAGE);
++  });
++
++  it("measures the translated pattern, not only the source", () => {
++    const translatedSpace = RE2JS.translateRegExp("\\s").length;
++    const spaces = "\\s".repeat(
++      Math.ceil((MAX_USER_REGEX_LENGTH + 1) / translatedSpace),
++    );
++    expect(spaces.length).toBeLessThan(MAX_USER_REGEX_LENGTH);
++    expect(() => createUserRegex(spaces)).toThrow(MESSAGE);
++  });
++
++  it.each([
++    ["grep", 'grep "$P" /hay.txt', "bash", 126],
++    ["grep -E", 'grep -E "$P" /hay.txt', "bash", 126],
++    ["grep -F", 'grep -F "$P" /hay.txt', "bash", 126],
++    ["egrep", 'egrep "$P" /hay.txt', "bash", 126],
++    ["fgrep", 'fgrep "$P" /hay.txt', "bash", 126],
++    ["grep in a pipeline", 'cat /hay.txt | grep -c "$P"', "bash", 126],
++    ["rg", 'rg "$P" /hay.txt', "bash", 126],
++    ["sed address", 'sed -n "/$P/p" /hay.txt', "sed", 126],
++    ["sed substitution", 'sed "s/$P/x/" /hay.txt', "sed", 126],
++    ["awk match operator", "awk -v p=\"$P\" '$0 ~ p' /hay.txt", "awk", 126],
++    [
++      "awk match()",
++      "awk -v p=\"$P\" '{ print match($0, p) }' /hay.txt",
++      "awk",
++      126,
++    ],
++    ["find -regex", 'find /hay.txt -regex "$P"', "bash", 126],
++    ["[[ =~ ]]", "[[ start =~ $P ]]", "bash: conditional expression", 2],
++    [
++      "array substitution",
++      'arr=(start end); echo "${arr[@]//$P/x}"',
++      "bash",
++      126,
++    ],
++    [
++      "array prefix substitution",
++      'arr=(start end); echo "${arr[@]/#$P/x}"',
++      "bash",
++      126,
++    ],
++    [
++      "array suffix substitution",
++      'arr=(start end); echo "${arr[@]/%$P/x}"',
++      "bash",
++      126,
++    ],
++    ["jq test()", `jq -n --arg p "$P" '"start" | test($p)'`, "jq", 126],
++    ["jq match()", `jq -n --arg p "$P" '"start" | match($p)'`, "jq", 126],
++    ["jq capture()", `jq -n --arg p "$P" '"start" | capture($p)'`, "jq", 126],
++    ["jq sub()", `jq -n --arg p "$P" '"start" | sub($p; "x")'`, "jq", 126],
++    ["jq gsub()", `jq -n --arg p "$P" '"start" | gsub($p; "x")'`, "jq", 126],
++    ["xan search", 'xan search "$P" /hay.txt', "bash", 126],
++    ["awk -F", "awk -F \"$P\" '{ print $1 }' /hay.txt", "bash", 126],
++    [
++      "awk FS assignment",
++      "awk -v p=\"$P\" 'BEGIN { FS = p } { print $1 }' /hay.txt",
++      "awk",
++      126,
++    ],
++    [
++      "find -regex with another predicate",
++      'find / -size -1M -regex "$P"',
++      "bash",
++      126,
++    ],
++    [
++      "rg reading a .gitignore",
++      'printf "%s\\n" "$P" > /.gitignore; rg -c start /',
++      "bash",
++      126,
++    ],
++    [
++      "rg reading a .gitignore in a subdirectory",
++      'mkdir /sub; printf "%s\\n" "$P" > /sub/.gitignore; rg -c start /',
++      "bash",
++      126,
++    ],
++    [
++      "array substitution beside other text",
++      'arr=(start end); echo "<${arr[@]//$P/x}>"',
++      "bash",
++      126,
++    ],
++    [
++      "rg --ignore-file",
++      'printf "%s\\n" "$P" > /ignore; rg --ignore-file /ignore -c start /',
++      "bash",
++      126,
++    ],
++  ])("%s refuses a pattern past the limit without echoing it", async (_, script, prefix, exitCode) => {
++    const result = await shell(OVER_LIMIT).exec(script);
++    expect(result.stderr).toBe(`${prefix}: ${MESSAGE}\n`);
++    expect(result.exitCode).toBe(exitCode);
++    expect(result.stdout).toBe("");
++  });
++
++  it.each([
++    ["awk -F", "awk -F \"$P\" '{ print $1 }' /hay.txt", "bash"],
++    [
++      "awk FS assignment",
++      "awk -v p=\"$P\" 'BEGIN { FS = p } { print $1 }' /hay.txt",
++      "awk",
++    ],
++  ])("%s refuses a separator past the limit only once translated", async (_, script, prefix) => {
++    const translatedSpace = RE2JS.translateRegExp("\\s").length;
++    const separator = "\\s".repeat(
++      Math.ceil((MAX_USER_REGEX_LENGTH + 1) / translatedSpace),
++    );
++    expect(separator.length * 2).toBeLessThan(MAX_USER_REGEX_LENGTH);
++    const result = await shell(separator).exec(script);
++    expect(result.stderr).toBe(`${prefix}: ${MESSAGE}\n`);
++    expect(result.exitCode).toBe(126);
++    expect(result.stdout).toBe("");
++  });
++
++  it("stops the script when grep refuses its pattern", async () => {
++    const result = await shell(OVER_LIMIT).exec(
++      'grep "$P" /hay.txt; echo after',
++    );
++    expect(result.stderr).toBe(REFUSAL);
++    expect(result.stdout).toBe("");
++    expect(result.exitCode).toBe(126);
++  });
++
++  it.each([
++    ["grep", 'grep -c "$P" /hay.txt', "1\n"],
++    ["sed", 'sed -n "/$P/=" /hay.txt', "2\n"],
++    ["awk", "awk -v p=\"$P\" '$0 ~ p { print NR }' /hay.txt", "2\n"],
++  ])("%s still runs a pattern at the limit", async (_, script, stdout) => {
++    const result = await shell(AT_LIMIT).exec(script);
++    expect(result.stderr).toBe("");
++    expect(result.stdout).toBe(stdout);
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("rg still runs a pattern at the limit", async () => {
++    const pattern = `start|${"q".repeat(MAX_USER_REGEX_LENGTH - "start|".length)}`;
++    const env = new Bash({
++      env: { P: pattern },
++      files: { "/short.txt": "start\nend\n" },
++    });
++    const result = await env.exec('rg -c "$P" /short.txt');
++    expect(result.stderr).toBe("");
++    expect(result.stdout).toBe("1\n");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("refuses a fixed string whose escaped form is past the limit", async () => {
++    const dots = ".".repeat(MAX_USER_REGEX_LENGTH / 2 + 1);
++    const result = await shell(dots).exec('grep -F "$P" /hay.txt');
++    expect(result.stderr).toBe(REFUSAL);
++    expect(result.exitCode).toBe(126);
++  });
++
++  it("refuses a grep pattern list whose union is past the limit", async () => {
++    const half = "q".repeat(MAX_USER_REGEX_LENGTH / 2);
++    const env = new Bash({
++      files: {
++        "/hay.txt": "start\nend\n",
++        "/patterns.txt": `${half}\n${half}\n`,
++      },
++    });
++    for (const script of [
++      "grep -f /patterns.txt /hay.txt",
++      `grep -e ${half} -e ${half} /hay.txt`,
++      "rg -f /patterns.txt /hay.txt",
++    ]) {
++      const result = await env.exec(script);
++      expect(result.stderr).toBe(REFUSAL);
++      expect(result.exitCode).toBe(126);
++    }
++  });
++
++  it("checks a grep pattern list's size before compiling its members", async () => {
++    const env = new Bash({
++      files: {
++        "/hay.txt": "start\nend\n",
++        "/patterns.txt": `[\n${AT_LIMIT}\n`,
++      },
++    });
++    const result = await env.exec("grep -E -f /patterns.txt /hay.txt");
++    expect(result.stderr).toBe(REFUSAL);
++    expect(result.exitCode).toBe(126);
++  });
++
++  it("refuses a grep pattern list whose translated union is past the limit", async () => {
++    const translatedSpace = RE2JS.translateRegExp("\\s").length;
++    const member = "\\s".repeat(
++      Math.floor(MAX_USER_REGEX_LENGTH / translatedSpace),
++    );
++    const env = new Bash({
++      files: {
++        "/hay.txt": "start\nend\n",
++        "/patterns.txt": `${member}\n${member}\n`,
++      },
++    });
++    expect((await env.exec(`grep -E -c '${member}' /hay.txt`)).stderr).toBe("");
++    const result = await env.exec("grep -E -f /patterns.txt /hay.txt");
++    expect(result.stderr).toBe(REFUSAL);
++    expect(result.exitCode).toBe(126);
++  });
++
++  it("checks a translated pattern list before compiling an invalid member", async () => {
++    const translatedSpace = RE2JS.translateRegExp("\\s").length;
++    const member = "\\s".repeat(
++      Math.floor(MAX_USER_REGEX_LENGTH / translatedSpace),
++    );
++    const env = new Bash({
++      files: {
++        "/hay.txt": "start\nend\n",
++        "/patterns.txt": `a**\n${member}\n${member}\n`,
++      },
++    });
++    expect(`a**\n${member}\n${member}`.length).toBeLessThan(
++      MAX_USER_REGEX_LENGTH,
++    );
++    const result = await env.exec("grep -E -f /patterns.txt /hay.txt");
++    expect(result.stderr).toBe(REFUSAL);
++    expect(result.exitCode).toBe(126);
++  });
++
++  it.each([
++    ["grep -E", "grep -E -e '(?<x>a)' -e '\\k' /hay.txt"],
++    ["grep -P", "grep -P -e '(?<x>a)' -e '\\k' /hay.txt"],
++  ])("%s matches each member of a list whose members cannot share one regex", async (_, script) => {
++    const env = new Bash({ files: { "/hay.txt": "a\nk\nz\n" } });
++    const result = await env.exec(script);
++    expect(result.stderr).toBe("");
++    expect(result.stdout).toBe("a\nk\n");
++    expect(result.exitCode).toBe(0);
++  });
++
++  it("leaves a file unchanged when sed -i refuses its pattern", async () => {
++    const env = shell(OVER_LIMIT);
++    const result = await env.exec('sed -i "s/$P/x/" /hay.txt');
++    expect(result.stderr).toBe(`sed: ${MESSAGE}\n`);
++    expect(result.exitCode).toBe(126);
++    expect(await env.readFile("/hay.txt")).toBe(`start\n${AT_LIMIT}\nend\n`);
++  });
++});
+diff --git a/packages/just-bash/src/regex/user-regex.ts b/packages/just-bash/src/regex/user-regex.ts
+index dcaa64a2..8e6ed7a7 100644
+--- a/packages/just-bash/src/regex/user-regex.ts
++++ b/packages/just-bash/src/regex/user-regex.ts
+@@ -14,6 +14,7 @@ import { ExecutionLimitError } from "../interpreter/errors.js";
+ 
+ const DEFAULT_MAX_REGEX_RESULTS = 1_000_000;
+ const DEFAULT_MAX_REGEX_OUTPUT_BYTES = 64 * 1024 * 1024;
++export const MAX_USER_REGEX_LENGTH = 32_768;
+ 
+ export interface UserRegexLimits {
+   maxResults?: number;
+@@ -80,30 +81,48 @@ function translatePattern(pattern: string): string {
+ // Only the immutable compiled RE2JS is shared; per-call state (lastIndex, the
+ // reusable Matcher, result limits, AbortSignal) stays on each UserRegex.
+ // Keyed on the numeric RE2 flags because `g` and `d` are handled by UserRegex.
+-// Patterns are user-controlled and unbounded in length, so oversized ones are
+-// compiled but not retained — the cache holds at most 256 KiB of pattern source.
+ const COMPILED_CACHE_MAX = 256;
+-const COMPILED_CACHE_MAX_PATTERN_LENGTH = 1024;
+-const compiledCache = new Map<string, RE2JS>();
++const COMPILED_CACHE_MAX_SOURCE = 256 * 1024;
++const compiledCache = new Map<string, { compiled: RE2JS; length: number }>();
++let compiledCacheSource = 0;
++
++function assertUserRegexLength(length: number): void {
++  if (length > MAX_USER_REGEX_LENGTH) {
++    throw new ExecutionLimitError(
++      `regular expression size limit exceeded (${MAX_USER_REGEX_LENGTH})`,
++      "string_length",
++    );
++  }
++}
++
++export function assertUserRegexSource(pattern: string): void {
++  assertUserRegexLength(pattern.length);
++  assertUserRegexLength(translatePattern(pattern).length);
++}
+ 
+ function compilePattern(pattern: string, flags: string): RE2JS {
++  assertUserRegexLength(pattern.length);
+   const re2Flags = convertFlags(flags);
+-  if (pattern.length > COMPILED_CACHE_MAX_PATTERN_LENGTH) {
+-    return RE2JS.compile(translatePattern(pattern), re2Flags);
+-  }
+   const key = `${re2Flags} ${pattern}`;
+   const cached = compiledCache.get(key);
+   if (cached !== undefined) {
+-    return cached;
++    return cached.compiled;
+   }
+-  const compiled = RE2JS.compile(translatePattern(pattern), re2Flags);
+-  if (compiledCache.size >= COMPILED_CACHE_MAX) {
+-    const oldest = compiledCache.keys().next().value;
+-    if (oldest !== undefined) {
+-      compiledCache.delete(oldest);
++  const translated = translatePattern(pattern);
++  assertUserRegexLength(translated.length);
++  const compiled = RE2JS.compile(translated, re2Flags);
++  for (const [oldest, entry] of compiledCache) {
++    if (
++      compiledCache.size < COMPILED_CACHE_MAX &&
++      compiledCacheSource + pattern.length <= COMPILED_CACHE_MAX_SOURCE
++    ) {
++      break;
+     }
++    compiledCache.delete(oldest);
++    compiledCacheSource -= entry.length;
+   }
+-  compiledCache.set(key, compiled);
++  compiledCache.set(key, { compiled, length: pattern.length });
++  compiledCacheSource += pattern.length;
+   return compiled;
+ }
+ 
