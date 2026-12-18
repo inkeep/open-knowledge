@@ -646,10 +646,6 @@ function problemOf(failure: UploadCallFailure): ProblemFailure | null {
   return failure.kind === 'problem' ? failure : null;
 }
 
-function throttled(failure: ProblemFailure): Throttled {
-  return { kind: 'throttled', retryAfterMs: clampRetryAfter(failure.retryAfterMs) };
-}
-
 export const UPLOAD_FAILURE_HANDLING = {
   'urn:openknowledge:error:membership-unavailable': 'retry-auth',
   'urn:openknowledge:error:brain-action-credential': 'retry-auth',
@@ -716,14 +712,6 @@ export function createAssetHttp(
   const timeoutFor = options.transferTimeoutMs ?? transferTimeoutMs;
   const { channel, apiTimeoutMs } = options;
   const apiTimeoutSignal = () => AbortSignal.timeout(apiTimeoutMs ?? HTTP_TIMEOUT_MS);
-  const retryAfterBySignal = new WeakMap<AbortSignal, string | null>();
-  const uploadFetch: FetchLike = async (input, init) => {
-    const response = await fetchImpl(input, init);
-    const signal = init?.signal;
-    if (signal !== undefined && signal !== null && response.status === 429)
-      retryAfterBySignal.set(signal, response.headers.get('retry-after'));
-    return response;
-  };
   const brainId = publicApiBrainAddress(base).projectId;
   const uploadsUrl = brainUploadsUrl(base, brainId);
   const clientFor = (expectedPrincipal: string | undefined, assertAdmitted?: () => void) =>
@@ -731,9 +719,7 @@ export function createAssetHttp(
       connection: { connectionType: 'folder_sync' },
       uploadsUrl: () => uploadsUrl,
       fetch:
-        assertAdmitted === undefined
-          ? uploadFetch
-          : withRequestAdmission(uploadFetch, assertAdmitted),
+        assertAdmitted === undefined ? fetchImpl : withRequestAdmission(fetchImpl, assertAdmitted),
       headers: () =>
         traceHeaders(
           expectedPrincipal === undefined
@@ -837,18 +823,22 @@ export function createAssetHttp(
     const mapped = onFailure(result);
     if (mapped !== null) return mapped;
     const problem = problemOf(result);
-    if (problem !== null && UPLOAD_FAILURE_HANDLING[problem.problem.type] === 'backoff') {
+    if (
+      result.retryAfterMs !== undefined ||
+      (result.status !== 429 &&
+        problem !== null &&
+        UPLOAD_FAILURE_HANDLING[problem.problem.type] === 'backoff')
+    ) {
       log.info(
-        { event: 'asset.http.backoff', op, status: problem.status, type: problem.problem.type },
+        {
+          event: 'asset.http.backoff',
+          op,
+          status: result.status,
+          ...(problem === null ? {} : { type: problem.problem.type }),
+        },
         'The cloud asked to retry later',
       );
-      return throttled(problem);
-    }
-    if (result.status === 429) {
-      return {
-        kind: 'throttled',
-        retryAfterMs: parseRetryAfter(retryAfterBySignal.get(signal) ?? null, Date.now()),
-      };
+      return { kind: 'throttled', retryAfterMs: clampRetryAfter(result.retryAfterMs) };
     }
     return unexpected(op, result.status, problem === null ? {} : { problem: problem.problem.type });
   }
@@ -1022,10 +1012,15 @@ export function createAssetHttp(
                   });
             }
             const retryAfter = response.headers.get('retry-after');
-            if (
-              response.status === 429 ||
-              ((response.status === 409 || response.status === 503) && retryAfter !== null)
-            ) {
+            if (response.status === 409 && retryAfter !== null) {
+              const retryAfterMs = parseRetryAfter(retryAfter, Date.now());
+              log.info(
+                { event: 'asset.http.asset-backoff', op: 'fetch', status: 409, retryAfterMs },
+                'The cloud asked to retry this asset later',
+              );
+              return { kind: 'transient', retryAfterMs };
+            }
+            if (response.status === 429 || (response.status === 503 && retryAfter !== null)) {
               const retryAfterMs = parseRetryAfter(retryAfter, Date.now());
               log.info(
                 { event: 'asset.http.backoff', op: 'fetch', status: response.status, retryAfterMs },

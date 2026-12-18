@@ -1557,6 +1557,44 @@ describe('AssetLane', () => {
     expect(rig.cloud.fetches).toHaveLength(names.length + 1);
   });
 
+  test('an asset still uploading backs off only that download for its Retry-After while the others land', async () => {
+    useFakeClock();
+    const rig = createRig({ widths: { fetch: 1, upload: 2, path: 4 } });
+    const names = ['a.png', 'b.png', 'c.png'];
+    const contents = names.map((_, i) => bytes(90 + i, 48 + i));
+    for (const [i, name] of names.entries()) rig.cloud.seed(name, contents[i] as Uint8Array);
+    const notReady = rig.cloud.records.values().next().value?.assetId;
+    let refused = false;
+    rig.cloud.fetchGate = async (record) => {
+      if (!refused && record.assetId === notReady) {
+        refused = true;
+        return { kind: 'transient', retryAfterMs: 15_000 };
+      }
+      const stored = rig.cloud.records.get(record.assetId);
+      return stored === undefined
+        ? { kind: 'gone' }
+        : { kind: 'serve', bytes: stored.bytes, etag: stored.etag };
+    };
+
+    await rig.start();
+    await rig.settle({ until: () => rig.files().length === names.length - 1 });
+    expect(rig.files()).toHaveLength(names.length - 1);
+    const fetchesBeforeDelay = rig.cloud.fetches.length;
+    expect(fetchesBeforeDelay).toBe(names.length);
+
+    for (let waited = 0; waited < 14_000; waited += 2_000) {
+      await elapse(2_000);
+      await rig.tick();
+      await rig.drain();
+    }
+    expect(rig.cloud.fetches).toHaveLength(fetchesBeforeDelay);
+
+    await elapse(2_000);
+    await rig.settle({ until: () => rig.files().length === names.length });
+    expect(rig.files()).toEqual(names);
+    expect(rig.cloud.fetches).toHaveLength(names.length + 1);
+  });
+
   test('a shorter Retry-After answered while a longer one holds does not end the download pause early', async () => {
     useFakeClock();
     const pauses: object[] = [];

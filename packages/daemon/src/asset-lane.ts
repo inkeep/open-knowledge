@@ -4241,7 +4241,8 @@ export class AssetLane {
   ): void {
     switch (fetched.kind) {
       case 'transient':
-        this.#backoffAsset(record.assetId);
+        if (fetched.retryAfterMs === undefined) this.#backoffAsset(record.assetId);
+        else this.#backoffAssetFor(record.assetId, fetched.retryAfterMs);
         return;
       case 'damaged':
         countAssetEvent('digest_mismatch');
