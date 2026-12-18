@@ -6939,6 +6939,9 @@ msgstr "Папка заменена"
 msgid "Folders and empty files can't be attached — drop the files themselves."
 msgstr "Папки и пустые файлы прикрепить нельзя — перетащите сами файлы."
 
+msgid "Folders can't be dropped here. Drop the files inside the folder instead."
+msgstr "Папки сюда перетащить нельзя. Вместо этого перетащите файлы из папки."
+
 msgid "Folders first"
 msgstr "Сначала папки"
 

@@ -2406,7 +2406,7 @@ export const CLOUD_ASSET_WRITE_REFUSALS = [
   'folder-missing',
   'unreadable',
   'too-large',
-  'unsupported-file',
+  'not-a-file',
   'name-refused',
   'path-escape',
   'disk',

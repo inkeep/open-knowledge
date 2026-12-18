@@ -6937,6 +6937,9 @@ msgstr "ফোল্ডারটি বদলে দেওয়া হয়ে
 msgid "Folders and empty files can't be attached — drop the files themselves."
 msgstr "ফোল্ডার ও খালি ফাইল সংযুক্ত করা যায় না — ফাইলগুলো নিজেই ফেলুন।"
 
+msgid "Folders can't be dropped here. Drop the files inside the folder instead."
+msgstr "এখানে ফোল্ডার ফেলা যায় না। তার বদলে ফোল্ডারের ভেতরের ফাইলগুলো ফেলুন।"
+
 msgid "Folders first"
 msgstr "আগে ফোল্ডার"
 

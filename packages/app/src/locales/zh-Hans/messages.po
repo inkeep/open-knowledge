@@ -6937,6 +6937,9 @@ msgstr "文件夹已被替换"
 msgid "Folders and empty files can't be attached — drop the files themselves."
 msgstr "无法附加文件夹和空文件，请直接拖放文件本身。"
 
+msgid "Folders can't be dropped here. Drop the files inside the folder instead."
+msgstr "无法在此处拖放文件夹。请改为拖放文件夹中的文件。"
+
 msgid "Folders first"
 msgstr "文件夹优先"
 

@@ -129,7 +129,7 @@ type SourceInspection =
       Extract<AssetPublishSource, { readonly kind: 'file' }>,
       { readonly kind: 'path'; readonly requested: string; readonly real: string }
     >
-  | { readonly kind: 'refused'; readonly reason: 'unreadable' | 'unsupported-file' };
+  | { readonly kind: 'refused'; readonly reason: 'unreadable' | 'not-a-file' };
 
 type ReadableInspection = Extract<SourceInspection, { readonly kind: 'readable' }>;
 
@@ -465,7 +465,7 @@ async function inspectSource(
   }
   let handle: FileHandle;
   try {
-    if (!(await stat(source.path)).isFile()) return { kind: 'refused', reason: 'unsupported-file' };
+    if (!(await stat(source.path)).isFile()) return { kind: 'refused', reason: 'not-a-file' };
     handle = await open(source.path, 'r');
   } catch (err) {
     logDiskRefusal('inspect', err);
@@ -476,7 +476,7 @@ async function inspectSource(
     const info = await handle.stat({ bigint: true });
     if (!info.isFile()) {
       await release();
-      return { kind: 'refused', reason: 'unsupported-file' };
+      return { kind: 'refused', reason: 'not-a-file' };
     }
     const bound = await realPathOfOpenedFile(source.path, handle, info, 'followed-stat');
     if (bound.kind !== 'bound') {

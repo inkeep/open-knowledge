@@ -6937,6 +6937,9 @@ msgstr "폴더가 교체됨"
 msgid "Folders and empty files can't be attached — drop the files themselves."
 msgstr "폴더와 빈 파일은 첨부할 수 없습니다. 파일 자체를 드롭하세요."
 
+msgid "Folders can't be dropped here. Drop the files inside the folder instead."
+msgstr "폴더는 여기에 드롭할 수 없습니다. 대신 폴더 안의 파일을 드롭하세요."
+
 msgid "Folders first"
 msgstr "폴더 먼저"
 

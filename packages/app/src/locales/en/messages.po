@@ -6937,6 +6937,9 @@ msgstr "Folder was replaced"
 msgid "Folders and empty files can't be attached — drop the files themselves."
 msgstr "Folders and empty files can't be attached — drop the files themselves."
 
+msgid "Folders can't be dropped here. Drop the files inside the folder instead."
+msgstr "Folders can't be dropped here. Drop the files inside the folder instead."
+
 msgid "Folders first"
 msgstr "Folders first"
 

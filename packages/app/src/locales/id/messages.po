@@ -6937,6 +6937,9 @@ msgstr "Folder telah diganti"
 msgid "Folders and empty files can't be attached — drop the files themselves."
 msgstr "Folder dan berkas kosong tidak bisa dilampirkan — lepaskan berkasnya langsung."
 
+msgid "Folders can't be dropped here. Drop the files inside the folder instead."
+msgstr "Folder tidak bisa dilepaskan di sini. Lepaskan berkas di dalam folder sebagai gantinya."
+
 msgid "Folders first"
 msgstr "Folder terlebih dahulu"
 

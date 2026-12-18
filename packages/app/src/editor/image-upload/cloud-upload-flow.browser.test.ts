@@ -1169,9 +1169,9 @@ describe('a Desktop cloud window', () => {
       'CON.png is a name the operating system reserves.',
     ],
     [
-      'bytes no upload type admits',
-      { ok: false, reason: 'unsupported-file' },
-      "This file type can't be uploaded. Try a different file.",
+      'a folder',
+      { ok: false, reason: 'not-a-file' },
+      "Folders can't be dropped here. Drop the files inside the folder instead.",
     ],
     [
       'a file main cannot read',

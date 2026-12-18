@@ -6937,6 +6937,9 @@ msgstr "Se reemplazó la carpeta"
 msgid "Folders and empty files can't be attached — drop the files themselves."
 msgstr "No se pueden adjuntar carpetas ni archivos vacíos — suelta los archivos en sí."
 
+msgid "Folders can't be dropped here. Drop the files inside the folder instead."
+msgstr "No se pueden soltar carpetas aquí. Suelta los archivos de la carpeta en su lugar."
+
 msgid "Folders first"
 msgstr "Carpetas primero"
 

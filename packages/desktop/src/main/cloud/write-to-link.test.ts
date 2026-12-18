@@ -95,11 +95,11 @@ describe('write-to-link timing', () => {
 
   test('a refused write closes at once as refused', async () => {
     const { timer, recorded } = rig();
-    const writer = timer.track(answering({ ok: false, reason: 'unsupported-file' }, 15));
+    const writer = timer.track(answering({ ok: false, reason: 'disk' }, 15));
 
     await expect(writer.write(BRAIN_A, {})).resolves.toEqual({
       ok: false,
-      reason: 'unsupported-file',
+      reason: 'disk',
     });
 
     expect(recorded).toEqual([{ startedAtMs: T0, endedAtMs: T0 + 15, outcome: 'refused' }]);
