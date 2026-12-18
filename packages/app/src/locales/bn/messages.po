@@ -11594,6 +11594,9 @@ msgstr "কোনো মালিক বিলিং-এ সাবস্ক্�
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "শুধু পঠনযোগ্য: {fileName}-কে ডকুমেন্টে রূপান্তর করা যায়নি। ব্রেইনটি আবার লোড করুন; তারপরও শুধু পঠনযোগ্য থাকলে সমস্যাটি রিপোর্ট করুন।"
 
+msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it to a folder outside your synced folder, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
+msgstr "শুধু পঠনযোগ্য: {fileName}-এর আকার {fileSize}, যা সম্পাদনার {editLimit} সীমার বেশি। এটি আপনার সিঙ্ক করা ফোল্ডারের বাইরের কোনো ফোল্ডারে ডাউনলোড করে ছোট করুন, সংরক্ষিত ফাইলটি মুছুন, তারপর এখানে সম্পাদনা করতে একই নামে ছোট UTF-8 ফাইলটি আপলোড করুন।"
+
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "শুধু পঠনযোগ্য: {fileName}-এর আকার {fileSize}, যা সম্পাদনার {editLimit} সীমার বেশি। এটি ডাউনলোড করে ছোট করুন, সংরক্ষিত ফাইলটি মুছুন, তারপর এখানে সম্পাদনা করতে একই নামে ছোট UTF-8 ফাইলটি আপলোড করুন।"
 

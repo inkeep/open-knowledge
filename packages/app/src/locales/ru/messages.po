@@ -11596,6 +11596,9 @@ msgstr "Только чтение, пока владелец не оформит
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "Только чтение: файл {fileName} не удалось преобразовать в документ. Перезагрузите мозг; если файл останется доступным только для чтения, сообщите о проблеме."
 
+msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it to a folder outside your synced folder, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
+msgstr "Только чтение: размер файла {fileName} — {fileSize}, что превышает лимит редактирования {editLimit}. Скачайте файл в папку за пределами синхронизируемой папки, уменьшите его, удалите этот сохранённый файл и загрузите уменьшенный файл в кодировке UTF-8 с тем же именем, чтобы редактировать его здесь."
+
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "Только чтение: размер файла {fileName} — {fileSize}, что превышает лимит редактирования {editLimit}. Скачайте файл, уменьшите его, удалите сохранённую копию и загрузите уменьшенный файл в кодировке UTF-8 с тем же именем, чтобы редактировать его здесь."
 

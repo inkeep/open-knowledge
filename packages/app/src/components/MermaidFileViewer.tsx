@@ -1,7 +1,7 @@
 import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { Code, Workflow } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { LazyTextViewer } from '@/components/LazyTextViewer';
 import { SegmentedRadioGroup, SegmentedRadioItem } from '@/components/ui/base-radio-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -14,11 +14,17 @@ import { resolveViewerOpenFile } from './viewer-open-file';
 type MermaidFileViewerProps = ViewerTextSource & {
   fileName: string;
   extension: string;
+  toolbar?: ReactNode;
 };
 
 type Mode = 'diagram' | 'source';
 
-export function MermaidFileViewer({ fileName, extension, ...source }: MermaidFileViewerProps) {
+export function MermaidFileViewer({
+  fileName,
+  extension,
+  toolbar,
+  ...source
+}: MermaidFileViewerProps) {
   const { t } = useLingui();
   const [mode, setMode] = useState<Mode>('diagram');
   const fetchState = useViewerText(source);
@@ -104,11 +110,14 @@ export function MermaidFileViewer({ fileName, extension, ...source }: MermaidFil
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
         {mode === 'diagram' ? (
-          <div className="flex h-full min-h-0 flex-col p-3 [&_.mermaid-error-source]:hidden">
-            <MermaidView chart={text} className="min-h-0 flex-1" />
+          <div className="flex h-full min-h-0 flex-col">
+            {toolbar}
+            <div className="flex min-h-0 flex-1 flex-col p-3 [&_.mermaid-error-source]:hidden">
+              <MermaidView chart={text} className="min-h-0 flex-1" />
+            </div>
           </div>
         ) : (
-          <LazyTextViewer {...source} fileName={fileName} extension={extension} />
+          <LazyTextViewer {...source} fileName={fileName} extension={extension} toolbar={toolbar} />
         )}
       </div>
     </FileViewerRegion>

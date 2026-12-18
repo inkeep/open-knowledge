@@ -11594,6 +11594,9 @@ msgstr "जब तक कोई स्वामी बिलिंग में 
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "केवल पढ़ने के लिए: {fileName} को दस्तावेज़ में बदला नहीं जा सका। ब्रेन को फिर से लोड करें, और यदि यह केवल पढ़ने के लिए ही रहे तो समस्या की रिपोर्ट करें।"
 
+msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it to a folder outside your synced folder, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
+msgstr "केवल पढ़ने योग्य: {fileName} का आकार {fileSize} है, जो संपादन की {editLimit} सीमा से अधिक है। इसे अपने सिंक किए गए फ़ोल्डर से बाहर किसी फ़ोल्डर में डाउनलोड करके छोटा करें, इस संग्रहित फ़ाइल को हटाएँ, फिर यहाँ संपादित करने के लिए उसी नाम से छोटी UTF-8 फ़ाइल अपलोड करें।"
+
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "केवल पढ़ने योग्य: {fileName} का आकार {fileSize} है, जो संपादन की {editLimit} सीमा से अधिक है। इसे डाउनलोड करके छोटा करें, इस संग्रहित फ़ाइल को हटाएँ, फिर यहाँ संपादित करने के लिए उसी नाम से छोटी UTF-8 फ़ाइल अपलोड करें।"
 

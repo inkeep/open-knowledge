@@ -11594,6 +11594,9 @@ msgstr "Solo lectura hasta que un propietario se suscriba en Facturación."
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "Solo lectura: {fileName} no se pudo convertir en un documento. Recarga el cerebro y, si sigue siendo de solo lectura, informa del problema."
 
+msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it to a folder outside your synced folder, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
+msgstr "Solo lectura: {fileName} ocupa {fileSize}, por encima del límite de {editLimit} para editar. Descárgalo en una carpeta fuera de tu carpeta sincronizada, reduce su tamaño, elimina este archivo almacenado y vuelve a subir el archivo UTF-8 más pequeño con el mismo nombre para editarlo aquí."
+
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "Solo lectura: {fileName} ocupa {fileSize}, por encima del límite de {editLimit} para editar. Descárgalo, reduce su tamaño, elimina este archivo almacenado y vuelve a subir el archivo UTF-8 más pequeño con el mismo nombre para editarlo aquí."
 

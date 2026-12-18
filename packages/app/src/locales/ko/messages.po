@@ -11594,6 +11594,9 @@ msgstr "소유자가 결제에서 구독할 때까지 읽기 전용입니다."
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "읽기 전용: {fileName}을(를) 문서로 변환할 수 없습니다. 브레인을 다시 불러온 후에도 읽기 전용이면 문제를 신고하세요."
 
+msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it to a folder outside your synced folder, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
+msgstr "읽기 전용: {fileName}의 크기는 {fileSize}이며 편집 제한인 {editLimit}를 초과합니다. 파일을 동기화된 폴더 밖의 폴더에 다운로드해 크기를 줄이고 이 저장 파일을 삭제한 다음, 더 작은 UTF-8 파일을 같은 이름으로 업로드하면 여기에서 편집할 수 있습니다."
+
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "읽기 전용: {fileName}의 크기는 {fileSize}이며 편집 제한인 {editLimit}를 초과합니다. 파일을 다운로드해 크기를 줄이고 이 저장 파일을 삭제한 다음, 더 작은 UTF-8 파일을 같은 이름으로 업로드하면 여기에서 편집할 수 있습니다."
 
