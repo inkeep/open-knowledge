@@ -14,7 +14,7 @@ import {
   RUNNER_REPORT_ADVISORIES,
   withAdvisorySpelling,
 } from '../advisory-spelling.ts';
-import { assetReferenceNeedles } from '../asset-reference-candidates.ts';
+import { assetNameSpellings } from '../asset-reference-candidates.ts';
 import { isSupportedDocFile, wikiLinkStem } from '../doc-extensions.ts';
 import type { DocumentAdvisories } from '../link-advisory-policy.ts';
 import { type EnrichedPath, LEGACY_EXEC_NAME } from '../mcp/brain/definitions/exec-enrichment.ts';
@@ -713,7 +713,7 @@ async function adviseMoves(
     const root = searchRoot(move, request.renamedFolders);
     if (!deps.mentions) {
       unsearched.push({ from: move.from, root, cause: 'search-unavailable' });
-    } else if (assetReferenceNeedles([...roots, root]).length <= ASSET_LINK_SEARCH_LIMIT) {
+    } else if (assetNameSpellings([...roots, root]).length <= ASSET_LINK_SEARCH_LIMIT) {
       roots.add(root);
       searched.push({ from: move.from, root });
     } else {

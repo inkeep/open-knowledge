@@ -2360,6 +2360,29 @@ describe('CrdtFileSystem asset link rewrites', () => {
     expect(await spaced.fs.readFile('/a.md')).toBe('![Shot](media/shot.png)\n');
   });
 
+  test('moving a file whose name mixes & with a space rewrites a page that links it the way the editor writes it', async () => {
+    const { fs, refusals } = await movedWith(
+      { 'docs/page.md': '<img src="/docs/page.assets/R%26D plan.png" />\n' },
+      { 'docs/page.assets/R&D plan.png': { byteLength: 3 } },
+      "mv 'docs/page.assets/R&D plan.png' docs/page.assets/rd.png",
+    );
+
+    expect(refusals).toEqual([]);
+    expect(await fs.readFile('/docs/page.md')).toBe('<img src="/docs/page.assets/rd.png" />\n');
+  });
+
+  test('five files whose names mix & with a space move in one command within the documented spelling limit', async () => {
+    const names = [1, 2, 3, 4, 5].map((index) => `R&D plan ${index}.png`);
+    const { fs, refusals } = await movedWith(
+      { 'page.md': '![Plan](img/R%26D%20plan%201.png)\n' },
+      Object.fromEntries(names.map((name) => [`img/${name}`, { byteLength: 3 }])),
+      names.map((name, index) => `mv 'img/${name}' img/rd${index + 1}.png`).join('; '),
+    );
+
+    expect(refusals).toEqual([]);
+    expect(await fs.readFile('/page.md')).toBe('![Plan](img/rd1.png)\n');
+  });
+
   test('pages that leave the moved folder on their own, or with a folder nested in it, have their links to its files rebuilt', async () => {
     const { fs, refusals } = await movedWith(
       {

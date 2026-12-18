@@ -204,6 +204,31 @@ describe('buildExecReport on a move', () => {
     expect(report.unvalidatedPaths).toEqual([]);
   });
 
+  test('five pages whose names mix & with a space are all searched for linking pages within the per-call search limit', async () => {
+    const moves = [1, 2, 3, 4, 5].map((index) => ({
+      from: `R&D plan ${index}.md`,
+      to: `arc/R&D plan ${index}.md`,
+    }));
+    const searchedRoots: string[][] = [];
+
+    const report = await buildExecReport(
+      {
+        ledger: ledger(Object.fromEntries(moves.map((move) => [move.to, '# Plan\n']))),
+        advise: clean,
+        mentions: async (roots) => {
+          searchedRoots.push([...roots]);
+          return [];
+        },
+      },
+      moveRequest(moves),
+    );
+
+    expect(searchedRoots).toEqual([
+      ['R&D plan 1', 'R&D plan 2', 'R&D plan 3', 'R&D plan 4', 'R&D plan 5'],
+    ]);
+    expect(report.unsearchedMoves).toEqual([]);
+  });
+
   test('moved pages past the validation budget are listed unchecked without replaying them', async () => {
     const moves = Array.from({ length: 52 }, (_, index) => ({
       from: `a/p${index}.md`,

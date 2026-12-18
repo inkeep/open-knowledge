@@ -41,6 +41,15 @@ export function encodeHrefPathSegment(segment: string): string {
   );
 }
 
+const MEDIA_SRC_ALTERED_CHARACTER = /[\p{Cc}%#?"&]|^ +| +$/gu;
+
+export function encodeMediaSrcPathSegment(segment: string): string {
+  if (segment.includes('\\')) return segment;
+  return segment.replace(MEDIA_SRC_ALTERED_CHARACTER, (run) =>
+    [...run].map((character) => encodeURIComponent(character)).join(''),
+  );
+}
+
 export function encodeHrefPath(path: string): string {
   return path.split('/').map(encodeHrefPathSegment).join('/');
 }
