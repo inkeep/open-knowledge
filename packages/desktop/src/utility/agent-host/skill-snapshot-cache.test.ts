@@ -1,10 +1,13 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { addAbortListener } from 'node:events';
+import fs, { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, type TestContext, test, vi } from 'vitest';
 import type { AgentBrain } from '../../shared/agent-host.ts';
 import { prepareThreadWorkbench } from './brains.ts';
-import type { MirroredSkill, readBrainSkillBundles, SkippedSkill } from './skill-mirror.ts';
+import { type MirroredSkill, readBrainSkillBundles, type SkippedSkill } from './skill-mirror.ts';
 import { reuseLastSkillSnapshot } from './skill-snapshot-cache.ts';
 
 const directories: string[] = [];
@@ -281,8 +284,10 @@ function names(bundles: readonly MirroredSkill[]): string[] {
 
 function cutOffThenFull(onCutOff: 'partial' | 'reject') {
   const signals: AbortSignal[] = [];
+  const firstReadStarted = Promise.withResolvers<void>();
   let finish = (_bundles: MirroredSkill[]) => {};
-  const read = ((_brain: AgentBrain, skipped: SkippedSkill, signal: AbortSignal) => {
+  let fail = (_err: unknown) => {};
+  const read: typeof readBrainSkillBundles = (_brain, skipped, signal) => {
     signals.push(signal);
     if (signals.length === 1)
       return new Promise<MirroredSkill[]>((resolve, reject) => {
@@ -298,33 +303,88 @@ function cutOffThenFull(onCutOff: 'partial' | 'reject') {
           },
           { once: true },
         );
+        firstReadStarted.resolve();
       });
-    return new Promise<MirroredSkill[]>((resolve) => {
+    return new Promise<MirroredSkill[]>((resolve, reject) => {
       finish = resolve;
+      fail = reject;
       signal.addEventListener('abort', () => resolve([]), { once: true });
     });
-  }) as typeof readBrainSkillBundles;
-  return { read, signals, finish: (bundles: MirroredSkill[]) => finish(bundles) };
+  };
+  return {
+    read,
+    signals,
+    firstReadStarted: firstReadStarted.promise,
+    finish: (bundles: MirroredSkill[]) => finish(bundles),
+    fail: (err: unknown) => fail(err),
+  };
 }
 
 async function cutOffFirstRead(
   reader: ReturnType<typeof reuseLastSkillSnapshot>,
   brain: AgentBrain,
-  signals: AbortSignal[],
+  firstReadStarted: Promise<void>,
+  { signal, onTestFinished }: Pick<TestContext, 'signal' | 'onTestFinished'>,
 ) {
+  signal.throwIfAborted();
+  const cancelled = Promise.withResolvers<never>();
+  let closing: Promise<void> | undefined;
+  const stopOnCancellation = addAbortListener(signal, () => {
+    closing = reader.close();
+    cancelled.reject(signal.reason);
+  });
+  onTestFinished(() => {
+    stopOnCancellation[Symbol.dispose]();
+    return closing ?? reader.close();
+  });
+
   const deadline = new AbortController();
   const first = reader(brain, noSkips, deadline.signal, recordingLog());
-  await waitFor(() => signals.length === 1);
+  await Promise.race([
+    firstReadStarted,
+    first.then(() => assert.fail('the snapshot reader finished before the scripted read started')),
+    cancelled.promise,
+  ]);
+  signal.throwIfAborted();
   deadline.abort();
   return first;
 }
 
-test('a first read cut off by the thread deadline gives that thread what it read, and a full read in the background gives the next thread a snapshot', async () => {
+async function startJoinedWaiter(
+  reader: ReturnType<typeof reuseLastSkillSnapshot>,
+  brain: AgentBrain,
+  onTestFinished: TestContext['onTestFinished'],
+) {
+  const refresh = reader.refreshing(brain);
+  assert.ok(refresh);
+  const joined = Promise.withResolvers<void>();
+  const then = refresh.then.bind(refresh);
+  const subscription = vi.spyOn(refresh, 'then').mockImplementation((onFulfilled, onRejected) => {
+    const subscribed = then(onFulfilled, onRejected);
+    joined.resolve();
+    return subscribed;
+  });
+  onTestFinished(() => subscription.mockRestore());
+  const waiting = reader(brain, noSkips, new AbortController().signal, recordingLog());
+  await Promise.race([
+    joined.promise,
+    waiting.then(() => assert.fail('the snapshot waiter finished before joining the refresh')),
+  ]);
+  subscription.mockRestore();
+  return { waiting };
+}
+
+test('a first read cut off by the thread deadline gives that thread what it read, and a full read in the background gives the next thread a snapshot', async ({
+  signal,
+  onTestFinished,
+}) => {
   const brain = await fixture();
-  const { read, signals, finish } = cutOffThenFull('partial');
+  const { read, signals, firstReadStarted, finish } = cutOffThenFull('partial');
   const reader = reuseLastSkillSnapshot(read, recordingLog());
 
-  expect(names(await cutOffFirstRead(reader, brain, signals))).toEqual(['brewing']);
+  expect(
+    names(await cutOffFirstRead(reader, brain, firstReadStarted, { signal, onTestFinished })),
+  ).toEqual(['brewing']);
   await expect(readFile(join(brain.stateDir, 'skill-snapshot.json'), 'utf8')).rejects.toThrow();
   await waitFor(() => signals.length === 2);
   expect(signals[1]?.aborted).toBe(false);
@@ -337,14 +397,17 @@ test('a first read cut off by the thread deadline gives that thread what it read
   await reader.close();
 });
 
-test('a first read that fails once its deadline passes still fails that thread and starts the background read', async () => {
+test('a first read that fails once its deadline passes still fails that thread and starts the background read', async ({
+  signal,
+  onTestFinished,
+}) => {
   const brain = await fixture();
-  const { read, signals, finish } = cutOffThenFull('reject');
+  const { read, signals, firstReadStarted, finish } = cutOffThenFull('reject');
   const reader = reuseLastSkillSnapshot(read, recordingLog());
 
-  await expect(cutOffFirstRead(reader, brain, signals)).rejects.toThrow(
-    'no project skill could be read',
-  );
+  await expect(
+    cutOffFirstRead(reader, brain, firstReadStarted, { signal, onTestFinished }),
+  ).rejects.toThrow('no project skill could be read');
   await waitFor(() => signals.length === 2);
   finish([skill('brewing')]);
   await reader.refreshing(brain);
@@ -354,15 +417,17 @@ test('a first read that fails once its deadline passes still fails that thread a
   await reader.close();
 });
 
-test('a thread started while the first snapshot is still being read waits for it instead of reading again', async () => {
+test('a thread started while the first snapshot is still being read waits for it instead of reading again', async ({
+  signal,
+  onTestFinished,
+}) => {
   const brain = await fixture();
-  const { read, signals, finish } = cutOffThenFull('partial');
+  const { read, signals, firstReadStarted, finish } = cutOffThenFull('partial');
   const reader = reuseLastSkillSnapshot(read, recordingLog());
-  await cutOffFirstRead(reader, brain, signals);
+  await cutOffFirstRead(reader, brain, firstReadStarted, { signal, onTestFinished });
   await waitFor(() => signals.length === 2);
 
-  const second = reader(brain, noSkips, new AbortController().signal, recordingLog());
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  const { waiting: second } = await startJoinedWaiter(reader, brain, onTestFinished);
   finish([skill('brewing')]);
 
   expect(names(await second)).toEqual(['brewing']);
@@ -371,11 +436,14 @@ test('a thread started while the first snapshot is still being read waits for it
   await reader.close();
 });
 
-test('a thread whose deadline passes while the first snapshot is still being read fails its snapshot without reading again', async () => {
+test('a thread whose deadline passes while the first snapshot is still being read fails its snapshot without reading again', async ({
+  signal,
+  onTestFinished,
+}) => {
   const brain = await fixture();
-  const { read, signals } = cutOffThenFull('partial');
+  const { read, signals, firstReadStarted } = cutOffThenFull('partial');
   const reader = reuseLastSkillSnapshot(read, recordingLog());
-  await cutOffFirstRead(reader, brain, signals);
+  await cutOffFirstRead(reader, brain, firstReadStarted, { signal, onTestFinished });
   await waitFor(() => signals.length === 2);
 
   const deadline = new AbortController();
@@ -389,26 +457,17 @@ test('a thread whose deadline passes while the first snapshot is still being rea
   await reader.close();
 });
 
-test('a thread waiting on a first snapshot whose background read fails reports that read’s error', async () => {
+test('a thread waiting on a first snapshot whose background read fails reports that read’s error', async ({
+  signal,
+  onTestFinished,
+}) => {
   const brain = await fixture();
-  const signals: AbortSignal[] = [];
-  let fail = (_err: unknown) => {};
-  const read = ((_brain: AgentBrain, _skipped: SkippedSkill, signal: AbortSignal) => {
-    signals.push(signal);
-    if (signals.length === 1)
-      return new Promise<MirroredSkill[]>((resolve) => {
-        signal.addEventListener('abort', () => resolve([skill('brewing')]), { once: true });
-      });
-    const { promise, reject } = Promise.withResolvers<MirroredSkill[]>();
-    fail = reject;
-    return promise;
-  }) as typeof readBrainSkillBundles;
+  const { read, signals, firstReadStarted, fail } = cutOffThenFull('partial');
   const reader = reuseLastSkillSnapshot(read, recordingLog());
-  await cutOffFirstRead(reader, brain, signals);
+  await cutOffFirstRead(reader, brain, firstReadStarted, { signal, onTestFinished });
   await waitFor(() => signals.length === 2);
 
-  const second = reader(brain, noSkips, new AbortController().signal, recordingLog());
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  const { waiting: second } = await startJoinedWaiter(reader, brain, onTestFinished);
   fail(new Error('bridge refused'));
 
   await expect(second).rejects.toMatchObject({
@@ -419,18 +478,65 @@ test('a thread waiting on a first snapshot whose background read fails reports t
   await reader.close();
 });
 
-test('a thread waiting on a first snapshot when the host closes says the host closed', async () => {
+test('a thread waiting on a first snapshot when the host closes says the host closed', async ({
+  signal,
+  onTestFinished,
+}) => {
   const brain = await fixture();
-  const { read, signals } = cutOffThenFull('partial');
+  const { read, signals, firstReadStarted } = cutOffThenFull('partial');
   const reader = reuseLastSkillSnapshot(read, recordingLog());
-  await cutOffFirstRead(reader, brain, signals);
+  await cutOffFirstRead(reader, brain, firstReadStarted, { signal, onTestFinished });
   await waitFor(() => signals.length === 2);
 
-  const second = reader(brain, noSkips, new AbortController().signal, recordingLog());
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  const { waiting: second } = await startJoinedWaiter(reader, brain, onTestFinished);
   await reader.close();
 
   await expect(second).rejects.toThrow('agent host closed before the first project skill snapshot');
+});
+
+test('a first snapshot lookup overtaken by host close does not start another read', async ({
+  signal,
+  onTestFinished,
+}) => {
+  const brain = await fixture();
+  const { read: scripted, signals, firstReadStarted } = cutOffThenFull('partial');
+  const read = vi.fn<typeof readBrainSkillBundles>((...args) =>
+    signals.length < 2 ? scripted(...args) : readBrainSkillBundles(...args),
+  );
+  const log = recordingLog();
+  const reader = reuseLastSkillSnapshot(read, log);
+  await cutOffFirstRead(reader, brain, firstReadStarted, { signal, onTestFinished });
+  await waitFor(() => signals.length === 2);
+
+  const snapshotPath = join(brain.stateDir, 'skill-snapshot.json');
+  const lookupEntered = Promise.withResolvers<void>();
+  const releaseLookup = Promise.withResolvers<void>();
+  const readFileFromDisk = fs.readFile;
+  const lookup = vi.spyOn(fs, 'readFile').mockImplementation(async (...args) => {
+    if (args[0] === snapshotPath) {
+      lookupEntered.resolve();
+      await releaseLookup.promise;
+    }
+    return readFileFromDisk(...args);
+  });
+  syncBuiltinESMExports();
+  const waiting = reader(brain, noSkips, new AbortController().signal, log);
+  const settled = Promise.allSettled([waiting]);
+  onTestFinished(async () => {
+    releaseLookup.resolve();
+    lookup.mockRestore();
+    syncBuiltinESMExports();
+    await settled;
+  });
+
+  await lookupEntered.promise;
+  await reader.close();
+  releaseLookup.resolve();
+
+  await expect
+    .soft(waiting)
+    .rejects.toThrow('agent host closed before the first project skill snapshot');
+  expect(read).toHaveBeenCalledTimes(2);
 });
 
 test.each(['cloud:project', 'projects/wine'])(

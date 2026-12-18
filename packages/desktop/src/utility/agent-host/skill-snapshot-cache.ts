@@ -27,6 +27,8 @@ interface SnapshotLog {
 const SNAPSHOT_FILE = 'skill-snapshot.json';
 const SNAPSHOT_VERSION = 1;
 const REFRESH_TIMEOUT_MS = 60_000;
+const HOST_CLOSED_BEFORE_FIRST_SNAPSHOT =
+  'agent host closed before the first project skill snapshot was read';
 
 type SnapshotRejection =
   | 'not-json'
@@ -106,7 +108,7 @@ export function reuseLastSkillSnapshot(
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT')
         log.warn(
           { event: 'brain-skill-snapshot-unreadable', brainKey: brain.key, err },
-          'saved project skill snapshot could not be read; reading the skills fresh',
+          'saved project skill snapshot could not be read',
         );
       return null;
     }
@@ -114,7 +116,7 @@ export function reuseLastSkillSnapshot(
     if (typeof loaded === 'string') {
       log.warn(
         { event: 'brain-skill-snapshot-rejected', brainKey: brain.key, reason: loaded },
-        'saved project skill snapshot is not valid; reading the skills fresh',
+        'saved project skill snapshot is not valid',
       );
       return null;
     }
@@ -226,8 +228,7 @@ export function reuseLastSkillSnapshot(
     await Promise.race([first, untilAborted(signal)]);
     const landed = snapshots.get(brain.key);
     if (landed) return reuse(brain, landed, skipped);
-    if (stopping.signal.aborted)
-      throw new Error('agent host closed before the first project skill snapshot was read');
+    if (stopping.signal.aborted) throw new Error(HOST_CLOSED_BEFORE_FIRST_SNAPSHOT);
     if (refreshes.get(brain.key) === first)
       throw new Error('project skills are still being read for the first snapshot');
     throw new Error('the first project skill snapshot could not be read', {
@@ -250,6 +251,7 @@ export function reuseLastSkillSnapshot(
     }
     const first = refreshes.get(brain.key);
     if (first) return joinFirstSnapshot(brain, first, bounded, skipped);
+    if (stopping.signal.aborted) throw new Error(HOST_CLOSED_BEFORE_FIRST_SNAPSHOT);
     try {
       return [...(await take(brain, bounded, skipped)).snapshot.bundles];
     } finally {
