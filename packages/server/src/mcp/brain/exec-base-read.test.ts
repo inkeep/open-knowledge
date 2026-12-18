@@ -1,3 +1,4 @@
+import { DOCUMENT_VERSION_RE } from '@inkeep/openknowledge-core/schemas/api';
 import { describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { memoryStore } from '../../bash/crdt-fs.test-helper.ts';
@@ -30,6 +31,132 @@ test('reading a quarantined page whose last indexed text is behind is refused as
     },
   });
   expect(result.structuredContent?.error?.message).not.toContain('size limit');
+});
+
+describe('exec input limits', () => {
+  test.each([
+    {
+      field: 'cwd',
+      message: /cwd.*4096/,
+      limit: 4096,
+      input: (size: number) => ({ cwd: '.'.padEnd(size, '/') }),
+    },
+    {
+      field: 'base path',
+      message: /path.*base.*4096/,
+      limit: 4096,
+      input: (size: number) => ({ base: { ['x'.repeat(size)]: 'e1.1' } }),
+    },
+    {
+      field: 'cwd under /brain/',
+      message: /cwd.*4096/,
+      limit: 4096,
+      input: (size: number) => ({ cwd: `/brain/${'.'.padEnd(size, '/')}` }),
+    },
+    {
+      field: 'base path under /brain/',
+      message: /path.*base.*4096/,
+      limit: 4096,
+      input: (size: number) => ({ base: { [`/brain/${'x'.repeat(size)}`]: 'e1.1' } }),
+    },
+    {
+      field: 'base entry count',
+      message: /base.*10000/,
+      limit: 10_000,
+      input: (size: number) => ({
+        base: Object.fromEntries(Array.from({ length: size }, (_, i) => [`page${i}.md`, 'e1.1'])),
+      }),
+    },
+    {
+      field: 'base version',
+      message: /version.*base.*256/,
+      limit: 256,
+      input: (size: number) => ({ base: { 'notes.md': `${'e'.repeat(size - 2)}.1` } }),
+    },
+  ])('accepts $field at $limit and refuses one more', async ({ input, limit, message }) => {
+    const exec = registeredExec();
+    const accepted = await exec.handler({ command: 'pwd', ...input(limit) });
+    expect(accepted.structuredContent).toMatchObject({ exitCode: 0, stdout: '/brain\n' });
+
+    const refused = await exec.handler({ command: 'pwd', ...input(limit + 1) });
+    expect(refused).toMatchObject({
+      isError: true,
+      structuredContent: {
+        exitCode: 1,
+        stdout: '',
+        wrote: [],
+        error: { code: 'invalid-arguments', message: expect.stringMatching(message) },
+      },
+    });
+  });
+
+  test('refuses a long cwd before resolving a large set of base paths', async () => {
+    const base = {
+      ...Object.fromEntries(Array.from({ length: 4000 }, (_, i) => [String(i), 'e.1'])),
+      '/elsewhere/page.md': 'e.1',
+    };
+    const result = await registeredExec().handler({
+      command: 'true',
+      cwd: 'a/'.repeat(32 * 1024),
+      base,
+    });
+    expect(result.structuredContent).toMatchObject({
+      cwd: '/brain',
+      exitCode: 1,
+      wrote: [],
+      error: { code: 'invalid-arguments', message: expect.stringContaining('cwd') },
+    });
+    expect(result.structuredContent?.error).not.toMatchObject({
+      message: expect.stringContaining('/elsewhere/page.md'),
+    });
+  });
+
+  test.each([
+    { name: 'ASCII', filler: 'b' },
+    { name: 'astral-plane', filler: '😀' },
+  ])(
+    'a rewrite accepts the path and version a read reported for a page at the longest path in $name characters',
+    async ({ filler }) => {
+      const path = `${'a'.repeat(200)}/`
+        .repeat(20)
+        .concat(filler.repeat(4096 - 20 * 201 - 3), '.md');
+      expect([...path]).toHaveLength(4096);
+      const exec = registeredExec(memoryStore({ [path]: 'one\ntwo\n' }));
+
+      const read = await exec.handler({ command: `cat ${path}` });
+      expect(read.structuredContent).toMatchObject({
+        enrichedPaths: [
+          { path: `/brain/${path}`, version: expect.stringMatching(DOCUMENT_VERSION_RE) },
+        ],
+      });
+      const [entry] = (
+        read.structuredContent as { enrichedPaths: { path: string; version: string }[] }
+      ).enrichedPaths;
+
+      const rewrite = await exec.handler({
+        command: `printf 'ONE\\ntwo\\n' > ${path}`,
+        base: { [entry.path]: entry.version },
+      });
+      expect(rewrite.structuredContent).toMatchObject({
+        exitCode: 0,
+        wrote: [{ path: `/brain/${path}`, op: 'update' }],
+      });
+    },
+  );
+
+  test('a rewrite uses the base path relative to the working directory', async () => {
+    const store = memoryStore({ 'notes/plan.md': 'one\ntwo\n' });
+    const result = await registeredExec(store).handler({
+      command: REWRITE,
+      cwd: 'notes',
+      base: { 'plan.md': 'e1.1' },
+    });
+    expect(result.structuredContent).toMatchObject({
+      cwd: '/brain/notes',
+      exitCode: 0,
+      wrote: [{ path: '/brain/notes/plan.md', op: 'update' }],
+    });
+  });
 });
 
 describe('a rewrite whose base version the store cannot replay', () => {

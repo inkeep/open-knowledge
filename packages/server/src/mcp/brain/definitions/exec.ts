@@ -80,7 +80,8 @@ const inputShape = {
       "The `version` of each file you read earlier, from that read's `enrichedPaths`, keyed by path. " +
         'A rewrite merges with edits since that version. Appends start from the file’s current version; if it is newer than this base, a following replacement must read the appended file in the same command. ' +
         'A version is `<id>.<n>`, as an `exec` read reports it and as `versions` lists recorded edits. ' +
-        'An entry outside the brain or with a malformed version refuses the command with `invalid-arguments`.',
+        'At most 10,000 entries, each path at most 4096 characters as written, not counting a leading `/brain/`, and each version at most 256. ' +
+        'An entry outside the brain or a longer input refuses the command with `invalid-arguments`; a version that is not `<id>.<n>` fails input validation instead.',
     ),
   attachImages: z
     .boolean()

@@ -220,6 +220,38 @@ function endingsOf(named: ReadonlySet<PathNode>, paths: Iterable<string>): Opera
   };
 }
 
+interface ReasonNode {
+  readonly children: Map<string, ReasonNode>;
+  reason: string | undefined;
+}
+
+export function indexAssetReasons(reasons: ReadonlyMap<string, string>) {
+  const root: ReasonNode = { children: new Map(), reason: undefined };
+  for (const [path, reason] of reasons) {
+    let node = root;
+    for (const name of path.split('/').reverse()) {
+      let child = node.children.get(name);
+      if (child === undefined) {
+        child = { children: new Map(), reason };
+        node.children.set(name, child);
+      } else if (child.reason !== reason) {
+        child.reason = undefined;
+      }
+      node = child;
+    }
+  }
+
+  return (tail: string): string | undefined => {
+    let node = root;
+    for (const name of tail.split('/').reverse()) {
+      const child = node.children.get(name);
+      if (child === undefined) return undefined;
+      node = child;
+    }
+    return node.reason;
+  };
+}
+
 export interface NamedOperands {
   has(path: string): boolean;
   endingsOf(paths: Iterable<string>): OperandEndings;

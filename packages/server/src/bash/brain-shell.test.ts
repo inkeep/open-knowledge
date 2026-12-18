@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { posix } from 'node:path';
 import { assetClassOfBytes } from '@inkeep/openknowledge-core/asset-type';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { getCommandNames, getNetworkCommandNames, InMemoryFs } from 'just-bash/browser';
@@ -555,6 +556,115 @@ describe('reading assets never refuses the command', () => {
     expect(result.assetReads.map((read) => read.path)).toEqual(['img/x.png']);
     expect(result.stderr).toContain('cat: x.png: No such file or directory\n');
     expect(result.stderr).not.toContain('cat: x.png: binary file');
+  });
+
+  test('relative names on both streams agree with a linear scan of matching asset reasons', async () => {
+    const binary = 'binary file, not readable as text';
+    const pending = 'upload not finished yet';
+    const reasons = new Map([
+      ['root.png', binary],
+      ['a/same.png', binary],
+      ['b/same.png', binary],
+      ['a/dir/mix.png', binary],
+      ['b/dir/mix.png', pending],
+      ['c/dir/mix.png', binary],
+      ['c/é.png', pending],
+      ['深/🍎.png', binary],
+    ]);
+    const assets = Object.fromEntries(
+      [...reasons].map(([path, reason]) => [
+        path,
+        reason === binary ? png() : { byteLength: 10, state: 'uploading' as const },
+      ]),
+    );
+    const names = [
+      'same.png',
+      './same.png',
+      'other/../same.png',
+      '../../same.png',
+      '..//./../same.png',
+      'mix.png',
+      'dir/mix.png',
+      '../b/dir/mix.png',
+      'brain/root.png',
+      '../root.png',
+      'same.png/',
+      '..',
+      '../',
+      '../..',
+      'ame.png',
+      'SAME.png',
+      'é.png',
+      'e\u0301.png',
+      '🍎.png',
+      '../深/🍎.png',
+      'missing.png',
+    ];
+    const missing = 'No such file or directory';
+    const stdin = names.map((name) => `md5sum: ${name}: ${missing}\n`).join('');
+    const expected = names
+      .map((name) => {
+        const tail = posix.normalize(name).replace(/^(?:\.\.\/)+/, '');
+        const found = new Set<string>();
+        for (const [path, reason] of reasons) {
+          if (path === tail || path.endsWith(`/${tail}`)) found.add(reason);
+        }
+        return `md5sum: ${name}: ${found.size === 1 ? [...found][0] : missing}\n`;
+      })
+      .join('');
+
+    for (const stream of ['stdout', 'stderr'] as const) {
+      const result = await runBrainCommand({
+        store: memoryStore({}, [], { assets }),
+        command: `cat *.png */*.png */*/*.png 2>/dev/null; cat${stream === 'stderr' ? ' >&2' : ''}`,
+        stdin,
+      });
+      expect(result.assetReads.map((note) => note.path).sort()).toEqual([...reasons.keys()].sort());
+      expect(result.filesRead).toEqual([]);
+      expect(result[stream]).toBe(expected);
+    }
+  });
+
+  test('a replaced asset keeps its first explanation and filesRead hint', async () => {
+    const result = await run(
+      'cat img/x.png; mv img/x.png old.png; mv up/new.png img/x.png; cat img/x.png; cat x.png; cd notes; f=../x.png; cat "$f"',
+      { assets: { 'img/x.png': png(), 'up/new.png': { byteLength: 10, state: 'uploading' } } },
+    );
+    expect(result.assetReads.map(({ path, outcome }) => ({ path, outcome }))).toEqual([
+      { path: 'img/x.png', outcome: 'binary' },
+      { path: 'img/x.png', outcome: 'not-ready' },
+    ]);
+    expect(result.stderr).toBe(
+      'cat: img/x.png: binary file, not readable as text (see filesRead)\n'.repeat(2) +
+        'cat: x.png: No such file or directory\n' +
+        'cat: ../x.png: binary file, not readable as text (see filesRead)\n',
+    );
+  });
+
+  test('only a single named and listed operand carries its explanation after a directory change', async () => {
+    const assets = { 'img/x.png': png(), 'up/x.png': png() };
+    const single = await run('cat img/x.png 2>/dev/null; cd img; cat *.png', { assets });
+    expect(single.stderr).toBe('cat: x.png: binary file, not readable as text (see filesRead)\n');
+    const shared = await run('cat img/x.png up/x.png 2>/dev/null; cd img; cat *.png', { assets });
+    expect(shared.stderr).toBe('cat: x.png: No such file or directory\n');
+    const unlisted = await run('cat missing/x.png 2>/dev/null; cd img; cat *.png', { assets });
+    expect(unlisted.stderr).toBe('cat: x.png: No such file or directory\n');
+    const absolute = await run('cat img/*.png 2>/dev/null; f=/missing/x.png; cat "$f"', { assets });
+    expect(absolute.stderr).toBe('cat: /missing/x.png: No such file or directory\n');
+  });
+
+  test('a relative name explained after a directory change counts toward the output limit', async () => {
+    const missing = 'cat: x.png: No such file or directory\n';
+    const stdin = 'x'.repeat(512 * 1024 - missing.length);
+    const result = await runBrainCommand({
+      store: memoryStore(pages, [], { assets: { 'img/x.png': png() } }),
+      command: 'echo edit >> a.md; cat; cd img; cat *.png',
+      stdin,
+    });
+    expect(result.stdout.length + missing.length).toBe(512 * 1024);
+    expect(result.stderr).toBe('cat: x.png: binary file, not readable as text\n');
+    expect(result.refusal).toMatchObject({ code: 'output-too-large' });
+    expect(result.changes).toBeUndefined();
   });
 
   test('a printed name that two uploads with different reasons end in is left as printed', async () => {

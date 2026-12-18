@@ -59,3 +59,32 @@ test('naming the files a command read takes work in proportion to the command', 
       .toBeLessThanOrEqual((large.length / small.length) ** 1.5);
   }
 });
+
+test('explaining distinct file names grows subquadratically with the assets read', async () => {
+  const measureWork = await startWorkProfiler(Session, (url) => measuredSources.has(url));
+  const { runBrainCommand } = await import('./brain-shell.ts');
+  async function measure(count: number) {
+    const files = Array.from(
+      { length: count },
+      (_, index) => `f${String(index).padStart(3, '0')}.png`,
+    );
+    const assets = Object.fromEntries(
+      files.map((name) => [`img/${name}`, { byteLength: 10, contentType: 'image/png' }]),
+    );
+    const store = memoryStore({}, [], { assets });
+    const { result, work } = await measureWork(() =>
+      runBrainCommand({ store, command: 'cd img && cat *.png' }),
+    );
+    expect(result.refusal).toBeUndefined();
+    expect(result.assetReads).toHaveLength(count);
+    expect(result.stderr).toBe(
+      files.map((name) => `cat: ${name}: binary file, not readable as text\n`).join(''),
+    );
+    return work;
+  }
+
+  const small = await measure(64);
+  const large = await measure(512);
+  expect(large).toBeGreaterThan(small);
+  expect(large / small, `${small} to ${large}`).toBeLessThanOrEqual(8 ** 1.5);
+});

@@ -443,6 +443,8 @@ Cloud can limit requests from the same account across sessions and brains, even 
 
 An MCP request may be at most 8 MiB. A request over the limit is refused whole before any tool runs, so nothing is written. A brain's MCP address answers it with HTTP 413 and a JSON-RPC error whose `error.data.code` is `request-too-large`. `openknowledge mcp` over stdio answers it with a JSON-RPC error whose `error.data.code` is `request-too-large` and keeps the session open.
 
+`exec` refuses a command with `invalid-arguments` before it runs, so nothing is written, when its `cwd` or a `base` path is longer than 4,096 characters as written, not counting a leading `/brain/`, a `base` version is longer than 256 characters, or `base` has more than 10,000 entries. These limits count Unicode code points. They are checked after the input schema, so an argument the schema refuses first, such as a version that is not `<id>.<n>` or a `/project` path, gets the text-only `Input validation error` refusal instead, with no `code`.
+
 ## Control characters and requested repairs
 
 Repair a disallowed control character already in a document only on explicit request and with the content owner's permission. Read the raw source first so its newline bytes are known. `exec` changes files, and its attributed whole-file rewrite can preserve newline bytes.

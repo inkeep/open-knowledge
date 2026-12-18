@@ -32,7 +32,12 @@ import {
 } from './crdt-fs.ts';
 import { grepNeedles } from './grep-needles.ts';
 import { htmlToMarkdownCommand } from './html-to-markdown.ts';
-import { namedOperands, type OperandEndings, redirectsOutputTo } from './named-operands.ts';
+import {
+  indexAssetReasons,
+  namedOperands,
+  type OperandEndings,
+  redirectsOutputTo,
+} from './named-operands.ts';
 import { execSettled, type Refusal, type RefusalCode, RefusalLog } from './refusals.ts';
 import { rgNeedles } from './rg-needles.ts';
 import { SearchClock } from './search-clock.ts';
@@ -649,28 +654,18 @@ function shownPathReason(
   cwd: string,
   named: Pick<ReadonlySet<string>, 'has'>,
   operandEndings: OperandEndings,
+  reasonForTail: (tail: string) => string | undefined,
   reasons: ReadonlyMap<string, string>,
 ): string | undefined {
   const resolved = posix.resolve(cwd, shown);
   const direct = brainRelative(resolved);
   if (direct !== undefined && reasons.has(direct)) return reasons.get(direct);
   if (shown.startsWith('/') || named.has(resolved)) return undefined;
-  const ending = operandEndings.endingIn(`/${posix.normalize(shown)}`);
-  if (ending.kind === 'no-operand') return reasonOfNoteEndingIn(shown, reasons);
+  const normalized = posix.normalize(shown);
+  const ending = operandEndings.endingIn(`/${normalized}`);
+  if (ending.kind === 'no-operand') return reasonForTail(normalized.replace(/^(?:\.\.\/)+/, ''));
   const carried = ending.listedPath === undefined ? undefined : brainRelative(ending.listedPath);
   return carried === undefined ? undefined : reasons.get(carried);
-}
-
-function reasonOfNoteEndingIn(
-  shown: string,
-  reasons: ReadonlyMap<string, string>,
-): string | undefined {
-  const tail = posix.normalize(shown).replace(/^(?:\.\.\/)+/, '');
-  const found = new Set<string>();
-  for (const [path, reason] of reasons) {
-    if (path === tail || path.endsWith(`/${tail}`)) found.add(reason);
-  }
-  return found.size === 1 ? [...found][0] : undefined;
 }
 
 function explainAssetReadLines(
@@ -726,7 +721,9 @@ function explainAssetReads(
   const operandEndings = named.endingsOf(
     [...reasons.keys()].map((path) => `${BRAIN_ROOT}/${path}`),
   );
-  const reasonOf = (shown: string) => shownPathReason(shown, cwd, named, operandEndings, reasons);
+  const reasonForTail = indexAssetReasons(reasons);
+  const reasonOf = (shown: string) =>
+    shownPathReason(shown, cwd, named, operandEndings, reasonForTail, reasons);
   return {
     stdout: explainAssetReadLines(output.stdout, 'stdout', reasonOf, reasons),
     stderr: explainAssetReadLines(output.stderr, 'stderr', reasonOf, reasons),
