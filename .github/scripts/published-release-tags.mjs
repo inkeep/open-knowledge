@@ -72,7 +72,10 @@ export function previousPublishedRelease(tag, tags) {
 
 export function realPublishedReleaseTags(
   repo = process.env.GITHUB_REPOSITORY || 'inkeep/openknowledge',
+  deadline = Infinity,
 ) {
+  const timeout = Math.min(120_000, deadline - Date.now());
+  if (!(timeout > 0)) throw new Error('Not enough job time left to read published releases');
   const output = execFileSync(
     'gh',
     [
@@ -82,7 +85,7 @@ export function realPublishedReleaseTags(
       '--jq',
       '.[] | {tag_name,draft,published_at,assets:[.assets[] | {name}]}',
     ],
-    { encoding: 'utf8', timeout: 120_000, maxBuffer: 32 * 1024 * 1024 },
+    { encoding: 'utf8', timeout, killSignal: 'SIGKILL', maxBuffer: 32 * 1024 * 1024 },
   );
   return publishedReleaseTags(
     output

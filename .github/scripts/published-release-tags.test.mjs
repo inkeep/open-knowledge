@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
   previousPublishedRelease,
   publishedReleaseTags,
+  realPublishedReleaseTags,
   requirePublishedRelease,
 } from './published-release-tags.mjs';
 import { deriveVersionForFixRefs, makeReleaseWindow } from './write-back.mjs';
@@ -12,6 +13,10 @@ const release = (tag_name, over = {}) => ({
   published_at: '2026-09-24T22:00:00Z',
   assets: [{ name: 'OpenKnowledge-arm64.dmg' }, { name: 'beta-mac.yml' }],
   ...over,
+});
+
+test('a late containment read cannot start a release lookup past its deadline', () => {
+  expect(() => realPublishedReleaseTags('fixture/repo', 1)).toThrow('Not enough job time left');
 });
 
 test('drafts, missing publication timestamps and metadata-only records are not shipped releases', () => {

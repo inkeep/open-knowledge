@@ -10,7 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
 import { parse } from 'yaml';
 import { gitCleanEnv } from '../../scripts/git-clean-env.mjs';
@@ -389,6 +389,73 @@ describe('release scan bounds with real Git histories', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(JSON.parse(result.stdout).baseRef).toBeNull();
   });
+
+  test.each([false, true])(
+    'restores a blobless historical checkout without per-file lazy fetches (first fetch fails: %s)',
+    (failFirst) => {
+      const { dir, git, commit, env } = makeReleaseRepo();
+      env.GIT_ALLOW_PROTOCOL = 'file';
+      git('config', 'uploadpack.allowFilter', 'true');
+      const release = commit('release');
+      git('tag', 'v1.0.0');
+      mkdirSync(join(dir, '.github/scripts'), { recursive: true });
+      for (const name of ['a', 'b']) writeFileSync(join(dir, `.github/scripts/${name}.mjs`), name);
+      writeFileSync(join(dir, 'unrelated'), 'unrelated');
+      git('add', '.github/scripts', 'unrelated');
+      const revision = commit('new workflow');
+      const unrelated = git('rev-parse', 'HEAD:unrelated');
+      const clone = mkdtempSync(join(tmpdir(), 'ok-release-filtered-'));
+      tempRepos.push(clone);
+      git('clone', '--filter=blob:none', '--branch', 'v1.0.0', pathToFileURL(dir).href, clone);
+      configureTestGitRepository(clone);
+      const missing = () =>
+        git('-C', clone, 'rev-list', '--objects', '--missing=print', '--all').match(/^\?\w+/gm) ??
+        [];
+      expect(missing()).toHaveLength(3);
+      const workflow = parse(
+        readFileSync(new URL('../workflows/linear-release.yml', import.meta.url), 'utf8'),
+      );
+      const restore = workflow.jobs.stamp.steps.find(
+        (step) => step.name === 'Restore stamping scripts from workflow revision',
+      );
+      const trace = join(clone, '.git', 'restore.jsonl');
+      const failOnce = `git() {
+      if [[ "$1" == fetch && ! -e .git/first-fetch ]]; then
+        cat > .git/first-fetch
+        return 1
+      fi
+      command git "$@"
+    }`;
+      const result = spawnSync(
+        'bash',
+        ['-eu', '-c', failFirst ? `${failOnce}\n${restore.run}` : restore.run],
+        {
+          cwd: clone,
+          env: { ...env, WORKFLOW_SHA: revision, GIT_NO_LAZY_FETCH: '1', GIT_TRACE2_EVENT: trace },
+          encoding: 'utf8',
+        },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      if (failFirst) {
+        const requested = readFileSync(join(clone, '.git', 'first-fetch'), 'utf8')
+          .trim()
+          .split('\n');
+        expect(requested.sort()).toEqual(
+          ['a', 'b'].map((name) => git('rev-parse', `HEAD:.github/scripts/${name}.mjs`)).sort(),
+        );
+      }
+      expect(missing()).toEqual([`?${unrelated}`]);
+      const commands = readFileSync(trace, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line));
+      expect(
+        commands.filter((event) => event.event === 'cmd_name' && event.name === 'fetch'),
+      ).toHaveLength(1);
+      expect(readFileSync(join(clone, '.github/scripts/b.mjs'), 'utf8')).toBe('b');
+      expect(git('-C', clone, 'rev-parse', 'HEAD')).toBe(release);
+    },
+  );
 
   test.each(['missing', 'broken'])(
     'restores both stamping scripts and their imports over %s historical scripts',
