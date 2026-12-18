@@ -22,6 +22,7 @@ import {
   test,
   vi,
 } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { FIXTURE_BRAIN_ID } from '@/test-utils/file-items.test-helper';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import type { CommentsFailure, CommentsResult } from './v1-client';
@@ -559,4 +560,28 @@ test('a resolve answered after the panel closed shows what the server holds when
   await screen.findByTestId('comment-thread-beta');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Show resolved' })).toBeTruthy());
   expect(shownEverywhere(editor, 'alpha')).toEqual([false, false, false]);
+});
+
+test('the resolved filter looks different on and off while the pointer still rests on it', async () => {
+  await mountDocument([thread('alpha', 'resolved'), thread('beta')]);
+  const toggle = screen.getByRole('button', { name: 'Show resolved' });
+  toggle.style.transition = 'none';
+  const look = () => {
+    const style = getComputedStyle(toggle);
+    return [style.backgroundColor, style.color];
+  };
+  await userEvent.hover(toggle);
+  const off = look();
+
+  await userEvent.click(toggle);
+
+  await waitFor(() => expect(shownCard('alpha')).not.toBeNull());
+  expect(screen.getByRole('button', { name: 'Show resolved', pressed: true })).toBe(toggle);
+  expect(look()).not.toEqual(off);
+
+  await userEvent.click(toggle);
+
+  await waitFor(() => expect(shownCard('alpha')).toBeNull());
+  expect(screen.getByRole('button', { name: 'Show resolved', pressed: false })).toBe(toggle);
+  expect(look()).toEqual(off);
 });

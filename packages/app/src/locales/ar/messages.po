@@ -7378,9 +7378,6 @@ msgstr "إخفاء اللوحة ({panelShortcutLabel})"
 msgid "Hide replace"
 msgstr "إخفاء الاستبدال"
 
-msgid "Hide resolved"
-msgstr "إخفاء المحلولة"
-
 msgid "Hide selection preview"
 msgstr "إخفاء معاينة التحديد"
 

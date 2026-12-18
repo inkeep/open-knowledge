@@ -7380,9 +7380,6 @@ msgstr "Скрыть панель ({panelShortcutLabel})"
 msgid "Hide replace"
 msgstr "Скрыть замену"
 
-msgid "Hide resolved"
-msgstr "Скрыть решённые"
-
 msgid "Hide selection preview"
 msgstr "Скрыть предпросмотр выделенного фрагмента"
 

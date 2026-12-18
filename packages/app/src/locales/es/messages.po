@@ -7378,9 +7378,6 @@ msgstr "Ocultar el panel ({panelShortcutLabel})"
 msgid "Hide replace"
 msgstr "Ocultar reemplazar"
 
-msgid "Hide resolved"
-msgstr "Ocultar los resueltos"
-
 msgid "Hide selection preview"
 msgstr "Ocultar la vista previa de la selección"
 

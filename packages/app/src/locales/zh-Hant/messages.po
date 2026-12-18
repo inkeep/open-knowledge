@@ -7378,9 +7378,6 @@ msgstr "隱藏面板（{panelShortcutLabel}）"
 msgid "Hide replace"
 msgstr "隱藏取代"
 
-msgid "Hide resolved"
-msgstr "隱藏已解決的"
-
 msgid "Hide selection preview"
 msgstr "隱藏選取範圍預覽"
 

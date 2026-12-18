@@ -7378,9 +7378,6 @@ msgstr "Masquer le panneau ({panelShortcutLabel})"
 msgid "Hide replace"
 msgstr "Masquer le remplacement"
 
-msgid "Hide resolved"
-msgstr "Masquer les éléments résolus"
-
 msgid "Hide selection preview"
 msgstr "Masquer l'aperçu de la sélection"
 

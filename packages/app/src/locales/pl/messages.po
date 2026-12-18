@@ -7378,9 +7378,6 @@ msgstr "Ukryj panel ({panelShortcutLabel})"
 msgid "Hide replace"
 msgstr "Ukryj pole zastępowania"
 
-msgid "Hide resolved"
-msgstr "Ukryj rozwiązane"
-
 msgid "Hide selection preview"
 msgstr "Ukryj podgląd zaznaczenia"
 

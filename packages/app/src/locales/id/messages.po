@@ -7378,9 +7378,6 @@ msgstr "Sembunyikan panel ({panelShortcutLabel})"
 msgid "Hide replace"
 msgstr "Sembunyikan penggantian"
 
-msgid "Hide resolved"
-msgstr "Sembunyikan yang sudah selesai"
-
 msgid "Hide selection preview"
 msgstr "Sembunyikan pratinjau pilihan"
 

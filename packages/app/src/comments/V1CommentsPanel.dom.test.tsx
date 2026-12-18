@@ -251,7 +251,9 @@ describe('SQLite comments panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show resolved' }));
 
     expect(screen.getByText('resolved body')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Hide resolved' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Show resolved' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
   });
 
   test('shows forbidden and retry states without presenting an empty document', () => {
