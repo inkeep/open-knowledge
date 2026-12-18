@@ -1,7 +1,13 @@
 import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import {
+  declaredSortValues,
+  FILE_SORT_FIELDS,
+  publicApiContract,
+} from '@inkeep/openknowledge-core/public-api';
 import type { FileEntry } from '@inkeep/openknowledge-core/schemas/api';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { walkEverySort } from '../../../test-support/sort-walk.test-helper.ts';
 import {
   CursorMismatchError,
   createFileListing,
@@ -493,6 +499,45 @@ describe('fileItemsOf', () => {
 });
 
 describe('createFileListing ordering', () => {
+  test('every sort pages both ways through ties on the same name in different folders', async () => {
+    const files = [
+      asset('a/logo.png', { size: 5, historyBytes: 20 }),
+      asset('b/logo.png', { size: 5, historyBytes: 20 }),
+      asset('a/zebra.csv', { size: 10, updatedAt: EDITED }),
+    ];
+    const { listing } = listingOf([folder('a', true), folder('b', true), ...files]);
+
+    const walks = await walkEverySort({
+      operationId: 'brains_files_list',
+      inputSchemas: publicApiContract.brains.files.list['~orpc'].inputSchemas ?? [],
+      declaredSortValues,
+      fields: FILE_SORT_FIELDS,
+      read: (query) => listPage(listing, { ...query, recursive: true, kinds: ['asset'] }),
+      idOf: (file) => file.path,
+      expectedIds: files.map((file) => file.path),
+      keyOf: (file, field) => {
+        if (file.kind !== 'asset') throw new Error('Expected an asset');
+        switch (field) {
+          case 'name':
+            return file.path.endsWith('logo.png') ? 0 : 1;
+          case 'extension':
+            return file.path.endsWith('logo.png') ? 1 : 0;
+          case 'size':
+            return file.size;
+          case 'sizeWithHistory':
+            return file.size + file.historyBytes;
+          case 'updatedAt':
+            return Date.parse(file.updatedAt);
+          default:
+            throw new Error(`Unexpected file sort: ${field}`);
+        }
+      },
+    });
+    expect(
+      walks.find(({ sortBy, sortOrder }) => sortBy === 'name' && sortOrder === 'asc')?.ids,
+    ).toEqual(['a/logo.png', 'b/logo.png', 'a/zebra.csv']);
+  });
+
   test('names compare naturally by default, upper or lower case first, or by bytes', async () => {
     const { listing } = listingOf([
       asset('file10.png'),

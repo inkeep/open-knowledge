@@ -1,9 +1,15 @@
 import * as z from 'zod';
 import { isPublicApiAnswerObject } from '../public-api/answer.ts';
+import { ListTotalCountSchema } from '../public-api/list-count.ts';
 import { readingOwnIdFrom } from '../public-api/own-id.ts';
 import { responseEnum } from '../public-api/response-enum.ts';
 import { closedResponseUnion, responseUnion } from '../public-api/response-union.ts';
-import { ActorSchema, UserSchema, type WriterCredit } from '../public-api/schemas.ts';
+import {
+  ActorSchema,
+  NextCursorSchema,
+  UserSchema,
+  type WriterCredit,
+} from '../public-api/schemas.ts';
 import { nullableEmailSchema } from '../public-api/string-formats.ts';
 import { epochMillisToIso, timestampSchema } from '../public-api/timestamps.ts';
 import { ResourceIdSchemas } from '../resource-ids.ts';
@@ -575,7 +581,7 @@ export const CommentThreadListResponseSchema = z
   .meta({ id: 'CommentThreadList', description: 'Visible threads in legacy unpaged responses.' });
 export const CommentMentionCandidatesResponseSchema = z
   .strictObject({
-    candidates: z
+    items: z
       .array(
         CommentMentionCandidateSchema.extend({
           mentionToken: z.string().meta({
@@ -587,16 +593,27 @@ export const CommentMentionCandidatesResponseSchema = z
       .meta({
         description: 'People you can mention in a shared thread, ordered by display name.',
       }),
+    nextCursor: NextCursorSchema,
+    totalCount: ListTotalCountSchema,
     people: z.array(CommentMentionPersonSchema).meta({
       description:
-        'Names for existing mentions, sorted by display name. Includes `candidates` and known current and former workspace members. People with only a document share are excluded. Display `Unknown user` for unrecognized IDs.',
+        'Names for this page of mentions. The first page also includes known current and former members you cannot mention. Collect `people` from every page.',
     }),
     peopleComplete: z.boolean().meta({
       description:
-        'Whether the workspace member lists loaded in full. Even a complete list omits unnamed members and people with only a document share.',
+        'Whether the workspace member lists loaded in full for the directory. Follow `nextCursor` until it is null even when this is true. The directory omits unnamed members and people with only a document share.',
     }),
   })
-  .meta({ id: 'CommentMentionCandidates', description: 'People eligible for shared mentions.' });
+  .meta({
+    id: 'CommentMentionCandidates',
+    description:
+      'One page of people eligible for shared mentions. A person who changes their display name can appear again on a later page. In both `items` and `people`, keep the last entry for each `userId`.',
+  });
+
+export const CommentMentionDirectorySchema = CommentMentionCandidatesResponseSchema.pick({
+  people: true,
+  peopleComplete: true,
+}).extend({ candidates: CommentMentionCandidatesResponseSchema.shape.items });
 
 export function peopleFromCandidates(
   candidates: readonly CommentMentionCandidate[],

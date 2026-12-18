@@ -8,7 +8,6 @@ import { atomicWriteFileSync } from '../util/atomic-yaml-write.ts';
 import backlogFile from './api-patterns.allowlist.json' with { type: 'json' };
 import countExceptionsFile from './api-patterns.count-exceptions.json' with { type: 'json' };
 import lengthExceptionsFile from './api-patterns.length-exceptions.json' with { type: 'json' };
-import pagingExceptionsFile from './api-patterns.paging-exceptions.json' with { type: 'json' };
 import { CLOUD_TOOL_CONTRACT } from './api-patterns.reads.ts';
 import timeExceptionsFile from './api-patterns.time-exceptions.json' with { type: 'json' };
 import {
@@ -59,11 +58,7 @@ const PAGING_RULES = [
   'list-limit-values',
 ] as const satisfies readonly ApiPatternRule[];
 
-const PAGING_EXCEPTION_GROUPS: readonly string[] = ['local mention candidates'];
-const PAGING_EXCEPTIONS_FILE = 'packages/core/src/public-api/api-patterns.paging-exceptions.json';
 const PAGING_DECISION = 'Every list endpoint pages with `cursor` and `limit`, default 50, max 100';
-
-const TRACKED_PAGING_EXCEPTIONS: TrackedExceptions = pagingExceptionsFile;
 
 const COUNT_RULE = 'list-include-total-count' satisfies ApiPatternRule;
 const COUNT_EXCEPTIONS_FILE = 'packages/core/src/public-api/api-patterns.count-exceptions.json';
@@ -123,8 +118,7 @@ function isPagingRule(rule: string): boolean {
   return (PAGING_RULES as readonly string[]).includes(rule);
 }
 
-function trackedExceptionDifferences(
-  isTracked: (rule: string) => boolean,
+function timeExceptionDifferences(
   backlog: Backlog,
   tracked: TrackedExceptions,
 ): { readonly untracked: readonly string[]; readonly stale: readonly string[] } {
@@ -133,7 +127,7 @@ function trackedExceptionDifferences(
       rules.map((rule) => `${location}: ${rule}`),
     ),
   );
-  const listedPairs = trackedExceptionPairs(isTracked, backlog);
+  const listedPairs = timeExceptionPairs(backlog);
   const trackedSet = new Set(trackedPairs);
   return {
     untracked: [...listedPairs].filter((pair) => !trackedSet.has(pair)),
@@ -141,23 +135,16 @@ function trackedExceptionDifferences(
   };
 }
 
-function trackedExceptionPairs(
-  isTracked: (rule: string) => boolean,
-  backlog: Backlog,
-): Set<string> {
+function timeExceptionPairs(backlog: Backlog): Set<string> {
   return new Set(
     Object.entries(backlog).flatMap(([location, { rules }]) =>
-      rules.filter(isTracked).map((rule) => `${location}: ${rule}`),
+      rules.filter(isTimeRule).map((rule) => `${location}: ${rule}`),
     ),
   );
 }
 
-function prunedTrackedExceptions(
-  isTracked: (rule: string) => boolean,
-  tracked: TrackedExceptions,
-  backlog: Backlog,
-): TrackedExceptions {
-  const listed = trackedExceptionPairs(isTracked, backlog);
+function prunedTimeExceptions(tracked: TrackedExceptions, backlog: Backlog): TrackedExceptions {
+  const listed = timeExceptionPairs(backlog);
   return Object.fromEntries(
     Object.entries(tracked).flatMap(([group, entries]) => {
       const kept = Object.entries(entries).flatMap(([location, rules]) => {
@@ -169,32 +156,15 @@ function prunedTrackedExceptions(
   );
 }
 
-function publishPrunedTrackedExceptions(
-  isTracked: (rule: string) => boolean,
-  target: string,
-  tracked: TrackedExceptions,
-  backlog: Backlog,
-): 'unchanged' | 'written' {
-  const pruned = prunedTrackedExceptions(isTracked, tracked, backlog);
-  if (JSON.stringify(pruned) === JSON.stringify(tracked)) return 'unchanged';
-  atomicWriteFileSync(target, `${JSON.stringify(pruned, null, 2)}\n`);
-  return 'written';
-}
-
-function timeExceptionDifferences(backlog: Backlog, tracked: TrackedExceptions) {
-  return trackedExceptionDifferences(isTimeRule, backlog, tracked);
-}
-
-function prunedTimeExceptions(tracked: TrackedExceptions, backlog: Backlog) {
-  return prunedTrackedExceptions(isTimeRule, tracked, backlog);
-}
-
 function publishPrunedTimeExceptions(
   target: string,
   tracked: TrackedExceptions,
   backlog: Backlog,
 ): 'unchanged' | 'written' {
-  return publishPrunedTrackedExceptions(isTimeRule, target, tracked, backlog);
+  const pruned = prunedTimeExceptions(tracked, backlog);
+  if (JSON.stringify(pruned) === JSON.stringify(tracked)) return 'unchanged';
+  atomicWriteFileSync(target, `${JSON.stringify(pruned, null, 2)}\n`);
+  return 'written';
 }
 
 function unknownRules(backlog: Backlog): string[] {
@@ -206,7 +176,6 @@ function unknownRules(backlog: Backlog): string[] {
 interface PruneTargets {
   readonly backlog: string;
   readonly timeExceptions: string;
-  readonly pagingExceptions: string;
 }
 
 function publishPrunedBacklog(
@@ -215,7 +184,6 @@ function publishPrunedBacklog(
   found: readonly ApiPatternViolation[],
   backlog: Backlog,
   tracked: TrackedExceptions,
-  trackedPaging: TrackedExceptions = {},
 ): 'unchanged' | 'written' {
   if (unmatched.length > 0)
     throw new Error(`No list operation matched in these documents: ${unmatched.join(', ')}`);
@@ -223,15 +191,7 @@ function publishPrunedBacklog(
   if (unknown.length > 0) throw new Error(`The backlog names unknown rules: ${unknown.join(', ')}`);
   const pruned = prunedBacklog(found, backlog);
   const timeExceptions = publishPrunedTimeExceptions(targets.timeExceptions, tracked, pruned);
-  const pagingExceptions = publishPrunedTrackedExceptions(
-    isPagingRule,
-    targets.pagingExceptions,
-    trackedPaging,
-    pruned,
-  );
-  const trackedWritten =
-    timeExceptions === 'written' || pagingExceptions === 'written' ? 'written' : 'unchanged';
-  if (JSON.stringify(pruned) === JSON.stringify(backlog)) return trackedWritten;
+  if (JSON.stringify(pruned) === JSON.stringify(backlog)) return timeExceptions;
   atomicWriteFileSync(targets.backlog, `${JSON.stringify(pruned, null, 2)}\n`);
   const narrowed = Object.entries(backlog)
     .filter(([location, { rules }]) => {
@@ -877,6 +837,49 @@ describe('API pattern rules', () => {
         ),
       ).toEqual(['test things_list']);
     });
+
+    it('matches a natural sort to its declared field and direction', () => {
+      const extension = {
+        defaultOrder: { ...arrival, sort: { field: 'createdAt', direction: 'desc' } },
+        sortBy: backing,
+      };
+      expect(sortViolations(sorted([sortBy(), sortOrder()], extension))).toEqual([]);
+      expect(sortViolations(sorted([], { defaultOrder: extension.defaultOrder }))).toEqual([
+        'test things_list',
+      ]);
+      expect(sortViolations(sorted([sortBy(), sortOrder({ default: 'asc' })], extension))).toEqual([
+        'test things_list',
+      ]);
+    });
+
+    it.each([{ const: 'file' }, { enum: ['file'] }])(
+      'checks backing fields on a listed kind declared as %j',
+      (kind) => {
+        const file = { ...schemas.Thing.properties, kind };
+        const folder = { createdAt: { type: 'string' }, kind: { const: 'folder' } };
+        const variants = [file, folder].map((properties) => ({ type: 'object', properties }));
+        const reply = json(
+          page({
+            items: { type: 'array', items: { oneOf: variants } },
+            nextCursor: nullableString,
+          }),
+        );
+        const check = (kinds: string[]) => {
+          const documentStorage = { kinds, fields: ['usage.documentStorage.used'] };
+          const extension = {
+            defaultOrder: createdDescending,
+            sortBy: { ...backing, documentStorage },
+          };
+          return sortViolations(
+            sorted([sortBy(), sortOrder()], extension, { ...refusals, '200': reply }),
+          );
+        };
+        expect(check(['file'])).toEqual([]);
+        expect(check(['file', 'folder'])).toEqual(['test things_list']);
+        expect(check(['file', 'absent'])).toEqual(['test things_list']);
+        expect(check([])).toEqual(['test things_list']);
+      },
+    );
 
     it('require every key of the declared order in one direction, so sortOrder reverses all of it', () => {
       expect(
@@ -6117,11 +6120,9 @@ describe('API pattern backlog', () => {
       const targets = {
         backlog: join(directory, 'allowlist.json'),
         timeExceptions: join(directory, 'time-exceptions.json'),
-        pagingExceptions: join(directory, 'paging-exceptions.json'),
       };
       writeFileSync(targets.backlog, original);
       writeFileSync(targets.timeExceptions, original);
-      writeFileSync(targets.pagingExceptions, original);
       try {
         run(targets);
       } finally {
@@ -6187,33 +6188,6 @@ describe('API pattern backlog', () => {
         ).toBe('written');
         expect(readFileSync(targets.backlog, 'utf8')).toBe(original);
         expect(JSON.parse(readFileSync(targets.timeExceptions, 'utf8'))).toEqual({});
-      });
-    });
-
-    it('prune the tracked paging exceptions with the backlog, leaving the time exceptions alone', () => {
-      withFiles((targets) => {
-        expect(
-          publishPrunedBacklog(
-            targets,
-            [],
-            [listed],
-            {
-              'public tags_list': tags,
-              'public gone_list': { rules: ['list-limit', 'list-created-at'], reason: 'Gone.' },
-            },
-            {},
-            {
-              'second group': {
-                'public tags_list': ['list-paginated'],
-                'public gone_list': ['list-limit'],
-              },
-            },
-          ),
-        ).toBe('written');
-        expect(JSON.parse(readFileSync(targets.pagingExceptions, 'utf8'))).toEqual({
-          'second group': { 'public tags_list': ['list-paginated'] },
-        });
-        expect(readFileSync(targets.timeExceptions, 'utf8')).toBe(original);
       });
     });
 
@@ -6295,26 +6269,22 @@ describe('the published /v1 documents', () => {
         timeExceptions: fileURLToPath(
           new URL('./api-patterns.time-exceptions.json', import.meta.url),
         ),
-        pagingExceptions: fileURLToPath(
-          new URL('./api-patterns.paging-exceptions.json', import.meta.url),
-        ),
       },
       unmatched,
       found,
       committedBacklog,
       TRACKED_TIME_EXCEPTIONS,
-      TRACKED_PAGING_EXCEPTIONS,
     );
   const backlog = pruning ? prunedBacklog(found, committedBacklog) : committedBacklog;
   const tracked = pruning
     ? prunedTimeExceptions(TRACKED_TIME_EXCEPTIONS, backlog)
     : TRACKED_TIME_EXCEPTIONS;
-  const trackedPaging = pruning
-    ? prunedTrackedExceptions(isPagingRule, TRACKED_PAGING_EXCEPTIONS, backlog)
-    : TRACKED_PAGING_EXCEPTIONS;
-
   it('requires every published list to declare its order without exceptions', () => {
     expect(found.filter(({ rule }) => rule === 'list-default-order')).toEqual([]);
+  });
+
+  it('requires every published kind to identify one variant without exceptions', () => {
+    expect(found.filter(({ rule }) => rule === 'kind-is-discriminator')).toEqual([]);
   });
 
   it('publishes no internal reply field in either document or in the Cloud tool contract outputs, with no exception', () => {
@@ -6432,34 +6402,8 @@ describe('the published /v1 documents', () => {
     ).toEqual([]);
   });
 
-  const pagingExceptions = trackedExceptionDifferences(isPagingRule, backlog, trackedPaging);
-
-  it('track paging exceptions only for local mention candidates, and only paging rules', () => {
-    expect(
-      Object.keys(TRACKED_PAGING_EXCEPTIONS).filter(
-        (group) => !PAGING_EXCEPTION_GROUPS.includes(group),
-      ),
-      `${PAGING_EXCEPTIONS_FILE} takes no new group: it holds the paging exception that existed on 2026-12-08, under ${PAGING_EXCEPTION_GROUPS.join(', ')}. The decided row says: ${PAGING_DECISION}. Page the list instead of tracking a new exception, under a new group or this one.`,
-    ).toEqual([]);
-    expect(
-      Object.values(TRACKED_PAGING_EXCEPTIONS)
-        .flatMap((entries) => Object.values(entries).flat())
-        .filter((rule) => !isPagingRule(rule)),
-    ).toEqual([]);
-  });
-
-  it('list a paging exception only for a tracked operation and rule', () => {
-    expect(
-      pagingExceptions.untracked,
-      `${PAGING_RULES.join(', ')} take no new exception. The decided row says: ${PAGING_DECISION}, answering \`items\` and \`nextCursor\`. Page the list instead of listing it in ${BACKLOG_FILE}. ${PAGING_EXCEPTIONS_FILE} holds the one exception that existed on 2026-12-08 for local mention candidates, and review keeps it closed to new entries: do not add the pair there too.`,
-    ).toEqual([]);
-  });
-
-  it('track only the paging exceptions the backlog still lists', () => {
-    expect(
-      pagingExceptions.stale,
-      `These ${PAGING_EXCEPTIONS_FILE} entries are no longer in ${BACKLOG_FILE}, so they leave the tracked list too: ${PRUNE_COMMAND} removes them with the allowlist entries.`,
-    ).toEqual([]);
+  it('requires every published list to follow the paging and sorting rules without exceptions', () => {
+    expect(found.filter(({ rule }) => isPagingRule(rule) || rule === 'list-sort')).toEqual([]);
   });
 
   it('keep the count exceptions sorted, each a list in a published document with a reason of its own', () => {

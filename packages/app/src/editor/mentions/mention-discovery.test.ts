@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { setCommentsAvailable } from '@/comments/provider';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
 import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
+import { publicApiError } from '@/test-utils/brain-api-fetch.test-helper';
 import { __resetPageListCacheForTests, setPageListCache } from '../page-list-cache';
 import {
   __resetMentionDirectoryForTests,
@@ -41,6 +42,15 @@ function directory(): Response {
     candidates: people,
     people: people.map(({ userId, displayName }) => ({ userId, displayName, removed: false })),
     peopleComplete: false,
+  });
+}
+
+function mentionPage(items: typeof people, nextCursor: string | null): Response {
+  return Response.json({
+    items,
+    nextCursor,
+    people: items.map(({ userId, displayName }) => ({ userId, displayName, removed: false })),
+    peopleComplete: true,
   });
 }
 
@@ -174,6 +184,95 @@ describe('mention discovery', () => {
     );
     expect(results).toHaveLength(8);
     expect(results.every((item) => item.kind === 'file' && item.page.kind !== 'folder')).toBe(true);
+  });
+
+  test('loads every local mention page and keeps names that cannot be mentioned', async () => {
+    cloudBrainTab();
+    setBrowserBrainId(BRAIN_A_ID);
+    const removed = { userId: 'usr_8gone0000001', displayName: 'Jane', removed: true };
+    const names = people.map(({ userId, displayName }) => ({
+      userId,
+      displayName,
+      removed: false,
+    }));
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', async (url: URL) => {
+      const query = new URL(url).search;
+      requests.push(query);
+      const first = query === '';
+      return Response.json({
+        items: first ? people.slice(0, 6) : people.slice(6),
+        nextCursor: first ? 'remaining' : null,
+        people: first ? [...names.slice(0, 6), removed] : names.slice(6),
+        peopleComplete: true,
+      });
+    });
+    expect(await loadMentionPeople()).toEqual(people);
+    expect(requests).toEqual(['', '?cursor=remaining&limit=100']);
+    expect(getCachedMentionPerson(removed.userId)).toEqual(removed);
+    expect(getCachedMentionPerson(names[11].userId)).toEqual(names[11]);
+  });
+
+  test('restarts from page one and discards earlier results after a stale mention cursor', async () => {
+    cloudBrainTab();
+    setBrowserBrainId(BRAIN_A_ID);
+    const queries: string[] = [];
+    vi.stubGlobal('fetch', async (url: URL) => {
+      queries.push(new URL(url).search);
+      if (queries.length === 1) return mentionPage([people[0]], 'old');
+      if (queries.length === 2) return publicApiError(409, 'CURSOR_STALE', 'Cursor stale');
+      return mentionPage([people[1]], null);
+    });
+
+    expect(await loadMentionPeople()).toEqual([people[1]]);
+    expect(queries).toEqual(['', '?cursor=old&limit=100', '']);
+    expect(getCachedMentionPerson(people[0].userId)).toBeUndefined();
+  });
+
+  test('stops after one restart if the next mention cursor is also stale', async () => {
+    cloudBrainTab();
+    setBrowserBrainId(BRAIN_A_ID);
+    const fetchMock = vi
+      .fn<() => Promise<Response>>()
+      .mockResolvedValueOnce(mentionPage([people[0]], 'old'))
+      .mockResolvedValueOnce(publicApiError(409, 'CURSOR_STALE', 'Cursor stale'))
+      .mockResolvedValueOnce(mentionPage([people[1]], 'new'))
+      .mockResolvedValueOnce(publicApiError(409, 'CURSOR_STALE', 'Cursor stale'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(loadMentionPeople()).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(getCachedMentionPeople()).toEqual([]);
+  });
+
+  test('keeps the cached directory when a later page of a refresh fails', async () => {
+    cloudBrainTab();
+    setBrowserBrainId(BRAIN_A_ID);
+    const fetchMock = vi
+      .fn<() => Promise<Response>>()
+      .mockResolvedValueOnce(directory())
+      .mockResolvedValueOnce(mentionPage([people[0]], 'remaining'))
+      .mockResolvedValueOnce(unavailable(503, '30'));
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await loadMentionPeople()).toEqual(people);
+    await expect(loadMentionPeople({ revalidate: true })).rejects.toThrow();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(getCachedMentionPeople()).toEqual(people);
+  });
+
+  test('shows a person renamed across pages once, under their latest name', async () => {
+    cloudBrainTab();
+    setBrowserBrainId(BRAIN_A_ID);
+    const renamed = { ...people[0], displayName: 'Zoe' };
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(mentionPage([people[0]], 'more'))
+        .mockResolvedValueOnce(mentionPage([people[1], renamed], null)),
+    );
+    expect(await loadMentionPeople()).toEqual([people[1], renamed]);
+    expect(getCachedMentionPerson(renamed.userId)?.displayName).toBe('Zoe');
   });
 
   test('does not deliver people from a previous brain', async () => {

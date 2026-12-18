@@ -234,6 +234,20 @@ describe('/files on a local folder host', () => {
     ]);
   });
 
+  test.each([
+    ['sortBy', ['name', 'extension', 'updatedAt', 'size', 'sizeWithHistory']],
+    ['sortOrder', ['asc', 'desc']],
+  ] as const)('reports the allowed values for unsupported %s', async (field, allowed) => {
+    const response = await fetch(`${url}/v1/brains/${brainId}/files?${field}=invalid`, {
+      headers: { 'openknowledge-connection-type': 'cli' },
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      code: 'UNSUPPORTED_SORT',
+      data: { field, allowed },
+    });
+  });
+
   test('sortBy extension orders by extension, then by name, and sortOrder reverses it', async () => {
     const byExtension = await listAll(api, brainId, {
       kind: ['document', 'asset'],

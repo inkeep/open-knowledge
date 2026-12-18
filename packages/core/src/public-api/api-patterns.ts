@@ -522,17 +522,22 @@ function returnsListPage(operation: Schema, schemas: Schemas): boolean {
   );
 }
 
-function holdsFieldPath(node: unknown, path: readonly string[], schemas: Schemas): boolean {
+function holdsFieldPath(
+  node: unknown,
+  path: readonly string[],
+  schemas: Schemas,
+  kinds?: readonly string[],
+): boolean {
   const [name, ...rest] = path;
   if (name === undefined) return true;
   const branches = branchFields(node, schemas);
-  return (
-    branches.length > 0 &&
-    branches.every(
-      (properties) =>
-        Object.hasOwn(properties, name) && holdsFieldPath(properties[name], rest, schemas),
-    )
-  );
+  const hasField = (properties: Schema) =>
+    Object.hasOwn(properties, name) && holdsFieldPath(properties[name], rest, schemas);
+  if (kinds === undefined) return branches.length > 0 && branches.every(hasField);
+  return kinds.every((kind) => {
+    const matching = branches.filter((branch) => kindLiteral(branch.kind, schemas) === kind);
+    return matching.length > 0 && matching.every(hasField);
+  });
 }
 
 function arrayItems(field: unknown, schemas: Schemas, seen: Set<Schema> = new Set()): Schema[] {
@@ -550,6 +555,7 @@ function arrayItems(field: unknown, schemas: Schemas, seen: Set<Schema> = new Se
 function listedRecordsHold(
   fields: readonly string[],
   { operation, schemas }: OperationContext,
+  kinds?: readonly string[],
 ): boolean {
   const paths = fields.map((field) => field.split('.'));
   const branches = successReplies(operation).flatMap((reply) => branchFields(reply, schemas));
@@ -563,7 +569,9 @@ function listedRecordsHold(
       ).flatMap((field) => arrayItems(field, schemas));
       return (
         records.length > 0 &&
-        records.every((record) => paths.every((path) => holdsFieldPath(record, path, schemas)))
+        records.every((record) =>
+          paths.every((path) => holdsFieldPath(record, path, schemas, kinds)),
+        )
       );
     })
   );
@@ -742,7 +750,10 @@ function sortByHolds(
     values.length === named.length &&
     values.every((value) => {
       const backing = fields.data[value];
-      return backing !== undefined && listedRecordsHold(backing, context);
+      if (backing === undefined) return false;
+      return 'kinds' in backing
+        ? listedRecordsHold(backing.fields, context, backing.kinds)
+        : listedRecordsHold(backing, context);
     })
   );
 }
@@ -754,21 +765,27 @@ function sortsAsDeclared(context: OperationContext): boolean {
     return false;
   const named = query.filter(({ name }) => (SORT_PARAMETERS as readonly unknown[]).includes(name));
   const extension = isSchema(operation['x-openknowledge']) ? operation['x-openknowledge'] : {};
-  if (named.length === 0) return extension.sortBy === undefined;
+  if (named.length === 0)
+    return (
+      extension.sortBy === undefined &&
+      !(isSchema(extension.defaultOrder) && extension.defaultOrder.sort !== undefined)
+    );
   const sortBy = queryParameter(operation, SORT_BY);
   const sortOrder = queryParameter(operation, 'sortOrder');
   if (sortOrder === undefined || named.length !== (sortBy === undefined ? 1 : 2)) return false;
   const direction = read(sortOrder.schema);
   const directions = enumValues(direction);
   const order = DefaultOrderSchema.safeParse(extension.defaultOrder);
-  if (directions === undefined || !order.success || order.data.kind !== 'fields') return false;
-  const [first] = order.data.keys;
+  if (directions === undefined || !order.success) return false;
+  const first = order.data.kind === 'fields' ? order.data.keys[0] : order.data.sort;
+  if (first === undefined || (order.data.kind === 'natural' && sortBy === undefined)) return false;
   const refusals = listedCodes(responsesOf(operation)['400'], schemas, new Set());
   return (
     hasExactly(typesOf(direction), 'string') &&
     hasExactly(new Set(directions), ...SORT_ORDERS) &&
     direction.default === first.direction &&
-    order.data.keys.every((key) => key.direction === first.direction) &&
+    (order.data.kind === 'natural' ||
+      order.data.keys.every((key) => key.direction === first.direction)) &&
     (sortBy === undefined
       ? extension.sortBy === undefined
       : sortByHolds(context, sortBy, first.field, extension.sortBy)) &&
@@ -1282,7 +1299,7 @@ const RULES = [
     name: 'list-sort',
     subject: 'orderedCollection',
     expects:
-      'that takes sorting takes the optional string enum query `sortOrder`, exactly `asc` and `desc`, and may add the optional string enum query `sortBy`, both from `list-sort.ts`, the shared definition. Their standard `default`s name the direction and field of the first key of its `defaultOrder` declaration, whose keys all run in that one direction, and the `sortBy` default is one of its values. Each `sortBy` value is declared in `x-openknowledge.sortBy` with the fields of the records it lists that back it, which must be present under `items` or another array of its reply, such as `usage.documentStorage.used`. It lists the `UNSUPPORTED_SORT` and `CURSOR_MISMATCH` codes in its `400` reply. No list takes a query parameter spelled `sort`, `order` or `direction` instead; `brains_files_list`, which also takes `group` and `nameOrder` and orders by a natural file-name default, is the named exception the allowlist records',
+      'that takes sorting takes the optional string enum query `sortOrder`, exactly `asc` and `desc`, and may add the optional string enum query `sortBy`, both from `list-sort.ts`, the shared definition. Their defaults match the first key of `defaultOrder` (all keys in one direction) or the explicit `sort` of a natural order. Each `sortBy` value, including the default, declares its backing fields in `x-openknowledge.sortBy`. They must exist on every listed record or on every specified `kind`. It lists the `UNSUPPORTED_SORT` and `CURSOR_MISMATCH` codes in its `400` reply. No list takes a query parameter spelled `sort`, `order` or `direction` instead',
     holds: sortsAsDeclared,
   },
   {
@@ -3236,11 +3253,13 @@ function undeclaredReplyUnions(source: PatternSource): string[] {
   return [...found];
 }
 
-function holdsOneLiteral(node: unknown, schemas: Schemas): boolean {
+function kindLiteral(node: unknown, schemas: Schemas): string | undefined {
   const kind = followRefs(node, schemas);
-  if (Array.isArray(kind[OPEN_ENUM_KEY])) return false;
-  if (typeof kind.const === 'string') return true;
-  return Array.isArray(kind.enum) && kind.enum.length === 1 && typeof kind.enum[0] === 'string';
+  if (Array.isArray(kind[OPEN_ENUM_KEY])) return undefined;
+  if (typeof kind.const === 'string') return kind.const;
+  if (Array.isArray(kind.enum) && kind.enum.length === 1 && typeof kind.enum[0] === 'string')
+    return kind.enum[0];
+  return undefined;
 }
 
 function kindFieldsOfSeveralKinds(source: PatternSource): string[] {
@@ -3249,7 +3268,7 @@ function kindFieldsOfSeveralKinds(source: PatternSource): string[] {
     const properties = propertiesOf(node);
     if (!Object.hasOwn(properties, REFERENCE_KIND_FIELD)) return;
     if (position === 'openReplyBranch' && excludedKinds(properties[REFERENCE_KIND_FIELD])) return;
-    if (!holdsOneLiteral(properties[REFERENCE_KIND_FIELD], source.schemas))
+    if (kindLiteral(properties[REFERENCE_KIND_FIELD], source.schemas) === undefined)
       found.add(locationOf('kind', owner, pointer));
   });
   return [...found];

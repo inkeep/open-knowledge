@@ -52,6 +52,7 @@ export {
   type CommentMentionCandidate,
   CommentMentionCandidateSchema,
   CommentMentionCandidatesResponseSchema,
+  CommentMentionDirectorySchema,
   type CommentMentionPerson,
   CommentMentionPersonSchema,
   CommentMentionSchema,

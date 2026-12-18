@@ -9,7 +9,6 @@ import {
   folderSyncCanonicalJson,
 } from '@inkeep/openknowledge-core/public-api';
 import { describe, expect, test } from 'vitest';
-import { z } from 'zod';
 import { folderSyncDigest } from './digest.ts';
 import {
   folderSyncPageHash,
@@ -604,8 +603,8 @@ test('the registration hash binds the incarnation, review and manifest', () => {
     expect(folderSyncRegistrationHash({ ...identity, ...changed })).not.toBe(hash);
 });
 
-const PUBLISHED_GUARD_RESOURCE_KINDS = FolderSyncGuardResourceSchema.options.flatMap(
-  ({ shape: { kind } }): string[] => (kind instanceof z.ZodEnum ? kind.options : [...kind.values]),
+const PUBLISHED_GUARD_RESOURCE_KINDS = FolderSyncGuardResourceSchema.options.map(
+  ({ shape }) => shape.kind.value,
 );
 
 function uuid(n: number): string {

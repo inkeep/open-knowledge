@@ -61,22 +61,26 @@ describe('local API client', () => {
     expect(seen[0]?.headers.has('authorization')).toBe(false);
   });
 
-  it('reads a folder sync pause this version does not know', async () => {
-    const folderSync = {
-      kind: 'paused',
-      repositories: [{ path: '', lockedBranch: 'main', checkedOutBranch: 'main' }],
-      pauses: [
-        { kind: 'sparse-checkout', path: '', lockedBranch: 'main', checkedOutBranch: 'main' },
-      ],
-      action: null,
-    };
-    const read = await createLocalApiClient({
-      validation: 'full',
-      origin: 'http://127.0.0.1:5173',
-      fetch: recording([], folderSync),
-    }).folderSync.get();
-    expect(read).toEqual(folderSync);
-  });
+  it.each(['full', 'except-outputs'] as const)(
+    'preserves an unfamiliar folder sync pause alongside a known one in %s',
+    async (validation) => {
+      const repository = { path: '', lockedBranch: 'main', checkedOutBranch: 'main' };
+      const busy = { kind: 'busy', ...repository };
+      const raw = { kind: 'sparse-checkout', ...repository };
+      const folderSync = {
+        kind: 'paused',
+        repositories: [repository],
+        pauses: [raw, busy],
+        action: null,
+      };
+      const read = await createLocalApiClient({
+        validation,
+        origin: 'http://127.0.0.1:5173',
+        fetch: recording([], folderSync),
+      }).folderSync.get();
+      expect(read).toEqual({ ...folderSync, pauses: [{ kind: 'unknown', raw }, busy] });
+    },
+  );
 
   it('sends a client-log batch as a JSON body', async () => {
     const seen: Seen[] = [];

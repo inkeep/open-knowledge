@@ -11,6 +11,7 @@ import { DirectoryPathSchema } from '../brain-content-schemas.ts';
 import { procedure } from '../define.ts';
 import { causes } from '../errors/causes/index.ts';
 import { IncludeTotalCountSchema } from '../list-count.ts';
+import { LIST_SORT_ERRORS, SORT_ORDERS, sortableList } from '../list-sort.ts';
 import { brainMembership } from '../permission.ts';
 import { responseEnum } from '../response-enum.ts';
 import {
@@ -23,14 +24,27 @@ import { BrainApiIdSchema, memberReadPermission } from './shared.ts';
 
 export const FILE_LIST_MAX_LIMIT = 5000;
 export const FILE_LIST_DEFAULT_LIMIT = 50;
-export const FILE_SORT_FIELDS = [
-  'name',
-  'extension',
-  'updatedAt',
-  'size',
-  'sizeWithHistory',
-] as const;
-export const FILE_SORT_ORDERS = ['asc', 'desc'] as const;
+const fileSort = sortableList({
+  fields: {
+    name: { means: 'including extension.', backedBy: ['path'] },
+    extension: { means: 'file extension.', backedBy: ['path'] },
+    updatedAt: { means: 'last change.', backedBy: { kinds: FILE_KINDS, fields: ['updatedAt'] } },
+    size: { means: 'bytes.', backedBy: { kinds: ['document', 'asset'], fields: ['size'] } },
+    sizeWithHistory: {
+      means: '`size` plus `historyBytes`.',
+      backedBy: { kinds: ['document', 'asset'], fields: ['size', 'historyBytes'] },
+    },
+  },
+  defaultField: 'name',
+  defaultOrder: 'asc',
+  natural: {
+    name: 'file_name',
+    reason: 'files and folders together by name, then by `path` ascending and `id` ascending',
+  },
+  ties: 'Within groups, unsized entries sort last by size in either direction. Ties by name, path, then ID.',
+});
+export const FILE_SORT_FIELDS = fileSort.fields;
+export const FILE_SORT_ORDERS = SORT_ORDERS;
 export const FILE_GROUPS = ['none', 'folders', 'files'] as const;
 export const FILE_NAME_ORDERS = ['natural', 'upper', 'lower', 'unicode'] as const;
 export const FOLDER_REVISIONS_MAX = 500;
@@ -84,12 +98,8 @@ export const listFiles = procedure(
   },
   {
     credentials: 'api-client',
-    defaultOrder: {
-      kind: 'natural',
-      name: 'file_name',
-      reason:
-        'files and folders together by name, ignoring case and comparing numbers by value, then by `path` ascending and `id` ascending',
-    },
+    defaultOrder: fileSort.defaultOrder,
+    sortBy: fileSort.sortBy,
     permission: filePermission,
     stability: 'stable',
     effect: 'read',
@@ -104,7 +114,8 @@ export const listFiles = procedure(
   },
 )
   .errors({
-    ...causes('CURSOR_MISMATCH', 'LISTING_CHANGED', 'ASSET_LINK_UNAVAILABLE'),
+    ...LIST_SORT_ERRORS,
+    ...causes('LISTING_CHANGED', 'ASSET_LINK_UNAVAILABLE'),
     NOT_FOUND: { data: FolderNotFoundSchema },
   })
   .input(
@@ -126,13 +137,7 @@ export const listFiles = procedure(
           description:
             'Include all subfolders and their contents. By default, only direct children are listed.',
         }),
-        sortBy: z.enum(FILE_SORT_FIELDS).default('name').meta({
-          description:
-            'Primary sort field. The default `name` includes the extension. `sizeWithHistory` sorts by `size` plus `historyBytes`; unfinished uploads sort by their declared `size`. Folders and symlinks sort after files for `size` and `sizeWithHistory`.',
-        }),
-        sortOrder: z.enum(FILE_SORT_ORDERS).default('asc').meta({
-          description: 'Sort direction within each group.',
-        }),
+        ...fileSort.shape,
         group: z.enum(FILE_GROUPS).default('none').meta({
           description: 'Put folders first (`folders`), last (`files`) or mix all entries (`none`).',
         }),

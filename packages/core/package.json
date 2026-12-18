@@ -1563,7 +1563,7 @@
     "generate:openapi-modules": "node scripts/generate-openapi-modules.ts",
     "regen-schema-snapshot": "node --import tsx scripts/regen-schema-snapshot.ts",
     "api:snapshot": "node scripts/write-api-route-tables.ts && node scripts/write-openapi-documents.ts && pnpm run generate:openapi-modules && biome format --write openapi/public-api.v1.json openapi/local-api.v1.json src/public-api/brain-routes.generated.ts src/public-api/operation-actions.generated.ts src/public-api/guarded-answers.generated.ts",
-    "api:patterns:prune": "OK_PRUNE_API_PATTERN_BACKLOG=1 vitest run src/public-api/api-patterns.test.ts; status=$?; biome check --write src/public-api/api-patterns.allowlist.json src/public-api/api-patterns.time-exceptions.json src/public-api/api-patterns.paging-exceptions.json src/public-api/api-patterns.length-exceptions.json && exit $status"
+    "api:patterns:prune": "OK_PRUNE_API_PATTERN_BACKLOG=1 vitest run src/public-api/api-patterns.test.ts; status=$?; biome check --write src/public-api/api-patterns.allowlist.json src/public-api/api-patterns.time-exceptions.json src/public-api/api-patterns.length-exceptions.json && exit $status"
   },
   "devDependencies": {
     "@hocuspocus/provider": "4.7.1",

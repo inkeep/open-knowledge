@@ -1,9 +1,10 @@
 import {
-  CommentMentionCandidatesResponseSchema,
+  CommentMentionDirectorySchema,
   commentMentionToken,
   isUserMentionId,
   mentionCandidatesFilledIn,
 } from '@inkeep/openknowledge-core/comments-api';
+import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import { z } from 'zod';
 import {
   commentsAvailabilityKnown,
@@ -18,6 +19,7 @@ import {
   subscribePresentedPendingBrain,
 } from '@/lib/pending-brain-presentation';
 import { connectPublicApi } from '@/lib/public-api-client';
+import { walkEveryPage } from '../page-walk';
 import { days, defineResource, type ResourceFetchContext, seconds } from '../resource';
 import { ResourceError } from '../resource-error';
 import { readEveryoneWithBrainAccess, readWorkspaceBrainAccess } from '../settings-reads';
@@ -58,8 +60,8 @@ export function subscribeMentionPeopleAvailability(listener: () => void): () => 
   };
 }
 
-const mentionDirectorySchema = CommentMentionCandidatesResponseSchema.extend({
-  viewers: CommentMentionCandidatesResponseSchema.shape.candidates.optional(),
+const mentionDirectorySchema = CommentMentionDirectorySchema.extend({
+  viewers: CommentMentionDirectorySchema.shape.candidates.optional(),
 });
 type MentionDirectory = z.output<typeof mentionDirectorySchema>;
 
@@ -125,7 +127,7 @@ export async function readMentionPeople(
   accountApi: Parameters<typeof readEveryoneWithBrainAccess>[0]['accountApi'],
   brainId: string,
   signal: AbortSignal | undefined,
-): Promise<z.output<typeof CommentMentionCandidatesResponseSchema>> {
+): Promise<z.output<typeof CommentMentionDirectorySchema>> {
   const [everyone, workspace] = await Promise.all([
     readEveryoneWithBrainAccess({ accountApi }, brainId, signal),
     readWorkspaceBrainAccess({ accountApi }, brainId, signal),
@@ -163,6 +165,11 @@ async function cloudMembers(
   }
 }
 
+function latestByUserId<Row extends { userId: string }>(rows: Row[]): Row[] {
+  const lastIndex = new Map(rows.map(({ userId }, index) => [userId, index]));
+  return rows.filter(({ userId }, index) => lastIndex.get(userId) === index);
+}
+
 async function localMentionPeople(context: ResourceFetchContext): Promise<MentionDirectory> {
   let retryAfter: number | undefined;
   const api = await connectLocalApi({
@@ -173,7 +180,23 @@ async function localMentionPeople(context: ResourceFetchContext): Promise<Mentio
   });
   if (api === undefined) throw unavailable('No local server is available');
   try {
-    return await api.comments.mentionCandidates.list({}, { signal: context.signal });
+    const readPages = () =>
+      walkEveryPage(
+        (query) =>
+          api.comments.mentionCandidates.list(query.cursor === undefined ? {} : query, {
+            signal: context.signal,
+          }),
+        context.signal,
+      );
+    let walk = await readPages();
+    if (!walk.complete && classifyPublicApiError(walk.cause).cause === 'CURSOR_STALE')
+      walk = await readPages();
+    if (!walk.complete) throw walk.cause;
+    return {
+      candidates: latestByUserId(walk.pages.flatMap((page) => page.items)),
+      people: latestByUserId(walk.pages.flatMap((page) => page.people)),
+      peopleComplete: walk.pages.every((page) => page.peopleComplete),
+    };
   } catch (error) {
     if (context.signal.aborted) throw error;
     throw v1Failure('local_comments_mentionCandidates_list', error, retryAfter);

@@ -136,19 +136,6 @@ export const FolderSyncDocumentPathSchema = z
 const FolderSyncFolderIdSchema = ResourceIdSchemas.folder.meta({
   description: `${ISSUED_ID_DESCRIPTION} ${idFormsDescription('folder')}`,
 });
-const FolderSyncItemIdSchema = z
-  .union([ResourceIdSchemas.document, ResourceIdSchemas.asset])
-  .meta({ description: `${ISSUED_ID_DESCRIPTION} ${idFormsDescription('document', 'asset')}` });
-const FolderSyncChangedItemIdSchema = z
-  .union([
-    ResourceIdSchemas.document,
-    ResourceIdSchemas.asset,
-    ResourceIdSchemas.symlink,
-    ResourceIdSchemas.folder,
-  ])
-  .meta({
-    description: `${ISSUED_ID_DESCRIPTION} ${idFormsDescription('document', 'asset', 'symlink', 'folder')}`,
-  });
 
 const FolderSyncVersionSchema = z
   .string()
@@ -229,18 +216,27 @@ const FolderSyncExpectationSchema = z
       'Required state when the change takes effect. Use a version from the reviewed snapshot or the result of an earlier operation in the same manifest.',
   });
 
-const ItemResourceKindSchema = z
-  .enum(['document', 'asset'])
-  .meta({ description: 'Whether the item is a document or an asset.' });
+function itemReference<Kind extends 'document' | 'asset' | 'symlink' | 'folder'>(
+  kind: Kind,
+  id: string,
+) {
+  return z
+    .strictObject({
+      kind: z.literal(kind).meta({ description: 'Type of the referenced item.' }),
+      itemId: ResourceIdSchemas[kind].meta({
+        description: `${ISSUED_ID_DESCRIPTION} ${idFormsDescription(kind)}`,
+      }),
+    })
+    .meta({ id, description: `Identifies the ${kind} by its ID.` });
+}
 
-const CHANGED_ITEM_KINDS = ['document', 'asset', 'symlink', 'folder'] as const;
-
-const ItemSchema = z
-  .strictObject({
-    kind: closedResponseEnum(ItemResourceKindSchema),
-    itemId: FolderSyncItemIdSchema,
-  })
-  .meta({ id: 'FolderSyncItem', description: 'A document or asset by its ID.' });
+const ItemSchema = closedResponseUnion(
+  z.discriminatedUnion('kind', [
+    itemReference('document', 'FolderSyncDocumentReference'),
+    itemReference('asset', 'FolderSyncAssetReference'),
+  ]),
+  { id: 'FolderSyncItem', description: 'A document or asset by its ID.' },
+);
 
 const ParentResourceSchema = closedResponseUnion(
   z.discriminatedUnion('kind', [
@@ -294,7 +290,7 @@ const ReferencesGuardResourceSchema = z
 
 export const FolderSyncGuardResourceSchema = closedResponseUnion(
   z.discriminatedUnion('kind', [
-    ItemSchema,
+    ...ItemSchema.options,
     z
       .strictObject({
         kind: z.literal('path').meta({
@@ -634,14 +630,14 @@ export const FolderSyncStoredOperationSchema = reading(
 
 export const FolderSyncReceiptSchema = z
   .strictObject({
-    item: z
-      .strictObject({
-        kind: closedResponseEnum(CHANGED_ITEM_KINDS, {
-          description: 'Kind of item changed: `document`, `asset`, `symlink`, or `folder`.',
-        }),
-        itemId: FolderSyncChangedItemIdSchema,
-      })
-      .meta({ description: 'The item the operation changed or created.' }),
+    item: closedResponseUnion(
+      z.discriminatedUnion('kind', [
+        ...ItemSchema.options,
+        itemReference('symlink', 'FolderSyncSymlinkReference'),
+        itemReference('folder', 'FolderSyncFolderReference'),
+      ]),
+      { description: 'The item the operation changed or created.' },
+    ),
     result: z
       .strictObject({
         state: closedResponseEnum(['present', 'tombstone'], {

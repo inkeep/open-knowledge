@@ -1,11 +1,7 @@
 {
-  "local kind[\"LocalFolderSyncPause\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "LocalFolderSyncPause holds `kind` lock_unreadable | mismatch | detached | ref_missing | repository_changed | git_removed | busy | unreadable | submodule, published open, in one schema; callers read it as a category with one shape, so it takes another field name. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
   "local local_comments_mentionCandidates_list": {
-    "rules": ["list-items", "list-paginated", "list-limit", "list-has-get", "list-created-at"],
-    "reason": "Answers the people a comment can mention on a local brain in one reply, with no cursor or limit, computed on each read, under `candidates` and `people` rather than `items`; Cloud answers this with the brain members list. Its rows refer to people by `userId`, and no single get answers one row. Its rows, keyed by `userId`, have no `createdAt`, being computed on each read. Listed under its other rules when they were added, under `list-created-at` when it was, and under `list-items` when it was."
+    "rules": ["list-has-get", "list-created-at"],
+    "reason": "Mention candidates and names for existing mentions are computed on each read. They refer to people by `userId`, have no `createdAt` and have no single lookup."
   },
   "local local_device_skills_get": {
     "rules": ["get-has-id"],
@@ -68,8 +64,8 @@
     "reason": "The server groups edits into periods on each read. Each period names its brain and document and has startedAt and endedAt, with no stored creation time. The version get returns source at any version, including edits inside a period, so its reply differs from a list row."
   },
   "public brains_files_list": {
-    "rules": ["list-sort", "list-has-get"],
-    "reason": "Lists `FileListEntry`, a `oneOf` of `FileListDocument`, `FileListAsset`, `Folder` and `Symlink`, which the checker reports rather than evaluates. Each kind has its single read answering its row: `brains_documents_get`, `brains_assets_get`, `brains_folders_get` and `brains_symlinks_get`, and a listed document or asset adds only `historyBytes`. It also takes `group` and `nameOrder` beside `sortBy` and `sortOrder`, orders by a natural file-name default rather than a `defaultOrder` field, and binds its cursor to a listing snapshot with its own refusals, so it cannot follow `list-sort` yet; listed under `list-sort` when `brains_files_list` and that rule met in one tree."
+    "rules": ["list-has-get"],
+    "reason": "Each file kind has its own lookup. No single lookup returns the `FileListEntry` union, and listed documents and assets also carry `historyBytes`."
   },
   "public brains_folderSync_batches_get": {
     "rules": ["get-has-list"],
@@ -123,18 +119,6 @@
     "rules": ["get-has-list"],
     "reason": "A public read requires an individual invitation link. The API never lists invitation links for signed-out callers."
   },
-  "public kind[\"DocumentEditHint\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "DocumentEditHint, the item of the `hints` a document create or content write answers, holds `kind` as an open enum whose one value is `orphan`, so a client ignores a hint kind it does not know. A single schema describes all hints because the fields do not vary by kind."
-  },
-  "public kind[\"FolderSyncItem\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "FolderSyncItem holds `kind` document | asset in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
-  "public kind[\"FolderSyncReceipt\"][\"properties/item\"]": {
-    "rules": ["kind-is-discriminator"],
-    "reason": "FolderSyncReceipt item holds `kind` document | asset | symlink | folder in one schema; it becomes an object union with one branch per kind. Listed when kind-is-discriminator was added on 2026-12-09."
-  },
   "public me_joinableWorkspaces_list": {
     "rules": ["list-has-get", "list-created-at"],
     "reason": "Lists workspaces you could join as `JoinableWorkspace`, and no single get answers one. An offer has no `createdAt` of its own: it is computed on every read from the domain your Google Workspace sign-in proves, the workspaces that approved it and your memberships, and is not a stored record. The workspace's own creation time is not the offer's, so the row leaves it out. Listed for `list-has-get` when that rule was added, and for `list-created-at` with PRD-15192."
@@ -174,10 +158,6 @@
   "public record[\"brainId\"][\"InvitationForYouBrain\"]": {
     "rules": ["record-has-id"],
     "reason": "An `InvitationForYouBrain` selection has no identity of its own. Its `brainId` refers to the selected brain."
-  },
-  "public record[\"itemId\"][\"FolderSyncItem\"]": {
-    "rules": ["record-has-id"],
-    "reason": "`FolderSyncItem` has no identity of its own: it names a document or attachment by its stable `itemId`, so the field points at another resource and keeps its name. `brains_folderSync_bindings_snapshot_get` answers it. Listed when this rule was added."
   },
   "public repeated[\"schema\"][\"brains_documents_versions_restore\"][\"requestBody/content/application~1json/schema\"]": {
     "rules": ["shared-components"],
