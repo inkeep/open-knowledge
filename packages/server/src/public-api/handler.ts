@@ -10,6 +10,7 @@ import {
   isBrainWriteProcedure,
   isCauseCode,
   isContentControlAdmissionIssue,
+  isPublicApiAnswerObject,
   PUBLIC_API_COMMON_ERROR_STATUSES,
   PUBLIC_API_ERROR_CODES,
   PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE,
@@ -507,6 +508,7 @@ const RETRY_GUIDANCE = new WeakMap<AbortSignal, string | null>();
 const REQUEST_IDS = new WeakMap<AbortSignal, string>();
 
 const ANSWERING_OPERATION_IDS = new WeakMap<AbortSignal, string>();
+const STREAMED_ANSWERS = new WeakSet<AbortSignal>();
 
 const CAUSE_RETRY = new WeakMap<AbortSignal, Retryability>();
 
@@ -952,6 +954,91 @@ function bodyCeiling(maxBodyBytes: number | undefined): number {
   throw new RangeError(`maxBodyBytes must be a positive integer, received ${maxBodyBytes}`);
 }
 
+const PREVIEW_CHUNK_BYTES = 64 * KIB;
+const MAX_JSON_ESCAPE_BYTES = 6;
+const PREVIEW_STRING_UNITS = Math.floor((PREVIEW_CHUNK_BYTES - 2) / MAX_JSON_ESCAPE_BYTES);
+
+function* previewJson(value: unknown): Generator<string> {
+  if (typeof value === 'string' && value.length > PREVIEW_STRING_UNITS) {
+    yield '"';
+    for (let start = 0; start < value.length; ) {
+      let end = Math.min(start + PREVIEW_STRING_UNITS, value.length);
+      const last = value.charCodeAt(end - 1);
+      if (end < value.length && last >= 0xd800 && last <= 0xdbff) end--;
+      yield JSON.stringify(value.slice(start, end)).slice(1, -1);
+      start = end;
+    }
+    yield '"';
+  } else if (Array.isArray(value)) {
+    yield '[';
+    for (const [i, item] of value.entries()) {
+      if (i > 0) yield ',';
+      yield* previewJson(item === undefined ? null : item);
+    }
+    yield ']';
+  } else if (isPublicApiAnswerObject(value)) {
+    yield '{';
+    let first = true;
+    for (const [key, item] of Object.entries(value)) {
+      if (item === undefined) continue;
+      if (!first) yield ',';
+      first = false;
+      yield* previewJson(key);
+      yield ':';
+      yield* previewJson(item);
+    }
+    yield '}';
+  } else {
+    yield JSON.stringify(value);
+  }
+}
+
+const previewEncoder = new TextEncoder();
+
+function joinedBytes(parts: readonly Uint8Array[], size: number): Uint8Array {
+  const joined = new Uint8Array(size);
+  let offset = 0;
+  for (const part of parts) {
+    joined.set(part, offset);
+    offset += part.byteLength;
+  }
+  return joined;
+}
+
+function* previewChunks(body: Record<string, unknown>) {
+  let parts: Uint8Array[] = [];
+  let bytes = 0;
+  for (const text of previewJson(body)) {
+    const part = previewEncoder.encode(text);
+    if (bytes + part.byteLength > PREVIEW_CHUNK_BYTES) {
+      yield joinedBytes(parts, bytes);
+      parts = [];
+      bytes = 0;
+    }
+    parts.push(part);
+    bytes += part.byteLength;
+  }
+  yield joinedBytes(parts, bytes);
+}
+
+function streamPreview(body: Record<string, unknown>, signal: AbortSignal) {
+  const chunks = previewChunks(body);
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        signal.throwIfAborted();
+        const chunk = chunks.next();
+        if (chunk.done) controller.close();
+        else controller.enqueue(chunk.value);
+      },
+      cancel() {
+        chunks.return();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+}
+
 function settleUnlessAborted<V>(
   work: Promise<V>,
   signal: AbortSignal,
@@ -1157,6 +1244,19 @@ export function createPublicApiPolicyHandler<T extends Context>(
                 !ifMatchSatisfied(call.ifMatch, headerValue(settled.headers, 'etag'), true)
               )
                 throw ifMatchFailed();
+              if (
+                operationId === 'skillRegistry_get' &&
+                settled.status === 200 &&
+                isPublicApiAnswerObject(settled.body) &&
+                Array.isArray(settled.body.files)
+              ) {
+                STREAMED_ANSWERS.add(inbound);
+                return {
+                  ...settled,
+                  headers: { ...settled.headers, 'content-type': JSON_MEDIA_TYPE },
+                  body: streamPreview(settled.body, signal),
+                };
+              }
               return settled;
             }
             options.onAbandoned?.(work, interceptor.context);
@@ -1315,6 +1415,8 @@ export function createPublicApiPolicyHandler<T extends Context>(
         const result = await selected.handle(request, { context });
         if (!result.matched) return undefined;
         const { headers, status } = result.response;
+        const operationId = ANSWERING_OPERATION_IDS.get(request.signal);
+        if (STREAMED_ANSWERS.has(request.signal)) headers.delete(BODY_HINT_HEADER);
         applyPolicyHeaders(
           headers,
           { status, causeRetry: CAUSE_RETRY.get(request.signal) },
@@ -1323,11 +1425,7 @@ export function createPublicApiPolicyHandler<T extends Context>(
         );
         if (isPublicApiFailureStatus(status) && !headers.has(REQUEST_ID_HEADER))
           headers.set(REQUEST_ID_HEADER, requestId);
-        return await withEarlierCloudAppAnswer(
-          result.response,
-          ANSWERING_OPERATION_IDS.get(request.signal),
-          request.headers,
-        );
+        return await withEarlierCloudAppAnswer(result.response, operationId, request.headers);
       } catch (cause) {
         report({
           procedure: undefined,

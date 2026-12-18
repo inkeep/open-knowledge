@@ -3,7 +3,8 @@ import {
   SkillNotFoundError,
   SkillRegistryUnreachableError,
 } from '@inkeep/openknowledge-core';
-import { describe, expect, onTestFinished, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { previewMarketplaceSkill } from '../skills-served/studio-marketplace.ts';
 import {
   acquireMarketplaceSkill,
   discoverMarketplaceCatalog,
@@ -35,6 +36,64 @@ test('an explicitly supplied website-policy transport is separate from registry 
     undefined,
   );
   expect(new TextDecoder().decode(acquired.files[0]?.bytes)).toBe('# Writer\n');
+});
+
+test('cancelling website discovery stops the current index and prevents a second candidate', async () => {
+  const client = new AbortController();
+  const entered = Promise.withResolvers<AbortSignal>();
+  const release = Promise.withResolvers<void>();
+  onTestFinished(() => release.resolve());
+  const attempts: string[] = [];
+  const website: typeof fetch = async (input, init) => {
+    if (!init?.signal) throw new Error('Missing index deadline');
+    attempts.push(String(input));
+    entered.resolve(init.signal);
+    await release.promise;
+    init.signal.throwIfAborted();
+    return new Response(null, { status: 404 });
+  };
+  const pending = discoverMarketplaceCatalog('docs.example.com', {
+    ...publicSkillFetchTransports(website),
+    signal: client.signal,
+  });
+  const upstream = await entered.promise;
+  client.abort();
+  release.resolve();
+  await expect(pending).rejects.toBe(client.signal.reason);
+  expect(upstream.reason).toBe(client.signal.reason);
+  expect(attempts).toEqual(['https://docs.example.com/.well-known/agent-skills/index.json']);
+});
+
+test('a cancelled website preview stops all active file reads before starting queued files', async () => {
+  const files = ['SKILL.md', ...Array.from({ length: 12 }, (_, index) => `${index}.md`)];
+  const client = new AbortController();
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  onTestFinished(() => release.resolve());
+  const reads: AbortSignal[] = [];
+  const website: typeof fetch = async (input, init) => {
+    if (String(input).endsWith('index.json'))
+      return Response.json({ skills: [{ name: 'writer', files }] });
+    if (!init?.signal) throw new Error('Missing file deadline');
+    reads.push(init.signal);
+    started.resolve();
+    await release.promise;
+    init.signal.throwIfAborted();
+    return new Response('body');
+  };
+  const pending = previewMarketplaceSkill(
+    { ...publicSkillFetchTransports(website), signal: client.signal },
+    { source: 'docs.example.com', name: 'writer' },
+  );
+  await started.promise;
+  const active = reads.length;
+  client.abort();
+  release.resolve();
+  await expect(pending).rejects.toBe(client.signal.reason);
+  expect(active).toBeGreaterThan(1);
+  expect(active).toBeLessThan(files.length);
+  expect(reads).toHaveLength(active);
+  for (const read of reads) expect(read.reason).toBe(client.signal.reason);
 });
 
 test('Node website-policy injection retains consumer streaming byte limits', async () => {
@@ -203,6 +262,140 @@ describe('acquireMarketplaceSkill', () => {
     expect(skill.files).toHaveLength(2);
   });
 
+  test('checks UTF-8 file and bundle sizes before encoding the entry that crosses either limit', async () => {
+    const first = 'a'.repeat(200);
+    const overFile = '漢'.repeat(86);
+    const overTotal = '🌱'.repeat(26);
+    const limits = { fileBytes: 256, totalBytes: 300 };
+    const encode = vi.spyOn(TextEncoder.prototype, 'encode');
+    onTestFinished(() => encode.mockRestore());
+    const read = (contents: string) =>
+      acquireMarketplaceSkill(
+        'acme/kit',
+        'writer',
+        publicSkillFetchTransports(
+          fakeFetch({
+            [download('kit', 'writer')]: bundle({ 'SKILL.md': first, 'guide.md': contents }),
+          }),
+        ),
+        limits,
+      );
+    await expect(read(overFile)).rejects.toThrow('Skill file exceeds 256 bytes: guide.md');
+    await expect(read(overTotal)).rejects.toThrow('Skill bundle exceeds 300 bytes.');
+    expect(encode.mock.calls.some(([value]) => value === first)).toBe(true);
+    expect(encode.mock.calls.some(([value]) => value === overFile || value === overTotal)).toBe(
+      false,
+    );
+    const exact = '🌱'.repeat(25);
+    const acquired = await read(exact);
+    expect(acquired.files[1]?.bytes).toEqual(text(exact));
+  });
+
+  test.each([
+    '{',
+    '{"files":[null]}',
+    '{"files":[{"path":"x","contents":42}]}',
+    '{"files":[{"path":"SKILL.md","contents":"a"},{"path":"SKILL.md","contents":"b"}]}',
+    '{"files":[{"path":"SKILL.md","contents":"a"},{"path":"./SKILL.md","contents":"b"}]}',
+    '{"files":[{"path":"refs/a.md","contents":"a"},{"path":"refs//a.md","contents":"b"}]}',
+    '{"files":[{"path":"refs/a.md","contents":"a"},{"path":"refs\\\\a.md","contents":"b"}]}',
+  ])('a malformed download is refused as a malformed bundle: %s', async (contents) => {
+    await expect(
+      acquireMarketplaceSkill(
+        'acme/kit',
+        'writer',
+        publicSkillFetchTransports(async () => new Response(contents)),
+        LIMITS,
+      ),
+    ).rejects.toThrow('skills.sh returned a malformed bundle for acme/kit/writer');
+  });
+
+  test('a download whose connection drops below the caps fails as an unreachable registry', async () => {
+    const dropped = () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"files":['));
+            controller.error(new TypeError('connection lost'));
+          },
+        }),
+      );
+    const read = acquireMarketplaceSkill(
+      'acme/kit',
+      'writer',
+      publicSkillFetchTransports(fakeFetch({ [download('kit', 'writer')]: dropped })),
+      LIMITS,
+    );
+    await expect(read).rejects.toBeInstanceOf(SkillRegistryUnreachableError);
+    await expect(read).rejects.toThrow(
+      new SkillRegistryUnreachableError(
+        'skills.sh stopped sending the download for acme/kit/writer.',
+      ),
+    );
+  });
+
+  const refusals = [
+    ['HTTP 404', { status: 404 }, 'No skill writer in acme/kit'],
+    ['HTTP 503', { status: 503 }, 'skills.sh download for acme/kit/writer returned HTTP 503'],
+    ['HTTP 403', { status: 403 }, 'skills.sh download for acme/kit/writer returned HTTP 403'],
+    [
+      'an oversized declared length',
+      { headers: { 'content-length': String(1024 * 1024) } },
+      `Skill bundle exceeds ${LIMITS.totalBytes} bytes.`,
+    ],
+  ] as const;
+
+  test.each(refusals)(
+    'a download refused on %s keeps its refusal when its body already failed',
+    async (_, init, refusal) => {
+      const failed = () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.error(new TypeError('terminated'));
+            },
+          }),
+          init,
+        );
+      await expect(
+        acquireMarketplaceSkill(
+          'acme/kit',
+          'writer',
+          publicSkillFetchTransports(fakeFetch({ [download('kit', 'writer')]: failed })),
+          LIMITS,
+        ),
+      ).rejects.toThrow(refusal);
+    },
+  );
+
+  test.each(refusals)(
+    'a download refused on %s releases its response body',
+    async (_, init, refusal) => {
+      let cancelled = false;
+      const refused = () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            pull(controller) {
+              controller.enqueue(new TextEncoder().encode(' '));
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          init,
+        );
+      await expect(
+        acquireMarketplaceSkill(
+          'acme/kit',
+          'writer',
+          publicSkillFetchTransports(fakeFetch({ [download('kit', 'writer')]: refused })),
+          LIMITS,
+        ),
+      ).rejects.toThrow(refusal);
+      expect(cancelled).toBe(true);
+    },
+  );
+
   test('a bundle file over the per-file cap is refused', async () => {
     await expect(
       acquireMarketplaceSkill(
@@ -326,6 +519,47 @@ describe('acquireMarketplaceSkill', () => {
   });
 });
 
+test('a preview decodes a readable companion once, preserving order and stripping the BOM', async () => {
+  const readable = '日本語 🌱\u0001';
+  const registry = fakeFetch({
+    [download('kit', 'writer')]: bundle({
+      'first.txt': `\ufeff${readable}`,
+      'SKILL.md': '\ufeff# Writer',
+      'second.txt': 'has\0nul',
+      'third.txt': '',
+    }),
+  });
+  const decode = vi.spyOn(TextDecoder.prototype, 'decode');
+  onTestFinished(() => decode.mockRestore());
+  const preview = await previewMarketplaceSkill(publicSkillFetchTransports(registry), {
+    source: 'acme/kit',
+    name: 'writer',
+  });
+  expect(preview.skillMd).toBe('# Writer');
+  expect(preview.files).toEqual([
+    { relPath: 'first.txt', content: readable },
+    { relPath: 'second.txt', content: null },
+    { relPath: 'third.txt', content: '' },
+  ]);
+  expect(decode.mock.results.filter((result) => result.value === readable)).toHaveLength(1);
+});
+
+test('a website preview keeps the root decode and returns null for an invalid UTF-8 companion', async () => {
+  const base = 'https://docs.example.com/.well-known/agent-skills';
+  const site = fakeFetch({
+    [`${base}/index.json`]: () =>
+      Response.json({ skills: [{ name: 'writer', files: ['SKILL.md', 'bad.bin'] }] }),
+    [`${base}/writer/SKILL.md`]: () => new Response(new Uint8Array([0xff, 1])),
+    [`${base}/writer/bad.bin`]: () => new Response(new Uint8Array([0xff, 1])),
+  });
+  const preview = await previewMarketplaceSkill(publicSkillFetchTransports(site), {
+    source: 'docs.example.com',
+    name: 'writer',
+  });
+  expect(preview.skillMd).toBe('\ufffd\u0001');
+  expect(preview.files).toEqual([{ relPath: 'bad.bin', content: null }]);
+});
+
 describe('isBinary', () => {
   test('a zero byte or invalid UTF-8 is binary; UTF-8 text is not', () => {
     expect(isBinary(text('plain ünïcödé\n'))).toBe(false);
@@ -433,16 +667,26 @@ describe('discoverMarketplaceSkills', () => {
   test('a malformed plugins marketplace fails as malformed without waiting for a skills.sh read that has not answered', async () => {
     const skillsSh = Promise.withResolvers<Response>();
     onTestFinished(() => skillsSh.resolve(new Response('', { status: 503 })));
-    const registry = (async (input: RequestInfo | URL) =>
-      String(input) === marketplaceUrl
-        ? new Response('{not json')
-        : skillsSh.promise) as typeof fetch;
+    let stopped: unknown;
+    const registry: typeof fetch = async (input, init) => {
+      if (String(input) === marketplaceUrl) return new Response('{not json');
+      const signal = init?.signal;
+      if (!signal) throw new Error('Missing listing deadline');
+      signal.addEventListener('abort', () => skillsSh.reject(signal.reason), { once: true });
+      try {
+        return await skillsSh.promise;
+      } finally {
+        await new Promise((resolve) => setImmediate(resolve));
+        stopped = signal.aborted ? signal.reason : undefined;
+      }
+    };
     await expect(
       discoverMarketplaceSkills(
         'inkeep/openknowledge-plugins',
         publicSkillFetchTransports(registry),
       ),
     ).rejects.toThrow('has a malformed plugin marketplace');
+    expect(stopped).toMatchObject({ name: 'AbortError' });
   });
 
   test('another repo still lists from skills.sh', async () => {

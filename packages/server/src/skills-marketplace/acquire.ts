@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer';
+import { posix } from 'node:path';
 import {
   fetchWellKnownSkillFiles,
   isOpenKnowledgePluginsRepo,
@@ -34,6 +36,18 @@ export interface WebsiteSkillTransport {
 export interface SkillFetchTransports {
   readonly registry: typeof fetch;
   readonly website: WebsiteSkillTransport;
+  readonly signal?: AbortSignal | undefined;
+}
+
+function registryFetch(registry: typeof fetch, signal: AbortSignal | undefined): typeof fetch {
+  if (!signal) return registry;
+  return async (input, init) => {
+    signal.throwIfAborted();
+    return registry(input, {
+      ...init,
+      signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+    });
+  };
 }
 
 export class SourceNotAvailableError extends Error {}
@@ -72,7 +86,7 @@ function unreachable(error: unknown, what: string): unknown {
   );
 }
 
-async function readPublicWellKnownIndex(origin: string, website: WebsiteSkillTransport) {
+async function readPublicWellKnownIndex(origin: string, { website, signal }: SkillFetchTransports) {
   assertPublicHost(origin);
   return readWellKnownIndex(origin, {
     fetchImpl: sizeLimitedFetch(website.fetch, {
@@ -80,7 +94,12 @@ async function readPublicWellKnownIndex(origin: string, website: WebsiteSkillTra
       totalBytes: Number.POSITIVE_INFINITY,
     }),
     timeoutMs: TIMEOUT_MS,
+    signal,
   });
+}
+
+async function release(body: ReadableStream<Uint8Array> | null): Promise<void> {
+  await body?.cancel().catch(() => undefined);
 }
 
 function upstreamFailed(status: number): boolean {
@@ -135,8 +154,10 @@ function sizeLimitedFetch(fetchImpl: typeof fetch, limits: SkillSizeLimits): typ
     const response = await fetchImpl(input, init);
     if (!response.ok || !response.body) return response;
     const url = input instanceof Request ? input.url : String(input);
-    if (Number(response.headers.get('content-length')) > limits.fileBytes)
+    if (Number(response.headers.get('content-length')) > limits.fileBytes) {
+      await release(response.body);
       throw fileTooLarge(limits, url);
+    }
     let read = 0;
     const counted = response.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
@@ -240,6 +261,10 @@ async function pluginsMarketplaceListing(
   );
 }
 
+function importDestination(path: string): string {
+  return posix.normalize(path.split('\\').join('/'));
+}
+
 async function fetchSkillsShSkill(
   url: string,
   subpath: string | undefined,
@@ -270,6 +295,7 @@ async function fetchSkillsShSkill(
       ? bundleTooLarge(limits)
       : unreachable(error, 'skills.sh');
   });
+  if (!response.ok) await release(response.body);
   if (response.status === 404) throw new SkillNotFoundError(`No skill ${name} in ${owner}/${repo}`);
   if (upstreamFailed(response.status))
     throw new SkillRegistryUnreachableError(
@@ -279,30 +305,43 @@ async function fetchSkillsShSkill(
     throw new SkillFetchError(
       `skills.sh download for ${owner}/${repo}/${name} returned HTTP ${response.status}`,
     );
-  const text = await response.text().catch(() => {
-    throw bundleTooLarge(limits);
+  const malformed = () =>
+    new SkillFetchError(`skills.sh returned a malformed bundle for ${owner}/${repo}/${name}`);
+  const body: unknown = await response.json().catch((error: unknown) => {
+    if (error instanceof SyntaxError) throw malformed();
+    if (error instanceof SkillFetchError) throw bundleTooLarge(limits);
+    throw new SkillRegistryUnreachableError(
+      `skills.sh stopped sending the download for ${owner}/${repo}/${name}.`,
+      { cause: error },
+    );
   });
-  let body: { files?: { path?: unknown; contents?: unknown }[] } | null = null;
-  try {
-    body = JSON.parse(text);
-  } catch {}
-  if (!Array.isArray(body?.files))
-    throw new SkillFetchError(`skills.sh returned a malformed bundle for ${owner}/${repo}/${name}`);
-  if (body.files.length > SKILL_IMPORT_MAX_BUNDLE_FILES)
+  if (!body || typeof body !== 'object' || !('files' in body) || !Array.isArray(body.files))
+    throw malformed();
+  const entries: unknown[] = body.files;
+  if (entries.length > SKILL_IMPORT_MAX_BUNDLE_FILES)
     throw new SkillFetchError(`Skill bundle has more than ${SKILL_IMPORT_MAX_BUNDLE_FILES} files.`);
   const encoder = new TextEncoder();
   let total = 0;
   const files: MarketplaceSkillFile[] = [];
-  for (const file of body.files) {
-    if (typeof file.path !== 'string' || typeof file.contents !== 'string')
-      throw new SkillFetchError(
-        `skills.sh returned a malformed bundle for ${owner}/${repo}/${name}`,
-      );
-    const bytes = encoder.encode(file.contents);
-    if (bytes.byteLength > limits.fileBytes) throw fileTooLarge(limits, file.path);
-    total += bytes.byteLength;
+  const paths = new Set<string>();
+  for (const [index, file] of entries.entries()) {
+    if (
+      !file ||
+      typeof file !== 'object' ||
+      !('path' in file) ||
+      typeof file.path !== 'string' ||
+      paths.has(importDestination(file.path)) ||
+      !('contents' in file) ||
+      typeof file.contents !== 'string'
+    )
+      throw malformed();
+    paths.add(importDestination(file.path));
+    const size = Buffer.byteLength(file.contents);
+    if (size > limits.fileBytes) throw fileTooLarge(limits, file.path);
+    total += size;
     if (total > limits.totalBytes) throw bundleTooLarge(limits);
-    files.push({ path: file.path, bytes });
+    files.push({ path: file.path, bytes: encoder.encode(file.contents) });
+    entries[index] = undefined;
   }
   return { name, files };
 }
@@ -314,14 +353,15 @@ export async function acquireMarketplaceSkill(
   limits: SkillSizeLimits,
   resolvedSource?: { readonly spec: SourceSpec; readonly skill: string | undefined },
 ): Promise<MarketplaceSkill> {
-  const fetchImpl = transports.registry;
+  const fetchImpl = registryFetch(transports.registry, transports.signal);
   const resolved = resolvedSource ?? (await resolveSpec(source, skill, fetchImpl));
   const { spec } = resolved;
   if (spec.kind === 'well-known') {
-    const index = await readPublicWellKnownIndex(spec.origin, transports.website);
+    const index = await readPublicWellKnownIndex(spec.origin, transports);
     const acquired = await fetchWellKnownSkillFiles(spec, {
       fetchImpl: sizeLimitedFetch(transports.website.fetch, limits),
       timeoutMs: TIMEOUT_MS,
+      signal: transports.signal,
       index,
     });
     if (acquired.files.length > SKILL_IMPORT_MAX_BUNDLE_FILES)
@@ -335,20 +375,41 @@ export async function acquireMarketplaceSkill(
   throw new SourceNotAvailableError('Local skill sources are not available in this workspace.');
 }
 
+export async function readWithListing<T, L>(options: {
+  readonly signal: AbortSignal | undefined;
+  readonly read: () => Promise<T>;
+  readonly listing: (signal: AbortSignal) => Promise<L>;
+}) {
+  const stop = new AbortController();
+  const signal = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
+  const listed = options.listing(signal);
+  const content = options.read().catch((error: unknown) => {
+    stop.abort();
+    throw error;
+  });
+  const [primary, detail] = await Promise.allSettled([content, listed]);
+  if (primary.status === 'rejected') throw primary.reason;
+  if (detail.status === 'rejected') throw detail.reason;
+  return { content: primary.value, listing: detail.value };
+}
+
 async function pluginsListingWithInstalls(
   owner: string,
   repo: string,
-  fetchImpl: typeof fetch,
+  transports: SkillFetchTransports,
 ): Promise<DiscoveredSkill[]> {
-  const skillsSh = skillsShListing(owner, repo, fetchImpl).catch(
-    (error: unknown): DiscoveredSkill[] => {
-      if (error instanceof SkillNotFoundError) return [];
-      throw error;
-    },
-  );
-  skillsSh.catch(() => undefined);
-  const marketplace = await pluginsMarketplaceListing(fetchImpl);
-  const installs = new Map((await skillsSh).map((skill) => [skill.name, skill.installs ?? null]));
+  const { content: marketplace, listing } = await readWithListing({
+    signal: transports.signal,
+    read: () => pluginsMarketplaceListing(registryFetch(transports.registry, transports.signal)),
+    listing: (signal) =>
+      skillsShListing(owner, repo, registryFetch(transports.registry, signal)).catch(
+        (error: unknown): DiscoveredSkill[] => {
+          if (error instanceof SkillNotFoundError) return [];
+          throw error;
+        },
+      ),
+  });
+  const installs = new Map(listing.map((skill) => [skill.name, skill.installs ?? null]));
   return marketplace.map((skill) => ({
     ...skill,
     installs: installs.get(skill.name) ?? null,
@@ -386,7 +447,7 @@ export async function discoverMarketplaceCatalog(
 ): Promise<DiscoveredCatalog> {
   const catalog = discoveryCatalog(source);
   if (catalog.kind === 'site') {
-    const index = await readPublicWellKnownIndex(`https://${catalog.hostname}`, transports.website);
+    const index = await readPublicWellKnownIndex(`https://${catalog.hostname}`, transports);
     return {
       source: catalog.hostname,
       skills: index.skills.map(({ name, description }) => ({
@@ -398,8 +459,8 @@ export async function discoverMarketplaceCatalog(
   const { owner, repo } = catalog;
   const plugins = isOpenKnowledgePluginsRepo(`${owner}/${repo}`);
   const listed = plugins
-    ? await pluginsListingWithInstalls(owner, repo, transports.registry)
-    : await skillsShListing(owner, repo, transports.registry);
+    ? await pluginsListingWithInstalls(owner, repo, transports)
+    : await skillsShListing(owner, repo, registryFetch(transports.registry, transports.signal));
   const within = subpathSkillName(catalog.subpath);
   return {
     source: plugins ? OPENKNOWLEDGE_PLUGINS_REPO : `${owner}/${repo}`,
@@ -414,12 +475,15 @@ export async function discoverMarketplaceSkills(
   return (await discoverMarketplaceCatalog(source, transports)).skills;
 }
 
-export function isBinary(bytes: Uint8Array): boolean {
-  if (bytes.includes(0)) return true;
+export function decodeTextOrNull(bytes: Uint8Array): string | null {
+  if (bytes.includes(0)) return null;
   try {
-    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    return false;
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
-    return true;
+    return null;
   }
+}
+
+export function isBinary(bytes: Uint8Array): boolean {
+  return decodeTextOrNull(bytes) === null;
 }

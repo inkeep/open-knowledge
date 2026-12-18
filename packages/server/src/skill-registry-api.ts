@@ -48,13 +48,17 @@ export function createSkillRegistryApi(options: {
   );
   const router = os.router({
     skillRegistry: {
-      search: api.skillRegistry.search.handler(({ input, errors }) =>
-        registry.search(input, errors),
+      search: api.skillRegistry.search.handler(({ input, errors, signal }) =>
+        registry.search(input, errors, signal),
       ),
-      list: api.skillRegistry.list.handler(({ input, errors }) => registry.list(input, errors)),
-      get: api.skillRegistry.get.handler(({ input, errors }) => registry.get(input, errors)),
-      discover: api.skillRegistry.discover.handler(({ input, errors }) =>
-        registry.discover(input, errors),
+      list: api.skillRegistry.list.handler(({ input, errors, signal }) =>
+        registry.list(input, errors, signal),
+      ),
+      get: api.skillRegistry.get.handler(({ input, errors, signal }) =>
+        registry.get(input, errors, signal),
+      ),
+      discover: api.skillRegistry.discover.handler(({ input, errors, signal }) =>
+        registry.discover(input, errors, signal),
       ),
     },
   });

@@ -23,8 +23,8 @@ import { BrainOperationError, operationProblem } from '../brain-operation-error.
 import { getLogger } from '../runtime-logger.ts';
 import {
   acquireMarketplaceSkill,
+  decodeTextOrNull,
   discoverMarketplaceSkills,
-  isBinary,
   type MarketplaceSkill,
   type SkillFetchTransports,
   SourceNotAvailableError,
@@ -35,6 +35,7 @@ type SkillsSearchAnswer = z.input<typeof SkillsSearchSuccessSchema>;
 type SkillDetailAnswer = z.input<typeof SkillDetailSchema>;
 
 const TIMEOUT_MS = 8_000;
+const REGISTRY_PAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 export async function acquireStudioSkill(
   transports: SkillFetchTransports,
@@ -74,25 +75,53 @@ export function skillSourceProblem(error: unknown): unknown {
 async function registryPage(
   fetchImpl: typeof fetch,
   url: string,
-  headers: Record<string, string> = {},
-  redirect: RequestRedirect = 'manual',
+  options: {
+    readonly headers?: Record<string, string>;
+    readonly redirect?: RequestRedirect;
+    readonly signal?: AbortSignal | undefined;
+  },
 ): Promise<string | undefined> {
+  const signal = registrySignal(options.signal);
   let response: Response;
   try {
     response = await fetchImpl(url, {
-      headers: { 'user-agent': 'openknowledge (+skills discovery)', ...headers },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      redirect,
+      headers: { 'user-agent': 'openknowledge (+skills discovery)', ...options.headers },
+      signal,
+      redirect: options.redirect ?? 'manual',
     });
   } catch (error) {
+    options.signal?.throwIfAborted();
     throw registryUnreachable('skills.sh could not be reached.', error);
   }
-  if (response.status >= 500 || response.status === 429)
-    throw registryUnreachable(`skills.sh answered HTTP ${response.status}.`);
-  if (!response.ok) return undefined;
-  return response.text().catch((error: unknown) => {
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    options.signal?.throwIfAborted();
+    if (response.status >= 500 || response.status === 429)
+      throw registryUnreachable(`skills.sh answered HTTP ${response.status}.`);
+    return undefined;
+  }
+  if (!response.body) return '';
+  try {
+    if (Number(response.headers.get('content-length')) > REGISTRY_PAGE_MAX_BYTES) {
+      await response.body.cancel();
+      throw new RangeError('Registry page is too large.');
+    }
+    let bytes = 0;
+    const counted = response.body.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          bytes += chunk.byteLength;
+          if (bytes > REGISTRY_PAGE_MAX_BYTES) throw new RangeError('Registry page is too large.');
+          controller.enqueue(chunk);
+        },
+      }),
+      { signal },
+    );
+    return await new Response(counted).text();
+  } catch (error) {
+    options.signal?.throwIfAborted();
     throw registryUnreachable('skills.sh stopped answering.', error);
-  });
+  }
 }
 
 function required(value: string | undefined, message: string): string {
@@ -104,16 +133,6 @@ function required(value: string | undefined, message: string): string {
 function registrySignal(signal: AbortSignal | undefined): AbortSignal {
   const deadline = AbortSignal.timeout(TIMEOUT_MS);
   return signal === undefined ? deadline : AbortSignal.any([signal, deadline]);
-}
-
-async function scrape(
-  fetchImpl: typeof fetch,
-  url: string,
-  headers: Record<string, string>,
-  parse: (page: string) => SkillSearchResult[],
-): Promise<SkillSearchResult[]> {
-  const page = await registryPage(fetchImpl, url, headers);
-  return page === undefined ? [] : parse(page);
 }
 
 export async function searchMarketplaceSkills(
@@ -230,25 +249,37 @@ export async function searchMarketplaceSkillsWithGitHubFallback(
 
 export async function popularMarketplaceSkills(
   fetchImpl: typeof fetch,
+  signal?: AbortSignal,
 ): Promise<SkillsSearchAnswer> {
-  const results = await scrape(
-    fetchImpl,
-    'https://www.skills.sh/',
-    { RSC: '1' },
-    parseSkillsShLeaderboard,
-  );
+  const page = await registryPage(fetchImpl, 'https://www.skills.sh/', {
+    headers: { RSC: '1' },
+    signal,
+  });
+  const results = page === undefined ? [] : parseSkillsShLeaderboard(page);
   return { items: results, backend: 'skills.sh', degraded: results.length === 0 };
 }
 
 export async function marketplaceSkillDetail(
   fetchImpl: typeof fetch,
   query: { readonly source?: string; readonly name?: string },
+  options: { readonly bestEffort?: boolean; readonly signal?: AbortSignal | undefined } = {},
 ): Promise<SkillDetailAnswer> {
   const source = required(query.source, 'source and name are required.');
   const name = required(query.name, 'source and name are required.');
   const links = skillsShSkillLinks(source, name);
   if (!links) throw operationProblem(400, 'invalid-request', 'Unrecognized skill source.');
-  const page = await registryPage(fetchImpl, links.listingUrl, {}, 'follow');
+  const page = await registryPage(fetchImpl, links.listingUrl, {
+    redirect: 'follow',
+    signal: options.signal,
+  }).catch((error: unknown) => {
+    if (
+      options.bestEffort &&
+      error instanceof BrainOperationError &&
+      error.problem.type === 'urn:openknowledge:error:registry-unreachable'
+    )
+      return undefined;
+    throw error;
+  });
   const og = page === undefined ? {} : parseOpenGraph(page);
   return {
     title: og.title ?? name,
@@ -279,10 +310,9 @@ export async function previewMarketplaceSkill(
     query.name?.trim() || undefined,
     SKILL_SERVE_MAX_BYTES,
   );
-  const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
   const skillMdFile = skill.files.find((file) => file.path === 'SKILL.md');
   if (!skillMdFile) throw operationProblem(404, 'not-found', 'No SKILL.md found in source.');
-  const skillMd = decode(skillMdFile.bytes);
+  const skillMd = new TextDecoder().decode(skillMdFile.bytes);
   const frontmatter = parseFrontmatterRecord(skillMd) ?? {};
   return {
     name: typeof frontmatter.name === 'string' ? frontmatter.name : skill.name,
@@ -292,7 +322,7 @@ export async function previewMarketplaceSkill(
       .filter((file) => file !== skillMdFile)
       .map((file) => ({
         relPath: file.path,
-        content: isBinary(file.bytes) ? null : decode(file.bytes),
+        content: decodeTextOrNull(file.bytes),
       })),
   };
 }

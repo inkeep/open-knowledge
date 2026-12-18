@@ -32,6 +32,7 @@ export interface WellKnownIndex {
 export interface WellKnownFetchOptions {
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
+  readonly signal?: AbortSignal | undefined;
   readonly index?: WellKnownIndex;
 }
 
@@ -50,6 +51,7 @@ async function fetchWithinOrigin(
 ): Promise<Response> {
   let current = url;
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    init.signal?.throwIfAborted();
     const response = await fetchImpl(current, { ...init, redirect: 'manual' });
     if (response.status < 300 || response.status >= 400) return response;
 
@@ -164,15 +166,19 @@ async function readIndex(
   origin: string,
   fetchImpl: typeof fetch,
   timeoutMs: number,
+  signal: AbortSignal | undefined,
 ): Promise<{ basePath: string; skills: LegacySkillEntry[] }> {
   const failures: string[] = [];
   let missing = 0;
   for (const indexPath of INDEX_CANDIDATES) {
+    signal?.throwIfAborted();
     const indexUrl = new URL(indexPath, origin).href;
     try {
+      const timeout = AbortSignal.timeout(timeoutMs);
       const response = await fetchWithinOrigin(fetchImpl, indexUrl, origin, {
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       });
+      signal?.throwIfAborted();
       if (!response.ok) {
         if (response.status === 404) missing++;
         failures.push(`${indexPath}: HTTP ${response.status}`);
@@ -183,6 +189,7 @@ async function readIndex(
         SKILL_WELL_KNOWN_INDEX_MAX_BYTES,
         `index exceeds ${SKILL_WELL_KNOWN_INDEX_MAX_BYTES} bytes`,
       );
+      signal?.throwIfAborted();
       const raw = new TextDecoder().decode(bytes);
       let value: unknown;
       try {
@@ -198,6 +205,7 @@ async function readIndex(
       }
       return { basePath: indexPath.slice(0, -'/index.json'.length), skills };
     } catch (error) {
+      signal?.throwIfAborted();
       if (error instanceof WebsiteSkillPolicyError) throw error;
       failures.push(`${indexPath}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -222,7 +230,7 @@ export async function readWellKnownIndex(
   const origin = normalizedOrigin(rawOrigin);
   const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
   if (!fetchImpl) throw new SkillFetchError('No fetch implementation available.');
-  return readIndex(origin, fetchImpl, opts.timeoutMs ?? 15_000);
+  return readIndex(origin, fetchImpl, opts.timeoutMs ?? 15_000, opts.signal);
 }
 
 export interface FetchedWellKnownFile {
@@ -241,7 +249,8 @@ export async function fetchWellKnownSkillFiles(
   const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
   if (!fetchImpl) throw new SkillFetchError('No fetch implementation available.');
   const timeoutMs = opts.timeoutMs ?? 15_000;
-  const { basePath, skills } = opts.index ?? (await readIndex(origin, fetchImpl, timeoutMs));
+  const { basePath, skills } =
+    opts.index ?? (await readIndex(origin, fetchImpl, timeoutMs, opts.signal));
   const entry = skills.find((candidate) => candidate.name === spec.skill);
   if (!entry) {
     throw new SkillNotFoundError(`Website skill index does not contain ${spec.skill}`);
@@ -249,12 +258,15 @@ export async function fetchWellKnownSkillFiles(
   let totalBytes = 0;
   const files: FetchedWellKnownFile[] = [];
   const controller = new AbortController();
+  const signal = opts.signal
+    ? AbortSignal.any([opts.signal, controller.signal])
+    : controller.signal;
   try {
     const pending = [...entry.files];
     const fetchOne = async (file: string): Promise<void> => {
       const url = childUrl(origin, basePath, entry.name, file);
       const response = await fetchWithinOrigin(fetchImpl, url, origin, {
-        signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), controller.signal]),
+        signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]),
       });
       if (!response.ok) {
         throw new SkillFetchError(`Website skill file returned HTTP ${response.status}: ${file}`);
@@ -277,7 +289,7 @@ export async function fetchWellKnownSkillFiles(
     const worker = async (): Promise<void> => {
       try {
         for (let file = pending.shift(); file !== undefined; file = pending.shift()) {
-          controller.signal.throwIfAborted();
+          signal.throwIfAborted();
           await fetchOne(file);
         }
       } catch (error) {
@@ -288,9 +300,10 @@ export async function fetchWellKnownSkillFiles(
     await Promise.allSettled(
       Array.from({ length: Math.min(SITE_FILE_CONCURRENCY, pending.length) }, worker),
     );
-    controller.signal.throwIfAborted();
+    signal.throwIfAborted();
     return { name: entry.name, files };
   } catch (error) {
+    opts.signal?.throwIfAborted();
     if (error instanceof SkillFetchError) throw error;
     throw new SkillFetchError(
       `Could not fetch website skill ${spec.skill}: ${error instanceof Error ? error.message : String(error)}`,
