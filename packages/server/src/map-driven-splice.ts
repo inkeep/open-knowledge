@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   documentBodyLineEnding,
   type LfProjection,
@@ -682,13 +683,20 @@ function memoizeSplicedBody(
     return;
   }
 
-  memo.entry = { body: applied, children: [...oldChildren.slice(0, prefixLen), ...mid, ...tail] };
+  const composed = [...oldChildren.slice(0, prefixLen), ...mid, ...tail];
+  const share =
+    memo.serialized?.children === newChildren && isDeepStrictEqual(composed, newChildren);
+  memo.entry = { body: applied, children: share ? newChildren : composed };
 }
 
-const shiftedOrigins = new WeakMap<RootContent, RootContent>();
+const shiftedOrigins = new WeakMap<RootContent, symbol>();
 
-function originOf(node: RootContent): RootContent {
-  return shiftedOrigins.get(node) ?? node;
+function shiftedOrigin(source: RootContent): symbol {
+  const existing = shiftedOrigins.get(source);
+  if (existing !== undefined) return existing;
+  const origin = Symbol();
+  shiftedOrigins.set(source, origin);
+  return origin;
 }
 
 const UNSHIFTABLE = Symbol('unshiftable');
@@ -741,7 +749,7 @@ function cloneShifted(
   const shifted = cloned as RootContent[];
   shifted.forEach((node, index) => {
     const source = nodes[index];
-    if (source !== undefined) shiftedOrigins.set(node, originOf(source));
+    if (source !== undefined) shiftedOrigins.set(node, shiftedOrigin(source));
   });
   return shifted;
 }
@@ -1088,7 +1096,10 @@ function blockEndOffset(node: RootContent): number {
 }
 
 function structurallyEqual(a: RootContent, b: RootContent): boolean {
-  return originOf(a) === originOf(b) || stringifyIgnorePosition(a) === stringifyIgnorePosition(b);
+  if (a === b) return true;
+  const origin = shiftedOrigins.get(a);
+  if (origin !== undefined && origin === shiftedOrigins.get(b)) return true;
+  return stringifyIgnorePosition(a) === stringifyIgnorePosition(b);
 }
 
 function stringifyIgnorePosition(node: unknown): string {
