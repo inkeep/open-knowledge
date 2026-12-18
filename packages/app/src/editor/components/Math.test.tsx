@@ -10,7 +10,8 @@ describe('MathView — placeholder branch', () => {
     expect(html).toContain(' ');
   });
 
-  test('undefined formula treated as empty (defaults via ?? "")', () => {
+  test('omitted formula renders the placeholder', () => {
+    // @ts-expect-error -- Markdown can leave out the required formula.
     const html = renderToString(<MathView />);
     expect(html).toContain('math-placeholder');
   });
