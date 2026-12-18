@@ -258,6 +258,90 @@ test('a sliding avatar keeps moving smoothly when the bar shifts under it', asyn
   expect(box(sliding).x).toBeCloseTo(before.x, 0);
 });
 
+function windowRegion(element: Element): string {
+  for (let at: Element | null = element; at; at = at.parentElement) {
+    const region = getComputedStyle(at).getPropertyValue('-webkit-app-region');
+    if (region !== 'none') return region;
+  }
+  return 'none';
+}
+
+function overlaps(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+function inDesktopTitleBar(): void {
+  const titleBarRules = document.createElement('style');
+  titleBarRules.textContent =
+    '[data-test-title-bar]{-webkit-app-region:drag}[data-test-title-bar] button{-webkit-app-region:no-drag}';
+  document.head.append(titleBarRules);
+  onTestFinished(() => titleBarRules.remove());
+}
+
+function TitleBar({ participants }: { participants: HumanParticipant[] }) {
+  return (
+    <div data-test-title-bar="">
+      <Header participants={participants} />
+    </div>
+  );
+}
+
+function drawnOver(face: Element, scope: Element): Element[] {
+  return [...scope.querySelectorAll('*')].filter(
+    (element) =>
+      face.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING &&
+      !face.contains(element) &&
+      overlaps(element.getBoundingClientRect(), face.getBoundingClientRect()),
+  );
+}
+
+test('in a desktop title bar, nothing drawn over an avatar returns it to the window drag region, before or while someone leaves', async () => {
+  inDesktopTitleBar();
+  const view = render(<TitleBar participants={[sam, ada, priya]} />);
+
+  for (const name of ['Sam Lee', 'Ada Park', 'Priya Nair']) {
+    for (const element of drawnOver(avatar(name), view.container)) {
+      expect(windowRegion(element)).toBe('no-drag');
+    }
+  }
+
+  view.rerender(<TitleBar participants={[sam, priya]} />);
+  const fadingLayer = fadingCopy('A').parentElement;
+  if (!fadingLayer) throw new Error('the fading copy has no layer');
+
+  for (const name of ['Sam Lee', 'Priya Nair']) {
+    const over = drawnOver(avatar(name), view.container);
+    expect(over).toContain(fadingLayer);
+    for (const element of over) expect(windowRegion(element)).toBe('no-drag');
+  }
+});
+
+test('in a desktop title bar, the blank space below the avatars still drags the window while nobody is leaving', async () => {
+  inDesktopTitleBar();
+  const view = render(<TitleBar participants={[sam, ada, priya]} />);
+  const bar = view.container.querySelector<HTMLElement>('[data-slot="presence-bar"]');
+  if (!bar) throw new Error('presence bar not rendered');
+  const barBox = bar.getBoundingClientRect();
+  const avatarsBottom = Math.max(
+    ...['Sam Lee', 'Ada Park', 'Priya Nair'].map(
+      (name) => avatar(name).getBoundingClientRect().bottom,
+    ),
+  );
+  const strip = new DOMRect(
+    barBox.left,
+    avatarsBottom,
+    barBox.width,
+    barBox.bottom - avatarsBottom,
+  );
+  expect(strip.height).toBeGreaterThan(0);
+
+  const inStrip = [bar, ...bar.querySelectorAll('*')].filter((element) =>
+    overlaps(element.getBoundingClientRect(), strip),
+  );
+  expect(inStrip).toContain(bar);
+  for (const element of inStrip) expect(windowRegion(element)).toBe('drag');
+});
+
 test('an avatar whose move is undone before it starts is not left above its neighbours', async () => {
   const view = render(<Header participants={[sam, ada, priya]} />);
   view.rerender(<Header participants={[priya, sam, ada]} />);
