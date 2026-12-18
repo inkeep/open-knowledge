@@ -137,6 +137,33 @@ const ISOLATED_BROWSER_INSTANCES = [
     file: 'src/editor/extensions/trailing-affordance.browser.test.ts',
   },
 ];
+const INPUT_PROFILE_BROWSER_FILE =
+  'src/components/acp/ThreadView.message-actions-input.browser.test.tsx';
+const INPUT_PROFILE_BROWSER_INSTANCES = [
+  {
+    name: 'chromium-input-touchscreen-laptop',
+    blinkSettings:
+      'primaryPointerType=4,availablePointerTypes=6,primaryHoverType=2,availableHoverTypes=2',
+  },
+  {
+    name: 'chromium-input-phone',
+    blinkSettings:
+      'primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1',
+  },
+  {
+    name: 'chromium-input-mouse-only',
+    blinkSettings:
+      'primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2',
+  },
+  {
+    name: 'chromium-input-no-pointer',
+    blinkSettings:
+      'primaryPointerType=1,availablePointerTypes=1,primaryHoverType=1,availableHoverTypes=1',
+  },
+];
+const PARK_POINTER_SETUP_FILE = fileURLToPath(
+  new URL('./tests/foundation/park-pointer.setup.ts', import.meta.url),
+);
 const BROWSER_TEST_EXCLUDES = [
   ...okVitestBase.test.exclude.filter((pattern) => pattern !== BROWSER_TEST_FILES),
   'public/excalidraw-assets/**',
@@ -198,18 +225,26 @@ const browserOptions = {
       instances: [
         {
           browser: 'chromium',
-          setupFiles: [
-            fileURLToPath(new URL('./tests/foundation/park-pointer.setup.ts', import.meta.url)),
-          ],
+          setupFiles: [PARK_POINTER_SETUP_FILE],
           exclude: [
             ...BROWSER_TEST_EXCLUDES,
             ...ISOLATED_BROWSER_INSTANCES.map(({ file }) => file),
+            INPUT_PROFILE_BROWSER_FILE,
           ],
         },
         ...ISOLATED_BROWSER_INSTANCES.map(({ name, file }) => ({
           browser: 'chromium' as const,
           name,
           include: [file],
+        })),
+        ...INPUT_PROFILE_BROWSER_INSTANCES.map(({ name, blinkSettings }) => ({
+          browser: 'chromium' as const,
+          name,
+          include: [INPUT_PROFILE_BROWSER_FILE],
+          setupFiles: [PARK_POINTER_SETUP_FILE],
+          provider: withMockContracts(
+            playwright({ launchOptions: { args: [`--blink-settings=${blinkSettings}`] } }),
+          ),
         })),
       ],
       commands: {
