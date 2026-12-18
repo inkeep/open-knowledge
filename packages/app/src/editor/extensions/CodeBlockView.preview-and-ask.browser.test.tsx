@@ -96,7 +96,9 @@ describe('HTML preview links', () => {
     expect(bar.textContent).not.toContain('trusted.test');
     expect(document.activeElement).toBe(frame);
     const button = within(bar).getByRole('button', { name: 'Open' });
+    bar.scrollIntoView({ block: 'center' });
     fireEvent(document, new Event('visibilitychange'));
+    expect(button.getAttribute('aria-disabled')).toBe('true');
     fireEvent.pointerDown(button);
     await expect.poll(() => button.getAttribute('aria-disabled'), { timeout: 5_000 }).toBe('false');
     fireEvent.click(button);

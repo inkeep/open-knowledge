@@ -31,7 +31,10 @@ const { createHash } = require('node:crypto');
 const { writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const [lockDir, marker, mode, brainId] = process.argv.slice(1);
-process.on('SIGTERM', () => writeFileSync(marker, String(Date.now())));
+process.on('SIGTERM', () => {
+  writeFileSync(marker, String(Date.now()));
+  if (mode === 'exit-on-term') process.exit(0);
+});
 if (mode === 'hang') writeFileSync(join(lockDir, 'retire.secret'), 'secret');
 if (mode === 'drain') writeFileSync(join(lockDir, 'retire.secret'), 'secret');
 if (mode === 'linger') writeFileSync(join(lockDir, 'retire.secret'), 'secret');
@@ -144,7 +147,7 @@ async function expectStopHeldUntilGitOperationEnds(
   inProgress: string,
 ) {
   const marker = join(root, 'sigterm');
-  const supervisor = stubbornSupervisor(brain, marker);
+  const supervisor = stubbornSupervisor(brain, marker, 'exit-on-term');
   await supervisor.startFolder(brain);
   const [pid] = pids;
   expect(await supervisor.stop(brain.projectId)).toMatchObject({

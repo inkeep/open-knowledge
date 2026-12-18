@@ -71,7 +71,15 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   resetPageAccountForTests();
+  vi.useRealTimers();
 });
+
+async function renderAccessWithFakeTimers() {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  const { result } = renderHook(() => useWorkspaceAccess('acme'));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  return result;
+}
 
 describe('useWorkspaceAccess', () => {
   it('takes the workspace from the list the page read moments ago, and reads it again on return', async () => {
@@ -166,12 +174,12 @@ describe('useWorkspaceAccess', () => {
         readTimes.length === 1 ? { state: 'full', readOnlyAt } : { ...READ_ONLY, readOnlyAt };
       return { items: [entry('acme', access)], nextCursor: null };
     };
-    const { result } = renderHook(() => useWorkspaceAccess('acme'));
-    await waitFor(() => expect(result.current?.access.state).toBe('full'));
+    const result = await renderAccessWithFakeTimers();
+    expect(result.current?.access.state).toBe('full');
 
-    await waitFor(() => expect(result.current?.access.state).toBe('read_only'), {
-      timeout: 4000,
-    });
+    await act(() => vi.advanceTimersByTimeAsync(1_100));
+
+    expect(result.current?.access.state).toBe('read_only');
     expect(readTimes).toHaveLength(2);
     expect(readTimes[1]).toBeGreaterThanOrEqual(Date.parse(readOnlyAt ?? ''));
   });
@@ -206,10 +214,10 @@ describe('useWorkspaceAccess', () => {
         nextCursor: null,
       };
     };
-    const { result } = renderHook(() => useWorkspaceAccess('acme'));
-    await waitFor(() => expect(result.current?.access).toEqual(FULL));
+    const result = await renderAccessWithFakeTimers();
+    expect(result.current?.access).toEqual(FULL);
 
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
 
     expect(reads).toBe(1);
   });
@@ -299,10 +307,10 @@ describe('useWorkspaceAccess', () => {
         nextCursor: null,
       };
     };
-    const { result } = renderHook(() => useWorkspaceAccess('acme'));
-    await waitFor(() => expect(result.current?.access.readOnlyAt).toBe(readOnlyAt));
+    const result = await renderAccessWithFakeTimers();
+    expect(result.current?.access.readOnlyAt).toBe(readOnlyAt);
 
-    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await act(() => vi.advanceTimersByTimeAsync(2_500));
 
     expect(calls).toBe(1);
   });
@@ -316,10 +324,6 @@ describe('rereadDelay', () => {
     fetchStatus: 'idle' as const,
     dataUpdatedAt,
     errorUpdatedAt,
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
   });
 
   it('keeps the re-read due after the read-only time until a later read lands', () => {
