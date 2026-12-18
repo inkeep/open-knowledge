@@ -4817,11 +4817,11 @@ describe('orphan hints on a document write', () => {
   } as const;
 
   function hintsFixture(
-    backlinks: LinkGraphReads['backlinks'],
+    hasBacklinks: LinkGraphReads['hasBacklinks'],
     gate: WriteAdvisoryGate = createWriteAdvisoryGate(),
     documentEditIdempotency = createDocumentEditIdempotency(),
   ) {
-    const links = { backlinks: vi.fn(backlinks) };
+    const links = { hasBacklinks: vi.fn(hasBacklinks) };
     const idForPath = vi.fn((name: DocumentPath) => HINT_IDS.get(name));
     const caller: { resourceAccess?: DocumentRequestAccess } = {};
     const handler = createBrainDocumentsPublicApi({
@@ -4870,14 +4870,14 @@ describe('orphan hints on a document write', () => {
   }
 
   test('a write to a page nothing links to answers a hint naming the hub of its folder', async () => {
-    const { api, links } = hintsFixture(async (documentPath) => ({ documentPath, items: [] }));
+    const { api, links } = hintsFixture(async () => false);
     const answer = await api.brains.documents.content.write({
       brainId: 'local',
       documentId: idOf('notes/orphan.md'),
       content: '# Orphan',
       mode: 'replace',
     });
-    expect(links.backlinks).toHaveBeenCalledWith('notes/orphan.md', { unindexed: false });
+    expect(links.hasBacklinks).toHaveBeenCalledWith('notes/orphan.md');
     expect(answer.hints).toEqual([
       {
         kind: 'orphan',
@@ -4891,10 +4891,7 @@ describe('orphan hints on a document write', () => {
   });
 
   test('a write to a page another page links to answers no hint', async () => {
-    const { api } = hintsFixture(async (documentPath) => ({
-      documentPath,
-      items: [{ source: 'notes/README.md', anchor: null, title: 'README', snippet: null }],
-    }));
+    const { api } = hintsFixture(async () => true);
     const answer = await api.brains.documents.content.write({
       brainId: 'local',
       documentId: idOf('notes/linked.md'),
@@ -4906,19 +4903,16 @@ describe('orphan hints on a document write', () => {
   });
 
   test('a keyed write replays its original hints after the page gains a backlink', async () => {
-    const { api, links } = hintsFixture(async (documentPath) => ({ documentPath, items: [] }));
+    const { api, links } = hintsFixture(async () => false);
     const first = await api.brains.documents.content.write(keyedAppend);
     expect(first.hints).toHaveLength(1);
-    links.backlinks.mockResolvedValue({
-      documentPath: 'notes/orphan.md',
-      items: [{ source: 'notes/README.md', anchor: null, title: 'README', snippet: null }],
-    });
+    links.hasBacklinks.mockResolvedValue(true);
     expect(await api.brains.documents.content.write(keyedAppend)).toEqual(first);
-    expect(links.backlinks).toHaveBeenCalledTimes(1);
+    expect(links.hasBacklinks).toHaveBeenCalledTimes(1);
   });
 
   test('a document-scoped retry omits hints from a previous project-scoped write', async () => {
-    const { api, caller } = hintsFixture(async (documentPath) => ({ documentPath, items: [] }));
+    const { api, caller } = hintsFixture(async () => false);
     const first = await api.brains.documents.content.write(keyedAppend);
     expect(first.hints).toHaveLength(1);
     caller.resourceAccess = {
@@ -4941,7 +4935,7 @@ describe('orphan hints on a document write', () => {
       delete() {},
     });
     const { api } = hintsFixture(
-      async (documentPath) => ({ documentPath, items: [] }),
+      async () => false,
       undefined,
       createDocumentEditIdempotency({ ledger }),
     );
@@ -4951,7 +4945,7 @@ describe('orphan hints on a document write', () => {
   });
 
   test('an unavailable hint candidate leaves a successful append and its saved result intact', async () => {
-    const { api, idForPath } = hintsFixture(async (documentPath) => ({ documentPath, items: [] }));
+    const { api, idForPath } = hintsFixture(async () => false);
     idForPath.mockImplementation((name) => {
       if (name === 'notes/README.md')
         throw operationProblem(404, 'document-not-found', 'Missing hub');
@@ -4973,20 +4967,20 @@ describe('orphan hints on a document write', () => {
       content: '# Orphan',
       mode: 'replace',
     });
-    expect(links.backlinks).toHaveBeenCalledWith('notes/orphan.md', { unindexed: false });
+    expect(links.hasBacklinks).toHaveBeenCalledWith('notes/orphan.md');
     expect(answer).toMatchObject({ document: { path: 'notes/orphan.md' }, brokenLinks: [] });
     expect(answer.hints).toEqual([]);
   });
 
   test('a patch answers no hint and never reads the link index', async () => {
-    const { api, links } = hintsFixture(async (documentPath) => ({ documentPath, items: [] }));
+    const { api, links } = hintsFixture(async () => false);
     const answer = await api.brains.documents.content.findReplace({
       brainId: 'local',
       documentId: idOf('notes/orphan.md'),
       find: 'Orphan',
       replace: 'Still an orphan',
     });
-    expect(links.backlinks).not.toHaveBeenCalled();
+    expect(links.hasBacklinks).not.toHaveBeenCalled();
     expect(answer).not.toHaveProperty('hints');
   });
 
@@ -5000,7 +4994,7 @@ describe('orphan hints on a document write', () => {
       content: '# Orphan',
       mode: 'replace',
     });
-    expect(links.backlinks).toHaveBeenCalledWith('notes/orphan.md', { unindexed: false });
+    expect(links.hasBacklinks).toHaveBeenCalledWith('notes/orphan.md');
     expect(answer.document.path).toBe('notes/orphan.md');
     expect(answer.hints).toEqual([]);
   });
@@ -5021,6 +5015,6 @@ describe('orphan hints on a document write', () => {
     expect((await write('notes/orphan.md')).hints).toEqual([]);
     expect((await write('notes/linked.md')).hints).toEqual([]);
 
-    expect(links.backlinks).toHaveBeenCalledTimes(1);
+    expect(links.hasBacklinks).toHaveBeenCalledTimes(1);
   });
 });

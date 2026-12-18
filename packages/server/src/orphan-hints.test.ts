@@ -31,10 +31,10 @@ afterEach(() => {
 
 function sources(
   paths: readonly string[],
-  backlinks: OrphanHintSources['backlinks'] = async () => ({ items: [] }),
+  hasBacklinks: OrphanHintSources['hasBacklinks'] = async () => false,
   gate: WriteAdvisoryGate = createWriteAdvisoryGate(),
 ): OrphanHintSources {
-  return { backlinks, documents: () => paths.map(storedDocumentPath), gate };
+  return { hasBacklinks, documents: () => paths.map(storedDocumentPath), gate };
 }
 
 describe('orphan hints for a written page', () => {
@@ -54,7 +54,7 @@ describe('orphan hints for a written page', () => {
   });
 
   test('a page another page already links to gets no hint', async () => {
-    const backlinks = vi.fn(async () => ({ items: [{ source: 'notes/README' }] }));
+    const backlinks = vi.fn(async () => true);
     const hints = await computeOrphanHints(
       storedDocumentPath('notes/linked.md'),
       sources(['notes/README.md', 'notes/linked.md'], backlinks),
@@ -64,7 +64,7 @@ describe('orphan hints for a written page', () => {
   });
 
   test('a page with no hub in its folder or any folder above gets no hint and never reads the link index', async () => {
-    const backlinks = vi.fn(async () => ({ items: [] }));
+    const backlinks = vi.fn(async () => false);
     expect(
       await computeOrphanHints(
         storedDocumentPath('notes/solo.md'),
@@ -77,7 +77,7 @@ describe('orphan hints for a written page', () => {
   test('an index that misses the write-advisory deadline defers the hint, and the next write skips the lookup while it is overdue', async () => {
     vi.useFakeTimers();
     const gate = createWriteAdvisoryGate();
-    const backlinks = vi.fn(() => new Promise<{ items: [] }>(() => {}));
+    const backlinks = vi.fn(() => new Promise<boolean>(() => {}));
 
     const first = computeOrphanHints(
       storedDocumentPath('notes/orphan.md'),
@@ -134,7 +134,7 @@ describe('orphan hints for a written page', () => {
   test('a failure while choosing hub pages is accounted the same way as a failed lookup', async () => {
     const failure = new Error('listing failed');
     const hints = await computeOrphanHints(storedDocumentPath('notes/orphan.md'), {
-      backlinks: async () => ({ items: [] }),
+      hasBacklinks: async () => false,
       documents: () => {
         throw failure;
       },
@@ -151,7 +151,7 @@ describe('orphan hints for a written page', () => {
 
   test('a default-constructed gate answers no hint for a lookup that throws', async () => {
     const hints = await computeOrphanHints(storedDocumentPath('notes/orphan.md'), {
-      backlinks: async () => {
+      hasBacklinks: async () => {
         throw new Error('Link index is shutting down.');
       },
       documents: () => [

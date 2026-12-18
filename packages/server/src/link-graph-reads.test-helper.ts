@@ -5,11 +5,19 @@ function named<Item extends { readonly path: string }>(items: readonly Item[]) {
   return items.map((item) => ({ name: item.path, item }));
 }
 
-type PagedReads = 'backlinksPage' | 'orphansPage' | 'tagsPage' | 'taggedDocumentsPage';
+type DerivedReads =
+  | 'backlinkPaths'
+  | 'hasBacklinks'
+  | 'backlinksPage'
+  | 'orphansPage'
+  | 'tagsPage'
+  | 'taggedDocumentsPage';
 
-export function pagedFromWholeLists(reads: Omit<LinkGraphReads, PagedReads>): LinkGraphReads {
+export function pagedFromWholeLists(reads: Omit<LinkGraphReads, DerivedReads>): LinkGraphReads {
   return {
     ...reads,
+    hasBacklinks: async (path) => (await reads.backlinks(path)).items.length > 0,
+    backlinkPaths: async (path) => (await reads.backlinks(path)).items.map((entry) => entry.path),
     backlinksPage: async (documentPath, page) => {
       const whole = await reads.backlinks(documentPath);
       return { ...whole, items: keysetRowsOf(named(whole.items), (row) => row.name, page) };

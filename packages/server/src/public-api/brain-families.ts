@@ -9,7 +9,7 @@ import type { FolderSyncAdmission } from '../folder-sync/admission.ts';
 import type { FolderSyncExecution } from '../folder-sync/execution.ts';
 import type { FolderSyncFinalizeVerification } from '../folder-sync/finalize-verification.ts';
 import type { FolderSyncService } from '../folder-sync/service.ts';
-import type { LinkGraphReads } from '../link-graph-reads.ts';
+import type { LinkGraphApiReads } from '../link-graph-reads.ts';
 import type { LocalUploads } from '../local-uploads.ts';
 import type { AgentPresenceWriter } from '../mcp/brain/shared/presence.ts';
 import type { WebsiteSkillTransport } from '../skills-marketplace/acquire.ts';
@@ -66,7 +66,7 @@ export interface BrainFamiliesSource {
   readonly localSkills?: LocalSkillHost;
   readonly skillProvenance?: StudioSkillProvenanceHost;
   readonly settings?: BrainSettingsHost<BrainSettingsFamilyContext>;
-  readonly links?: LinkGraphReads;
+  readonly links?: LinkGraphApiReads;
   readonly orphanHints?: BrainDocumentsPublicApiOptions['orphanHints'];
   readonly localTrash?: BrainLocalTrash;
   readonly catalogTrash?: CatalogTrash;

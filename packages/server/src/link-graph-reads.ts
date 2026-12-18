@@ -55,13 +55,19 @@ type NamedPage<Page extends { readonly items: readonly unknown[] }> = {
   [Key in keyof Page as Key extends 'nextCursor' | 'items' ? never : Key]: Page[Key];
 } & { readonly items: readonly NamedRow<Page['items'][number]>[] };
 
-export interface LinkGraphReads {
+export interface LinkGraphReads extends LinkGraphApiReads {
+  hasBacklinks(documentPath: string): Promise<boolean>;
+  backlinkPaths(documentPath: string): Promise<string[]>;
+}
+
+export interface LinkGraphApiReads {
   backlinks(
     documentPath: string,
     options?: { readonly unindexed?: boolean },
   ): Promise<WholeList<BacklinksSuccess>>;
   backlinksPage(documentPath: string, page: NamePage): Promise<NamedPage<BacklinksSuccess>>;
   backlinkCounts(documentPaths: readonly string[]): Promise<BacklinkCountsSuccess>;
+  backlinkCount?(documentPath: string): Promise<number | undefined>;
   forwardLinks(
     documentPath: string,
     options?: { readonly assets?: boolean; readonly references?: boolean },
@@ -69,17 +75,23 @@ export interface LinkGraphReads {
   graph(focus: LinkGraphFocus): Promise<KnownLinkGraphSuccess>;
   deadLinks(sourceNames: readonly string[] | undefined): Promise<WholeList<DeadLinksSuccess>>;
   orphans(mode: OrphanMode): Promise<WholeList<OrphansSuccess>>;
+  orphanCount?(mode: OrphanMode): Promise<number | undefined>;
   orphansPage(mode: OrphanMode, page: NamePage): Promise<NamedPage<OrphansSuccess>>;
   hubs(limit: number, after?: HubPosition): Promise<WholeList<KnownHubsSuccess>>;
+  hubCount?(): Promise<number | undefined>;
   tags(): Promise<WholeList<TagsListSuccess>>;
+  tagCount?(): Promise<number | undefined>;
   tagsPage(page: NamePage): Promise<WholeList<TagsListSuccess>>;
   taggedDocuments(name: string): Promise<WholeList<TagsForNameSuccess>>;
+  taggedDocumentCount?(name: string): Promise<number | undefined>;
   taggedDocumentsPage(name: string, page: NamePage): Promise<NamedPage<TagsForNameSuccess>>;
 }
 
 export type LinkGraph = ReturnType<LinkGraphIndex['getLinkGraph']>;
 
 export interface LinkGraphIndexPort {
+  readonly hasBacklinks?: (documentName: string) => Promise<boolean | undefined>;
+  readonly getBacklinkPaths?: (documentName: string) => Promise<string[] | undefined>;
   readonly getBacklinks: (documentName: string) => Promise<BacklinkEntry[]>;
   readonly getBacklinksPage: (documentName: string, page: NamePage) => Promise<BacklinkEntry[]>;
   readonly getBacklinkCounts: (documentNames: readonly string[]) => Promise<Record<string, number>>;
@@ -302,6 +314,26 @@ export function createLinkGraphReads(deps: LinkGraphReadDeps): LinkGraphReads {
   };
 
   return {
+    hasBacklinks: (raw) =>
+      fromIndex(async (index) => {
+        const path = safePath(raw);
+        return (
+          (await index.hasBacklinks?.(path)) ??
+          (await index.getBacklinks(path)).some((entry) => pageOf(entry.source) !== undefined)
+        );
+      }),
+
+    backlinkPaths: (raw) =>
+      fromIndex(async (index) => {
+        const path = safePath(raw);
+        const paths = await index.getBacklinkPaths?.(path);
+        if (paths !== undefined) return paths;
+        return (await index.getBacklinks(path)).flatMap(({ source }) => {
+          const page = pageOf(source);
+          return page === undefined ? [] : [page.path];
+        });
+      }),
+
     backlinks: (raw, options) =>
       backlinksOf(
         raw,

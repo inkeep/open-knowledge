@@ -27,16 +27,16 @@ export type FindMentions = (
   roots: readonly string[],
 ) => Promise<readonly MentioningPage[] | undefined>;
 
-export function linkGraphBacklinks(linkGraph: LinkGraphReads): FindBacklinks {
+export function linkGraphBacklinks(
+  linkGraph: Pick<LinkGraphReads, 'backlinkPaths'>,
+): FindBacklinks {
   return async (targets) => {
     const sourcesByTarget = new Map<DocumentPath, readonly string[]>();
     for (const target of new Set(targets)) {
       try {
-        const answer = await linkGraph.backlinks(target, { unindexed: false });
-        sourcesByTarget.set(
-          target,
-          answer.items.map((entry) => entry.path),
-        );
+        const sources = new Set(await linkGraph.backlinkPaths(target));
+        sources.delete(target);
+        sourcesByTarget.set(target, [...sources].sort());
       } catch (error) {
         if (error instanceof LinkIndexBuildingError)
           log.info({ target }, 'link index is building; backlinks not computed');
@@ -48,11 +48,7 @@ export function linkGraphBacklinks(linkGraph: LinkGraphReads): FindBacklinks {
         return undefined;
       }
     }
-    const map = new Map<DocumentPath, readonly string[]>();
-    for (const [target, sources] of sourcesByTarget) {
-      map.set(target, [...new Set(sources)].filter((path) => path !== target).sort());
-    }
-    return map;
+    return sourcesByTarget;
   };
 }
 

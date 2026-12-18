@@ -5,7 +5,7 @@ import { findHubCandidates } from './hub-candidates.ts';
 import type { WriteAdvisoryGate } from './write-advisory-gate.ts';
 
 export interface OrphanHintSources {
-  readonly backlinks: (path: DocumentPath) => Promise<{ readonly items: readonly unknown[] }>;
+  readonly hasBacklinks: (path: DocumentPath) => Promise<boolean>;
   readonly documents: () => Iterable<DocumentPath>;
   readonly gate: WriteAdvisoryGate;
 }
@@ -34,8 +34,7 @@ export function computeOrphanHints(
     async () => {
       const candidates = findHubCandidates(path, sources.documents());
       if (candidates.length === 0) return undefined;
-      const { items } = await sources.backlinks(path);
-      return items.length > 0 ? undefined : [orphanHintFor(candidates)];
+      return (await sources.hasBacklinks(path)) ? undefined : [orphanHintFor(candidates)];
     },
     () => undefined,
   );
