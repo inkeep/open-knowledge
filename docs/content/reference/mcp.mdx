@@ -77,7 +77,7 @@ The hosted Cloud endpoint returns `instructions` to AI tools that ask for them, 
 
 Open `/v1/mcp-tools` at your OpenKnowledge address to see what each tool does, which inputs it accepts and what it returns. The reference lists related [Cloud API](https://app.openknowledge.com/v1/docs) operations and identifies actions with no HTTP equivalent. You can download the input and output schemas at `/v1/mcp-tools.json`. Both pages are public.
 
-Tool schemas follow the Cloud API’s versioning policy. Breaking changes require a minor version increase before OpenKnowledge 1.0 and a major version increase from 1.0 onward.
+From v1.0.0 onward, stored brain data is preserved and migrated across updates, while MCP tool schemas are in beta during early v1 (including on Stable) and may change across 1.x releases (called out in release notes).
 
 The [`openknowledge` CLI](./cloud-cli.mdx) offers a command with the same name as each tool. It also offers `skill_registry` and the `import`, `reimport` and `get_upstream` actions on `skills`.
 
