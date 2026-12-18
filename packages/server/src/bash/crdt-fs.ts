@@ -686,15 +686,47 @@ export class CrdtFileSystem implements IFileSystem {
     return root;
   }
 
-  private resolveLinks(path: string, final: FinalSegment, extra?: readonly [string, string]) {
-    return resolveLinkPath(
+  private resolveLinks(path: string, final: FinalSegment, proposedTarget?: string) {
+    interface Missing {
+      readonly kind: 'missing';
+      reported: boolean;
+    }
+    const missing = new Map<DirNode | Missing, Map<string, Missing>>();
+    const report = (node: Missing, segments: readonly string[]) => {
+      if (node.reported) return;
+      this.noteMissing(segments);
+      node.reported = true;
+    };
+    return resolveLinkPath<TreeNode | Missing>(
       {
-        linkTarget: (candidate) =>
-          candidate === extra?.[0] ? extra[1] : this.linkNodeAt(candidate)?.target,
-        exists: (candidate) =>
-          candidate === '' ||
-          this.linkNodeAt(candidate) !== undefined ||
-          this.lookup(candidate) !== undefined,
+        root: this.root(),
+        proposedLink: proposedTarget === undefined ? undefined : { path, target: proposedTarget },
+        lookupChild: (parent, name, ancestors) => {
+          if (parent.kind === 'dir') {
+            const link = parent.links.get(name);
+            if (link !== undefined) return link;
+            const node = parent.children.get(name);
+            if (node !== undefined) return { node };
+          } else if (parent.kind === 'missing') {
+            report(parent, ancestors);
+          } else return undefined;
+          if (this.missedOverLimit) return undefined;
+          let children = missing.get(parent);
+          if (children === undefined) {
+            children = new Map();
+            missing.set(parent, children);
+          }
+          let node = children.get(name);
+          if (node === undefined) {
+            node = { kind: 'missing', reported: false };
+            children.set(name, node);
+          }
+          return { node };
+        },
+        targetExists: (node, segments) => {
+          if (node?.kind === 'missing') report(node, segments);
+          return node !== undefined && node.kind !== 'missing';
+        },
       },
       segmentsOf(path).join('/'),
       { final },
@@ -768,15 +800,21 @@ export class CrdtFileSystem implements IFileSystem {
     this.originalFiles.set(entry.path, node);
   }
 
+  private noteMissing(segments: readonly string[]): void {
+    if (this.missedOverLimit) return;
+    const path = segments.join('/');
+    if (this.missedPaths.size < MISSED_PATH_LIMIT) this.missedPaths.add(path);
+    else if (!this.missedPaths.has(path)) this.missedOverLimit = true;
+  }
+
   private lookup(path: string): TreeNode | undefined {
     let node: TreeNode = this.root();
-    for (const segment of segmentsOf(path)) {
+    const segments = segmentsOf(path);
+    for (const segment of segments) {
       if (node.kind !== 'dir') return undefined;
       const child: TreeNode | undefined = node.children.get(segment);
       if (!child) {
-        const missed = segmentsOf(path).join('/');
-        if (this.missedPaths.size < MISSED_PATH_LIMIT) this.missedPaths.add(missed);
-        else if (!this.missedPaths.has(missed)) this.missedOverLimit = true;
+        this.noteMissing(segments);
         return undefined;
       }
       node = child;
@@ -2062,7 +2100,7 @@ export class CrdtFileSystem implements IFileSystem {
     if (target === '') throw noEntry('symlink', linked);
     if (isAbsoluteLinkTarget(target))
       throw this.refuse('outside-brain', 'symlink', at.path, target);
-    const resolution = this.resolveLinks(at.path, 'follow', [at.path, target]);
+    const resolution = this.resolveLinks(at.path, 'follow', target);
     if (resolution.kind === 'loop') throw this.refuse('symlink-loop', 'symlink', at.path);
     if (resolution.kind === 'outside-project')
       throw this.refuse('outside-brain', 'symlink', at.path, target);

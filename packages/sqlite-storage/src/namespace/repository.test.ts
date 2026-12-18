@@ -1255,3 +1255,56 @@ test('a single folder with more siblings than one read batch lists every one of 
   const listed = await repository.listFiles({ folder: null, recursive: false });
   expect(paths(listed.rows)).toEqual([...names, ...names.map((name) => `${name}.md`)].sort());
 });
+
+test('directory lookup bounds reads by path length on a deep miss and a backtracking link', async () => {
+  const base = 'a/'.repeat(1000);
+  const prefix = 'a/'.repeat(2046);
+  expect(await registry.createFolder({ path: `${prefix}a`, attribution })).toEqual({ ok: true });
+  const id = await folderId(`${base}a`);
+  await link(`${base}Alias`, `${'a/../'.repeat(600)}a`);
+
+  statements.length = 0;
+  expect(await repository.resolveDirectory(`${prefix}z`)).toBeUndefined();
+  const selects = () => statements.filter((sql) => /^\s*SELECT/i.test(sql)).length;
+  const miss = selects();
+  statements.length = 0;
+  expect(await repository.resolveDirectory(`${base}ALIAS`)).toEqual({ folderId: id });
+  expect(miss).toBeGreaterThan(0);
+  expect(selects()).toBeGreaterThan(0);
+  expect.soft(miss).toBeLessThanOrEqual(2 * 2047);
+  expect(selects()).toBeLessThanOrEqual(2 * (1001 + 601));
+});
+
+test('directory links keep exact folder spelling and reject missing and circular targets', async () => {
+  await registry.createFolder({ path: 'Real/Child', attribution });
+  const child = await folderId('Real/Child');
+  await link('Alias', 'missing/../Real');
+  const broken = await link('broken', 'missing');
+  expect(await repository.resolveDirectory('alias/Child')).toEqual({ folderId: child });
+  expect(await repository.resolveDirectory('alias/child')).toBeUndefined();
+  expect(await repository.resolveDirectory('broken/../Real')).toBeUndefined();
+  await db.query("UPDATE symlinks SET target = 'broken' WHERE symlink_id = ?", [broken]);
+  expect(await repository.resolveDirectory('broken')).toBeUndefined();
+});
+
+test('deep listings resolve shared chains through forty hops and see later target changes', async () => {
+  const base = 'a/'.repeat(1000);
+  expect(await registry.createFolder({ path: `${base}a`, attribution })).toEqual({ ok: true });
+  const target = { kind: 'folder', id: await folderId(`${base}a`) };
+  const walk = 'a/../'.repeat(600);
+  for (let i = 39; i > 0; i--) {
+    await link(`${base}L${i}`, walk + (i === 39 ? 'a' : `L${i + 1}`));
+  }
+  for (let i = 0; i < 20; i++) await link(`${base}X${i}`, 'L1');
+  expect(registry.symlinkResolution(`${base}L1`)).toEqual(target);
+  const folder = { path: base.slice(0, -1) };
+  const listed = async () => {
+    const { rows } = await repository.listFiles({ folder, recursive: false });
+    return rows.filter((row) => row.kind === 'symlink').map((row) => row.resolved);
+  };
+  expect(await listed()).toEqual(Array(59).fill(target));
+  expect(
+    await registry.repointSymlink({ path: `${base}L39`, target: 'missing', attribution }),
+  ).toMatchObject({ ok: true });
+  expect(await listed()).toEqual(Array(59).fill(null));
+});

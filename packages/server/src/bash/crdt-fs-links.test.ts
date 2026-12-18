@@ -1,6 +1,7 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { runBrainCommand } from './brain-shell.ts';
 import { memoryStore } from './crdt-fs.test-helper.ts';
+import { CrdtFileSystem } from './crdt-fs.ts';
 
 const FILES = {
   '.agents/skills/s/SKILL.md': '# S\nskill body\n',
@@ -137,4 +138,50 @@ describe('the grep prefilter keys a linked document by the real document', () =>
     expect(store.calls.mentionScans).toBe(1);
     expect(run.reads.map((read) => read.documentPath)).toEqual(['docs/a.md', 'docs/a.md']);
   });
+});
+
+test('realpath follows a backtracking link with linear path parsing work', async () => {
+  const base = 'a/'.repeat(1000);
+  const path = `${base}Alias`;
+  const target = `${'a/../'.repeat(600)}a`;
+  const fs = new CrdtFileSystem(memoryStore({}, ['', `${base}a`], { links: { [path]: target } }));
+  expect(await fs.exists(base)).toBe(true);
+  const { resolved, parsed } = (() => {
+    using split = vi.spyOn(String.prototype, 'split');
+    const resolved = fs.realpath(path);
+    const parsed = split.mock.contexts.reduce<number>(
+      (sum, value) => sum + String(value).length,
+      0,
+    );
+    return { resolved, parsed };
+  })();
+  expect(await resolved).toBe(`/${base}a`);
+  expect(parsed).toBeGreaterThan(0);
+  expect(parsed).toBeLessThan(10 * (path.length + target.length));
+});
+
+test('link traversal reports missing paths but skips descendants of a file', async () => {
+  const fs = new CrdtFileSystem(linkedStore());
+  expect(await fs.exists('notes/gone/sub/page.md')).toBe(false);
+  expect(fs.missed()).toEqual(['docs/gone', 'docs/gone/sub', 'docs/gone/sub/page.md']);
+  expect(await fs.exists('notes/a.md/sub/child')).toBe(false);
+  expect(fs.missed()).toEqual(['docs/gone', 'docs/gone/sub', 'docs/gone/sub/page.md']);
+});
+
+test('reports a repeated missing parent once while a relative target backs out of it', async () => {
+  const base = 'a/'.repeat(1000);
+  const path = `${base}Alias`;
+  const target = `${'x/y/../../'.repeat(300)}a`;
+  const fs = new CrdtFileSystem(memoryStore({}, ['', `${base}a`], { links: { [path]: target } }));
+  expect(await fs.exists(base)).toBe(true);
+  const { resolved, joined } = (() => {
+    using join = vi.spyOn(Array.prototype, 'join');
+    const resolved = fs.realpath(path);
+    const joined = join.mock.results.reduce((sum, result) => sum + String(result.value).length, 0);
+    return { resolved, joined };
+  })();
+  expect(await resolved).toBe(`/${base}a`);
+  expect(fs.missed()).toEqual([`${base}x`]);
+  expect(joined).toBeGreaterThan(0);
+  expect(joined).toBeLessThan(10 * (path.length + target.length));
 });

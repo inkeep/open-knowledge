@@ -169,3 +169,109 @@ describe('resolveLinkPath', () => {
     });
   });
 });
+
+test('walks a long path one child at a time and resumes after backing out of a miss', () => {
+  const depth = 32_000;
+  const prefix = 'a/'.repeat(depth);
+  let steps = 0;
+  let prefixBytes = 0;
+  const tree = {
+    root: 0,
+    lookupChild: (parent: number, name: string) => {
+      steps++;
+      if (name === 'a' && parent < depth) return { node: parent + 1 };
+      if (parent === depth && name === 'Alias') return { target: './Real' };
+      if (parent === depth && name === 'Real') return { node: depth + 1 };
+      return undefined;
+    },
+    targetExists: (node: number | undefined) => node !== undefined,
+    linkTarget: (path: string) => {
+      prefixBytes += path.length;
+      return path === `${prefix}Alias` ? './Real' : undefined;
+    },
+    exists: (path: string) => path === `${prefix}Real`,
+  };
+  expect(resolveLinkPath(tree, `${prefix}missing/child/../../Alias`)).toEqual({
+    kind: 'resolved',
+    path: `${prefix}Real`,
+    viaLink: true,
+    hops: 1,
+  });
+  expect(prefixBytes).toBe(0);
+  expect(steps).toBe(depth + 3);
+});
+
+test('child lookups preserve relative targets, pending suffixes and the hop limit', () => {
+  const links: Record<string, string> = {
+    'A/link': '.././B//Next',
+    'B/Next': 'Real',
+    'B/broken': 'gone',
+    'A/bad': '../B/broken/../other',
+    'A/up': '../../B',
+    cycle: 'cycle',
+  };
+  for (let i = 1; i <= 41; i++) links[`hop${i}`] = i === 1 ? 'B' : `hop${i - 1}`;
+  const folders = ['A', 'B', 'B/Real'];
+  const paths = store(links, folders);
+  const tree = {
+    root: '',
+    lookupChild: (parent: string, name: string) => {
+      const path = parent === '' ? name : `${parent}/${name}`;
+      if (folders.includes(path)) return { node: path };
+      return links[path] === undefined ? undefined : { target: links[path] };
+    },
+    targetExists: (node: string | undefined) => node !== undefined,
+  };
+  for (const path of [
+    '',
+    '///./',
+    'A//link/./Page',
+    'A/link/..',
+    'A/bad/Tail',
+    'A/up',
+    'cycle',
+    'hop40',
+    'hop41',
+  ]) {
+    expect(resolveLinkPath(tree, path)).toEqual(resolveLinkPath(paths, path));
+  }
+  expect(resolveLinkPath(tree, 'A/bad/Tail')).toEqual({
+    kind: 'dangling',
+    path: 'B/gone/../other/Tail',
+    hops: 2,
+  });
+  expect(resolveLinkPath(tree, 'A/link/../Next', { final: 'nofollow' })).toEqual({
+    kind: 'resolved',
+    path: 'B/Next',
+    viaLink: true,
+    hops: 2,
+  });
+});
+
+test('backtracking to the same child reuses a lookup only for the current walk', () => {
+  let reads = 0;
+  let linked = false;
+  const tree = {
+    root: 0,
+    lookupChild: (parent: number, name: string) => {
+      reads++;
+      if (parent === 0 && name === 'a' && linked) return { target: 'b' };
+      return { node: parent + 1 };
+    },
+    targetExists: () => true,
+  };
+  expect(resolveLinkPath(tree, `${'a/../'.repeat(600)}a`)).toEqual({
+    kind: 'resolved',
+    path: 'a',
+    viaLink: false,
+    hops: 0,
+  });
+  expect(reads).toBe(1);
+  linked = true;
+  expect(resolveLinkPath(tree, 'a')).toEqual({
+    kind: 'resolved',
+    path: 'b',
+    viaLink: true,
+    hops: 1,
+  });
+});

@@ -12,7 +12,7 @@ import {
 } from '@inkeep/openknowledge-core/asset-naming';
 import { SKILL_FILE_ASSET_EXT } from '@inkeep/openknowledge-core/asset-type';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import { type LinkStore, resolveLinkPath } from '@inkeep/openknowledge-core/link-resolution';
+import { type LinkTree, resolveLinkPath } from '@inkeep/openknowledge-core/link-resolution';
 import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { isAbsoluteLinkTarget, isDocumentName } from '@inkeep/openknowledge-core/route-admit';
 import {
@@ -361,6 +361,12 @@ const EXEC_ENDED_BEFORE_REPLICA =
 
 export type MintResult = DocCreateResult;
 
+interface LinkPosition {
+  readonly folderId: string | null | undefined;
+  readonly exactFolder: boolean;
+  readonly exists: boolean;
+}
+
 interface CatalogFence {
   assertFenceTokenSync(executor: SyncLeaseQueryExecutor): undefined;
 }
@@ -642,7 +648,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   }
 
   resolveLinkedPath(path: string): string | undefined {
-    const resolution = resolveLinkPath(this.linkStore(), path);
+    const resolution = resolveLinkPath(this.linkTree(), path);
     return resolution.kind === 'resolved' && resolution.viaLink ? resolution.path : undefined;
   }
 
@@ -3071,46 +3077,58 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   }
 
   symlinkTargetState(path: string): SymlinkTargetState | undefined {
-    const node = this.symlinkNodeAt(path);
-    if (node === undefined) return undefined;
-    const resolution = resolveLinkPath(this.linkStore(), path);
-    const live = resolution.kind === 'resolved' ? this.realKindAt(resolution.path) : undefined;
-    if (resolution.kind !== 'resolved' || live === undefined)
-      return { targetKind: 'unknown', broken: true };
-    const pageLink = docFileSuffix(node.name) !== '';
-    const broken =
-      node.targetKind === 'unknown' ? pageLink !== (live === 'page') : live !== node.targetKind;
-    const targetKind =
-      live === 'folder'
-        ? 'folder'
-        : this.replica.resolveDoc(resolution.path) === undefined
-          ? 'asset'
-          : 'document';
-    return { targetKind, broken };
+    return this.readSymlink(path)?.state;
   }
 
   symlinkResolution(path: string): StoredFileReference | null | undefined {
-    const state = this.symlinkTargetState(path);
-    if (state === undefined) return undefined;
-    if (state.broken) return null;
-    const resolution = resolveLinkPath(this.linkStore(), path);
-    if (resolution.kind !== 'resolved') return null;
-    if (state.targetKind === 'folder') {
-      const folder = this.replica.resolveFolder(resolution.path);
-      return folder === undefined ? null : { kind: 'folder', id: folder.folderId };
-    }
-    if (state.targetKind === 'document') {
-      const doc = this.replica.resolveDoc(resolution.path);
-      return doc === undefined ? null : { kind: 'document', id: doc.id };
-    }
-    const asset = this.liveAssetAt(resolution.path);
-    return asset === undefined ? null : { kind: 'asset', id: asset.assetId };
+    return this.readSymlink(path)?.reference;
   }
 
-  linkStore(): LinkStore {
+  private readSymlink(path: string):
+    | {
+        state: SymlinkTargetState;
+        reference: StoredFileReference | null;
+      }
+    | undefined {
+    const node = this.symlinkNodeAt(path);
+    if (node === undefined) return undefined;
+    const resolution = resolveLinkPath(this.linkTree(), path);
+    const live = resolution.kind === 'resolved' ? this.realEntryAt(resolution.path) : undefined;
+    if (live === undefined)
+      return { state: { targetKind: 'unknown', broken: true }, reference: null };
+    const pageLink = docFileSuffix(node.name) !== '';
+    const broken =
+      node.targetKind === 'unknown'
+        ? pageLink !== (live.kind === 'page')
+        : live.kind !== node.targetKind;
     return {
-      linkTarget: (path) => this.symlinkNodeAt(path)?.target,
-      exists: (path) => path === '' || this.entryKindAt(path) !== undefined,
+      state: { targetKind: live.reference?.kind ?? 'folder', broken },
+      reference: broken ? null : live.reference,
+    };
+  }
+
+  private linkTree(): LinkTree<LinkPosition> {
+    return {
+      root: { folderId: null, exactFolder: true, exists: true },
+      lookupChild: ({ folderId, exactFolder }, name) => {
+        if (folderId === undefined) return undefined;
+        const fold = foldAssetName(name);
+        if (exactFolder) {
+          const link = this.replica.symlinkByFold(folderId, fold);
+          if (link !== undefined) return link;
+          const folder = this.replica.folderChild(folderId, name);
+          if (folder !== undefined)
+            return { node: { folderId: folder.folderId, exactFolder: true, exists: true } };
+        }
+        const exists =
+          this.replica.assetByFold(folderId, fold) !== undefined ||
+          (exactFolder &&
+            this.replica.stemOccupants(folderId, name).some((doc) => doc.name === name));
+        const folded = this.replica.folderNamed(folderId, name);
+        if (!exists && folded === undefined) return undefined;
+        return { node: { folderId: folded?.folderId, exactFolder: false, exists } };
+      },
+      targetExists: (node) => node?.exists === true,
     };
   }
 
@@ -3197,19 +3215,17 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if (target.length === 0) return { ok: false, reason: 'invalid-path' };
     if (isAbsoluteLinkTarget(target)) return { ok: false, reason: 'absolute-target' };
     const { parentPath, leaf } = splitPath(path);
-    const store = this.linkStore();
     const resolution = resolveLinkPath(
-      {
-        linkTarget: (candidate) => (candidate === path ? target : store.linkTarget(candidate)),
-        exists: store.exists,
-      },
+      { ...this.linkTree(), proposedLink: { path, target } },
       path,
     );
     if (resolution.kind === 'loop' || resolution.kind === 'outside-project')
       return { ok: false, reason: resolution.kind };
     if (isReservedPath(resolution.path)) return { ok: false, reason: 'reserved-path' };
     const targetKind: SymlinkTargetKind =
-      resolution.kind === 'dangling' ? 'unknown' : (this.realKindAt(resolution.path) ?? 'unknown');
+      resolution.kind === 'dangling'
+        ? 'unknown'
+        : (this.realEntryAt(resolution.path)?.kind ?? 'unknown');
     if (targetKind !== 'unknown' && (docFileSuffix(leaf) !== '') !== (targetKind === 'page'))
       return { ok: false, reason: 'kind-mismatch' };
     if (targetKind === 'folder' && isAncestorOrSelf(resolution.path, parentPath))
@@ -3407,17 +3423,26 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     return this.replica.resolveFolder(path)?.folderId;
   }
 
-  private realKindAt(path: string): Exclude<SymlinkTargetKind, 'unknown'> | undefined {
-    if (path === '' || this.replica.resolveFolder(path) !== undefined) return 'folder';
+  private realEntryAt(path: string):
+    | {
+        readonly kind: Exclude<SymlinkTargetKind, 'unknown'>;
+        readonly reference: StoredFileReference | null;
+      }
+    | undefined {
+    if (path === '') return { kind: 'folder', reference: null };
+    const folder = this.replica.resolveFolder(path);
+    if (folder !== undefined)
+      return { kind: 'folder', reference: { kind: 'folder', id: folder.folderId } };
     const doc = this.replica.resolveDoc(path);
-    if (doc !== undefined) return docFileSuffix(doc.name) === '' ? 'file' : 'page';
-    return this.liveAssetAt(path) === undefined ? undefined : 'file';
-  }
-
-  private entryKindAt(path: string): SymlinkTargetKind | 'symlink' | undefined {
-    return (
-      this.realKindAt(path) ?? (this.symlinkNodeAt(path) === undefined ? undefined : 'symlink')
-    );
+    if (doc !== undefined)
+      return {
+        kind: docFileSuffix(doc.name) === '' ? 'file' : 'page',
+        reference: { kind: 'document', id: doc.id },
+      };
+    const asset = this.liveAssetAt(path);
+    return asset === undefined
+      ? undefined
+      : { kind: 'file', reference: { kind: 'asset', id: asset.assetId } };
   }
 
   private folderIdFor(folder: string): string | null | undefined {

@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { CLOUD_BRAIN_STORAGE_QUOTA } from '@inkeep/openknowledge-core/uploads';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { applyLocalBrainMigrations } from '../db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from '../db/open.ts';
+import { NamespaceReplica } from './namespace-replica.ts';
 import { createSqliteDocRegistry, type SqliteDocRegistry } from './registry.ts';
 
 const attribution = { actor: 'tester', session: 'symlinks-test', summary: undefined };
@@ -374,9 +375,82 @@ test('a reopened registry loads the links from the store', async () => {
   const reopened = await createSqliteDocRegistry({ db, brainId });
 
   expect(reopened.symlinkAt('alias.md')).toMatchObject({ target: 'page.md', targetKind: 'page' });
-  expect(reopened.linkStore().linkTarget('alias.md')).toBe('page.md');
   expect(await reopened.createSymlink({ path: 'ALIAS.md', target: 'x', attribution })).toEqual({
     ok: false,
     reason: 'name-taken',
   });
+});
+
+test('a deep link reads each chain target once without walking every prefix from the root', async ({
+  onTestFinished,
+}) => {
+  const base = 'a/'.repeat(1000);
+  expect(await registry.createFolder({ path: `${base}Real`, attribution })).toEqual({ ok: true });
+  expect((await link(`${base}next`, 'Real')).ok).toBe(true);
+  expect((await link(`${base}first`, './next')).ok).toBe(true);
+  const folders = vi.spyOn(NamespaceReplica.prototype, 'resolveFolder');
+  onTestFinished(() => folders.mockRestore());
+  const links = vi.spyOn(NamespaceReplica.prototype, 'symlinkByFold');
+  onTestFinished(() => links.mockRestore());
+
+  expect(registry.symlinkResolution(`${base}FIRST`)).toMatchObject({ kind: 'folder' });
+  expect.soft(links.mock.calls.filter(([, name]) => name === 'next')).toHaveLength(1);
+  expect(folders.mock.calls.reduce((sum, [path]) => sum + path.length, 0)).toBeLessThan(
+    5 * base.length,
+  );
+});
+
+test('checks a proposed link once along its exact path, including folders pending creation', async ({
+  onTestFinished,
+}) => {
+  const base = 'a/'.repeat(1000);
+  expect(await registry.createFolder({ path: `${base}Real`, attribution })).toEqual({ ok: true });
+  const folders = vi.spyOn(NamespaceReplica.prototype, 'resolveFolder');
+  onTestFinished(() => folders.mockRestore());
+  expect(registry.checkSymlinkTarget(`${base}Alias`, 'Real')).toEqual({
+    ok: true,
+    targetKind: 'folder',
+    hops: 1,
+  });
+  expect(folders.mock.calls.reduce((sum, [path]) => sum + path.length, 0)).toBeLessThan(
+    5 * base.length,
+  );
+  expect(registry.checkSymlinkTarget('pending/Alias', './x/../Alias')).toEqual({
+    ok: false,
+    reason: 'loop',
+  });
+  expect(registry.checkSymlinkTarget('pending/Alias', 'alias')).toEqual({
+    ok: true,
+    targetKind: 'unknown',
+    hops: 1,
+  });
+});
+
+test('nested page links check the final document without walking its parents at every hop', async () => {
+  const base = 'deep/'.repeat(100);
+  const page = await registry.create(storedDocumentPath(`${base}Page.md`), attribution);
+  if (!page.ok) throw new Error(page.reason);
+  let name = 'Page.md';
+  for (let i = 0; i < 10; i++) {
+    const next = `link${i}.md`;
+    expect((await link(base + next, name)).ok).toBe(true);
+    name = next;
+  }
+  using folders = vi.spyOn(NamespaceReplica.prototype, 'resolveFolder');
+  expect(registry.symlinkResolution(base + name)).toEqual({ kind: 'document', id: page.id });
+  expect(folders.mock.calls.reduce((sum, [path]) => sum + path.length, 0)).toBeLessThan(
+    5 * base.length,
+  );
+});
+
+test('only asset targets accept normalized parent spelling and folded file names', async () => {
+  await upload('Café', 'Run.sh');
+  await registry.create(storedDocumentPath('Café/Page.md'), attribution);
+  expect((await link('script', 'Cafe\u0301/RUN.SH')).ok).toBe(true);
+  expect(registry.symlinkResolution('script')).toMatchObject({ kind: 'asset' });
+  expect(registry.symlinkTargetState('script')).toEqual({ targetKind: 'asset', broken: false });
+  expect((await link('alias.md', 'Cafe\u0301/Page.md')).ok).toBe(true);
+  expect(registry.symlinkResolution('alias.md')).toBeNull();
+  expect(registry.symlinkTargetState('alias.md')).toEqual({ targetKind: 'unknown', broken: true });
+  expect(registry.symlinkResolution('missing')).toBeUndefined();
 });

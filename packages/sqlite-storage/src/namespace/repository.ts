@@ -539,37 +539,45 @@ export class SqliteNamespaceRepository {
     | { readonly directory: { readonly folderId: string | null }; readonly path: string }
     | undefined {
     if (path === '') return { directory: { folderId: null }, path };
+    const children = new Map<string | null, { name: string; id: string | undefined }>();
+    const childFolder = (parent: string | null, name: string) => {
+      const known = children.get(parent);
+      if (known?.name === name) return known.id;
+      const id = tx.query<{ folder_id: string }>(
+        `SELECT folder_id FROM folders
+         WHERE brain_id = ? AND coalesce(parent_folder_id, '${ROOT_PARENT_SENTINEL}') = ?
+           AND parent_folder_id IS ? AND name = ? AND deleted_at IS NULL`,
+        [this.#brainId, parent ?? ROOT_PARENT_SENTINEL, parent, name],
+      ).rows[0]?.folder_id;
+      children.set(parent, { name, id });
+      return id;
+    };
     const folderAt = (candidate: string): string | null | undefined => {
-      let folderId: string | null = null;
-      if (candidate === '') return folderId;
+      let parent: string | null | undefined = null;
+      if (candidate === '') return parent;
       for (const segment of candidate.split('/')) {
-        const row: { folder_id: string } | undefined = tx.query<{ folder_id: string }>(
-          `SELECT folder_id FROM folders
-           WHERE brain_id = ? AND coalesce(parent_folder_id, '${ROOT_PARENT_SENTINEL}') = ?
-             AND parent_folder_id IS ? AND name = ? AND deleted_at IS NULL`,
-          [this.#brainId, folderId ?? ROOT_PARENT_SENTINEL, folderId, segment],
-        ).rows[0];
-        if (row === undefined) return undefined;
-        folderId = row.folder_id;
+        parent = childFolder(parent, segment);
+        if (parent === undefined) break;
       }
-      return folderId;
+      return parent;
     };
     const direct = folderAt(path);
     if (direct !== undefined) return { directory: { folderId: direct }, path };
-    const resolution = resolveLinkPath(
+    const resolution = resolveLinkPath<string | null>(
       {
-        linkTarget: (candidate) => {
-          const { parent: parentPath, leaf } = splitLeaf(candidate);
-          const parent = folderAt(parentPath);
-          if (parent === undefined) return undefined;
-          return tx.query<{ target: string }>(
+        root: null,
+        lookupChild: (parent, name) => {
+          const link = tx.query<{ target: string }>(
             `SELECT target FROM symlinks
              WHERE brain_id = ? AND coalesce(parent_folder_id, '${ROOT_PARENT_SENTINEL}') = ?
                AND parent_folder_id IS ? AND name_fold = ? AND deleted_at IS NULL`,
-            [this.#brainId, parent ?? ROOT_PARENT_SENTINEL, parent, foldAssetName(leaf)],
-          ).rows[0]?.target;
+            [this.#brainId, parent ?? ROOT_PARENT_SENTINEL, parent, foldAssetName(name)],
+          ).rows[0];
+          if (link !== undefined) return link;
+          const node = childFolder(parent, name);
+          return node === undefined ? undefined : { node };
         },
-        exists: (candidate) => folderAt(candidate) !== undefined,
+        targetExists: (node) => node !== undefined,
       },
       path,
     );
