@@ -138,7 +138,6 @@ export interface ComposeNodeBrainOptions
       | 'collaborationTiming'
       | 'firstEditPages'
       | 'notTextFiles'
-      | 'releaseTextSibling'
       | 'restoreDiskAck'
       | 'pageIdentityFallback'
       | 'maintenanceAfter'
@@ -395,9 +394,6 @@ export async function composeNodeBrain(
         : { collaborationTiming: options.collaborationTiming }),
       ...(options.firstEditPages === undefined ? {} : { firstEditPages: options.firstEditPages }),
       ...(options.notTextFiles === undefined ? {} : { notTextFiles: options.notTextFiles }),
-      ...(options.releaseTextSibling === undefined
-        ? {}
-        : { releaseTextSibling: options.releaseTextSibling }),
       ...(options.hostDocuments === undefined ? {} : { hostDocuments: options.hostDocuments }),
       ...(options.skillCopies === undefined ? {} : { skillCopies: options.skillCopies }),
       ...(options.localSkills === undefined ? {} : { localSkills: options.localSkills }),

@@ -4,6 +4,7 @@ import { contentHash } from './content-hash.ts';
 import type { FileId } from './file-id.ts';
 import type { FolderEvent } from './folder-watcher.ts';
 import { birthsAgree } from './fs-identity.ts';
+import { renameChangesKind } from './rename-sync.ts';
 
 export interface PathIdentity {
   readonly docId: string;
@@ -79,6 +80,15 @@ interface EnrichedUnlink {
   readonly prior: PathIdentity | null;
 }
 
+function replacesOccupant(prior: PathIdentity, add: EnrichedAdd, lookup: IdentityLookup): boolean {
+  const occupant = lookup.byPath(add.relPath);
+  return (
+    occupant !== null &&
+    occupant.docId !== prior.docId &&
+    renameChangesKind(prior.relPath, add.relPath)
+  );
+}
+
 export async function detectRenames(config: DetectConfig): Promise<DetectedOp[]> {
   const adds: EnrichedAdd[] = [];
   const unlinks: EnrichedUnlink[] = [];
@@ -128,7 +138,9 @@ export async function detectRenames(config: DetectConfig): Promise<DetectedOp[]>
     if (pairedUnlink.has(unlink)) continue;
     const prior = unlink.prior;
     if (prior?.contentHash == null) continue;
-    const match = adds.find((add) => !pairedAdd.has(add) && add.hash === prior.contentHash);
+    const candidates = adds.filter((add) => !pairedAdd.has(add) && add.hash === prior.contentHash);
+    const match =
+      candidates.find((add) => !replacesOccupant(prior, add, config.lookup)) ?? candidates[0];
     if (match === undefined) continue;
     pairedAdd.add(match);
     pairedUnlink.add(unlink);

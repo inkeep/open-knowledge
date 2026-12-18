@@ -613,9 +613,6 @@ msgstr "Агент {displayName} установлен, но инструмент
 msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
 msgstr "Размер файла «{documentPath}» — {0}. Сейчас OpenKnowledge открывает файлы размером до {1}."
 
-msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "Документ {documentPath} стал файлом только для чтения, потому что его имя заняла страница {pageName}. В файле остались отправленные правки, а неотправленные сохранены на этом устройстве."
-
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# документ} few {# документа} many {# документов} other {# документа}}"
 
@@ -11589,9 +11586,6 @@ msgstr "Только чтение, пока владелец не оформит
 
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "Только чтение: файл {fileName} не удалось преобразовать в документ. Перезагрузите мозг; если файл останется доступным только для чтения, сообщите о проблеме."
-
-msgid "Read-only: {fileName} has a Markdown page with the same name. Rename or remove one of them to edit this file here."
-msgstr "Только чтение: у файла {fileName} есть страница Markdown с таким же именем. Переименуйте или удалите один из них, чтобы редактировать этот файл здесь."
 
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "Только чтение: размер файла {fileName} — {fileSize}, что превышает лимит редактирования {editLimit}. Скачайте файл, уменьшите его, удалите сохранённую копию и загрузите уменьшенный файл в кодировке UTF-8 с тем же именем, чтобы редактировать его здесь."

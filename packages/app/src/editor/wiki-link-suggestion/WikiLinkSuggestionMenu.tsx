@@ -39,7 +39,26 @@ function itemKey(item: WikiLinkSuggestionItem): string {
   return item.kind === 'anchor' ? `${item.documentPath}#${item.slug}` : item.documentPath;
 }
 
-function announcementText(item: WikiLinkSuggestionItem): string {
+type PageSuggestion = Extract<WikiLinkSuggestionItem, { kind: 'page' }>;
+
+function sharedPageTitles(items: readonly WikiLinkSuggestionItem[]): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const item of items) {
+    if (item.kind !== 'page') continue;
+    if (seen.has(item.title)) shared.add(item.title);
+    seen.add(item.title);
+  }
+  return shared;
+}
+
+function pageSecondaryLabel(item: PageSuggestion, sharedTitles: ReadonlySet<string>) {
+  if (sharedTitles.has(item.title)) return item.documentPath;
+  const label = pageLabelOf(item.documentPath);
+  return item.title === label ? null : label;
+}
+
+function announcementText(item: WikiLinkSuggestionItem, sharedTitles: ReadonlySet<string>): string {
   if (item.kind === 'anchor') {
     const { level, text } = item;
     return t`Heading H${level}: ${text}`;
@@ -49,7 +68,7 @@ function announcementText(item: WikiLinkSuggestionItem): string {
     return t`Asset: ${title}`;
   }
   if (item.kind === 'create' || item.kind === 'link') return item.actionLabel;
-  return item.title;
+  return sharedTitles.has(item.title) ? item.documentPath : item.title;
 }
 
 export function WikiLinkSuggestionMenu({
@@ -124,6 +143,7 @@ export function WikiLinkSuggestionMenu({
     );
   }
 
+  const sharedTitles = sharedPageTitles(items);
   const selectedItem =
     selectedIndex >= 0 && selectedIndex < items.length ? items[selectedIndex] : null;
 
@@ -139,7 +159,7 @@ export function WikiLinkSuggestionMenu({
       style={{ maxHeight: 'var(--suggestion-menu-max-height, 40vh)' }}
     >
       <span className="sr-only" aria-live="polite" aria-atomic="true">
-        {selectedItem ? announcementText(selectedItem) : ''}
+        {selectedItem ? announcementText(selectedItem, sharedTitles) : ''}
       </span>
       {error && <div className="rounded-md px-2 py-1.5 text-xs text-warning">{error}</div>}
       {mode === 'anchor' && (
@@ -150,6 +170,7 @@ export function WikiLinkSuggestionMenu({
       {items.map((item, idx) => {
         const isSelected = idx === selectedIndex;
         const key = itemKey(item);
+        const pageLabel = item.kind === 'page' ? pageSecondaryLabel(item, sharedTitles) : null;
 
         if (item.kind === 'anchor') {
           return (
@@ -202,9 +223,9 @@ export function WikiLinkSuggestionMenu({
               <span className="truncate font-medium">
                 {item.kind === 'create' || item.kind === 'link' ? item.actionLabel : item.title}
               </span>
-              {item.kind === 'page' && item.title !== pageLabelOf(item.documentPath) && (
+              {pageLabel !== null && (
                 <span className="line-clamp-2 break-all text-xs text-muted-foreground">
-                  {pageLabelOf(item.documentPath)}
+                  {pageLabel}
                 </span>
               )}
               {item.kind === 'asset' && (

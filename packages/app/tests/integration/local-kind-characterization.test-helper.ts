@@ -128,7 +128,9 @@ export type LocalBehaviorRequirement =
   | 'an extensionless text file is a document, and a page keeps a name it shares with a text file'
   | 'a page can link to a text document'
   | 'a text file in a skill folder is a document'
-  | 'a document is named by its full path';
+  | 'a document is named by its full path'
+  | 'a text file and a page that share a stem are separate documents'
+  | 'a bare link names the document whose full name it spells';
 
 export type FolderHostFilesViewDifference =
   'the folder host files view lists a code file as the page the project holds';

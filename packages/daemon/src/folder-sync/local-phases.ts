@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { textSiblingOfPage } from '@inkeep/openknowledge-core';
 import type {
   FolderSyncOperation,
   FolderSyncOperationKind,
@@ -10,7 +9,6 @@ import {
   type AssetId,
   type AssetUploadRow,
   type CloudEtag,
-  etagOf,
   parseAssetId,
   pathFold,
   type RelPath,
@@ -88,12 +86,6 @@ export interface LocalPhaseHost {
   dropBinding(docId: string): void;
   clearStuck(docId: string): void;
   relocateStuck(docId: string, relPath: string): void;
-  completePageCreate(
-    key: DocKey,
-    relPath: string,
-    committedSource: string,
-    localSource: string,
-  ): Promise<void>;
   documentKey(documentPath: string): string;
   settleCreatedPage(relPath: string, cloudIdentity: string): Promise<CreatedPageSettlement>;
   settleDiskLink(relPath: string, target: string | null): void;
@@ -149,9 +141,7 @@ export class CustodyLocalPhases implements ApprovedLocalState {
     for (const path of paths) this.#host.assertAdmitted(path);
     switch (operation.kind) {
       case 'document_create':
-        return receipt.item.kind === 'asset'
-          ? this.#pageOverTextSibling(settled)
-          : this.#documentWritten(operation.path, settled.source, null, settled.localSource);
+        return this.#documentWritten(operation.path, settled.source, null, settled.localSource);
       case 'document_update':
         return this.#documentWritten(
           operation.path,
@@ -222,94 +212,6 @@ export class CustodyLocalPhases implements ApprovedLocalState {
       case 'folder_delete':
         return 'not-required';
     }
-  }
-
-  async #pageOverTextSibling(settled: SettledOperation): Promise<LocalPhase> {
-    const { operation, receipt, source, localSource } = settled;
-    if (operation.kind !== 'document_create' || source === null || localSource === null)
-      return 'retained';
-    const textPath = textSiblingOfPage(operation.path);
-    const assetId = parseAssetId(receipt.item.itemId);
-    if (
-      textPath === undefined ||
-      assetId === null ||
-      receipt.result.state !== 'present' ||
-      receipt.result.path !== textPath
-    )
-      return this.#retained('asset');
-    const retired = receipt.produced.find(({ resource }) => resource.kind === 'document')?.resource;
-    if (retired?.kind !== 'document') return this.#retained('document');
-    const guardedSibling = operation.guards.find(
-      ({ resource }) => resource.kind === 'document',
-    )?.resource;
-    if (
-      guardedSibling?.kind !== 'document' ||
-      guardedSibling.itemId !== retired.itemId ||
-      !receipt.produced.some(
-        ({ resource }) => resource.kind === 'path' && resource.path === textPath,
-      ) ||
-      !receipt.produced.some(
-        ({ resource }) => resource.kind === 'path' && resource.path === operation.path,
-      )
-    )
-      return this.#retained('document');
-    const { custody, workspaceId, boundFolder } = this.#host;
-    const localSibling = custody.findMappingByPath(workspaceId, textPath);
-    const textKey: DocKey | null =
-      localSibling === null ? null : { workspaceId, docId: localSibling.docId };
-    const settledAsset = custody.assets.byAssetId(workspaceId, assetId);
-    const base = textKey === null ? null : custody.readBase(textKey);
-    const sha256 =
-      base === null
-        ? settledAsset?.sha256
-        : (createHash('sha256').update(base.baseBytes).digest('hex') as Sha256Hex);
-    const byteLength = base === null ? settledAsset?.byteLength : base.baseBytes.byteLength;
-    if (sha256 === undefined || byteLength === undefined) return this.#retained('asset');
-    const assetHints =
-      localSibling === null ||
-      typeof localSibling.inode !== 'string' ||
-      typeof localSibling.size !== 'number' ||
-      typeof localSibling.mtimeMs !== 'number'
-        ? null
-        : {
-            ino: localSibling.inode,
-            size: localSibling.size,
-            mtimeMs: localSibling.mtimeMs,
-          };
-    const pageKey: DocKey = {
-      workspaceId,
-      docId: this.#host.documentKey(operation.path),
-    };
-    custody.replaceTextDocumentWithAssetAndPage(
-      textKey,
-      textPath,
-      {
-        assetId,
-        relPath: textPath as RelPath,
-        sha256,
-        byteLength,
-        hints: assetHints,
-        etag: etagOf({ kind: 'sha256', value: sha256 }),
-      },
-      {
-        key: pageKey,
-        seq: this.#host.nextSeq(pageKey),
-        replicaUpdate: EMPTY_REPLICA_UPDATE,
-        baseBytes: encoder.encode(source),
-        mapping: {
-          relPath: operation.path,
-          contentHash: contentHash(source),
-          ...statHints(join(boundFolder, operation.path)),
-        },
-      },
-    );
-    this.#host.noteAssetCloudChange(assetId);
-    if (localSibling !== null) {
-      this.#host.dropBinding(localSibling.docId);
-      this.#host.clearStuck(localSibling.docId);
-    }
-    await this.#host.completePageCreate(pageKey, operation.path, source, localSource);
-    return 'done';
   }
 
   #documentWritten(

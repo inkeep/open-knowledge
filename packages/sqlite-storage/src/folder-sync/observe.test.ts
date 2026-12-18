@@ -192,7 +192,7 @@ test.each([
   ['.MD', 'scripts/Guide.MD'],
   ['.Mdx', 'scripts/Guide.Mdx'],
 ] as const)(
-  'a path names the page stored with its extension spelled %s, and so does the same stem under another spelling of a page extension',
+  'a path names the page stored with its extension spelled %s, and does not match another spelling or extension',
   async (extension, path) => {
     const db = await brainWith(
       [{ id: 'doc-guide', name: 'Guide', fold: 'Guide', extension, folder: 'folder-scripts' }],
@@ -204,7 +204,7 @@ test.each([
       contested: undefined,
     });
     expect(await observedAt(db, 'scripts/Guide.md')).toEqual({
-      occupant: { kind: 'document', itemId: 'doc-guide' },
+      occupant: null,
       contested: undefined,
     });
   },

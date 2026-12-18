@@ -1037,7 +1037,6 @@ test('every recursive page matches full path byte order at root, by ID and throu
     );
   });
   const options: FileItemOptions = {
-    pageExists: () => false,
     stats: {
       statStoredHeads: async (paths) =>
         new Map(paths.map((path) => [path, { size: 5, modifiedAt: 1 }])),
@@ -1103,7 +1102,7 @@ test('walks 2048 levels through filtered folders and omits disconnected branches
       );
     }
   });
-  const listing = createFileListing({ namespace: repository, pageExists: () => false });
+  const listing = createFileListing({ namespace: repository });
   const answer = await listing.list({ ...recursiveQuery, kinds: ['document'] });
   expect(answer).toMatchObject({
     kind: 'page',
@@ -1126,7 +1125,6 @@ test('resolves only page links and reuses one scan for concurrent selectors of t
   });
   const listing = createFileListing({
     namespace,
-    pageExists: () => false,
     revision: createListingRevisionReader(() => '1'),
   });
   const query = { ...recursiveQuery, limit: 1 };
@@ -1154,7 +1152,7 @@ test('a child of the literal root-key folder cannot be selected as a root folder
      VALUES ('shortcut', ?, '~root', 'shortcut', 'shortcut', 'imported/nested', 'folder')`,
     [brainId],
   );
-  const listing = createFileListing({ namespace: repository, pageExists: () => false });
+  const listing = createFileListing({ namespace: repository });
   const byPath = (path: string) => listing.list({ ...recursiveQuery, folder: { path } });
   expect(await byPath('imported/nested')).toMatchObject({
     page: { items: [{ path: 'imported/nested/file' }] },
@@ -1178,7 +1176,6 @@ test('a snapshot continuation serves each document and link as it stood when the
   });
   const listing = createFileListing({
     namespace,
-    pageExists: () => false,
     stats: {
       async statStoredHeads(names) {
         return new Map(
@@ -1215,7 +1212,6 @@ test('a held link keeps the resolution read with its target when the link moves 
   });
   const listing = createFileListing({
     namespace,
-    pageExists: () => false,
     stats: {
       async statStoredHeads(names) {
         moved = true;

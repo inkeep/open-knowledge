@@ -221,7 +221,6 @@ export function createFolderScope(
 
 export interface FolderRouterOptions {
   readonly claimedRoute?: (relPath: string) => FileRoute | undefined;
-  readonly pageExists?: (pagePath: string) => boolean;
   readonly mode?: SyncMode;
   readonly utf8Cache?: Utf8VerdictCache;
   readonly admitsRead?: (relPath: string) => boolean;
@@ -240,7 +239,6 @@ export function createFolderRouter(
       isSkillFolderFile: scope.isSkillFolderFile,
       deferOversizedSkillPages: true,
       ...(options.claimedRoute !== undefined && { claimedRoute: options.claimedRoute }),
-      ...(options.pageExists !== undefined && { pageExists: options.pageExists }),
     },
     fileAt: (relPath) => {
       const file = folderFileAt(folder, relPath, utf8Cache);

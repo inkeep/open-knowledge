@@ -341,20 +341,20 @@ describe('resolveFileTreeSelectionAction — editable text assets', () => {
   test.each([
     ['test.py', '.py'],
     ['README', ''],
-  ])(
-    'a %s file beside its own page stays on the asset viewer instead of opening the page',
-    (path, assetExt) => {
-      const entries: FileEntry[] = [
-        { kind: 'document', documentPath: `${path}.md`, docExt: '.md', size: 0, modified: '' },
-        { kind: 'asset', path, assetExt, mediaKind: 'text', size: 10, modified: '' },
-      ];
-      expect(resolveFileTreeSelectionAction(path, entries)).toMatchObject({ kind: 'asset', path });
-      expect(resolveFileTreeSelectionAction(`${path}.md`, entries)).toEqual({
-        kind: 'document',
-        path: `${path}.md`,
-      });
-    },
-  );
+  ])('a %s file beside its own page opens as a separate document', (path, assetExt) => {
+    const entries: FileEntry[] = [
+      { kind: 'document', documentPath: `${path}.md`, docExt: '.md', size: 0, modified: '' },
+      { kind: 'asset', path, assetExt, mediaKind: 'text', size: 10, modified: '' },
+    ];
+    expect(resolveFileTreeSelectionAction(path, entries)).toEqual({
+      kind: 'document',
+      path,
+    });
+    expect(resolveFileTreeSelectionAction(`${path}.md`, entries)).toEqual({
+      kind: 'document',
+      path: `${path}.md`,
+    });
+  });
 
   test('a pathologically large text asset stays on the read-only asset viewer', () => {
     expect(

@@ -190,45 +190,17 @@ describe('a recovery copy of the text document README', () => {
       pageExtensions: new Map([[page, page.slice(readme.length)]]),
       assetPaths: new Set([readme]),
       filePaths: new Set(),
-      storedFileReasons: new Map([[readme, 'page_collision' as const]]),
       folderPaths: new Set(['notes']),
       pagesBySlug: new Map(),
     });
 
-  test('kept when its tab closed after the page README.md took the name says README is read-only and where the text went', async () => {
-    listPageBesideStoredFile();
-    const copy = copyOf('merge-unavailable', 'text');
-
-    showRecoveredEdit(scope, copy);
-
-    const props = shownToast(copy.id);
-    expect(props.message).toBe(
-      `${readme} is now a read-only file because the page ${readme}.md took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device.`,
-    );
-    expect((await downloadThrough(props)).fileName).toBe('README-unsaved');
-  });
-
-  test.each([{ page: `${readme}.md` }, { page: `${readme}.mdx` }, { page: `${readme}.MD` }])(
-    'kept when its room ended after the page $page took the name names that page',
-    ({ page }) => {
-      listPageBesideStoredFile(page);
-      const copy = copyOf('document-deleted', 'text');
-
-      showRecoveredEdit(scope, copy);
-
-      expect(shownToast(copy.id).message).toBe(
-        `${readme} is now a read-only file because the page ${page} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device.`,
-      );
-    },
-  );
-
-  test('kept when its room ended and README became a stored file for another reason keeps the deleted-elsewhere message', () => {
+  test('kept when its room ended and README became a stored file keeps the deleted-elsewhere message', () => {
     setPageListCache({
       pages: createTargetNamespace('document', [`${readme}.md`]),
       pageExtensions: new Map([[`${readme}.md`, '.md']]),
       assetPaths: new Set([readme]),
       filePaths: new Set(),
-      storedFileReasons: new Map([[readme, 'not_text' as const]]),
+      storedFileReasons: new Map([[readme, 'not_utf8' as const]]),
       folderPaths: new Set(['notes']),
       pagesBySlug: new Map(),
     });

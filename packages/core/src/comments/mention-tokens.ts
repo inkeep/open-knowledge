@@ -383,13 +383,18 @@ export function commentFileToken(
   return token;
 }
 
+export type CommentFileMention = Pick<
+  Extract<CommentTokenPart, { readonly kind: 'file' }>,
+  'format' | 'target'
+>;
+
 export function rewriteCommentFileLinks(
   body: string,
-  renames: ReadonlyMap<string, string>,
+  retarget: (file: CommentFileMention) => string | undefined,
 ): string {
   let result = body;
   for (const file of commentMarkup(body).files.reverse()) {
-    const target = renames.get(file.target);
+    const target = retarget(file);
     if (target === undefined) continue;
     if (file.format === 'markdown') {
       const destination = file.destination;

@@ -163,7 +163,6 @@ import {
   type TabSessionRestoreOutcome,
   tabIdForNavigationTarget,
   tabItemKey,
-  textDocumentsTakenByPages,
   writeEditorTabSession,
 } from './editor-tabs';
 import { currentCloudUploadOwnedPaths } from './image-upload/cloud-upload-queue';
@@ -1444,7 +1443,7 @@ export function DocumentProvider({
       assetPaths: ReadonlySet<string>;
       filePaths?: ReadonlySet<string>;
     },
-  ): ReadonlySet<string> {
+  ): void {
     const kinds = openedDocumentKindsRef.current;
     const openedUnder = syncedPageExtensionsRef.current;
     const pagesCreatedHere = takePagesCreatedHere();
@@ -1465,16 +1464,10 @@ export function DocumentProvider({
       if (pagesCreatedHere.has(documentPath)) kinds.set(documentPath, 'page');
       else if (!kinds.has(documentPath)) recordFrom(openedUnder, documentPath);
     }
-    const taken = textDocumentsTakenByPages(
-      [...kinds].flatMap(([documentPath, kind]) => (kind === 'text' ? [documentPath] : [])),
-      listing,
-    );
     for (const documentPath of openPaths) {
-      if (taken.has(documentPath)) kinds.delete(documentPath);
-      else if (!kinds.has(documentPath)) recordFrom(listing.pageExtensions, documentPath);
+      if (!kinds.has(documentPath)) recordFrom(listing.pageExtensions, documentPath);
     }
     syncedPageExtensionsRef.current = listing.pageExtensions;
-    return taken;
   }
 
   function commitTabRemap(
@@ -2745,10 +2738,8 @@ export function DocumentProvider({
         openConfirmedSidebarSelection();
       }
       const allOpenTabs = flattenWorkspaceTabs(workspaceRef.current);
-      const storedFilePaths =
-        pageExtensions === undefined
-          ? undefined
-          : syncOpenedDocumentKinds(allOpenTabs, { pageExtensions, assetPaths, filePaths });
+      if (pageExtensions !== undefined)
+        syncOpenedDocumentKinds(allOpenTabs, { pageExtensions, assetPaths, filePaths });
       refreshPersistedTextTabIds(workspaceRef.current);
       const missingPaths = new Set(
         workspaceRef.current.panes.flatMap((pane) =>
@@ -2782,7 +2773,6 @@ export function DocumentProvider({
           ...currentAssetUploadPaths(),
           ...currentSettledAssetRows(),
         ]),
-        storedFilePaths,
       };
       const reconciledTabIds = new Map(
         allOpenTabs.map((tabId) => [tabId, reconcileTabWithKnownTargets(tabId, knownTargets)]),

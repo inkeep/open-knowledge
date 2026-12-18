@@ -42,12 +42,6 @@ const EXPECTED_LOCAL_KIND_CHANGES: readonly ExpectedLocalKindChange[] = [
     })),
   ),
   {
-    path: 'test.py',
-    field: 'opensAs',
-    because:
-      'an extensionless text file is a document, and a page keeps a name it shares with a text file',
-  },
-  {
     path: 'test.py.md',
     field: 'opensAs',
     because:
@@ -105,9 +99,21 @@ const EXPECTED_LOCAL_KIND_CHANGES: readonly ExpectedLocalKindChange[] = [
   {
     path: 'README.md',
     field: 'linksIn',
-    because: 'a document is named by its full path',
-    becomes: ['notes.md'],
+    because: 'a bare link names the document whose full name it spells',
+    becomes: [],
   },
+  ...['LICENSE', 'README'].flatMap((path) =>
+    FIELDS_OF_A_NEW_TEXT_DOCUMENT.map((field) => ({
+      path,
+      field,
+      because: 'a text file and a page that share a stem are separate documents' as const,
+    })),
+  ),
+  ...FIELDS_OF_A_NEW_TEXT_DOCUMENT.filter((field) => field !== 'opensAs').map((field) => ({
+    path: 'test.py',
+    field,
+    because: 'a text file and a page that share a stem are separate documents' as const,
+  })),
   {
     path: 'notes.md',
     field: 'linksIn',

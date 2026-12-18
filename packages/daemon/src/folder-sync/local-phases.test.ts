@@ -85,7 +85,6 @@ function host(refused: string): LocalPhaseHost {
     dropBinding: () => undefined,
     clearStuck: unexpected('clearStuck'),
     relocateStuck: () => undefined,
-    completePageCreate: unexpected('completePageCreate'),
     documentKey: unexpected('documentKey'),
     settleCreatedPage: unexpected('settleCreatedPage'),
     settleDiskLink: unexpected('settleDiskLink'),

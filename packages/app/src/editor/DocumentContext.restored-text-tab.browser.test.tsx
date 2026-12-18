@@ -47,7 +47,7 @@ vi.mock('@/lib/use-collab-url', () => ({
 setBrainRuntime(false);
 
 const { DocumentProvider, useDocumentContext } = await import('./DocumentContext');
-const { assetTabId, docTabId } = await import('./editor-tabs');
+const { docTabId } = await import('./editor-tabs');
 
 const README = 'guide/README';
 const README_PAGE = 'guide/README.md';
@@ -63,21 +63,27 @@ const SERVER = issued(parseCloudServer(location.origin));
 const BRAIN_ID = issued(parseCloudBrainId(RAW_BRAIN_ID));
 
 type Listing = {
-  readme: 'text document' | 'page';
+  readme: 'text document' | 'page' | 'both';
   storedReadme: boolean;
 };
+
+const README_EXTENSIONS = {
+  'text document': [[README, '']],
+  page: [[README_PAGE, '.md']],
+  both: [
+    [README, ''],
+    [README_PAGE, '.md'],
+  ],
+} as const satisfies Record<Listing['readme'], readonly (readonly [string, string])[]>;
 
 function Harness() {
   const ctx = useDocumentContext();
   const [listings, setListings] = useState(0);
   const list = ({ readme, storedReadme }: Listing) => {
-    const listedReadme = readme === 'page' ? README_PAGE : README;
+    const listedReadmes = README_EXTENSIONS[readme];
     ctx.syncOpenTabsWithKnownTargets({
-      pages: new Set([listedReadme, PLAN]),
-      pageExtensions: new Map([
-        [listedReadme, readme === 'page' ? '.md' : ''],
-        [PLAN, '.md'],
-      ]),
+      pages: new Set([...listedReadmes.map(([documentPath]) => documentPath), PLAN]),
+      pageExtensions: new Map([...listedReadmes, [PLAN, '.md']]),
       folderPaths: new Set(['guide']),
       assetPaths: new Set(storedReadme ? [README] : []),
       filePaths: new Set<string>(),
@@ -111,6 +117,9 @@ function Harness() {
       </Button>
       <Button onClick={() => list({ readme: 'page', storedReadme: true })}>
         List README.md as a page beside the stored file README
+      </Button>
+      <Button onClick={() => list({ readme: 'both', storedReadme: false })}>
+        List README.md as a page beside the text document README
       </Button>
     </>
   );
@@ -239,81 +248,21 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-describe('a tab restored after the page README.md took the name README while the app was closed', () => {
+describe('a restored text document README beside a page README.md', () => {
   test.each([
     { address: 'kept', when: 'reloaded with its address' },
     { address: 'cleared', when: 'reopened without an address' },
-  ] as const)('keeps the text document it was opened on when $when', async ({ address }) => {
+  ] as const)('stays on the text document README when $when', async ({ address }) => {
     await openReadmeListedAs('List README as a text document');
     await closeAppAfterSaving(docTabId(README));
 
     await reopenApp({ address });
     expect(shown('active-target')).toBe(`doc:${README}`);
+    await list('List README.md as a page beside the text document README');
+
+    expect(shown('active-target')).toBe(`doc:${README}`);
+    expect(shown('open-tabs')).toBe(docTabId(README));
     expect(shown('automatic-sidebar-activation')).toBe('true');
-    await list('List README.md as a page beside the stored file README');
-
-    expect(shown('active-target')).toBe(`asset:${README}`);
-    expect(shown('open-tabs')).toBe(assetTabId(README));
-    expect(shown('automatic-sidebar-activation')).toBe('true');
-  });
-
-  test('keeps the text document it was opened on when nothing was listed after it was opened', async () => {
-    await openApp();
-    await list('List README as a text document');
-    await click('Open README');
-    await waitFor(() => expect(shown('open-tabs')).toBe(docTabId(README)));
-    await closeAppAfterSaving(docTabId(README));
-
-    await reopenApp({ address: 'kept' });
-    await list('List README.md as a page beside the stored file README');
-
-    expect(shown('active-target')).toBe(`asset:${README}`);
-    expect(shown('open-tabs')).toBe(assetTabId(README));
-  });
-
-  test('keeps the text document it was opened on after a reopening that listed nothing before the app closed again', async () => {
-    await openReadmeListedAs('List README as a text document');
-    await closeAppAfterSaving(docTabId(README));
-
-    await reopenApp({ address: 'kept' });
-    await closeAppAfterSaving(docTabId(README));
-
-    await reopenApp({ address: 'kept' });
-    await list('List README.md as a page beside the stored file README');
-
-    expect(shown('active-target')).toBe(`asset:${README}`);
-    expect(shown('open-tabs')).toBe(assetTabId(README));
-  });
-
-  test('keeps the text document it was opened on when another tab is the active one', async () => {
-    await openApp();
-    await list('List README as a text document');
-    await click('Open README');
-    await click('Open the page plan.md');
-    await waitFor(() => expect(shown('open-tabs')).toBe(`${docTabId(README)}|${docTabId(PLAN)}`));
-    expect(shown('active-target')).toBe(`doc:${PLAN}`);
-    expect(shown('automatic-sidebar-activation')).toBe('false');
-    await list('List README as a text document');
-    await closeAppAfterSaving(docTabId(PLAN));
-
-    await reopenApp({ address: 'kept' });
-    await list('List README.md as a page beside the stored file README');
-
-    expect(shown('open-tabs')).toBe(`${assetTabId(README)}|${docTabId(PLAN)}`);
-    expect(shown('active-target')).toBe(`doc:${PLAN}`);
-  });
-
-  test('stays on the stored file README it had already moved to before the app was closed', async () => {
-    await openReadmeListedAs('List README as a text document');
-    await list('List README.md as a page beside the stored file README');
-    expect(shown('open-tabs')).toBe(assetTabId(README));
-    await closeAppAfterSaving(assetTabId(README));
-
-    await reopenApp({ address: 'kept' });
-    await list('List README.md as a page beside the stored file README');
-
-    expect(shown('active-target')).toBe(`asset:${README}`);
-    expect(shown('open-tabs')).toBe(assetTabId(README));
   });
 
   test('stays on the page README.md it was opened on when a stored file README appears beside it', async () => {
@@ -360,18 +309,4 @@ test('a session restored after collaboration becomes available activates its tab
   expect(shown('active-target')).toBe(`doc:${PLAN}`);
   expect(shown('open-tabs')).toBe(docTabId(PLAN));
   expect(shown('automatic-sidebar-activation')).toBe('true');
-});
-
-test('a text document tab from a tab session saved before tabs recorded what they were opened on stays on its file once it has been listed', async () => {
-  saveTabSessionFromBeforeTextMarks(docTabId(README));
-
-  await reopenApp({ address: 'cleared' });
-  await list('List README as a text document');
-  await closeAppAfterSaving(docTabId(README));
-
-  await reopenApp({ address: 'cleared' });
-  await list('List README.md as a page beside the stored file README');
-
-  expect(shown('active-target')).toBe(`asset:${README}`);
-  expect(shown('open-tabs')).toBe(assetTabId(README));
 });

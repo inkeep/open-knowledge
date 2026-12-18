@@ -1,4 +1,3 @@
-import { wikiLinkStem } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import {
   AUDIO_EXTENSIONS,
   DEFAULT_DEDUP_UI,
@@ -1026,7 +1025,11 @@ function insertUploadedLink(
     }
     tr.insert(
       mappedPos,
-      wikiLinkNode.create({ target: wikiLinkStem(link.pagePath), alias: null, anchor: null }),
+      wikiLinkNode.create({
+        target: link.pagePath,
+        alias: null,
+        anchor: null,
+      }),
     );
   } else {
     const linkMark = state.schema.marks.link;

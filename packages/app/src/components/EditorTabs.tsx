@@ -63,6 +63,7 @@ import { isBlobRunnerNewTabId, useDocumentContext } from '@/editor/DocumentConte
 import {
   brainSkillTabParts,
   filterClosableTabIds,
+  getDocumentTabExtensionDisambiguations,
   getDocumentTabFolderHints,
   parseEditorTabId,
   showsSkillChrome,
@@ -896,6 +897,10 @@ export function EditorTabs({
     onSplitComplete?.(nextPaneId, tabId);
   }
   const folderHints = getDocumentTabFolderHints(context.panes, studioPaths);
+  const disambiguatedExtensions = getDocumentTabExtensionDisambiguations(
+    context.panes,
+    studioPaths,
+  );
   const [showTabShortcutHints, setShowTabShortcutHints] = useState(false);
   const tabScrollRef = useRef<HTMLDivElement>(null);
   const tabShortcutHintTimerRef = useRef<number | null>(null);
@@ -1560,7 +1565,7 @@ export function EditorTabs({
                       activeLabelId={isActive ? `editor-active-tab-${resolvedPaneId}` : undefined}
                       accessibleLabel={accessibleLabel}
                       activateTab={activateTab}
-                      baseName={baseName}
+                      baseName={disambiguatedExtensions.has(documentPath) ? label : baseName}
                       documentPath={documentPath}
                       folderHint={folderHints.get(documentPath)}
                       isActive={isActive}

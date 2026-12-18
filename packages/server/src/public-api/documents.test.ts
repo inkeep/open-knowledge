@@ -2105,7 +2105,7 @@ describe('document edits through the public API', () => {
     async ({ scope, brokenLinks }) => {
       const live = new Document('alpha.md');
       applyAgentMarkdownWrite(live, '# Alpha\n\nFirst.\n', 'replace');
-      const admittedNames = vi.fn(async () => ['alpha.md', 'secret-sibling']);
+      const admittedNames = vi.fn(async () => ['alpha.md', 'secret-sibling.md']);
       const kernel = kernelOver(live, {
         docRegistry: {
           admittedNames,
@@ -2211,7 +2211,7 @@ describe('document edits through the public API', () => {
           };
         }),
       };
-      const admittedNames = vi.fn(async () => ['alpha.md', 'secret-sibling']);
+      const admittedNames = vi.fn(async () => ['alpha.md', 'secret-sibling.md']);
       const kernel = kernelOver(live, {
         docRegistry: {
           admittedNames,

@@ -1,7 +1,7 @@
 import { decodeWholeFileUtf8, isZipContainerAssetClass } from './asset-type.ts';
 import { DOCUMENT_OPEN_BYTE_LIMIT } from './constants/document-open.ts';
 import { foldNameAsResolved, isGitDirName } from './constants/openknowledge-dir.ts';
-import { isTextDocumentName, textFileYieldsToPageSibling } from './constants/upload.ts';
+import { isTextDocumentName } from './constants/upload.ts';
 import { type FileRoute, fileRouteOfName } from './file-route.ts';
 import type { StoredFileReason } from './schemas/api/document-read.ts';
 import {
@@ -35,7 +35,6 @@ export interface RouteScope {
   readonly refusal: (relPath: string, route: FileRoute) => ScopeRefusal | undefined;
   readonly isSkillFolderFile?: (relPath: string) => boolean;
   readonly claimedRoute?: (relPath: string) => FileRoute | undefined;
-  readonly pageExists?: (pagePath: string) => boolean;
   readonly maxFileBytes?: number;
   readonly deferOversizedSkillPages?: true;
 }
@@ -151,9 +150,6 @@ function markdownRoute(file: RoutedFile, scope: RouteScope): DocumentRouteDecisi
 function textRoute(file: RoutedFile, scope: RouteScope): DocumentRouteDecision {
   if (!isAdmissibleDocumentName(file.relPath))
     return { route: 'file', storedFileReason: 'retained_as_asset' };
-  const { pageExists } = scope;
-  if (pageExists !== undefined && textFileYieldsToPageSibling(file.relPath, pageExists))
-    return { route: 'file', storedFileReason: 'page_collision' };
   const claimed = scope.claimedRoute?.(file.relPath);
   if (claimed !== undefined) return claimedDecision(claimed);
   return pageBytesDecision(file);

@@ -11,15 +11,8 @@ import {
 import { operationProblem } from '../brain-operation-error.ts';
 import { caseClashProblem } from '../case-clash-refusal.ts';
 import { isSupportedDocFile } from '../doc-extensions.ts';
-import {
-  createPageOverTextSibling,
-  overTextSibling,
-  takenFromTextSibling,
-  textSiblingReleaseOf,
-} from '../page-create-over-text-sibling.ts';
 import { secretPathProblem } from '../secret-path-refusal.ts';
-import type { DocRegistry } from '../storage/providers.ts';
-import { type PageWrite, recordPageCreator, textSiblingTakeover } from './context.ts';
+import { type PageWrite, recordPageCreator } from './context.ts';
 import { nameCollision, parentFolderCollision, unavailable } from './problems.ts';
 
 export async function createBrainFolder(
@@ -63,15 +56,6 @@ export async function createBrainDocument(
   );
 }
 
-function sameStemCollision(
-  registry: Pick<DocRegistry, 'stemHolder' | 'pathForId'>,
-  requested: string,
-): string {
-  const holder = registry.stemHolder?.(requested);
-  const stored = (holder === undefined ? undefined : registry.pathForId(holder)) ?? requested;
-  return `A document stored as '${stored}' already exists under a different file extension.`;
-}
-
 async function createDocumentAt(
   write: PageWrite,
   input: PageInput,
@@ -80,25 +64,14 @@ async function createDocumentAt(
 ): Promise<{ documentPath: DocumentPath }> {
   const { application, attribution } = write;
   const { content } = input;
-  const { createDocument, createDocumentWithContent, releaseTextSibling } = application;
+  const { createDocument, createDocumentWithContent } = application;
   const createPage =
     content !== undefined
       ? createDocumentWithContent &&
         ((path: DocumentPath) => createDocumentWithContent(path, attribution, content, authority))
       : createDocument && ((path: DocumentPath) => createDocument(path, attribution, authority));
   if (!createPage) throw unavailable('Document creation');
-  const create =
-    releaseTextSibling === undefined
-      ? createPage
-      : createPageOverTextSibling(createPage, textSiblingReleaseOf(releaseTextSibling));
-  const takeover = textSiblingTakeover(write);
-  const result = await overTextSibling(
-    () => create(requested),
-    async () =>
-      takenFromTextSibling(
-        await takeover({ kind: 'create', path: requested, content: content ?? '' }),
-      ),
-  );
+  const result = await createPage(requested);
   if (result.ok) {
     const path = 'path' in result ? result.path : requested;
     recordPageCreator(application, path, content, input.suppliedWriterId);
@@ -112,15 +85,10 @@ async function createDocumentAt(
     case 'parent-collision':
       throw parentFolderCollision();
     case 'asset-collision':
+    case 'name-collision':
       throw nameCollision(input.path);
     case 'duplicate':
       throw operationProblem(409, 'document-already-exists', 'File already exists.');
-    case 'name-collision':
-      throw operationProblem(
-        409,
-        'document-already-exists',
-        sameStemCollision(application.docRegistry, requested),
-      );
     case 'invalid-name':
       throw refusedDestination(requested);
     case 'reserved-name':

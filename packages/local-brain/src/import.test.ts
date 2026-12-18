@@ -792,6 +792,7 @@ test('a directory re-spelled between staging passes is taken in under its new sp
   expect(
     (await db.query('SELECT doc_id, name FROM docs WHERE deleted_at IS NULL ORDER BY name')).rows,
   ).toEqual([
+    { doc_id: expect.any(String), name: 'A.mdx' },
     { doc_id: first?.doc_id, name: 'a.md' },
     { doc_id: expect.any(String), name: 'b.md' },
   ]);

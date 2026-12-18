@@ -42,12 +42,12 @@ test('the first-import scan leaves every file a document name could hold to the 
   expect([...found.keys()].sort()).toEqual(['images/corrupt.png', 'tools/payload.exe']);
 });
 
-test('the first-import scan keeps a text file that yields its name to a same-name page', async () => {
+test('the first-import scan keeps a text file on the document lane beside a same-stem page', async () => {
   await writeFile(join(folder, 'real.csv.md'), '# Notes on the data\n');
   await writeFile(join(folder, 'real.csv'), 'local,csv\n');
   await writeFile(join(folder, 'plain.csv'), 'plain,csv\n');
 
   const found = await scanStorableDiskAssets(folder, FILTER);
 
-  expect([...found.keys()].sort()).toEqual(['real.csv']);
+  expect([...found.keys()].sort()).toEqual([]);
 });

@@ -32,25 +32,6 @@ export function withoutDocSuffix(path: string): string {
   return path.slice(0, path.length - docFileSuffix(path).length);
 }
 
-export function commentLinkRenames(
-  moves: Iterable<readonly [from: string, to: string]>,
-): Map<string, string> {
-  const renames = new Map<string, string>();
-  for (const [from, to] of moves) {
-    renames.set(withoutDocSuffix(from), withoutDocSuffix(to));
-    renames.set(from, to);
-  }
-  return renames;
-}
-
-export function splitDocFileName(fileName: string): {
-  readonly leaf: string;
-  readonly suffix: DocFileSuffix;
-} {
-  const suffix = docFileSuffix(fileName);
-  return { leaf: fileName.slice(0, fileName.length - suffix.length), suffix };
-}
-
 export function docSuffixSql(alias: string): string {
   return `CASE WHEN lower(${alias}.name) GLOB '*.mdx' THEN '.mdx' WHEN lower(${alias}.name) GLOB '*.md' THEN '.md' ELSE '' END`;
 }

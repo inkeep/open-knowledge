@@ -1,4 +1,4 @@
-import { isReservedCatalogPath, textSiblingOfPage } from '@inkeep/openknowledge-core';
+import { isReservedCatalogPath } from '@inkeep/openknowledge-core';
 import { decomposedPathSegment } from '@inkeep/openknowledge-core/asset-naming';
 import {
   FolderSyncDocumentPathSchema,
@@ -17,7 +17,6 @@ import {
   PageInReservedPathError,
   PageNameNotComposedError,
   PagePathRefusedError,
-  TextSiblingSettlingError,
 } from '../failure-classes.ts';
 import type { DaemonLogger } from '../logger.ts';
 import { type FolderSyncRenameDependency, type FolderSyncSnapshotEntry, failureOf } from './api.ts';
@@ -52,16 +51,7 @@ export type ConditionalRenameOutcome =
 
 export type ConditionalCreateOutcome =
   | 'exists'
-  | {
-      readonly kind: 'created';
-      readonly itemId: string | null;
-      readonly convertedSibling?: {
-        readonly path: string;
-        readonly assetId: string;
-        readonly sha256: string;
-        readonly byteLength: number;
-      };
-    };
+  | { readonly kind: 'created'; readonly itemId: string | null };
 
 interface InitialPage {
   readonly relPath: string;
@@ -348,7 +338,6 @@ export class FolderSyncDocuments {
       if (
         isReservedCatalogPath(relPath) ||
         pagePathRefusal(relPath) !== null ||
-        textSiblingOfPage(relPath) !== undefined ||
         relPath.normalize('NFC') !== relPath
       ) {
         results.set(relPath, { kind: 'retry' });
@@ -443,45 +432,22 @@ export class FolderSyncDocuments {
     return results;
   }
 
-  create(
-    relPath: string,
-    seed: string,
-    siblingSettledAt: (digest: string) => boolean,
-    permit?: SafetyPermit,
-  ): Promise<ConditionalCreateOutcome> {
+  create(relPath: string, seed: string, permit?: SafetyPermit): Promise<ConditionalCreateOutcome> {
     const cloudPath = relPath.normalize('NFC');
     if (isReservedCatalogPath(cloudPath))
       return Promise.reject(new PageInReservedPathError(relPath));
     const refused = pagePathRefusal(relPath);
     if (refused !== null) return Promise.reject(refused);
     return this.#session.exclusive(async (identity) => {
-      const siblingPath = textSiblingOfPage(cloudPath);
       const { entries } = await this.#session.api
-        .snapshot(
-          identity,
-          pathSubjects(siblingPath === undefined ? [cloudPath] : [cloudPath, siblingPath]),
-        )
+        .snapshot(identity, pathSubjects([cloudPath]))
         .catch((error: unknown) => {
           throw beforeCreation(error);
         });
       const view = new SnapshotIndex(entries);
       const builder = new ManifestBuilder(view);
-      const sibling = siblingPath === undefined ? undefined : view.at(siblingPath);
-      if (
-        siblingPath !== undefined &&
-        sibling?.kind === 'document' &&
-        !siblingSettledAt(sibling.content.digest)
-      )
-        throw new TextSiblingSettlingError(relPath, siblingPath, sibling.content.digest);
       try {
-        if (siblingPath !== undefined && sibling?.kind === 'document')
-          builder.createPageOverTextSibling(
-            cloudPath,
-            documentContentOf(seed),
-            siblingPath,
-            sibling,
-          );
-        else builder.create('document_create', cloudPath, documentContentOf(seed));
+        builder.create('document_create', cloudPath, documentContentOf(seed));
       } catch (error) {
         if (!(error instanceof ManifestProblemError)) throw error;
         if (error.problem.code === 'occupied') return 'exists';
@@ -505,20 +471,7 @@ export class FolderSyncDocuments {
           throw error;
         });
       if (result.kind === 'applied') {
-        const receipt = result.receipts[0];
-        if (siblingPath === undefined || sibling?.kind !== 'document') return createdPage(receipt);
-        if (receipt?.item.kind !== 'asset')
-          throw new Error(`the cloud created '${relPath}' without its converted sibling asset`);
-        return {
-          kind: 'created',
-          itemId: null,
-          convertedSibling: {
-            path: siblingPath,
-            assetId: receipt.item.itemId,
-            sha256: sibling.content.digest.replace(/^sha256:/, ''),
-            byteLength: sibling.content.length,
-          },
-        };
+        return createdPage(result.receipts[0]);
       }
       const refusal = createRefusal(relPath, result.reason);
       if (refusal.kind === 'exists') return 'exists';

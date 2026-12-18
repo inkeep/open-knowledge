@@ -1,9 +1,5 @@
 import { extname } from 'node:path';
-import {
-  hasTextDocumentExtension,
-  type RenamePathSuccess,
-  textSiblingOfPage,
-} from '@inkeep/openknowledge-core';
+import { hasTextDocumentExtension, type RenamePathSuccess } from '@inkeep/openknowledge-core';
 import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { fileRouteOfName, isDocumentName } from '@inkeep/openknowledge-core/route-admit';
 import {
@@ -35,7 +31,6 @@ import { assetRewriteFailureProblem } from '../brain-responses.ts';
 import { directoryScopeOf, isTextOnlyDoc } from '../cc1-broadcast.ts';
 import { type AssetRenameHalfAppliedOutcome, incrementAssetRenameHalfApplied } from '../metrics.ts';
 import { classifyOperationError } from '../operation-tracing.ts';
-import { overTextSibling, takenFromTextSibling } from '../page-create-over-text-sibling.ts';
 import type { RenamedAssetMapping } from '../rename-mappings.ts';
 import { getLogger } from '../runtime-logger.ts';
 import { withLinkRenameWindow } from '../services/link-rename-window.ts';
@@ -47,12 +42,7 @@ import {
 import { foldCatalogName } from '../storage/asset-naming-policy.ts';
 import type { CommittedPageRewrite, DocumentMutationCondition } from '../storage/providers.ts';
 import { refuseSymlinkedPaths } from '../symlinked-path-refusal.ts';
-import {
-  assetKindNamesDocument,
-  isStoredFilePath,
-  type PageWrite,
-  textSiblingTakeover,
-} from './context.ts';
+import { assetKindNamesDocument, isStoredFilePath, type PageWrite } from './context.ts';
 import {
   assetRenameRefusal,
   docRenameRefusal,
@@ -163,8 +153,7 @@ export function checkDocumentMove(
   if (to !== input.toPath) checkDestination(to);
   if (foldCatalogName(from) === foldCatalogName(to)) return 'unchanged';
   checkRenamePaths(application, { scope: 'doc', from, to });
-  const sibling = application.placePageOverTextSibling && textSiblingOfPage(to);
-  const refusal = application.docRegistry.checkDocumentRename?.(from, to, sibling);
+  const refusal = application.docRegistry.checkDocumentRename?.(from, to);
   if (refusal === 'storage-full') return refusal;
   if (refusal) throw docRenameRefusal(refusal, { toPath: input.toPath, to, source: 'file' });
   return 'move';
@@ -220,32 +209,7 @@ export async function moveBrainPath(
   const to = renamedDocumentPath(from, input.toPath);
   if (to !== input.toPath) checkDestination(to);
   if (!renameDocuments) throw unavailable('Rename');
-  const rename = () => renameDocuments({ scope: 'doc', from, to, ...mutation });
-  const takeover = textSiblingTakeover(write);
-  const takeName = async () => {
-    const id = application.docRegistry.idForPath(from);
-    if (input.expectedId !== undefined && id !== input.expectedId) return undefined;
-    if (id === undefined || !isPagePath(to)) return undefined;
-    const taken = takenFromTextSibling(
-      await takeover({
-        kind: 'rename',
-        from,
-        path: to,
-        ...(input.expectedId === undefined ? {} : { expectedId: id }),
-        ...(input.documentCondition && { documentCondition: input.documentCondition }),
-      }),
-    );
-    return (
-      taken && {
-        ok: true as const,
-        renamed: [{ from, to }],
-        renamedAssets: [],
-        ...(taken.links === undefined ? {} : { links: taken.links }),
-      }
-    );
-  };
-  const result =
-    textSiblingOfPage(to) !== from ? await overTextSibling(rename, takeName) : await rename();
+  const result = await renameDocuments({ scope: 'doc', from, to, ...mutation });
   if (!result.ok) throw docRenameRefusal(result, { toPath: input.toPath, to, source });
   return renamePathSuccess(application, result);
 }

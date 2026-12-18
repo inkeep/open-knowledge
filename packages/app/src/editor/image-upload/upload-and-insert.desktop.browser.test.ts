@@ -248,7 +248,7 @@ describe('the Desktop paste and drop doors', () => {
 
     expect(publishedTitles('error')).toEqual([]);
     expect(skeletons()).toHaveLength(0);
-    expect(markdownOf(editor)).toBe('[[docs/notes]]body\n');
+    expect(markdownOf(editor)).toBe('[[docs/notes.md]]body\n');
     expect(host.leases).toEqual([]);
   });
 
@@ -292,7 +292,7 @@ describe('the Desktop paste and drop doors', () => {
     expect(host.writes).toHaveLength(1);
     expect(requested).toEqual(['docs/notes.md']);
     expect(publishedTitles('error')).toEqual([]);
-    expect(markdownOf(editor)).toBe('[[docs/notes]]body\n');
+    expect(markdownOf(editor)).toBe('[[docs/notes.md]]body\n');
   });
 
   test('a Desktop case-clash refusal names the synced file the drop clashes with and inserts no link', async () => {

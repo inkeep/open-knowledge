@@ -276,10 +276,10 @@ test('a page can replace a text document while its exact bytes become a stored f
     observeFolderSyncPath(transaction, brainId, 'README'),
   );
   expect(physical.occupant).toEqual({ kind: 'asset', itemId: importedAssetId });
-  const uppercasePage = await db.transaction((transaction) =>
-    observeFolderSyncPath(transaction, brainId, 'README.MD'),
+  const pageAtExactPath = await db.transaction((transaction) =>
+    observeFolderSyncPath(transaction, brainId, 'README.md'),
   );
-  expect(uppercasePage.occupant).toEqual({ kind: 'document', itemId: newId });
+  expect(pageAtExactPath.occupant).toEqual({ kind: 'document', itemId: newId });
   expect(await storedFileExecutable('README')).toBe(1);
 });
 

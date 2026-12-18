@@ -1,9 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  DOCUMENT_OPEN_BYTE_LIMIT,
-  epochMillisToIso,
-  textFileYieldsToPageSibling,
-} from '@inkeep/openknowledge-core';
+import { DOCUMENT_OPEN_BYTE_LIMIT, epochMillisToIso } from '@inkeep/openknowledge-core';
 import {
   SKILL_FILE_ASSET_EXT,
   storedAssetMediaKind,
@@ -73,7 +69,6 @@ export interface FileItemOptions
     DocumentItemReaderOptions,
     'stats' | 'pageIdentityFallback' | 'resolveLaggingPageIdentity'
   > {
-  readonly pageExists: (pagePath: string) => boolean;
   readonly failedConversionAssetIds?: () => ReadonlySet<string>;
   readonly downloadLinks?: (
     assetIds: readonly string[],
@@ -172,7 +167,6 @@ function assetReasonOf(
 ): StoredFileReason | null {
   if (row.path.toLowerCase().endsWith('.svg')) return 'svg';
   if (!isDocumentName(row.path)) return null;
-  if (textFileYieldsToPageSibling(row.path, options.pageExists)) return 'page_collision';
   if (row.size > DOCUMENT_OPEN_BYTE_LIMIT) return 'over_edit_limit';
   if (row.assetClass !== TEXT_ASSET_CLASS && row.assetClass !== SKILL_FILE_ASSET_EXT)
     return 'not_utf8';

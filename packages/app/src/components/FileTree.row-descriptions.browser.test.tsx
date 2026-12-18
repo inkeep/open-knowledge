@@ -345,7 +345,6 @@ test('the resting Files labels distinguish a README page from its namesake store
       assetExt: '',
       docExt: 'text',
       mediaKind: 'text',
-      assetReason: 'page_collision',
       referencedBy: [],
     },
   ]);
@@ -510,7 +509,6 @@ test.each([
       assetExt: '',
       docExt: 'text',
       mediaKind: 'text',
-      assetReason: 'page_collision',
       referencedBy: [],
     },
   ]);

@@ -29,7 +29,7 @@ import {
 import { atomicWriteFile } from '@inkeep/openknowledge-core/server';
 import { getLocalDir } from './config/paths.ts';
 import type { ContentFilter } from './content-filter.ts';
-import { isSupportedDocFile, wikiLinkStem } from './doc-extensions.ts';
+import { isSupportedDocFile } from './doc-extensions.ts';
 import { tracedAtomicFs, tracedMkdir, tracedRm } from './fs-traced.ts';
 import { instrumentIndexRebuild } from './index-telemetry.ts';
 import {
@@ -150,16 +150,8 @@ export class BacklinkIndex extends LinkGraphIndex {
   private async rebuildFromDiskUnspanned(branch: string): Promise<void> {
     const state = createEmptyState();
     const mtimes = new Map<string, number>();
-    const rawDocs: Array<{ documentPath: string; filePath: string }> = [];
-    await this.walkForPaths(this.contentDir, rawDocs);
-
-    const seen = new Set<string>();
-    const allDocs = rawDocs.filter(({ documentPath }) => {
-      const stem = wikiLinkStem(documentPath);
-      if (seen.has(stem)) return false;
-      seen.add(stem);
-      return true;
-    });
+    const allDocs: Array<{ documentPath: string; filePath: string }> = [];
+    await this.walkForPaths(this.contentDir, allDocs);
 
     const BATCH_SIZE = 50;
     for (let i = 0; i < allDocs.length; i += BATCH_SIZE) {
@@ -288,16 +280,8 @@ export class BacklinkIndex extends LinkGraphIndex {
       };
 
     const storedMtimes = this.mtimesByBranch.get(branch) ?? new Map<string, number>();
-    const rawDocs: Array<{ documentPath: string; filePath: string }> = [];
-    await this.walkForPaths(this.contentDir, rawDocs);
-
-    const seen = new Set<string>();
-    const docs = rawDocs.filter(({ documentPath }) => {
-      const stem = wikiLinkStem(documentPath);
-      if (seen.has(stem)) return false;
-      seen.add(stem);
-      return true;
-    });
+    const docs: Array<{ documentPath: string; filePath: string }> = [];
+    await this.walkForPaths(this.contentDir, docs);
 
     const currentDocSet = new Set(docs.map((d) => d.documentPath));
     const newMtimes = new Map<string, number>();

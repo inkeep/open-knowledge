@@ -611,9 +611,6 @@ msgstr "{displayName} 설치됨. OpenKnowledge 도구 연결 대기 중."
 msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
 msgstr "{documentPath}은 {0}입니다. OpenKnowledge는 현재 최대 {1} 크기의 파일을 엽니다."
 
-msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "{pageName} 페이지가 이름을 가져가서 {documentPath}은(는) 이제 읽기 전용 파일입니다. 파일에는 전송된 편집 내용이 유지되며, 전송되지 않은 편집 내용은 이 기기에 저장되었습니다."
-
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, other {문서 #개}}"
 
@@ -11587,9 +11584,6 @@ msgstr "소유자가 결제에서 구독할 때까지 읽기 전용입니다."
 
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "읽기 전용: {fileName}을(를) 문서로 변환할 수 없습니다. 브레인을 다시 불러온 후에도 읽기 전용이면 문제를 신고하세요."
-
-msgid "Read-only: {fileName} has a Markdown page with the same name. Rename or remove one of them to edit this file here."
-msgstr "읽기 전용: {fileName}과(와) 이름이 같은 Markdown 페이지가 있습니다. 여기에서 이 파일을 편집하려면 둘 중 하나의 이름을 바꾸거나 삭제하세요."
 
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "읽기 전용: {fileName}의 크기는 {fileSize}이며 편집 제한인 {editLimit}를 초과합니다. 파일을 다운로드해 크기를 줄이고 이 저장 파일을 삭제한 다음, 더 작은 UTF-8 파일을 같은 이름으로 업로드하면 여기에서 편집할 수 있습니다."

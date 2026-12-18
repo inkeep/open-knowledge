@@ -5,7 +5,6 @@ import {
   parseExternalSkillPath,
   parseManagedArtifactName,
 } from '@inkeep/openknowledge-core/constants/cc1';
-import { textSiblingOfPage } from '@inkeep/openknowledge-core/constants/upload';
 import type { OkDesktopWindowKind } from '@inkeep/openknowledge-core/desktop-bridge';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { ScopedStorageScope } from '@inkeep/openknowledge-core/names';
@@ -68,7 +67,6 @@ interface KnownTabTargets {
   keepHashPath?: string | null;
   keepFolderPaths?: ReadonlySet<string>;
   keepAssetPaths?: ReadonlySet<string>;
-  storedFilePaths?: ReadonlySet<string>;
 }
 
 const NO_PATHS: ReadonlySet<string> = new Set<string>();
@@ -365,10 +363,52 @@ export function tabParts(path: string, docExt: string): TabParts {
   };
 }
 
+export function getDocumentTabExtensionDisambiguations(
+  panes: readonly { openTabs: readonly string[] }[],
+  studioPaths: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const byFolderAndStem = new Map<string, string[]>();
+  const fileNameKeys = new Map<string, string>();
+  for (const pane of panes) {
+    for (const tabId of pane.openTabs) {
+      const tab = parseEditorTabId(tabId);
+      if (
+        tab.kind !== 'doc' ||
+        studioPaths.has(tab.documentPath) ||
+        isManagedArtifactRoom(tab.documentPath)
+      ) {
+        continue;
+      }
+      const { documentPath } = tab;
+      const parts = tabParts(documentPath, pageExtensionOf(documentPath));
+      const key = `${parts.prefix}\u0000${parts.baseName}`;
+      const group = byFolderAndStem.get(key) ?? [];
+      if (!group.includes(documentPath)) group.push(documentPath);
+      byFolderAndStem.set(key, group);
+      if (parts.baseName !== parts.label) {
+        fileNameKeys.set(documentPath, `${parts.prefix}\u0000${parts.label}`);
+      }
+    }
+  }
+  const disambiguated = new Set<string>();
+  for (const group of byFolderAndStem.values()) {
+    if (group.length < 2) continue;
+    for (const documentPath of group) disambiguated.add(documentPath);
+  }
+  for (const [documentPath, fileNameKey] of fileNameKeys) {
+    const sharingLabel = byFolderAndStem.get(fileNameKey);
+    if (sharingLabel === undefined) continue;
+    disambiguated.add(documentPath);
+    for (const other of sharingLabel) disambiguated.add(other);
+  }
+  return disambiguated;
+}
+
 export function getDocumentTabFolderHints(
   panes: readonly { openTabs: readonly string[] }[],
   studioPaths: ReadonlySet<string>,
 ): ReadonlyMap<string, string> {
+  const expanded = getDocumentTabExtensionDisambiguations(panes, studioPaths);
   const foldersByLabel = new Map<string, Map<string, string>>();
   for (const pane of panes) {
     for (const tabId of pane.openTabs) {
@@ -382,15 +422,18 @@ export function getDocumentTabFolderHints(
       }
       const { documentPath } = tab;
       const parts = tabParts(documentPath, pageExtensionOf(documentPath));
-      const folders = foldersByLabel.get(parts.baseName) ?? new Map<string, string>();
-      folders.set(documentPath, parts.prefix.slice(0, -1));
-      foldersByLabel.set(parts.baseName, folders);
+      const labels = expanded.has(documentPath) ? [parts.baseName, parts.label] : [parts.baseName];
+      for (const label of labels) {
+        const folders = foldersByLabel.get(label) ?? new Map<string, string>();
+        folders.set(documentPath, parts.prefix.slice(0, -1));
+        foldersByLabel.set(label, folders);
+      }
     }
   }
 
   const hints = new Map<string, string>();
   for (const folders of foldersByLabel.values()) {
-    if (folders.size < 2) continue;
+    if (new Set(folders.values()).size < 2) continue;
     const tabFolders = [...folders];
     for (const [documentPath, folder] of tabFolders) {
       let start = folder.lastIndexOf('/') + 1;
@@ -398,12 +441,15 @@ export function getDocumentTabFolderHints(
         const suffix = folder.slice(start);
         const shared = tabFolders.some(
           ([other, path]) =>
-            other !== documentPath && (path === suffix || path.endsWith(`/${suffix}`)),
+            other !== documentPath &&
+            path !== folder &&
+            (path === suffix || path.endsWith(`/${suffix}`)),
         );
         if (!shared) break;
         start = folder.lastIndexOf('/', start - 2) + 1;
       }
-      hints.set(documentPath, folder.slice(start));
+      const hint = folder.slice(start);
+      if (hint.length > (hints.get(documentPath)?.length ?? -1)) hints.set(documentPath, hint);
     }
   }
   return hints;
@@ -666,25 +712,6 @@ export function openedDocumentKind(documentPath: string, extension: string): Ope
   return documentEditorKind(documentPath, extension) === 'markdown' ? 'page' : 'text';
 }
 
-export function textDocumentsTakenByPages(
-  openedAsText: Iterable<string>,
-  listing: Pick<KnownTabTargets, 'assetPaths' | 'filePaths'> & {
-    pageExtensions: ReadonlyMap<string, string>;
-  },
-): ReadonlySet<string> {
-  const textSiblings = new Set<string>();
-  for (const path of listing.pageExtensions.keys()) {
-    const sibling = textSiblingOfPage(path);
-    if (sibling !== undefined) textSiblings.add(sibling);
-  }
-  const taken = new Set<string>();
-  for (const path of openedAsText) {
-    if (!textSiblings.has(path) || listing.pageExtensions.has(path)) continue;
-    if (isListedFilePath(path, listing)) taken.add(path);
-  }
-  return taken;
-}
-
 type AddressListing = Pick<KnownTabTargets, 'pages' | 'assetPaths' | 'filePaths'> & {
   readonly index: DocumentIndex;
 };
@@ -742,7 +769,6 @@ export function reconcileTabWithKnownTargets(
     keepHashPath = null,
     keepFolderPaths = NO_PATHS,
     keepAssetPaths = NO_PATHS,
-    storedFilePaths,
   } = targets;
   const tab = parseEditorTabId(tabId);
   if (tab.kind === 'folder') {
@@ -761,7 +787,6 @@ export function reconcileTabWithKnownTargets(
   if (tab.kind === 'doc' && parseBrainSkillBundleDoc(tab.documentPath)?.kind === 'skill') {
     return tabId;
   }
-  if (storedFilePaths?.has(tab.documentPath)) return assetTabId(tab.documentPath);
   return pages.has(tab.documentPath) ||
     isManagedArtifactRoom(tab.documentPath) ||
     hostOpensListedFileAsDocument(tab.documentPath, targets) ||

@@ -12,7 +12,7 @@ import {
   watch as watchFsPath,
 } from 'node:fs';
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
-import { basename, dirname, extname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import {
   DOCUMENT_OPEN_BYTE_LIMIT,
   isReservedConfigSegment,
@@ -28,11 +28,7 @@ import { type ContentFilter, WATCHER_STRUCTURAL_IGNORE_DIRS } from './content-fi
 import { isWithinContentDir } from './content-path.ts';
 import { copyDetachedFromSource } from './detached-string.ts';
 import { resolveDirectoryRoot, resolveNativePath } from './directory-root.ts';
-import {
-  isSupportedAssetFile,
-  isSupportedDocFile,
-  SUPPORTED_DOC_EXTENSIONS,
-} from './doc-extensions.ts';
+import { isSupportedAssetFile, isSupportedDocFile } from './doc-extensions.ts';
 import { canonicalContentPathIsRefused, resolvesIntoPrivateState } from './fs-safety.ts';
 import {
   classifyFsPath,
@@ -607,40 +603,6 @@ function removeFolderIndexEntries(
     }
   }
   return removed;
-}
-
-function docExtensionRank(path: string): number {
-  const extensions: readonly string[] = SUPPORTED_DOC_EXTENSIONS;
-  return extensions.indexOf(extname(path).toLowerCase());
-}
-
-function markdownSiblingPaths(path: string): string[] {
-  const rank = docExtensionRank(path);
-  if (rank < 0) return [];
-  const stem = path.slice(0, -extname(path).length);
-  return SUPPORTED_DOC_EXTENSIONS.filter((_, index) => index !== rank).map(
-    (extension) => `${stem}${extension}`,
-  );
-}
-
-export function shadowingMarkdownSibling(
-  path: string,
-  fileIndex: ReadonlyMap<string, FileIndexEntry>,
-): string | undefined {
-  const rank = docExtensionRank(path);
-  return markdownSiblingPaths(path).find(
-    (sibling) => docExtensionRank(sibling) < rank && fileIndex.get(sibling)?.kind === 'markdown',
-  );
-}
-
-function shadowedMarkdownSiblings(
-  path: string,
-  fileIndex: ReadonlyMap<string, FileIndexEntry>,
-): string[] {
-  const rank = docExtensionRank(path);
-  return markdownSiblingPaths(path).filter(
-    (sibling) => docExtensionRank(sibling) > rank && fileIndex.get(sibling)?.kind === 'markdown',
-  );
 }
 
 export const lastKnownHash = new Map<string, string>();
@@ -1335,7 +1297,6 @@ interface DiskObservation {
   signatures: Map<string, string>;
   sampledAtNs: bigint;
   reuse: FreshnessReuse | undefined;
-  shadowed: Array<{ path: string; winner: string }>;
   structuralIgnoreDirs: Set<string>;
   paths: Set<string>;
   complete: boolean;
@@ -2145,19 +2106,6 @@ function recordGeneralPublicEffect(
   });
 }
 
-function admitObservedMarkdown(observation: DiskObservation, path: string): boolean {
-  const winner = shadowingMarkdownSibling(path, observation.fileIndex);
-  if (winner !== undefined) {
-    observation.shadowed.push({ path, winner });
-    return false;
-  }
-  for (const sibling of shadowedMarkdownSiblings(path, observation.fileIndex)) {
-    observation.fileIndex.delete(sibling);
-    observation.shadowed.push({ path: sibling, winner: path });
-  }
-  return true;
-}
-
 async function scanDisk(
   dir: string,
   contentDir: string,
@@ -2310,7 +2258,6 @@ async function scanDisk(
                 signature,
               );
               if (reused === undefined) continue;
-              if (!admitObservedMarkdown(observation, canonicalPath)) continue;
               observation.fileIndex.set(canonicalPath, reused);
               continue;
             }
@@ -2320,7 +2267,6 @@ async function scanDisk(
               observation.hashes.set(canonical, hash);
               observeMarkdownSignature(observation, canonical, canonStat, signature);
               observation.paths.add(canonical);
-              if (!admitObservedMarkdown(observation, canonicalPath)) continue;
               observation.fileIndex.set(canonicalPath, {
                 size: Number(canonStat.size),
                 modified: statMtime(canonStat).toISOString(),
@@ -2384,7 +2330,6 @@ async function scanDisk(
           );
           if (reused === undefined) continue;
           const documentPath = pathToDocumentPath(fullPath, contentDir);
-          if (!admitObservedMarkdown(observation, documentPath)) continue;
           observation.fileIndex.set(documentPath, reused);
           continue;
         }
@@ -2395,7 +2340,6 @@ async function scanDisk(
           observation.paths.add(fullPath);
 
           const documentPath = pathToDocumentPath(fullPath, contentDir);
-          if (!admitObservedMarkdown(observation, documentPath)) continue;
           observation.fileIndex.set(documentPath, {
             size: Number(lst.size),
             modified: statMtime(lst).toISOString(),
@@ -2463,7 +2407,6 @@ async function observeDisk(
     signatures: new Map(),
     sampledAtNs: sampleWallClockNs(),
     reuse,
-    shadowed: [],
     structuralIgnoreDirs: new Set(),
     paths: new Set(),
     complete: true,
@@ -2554,12 +2497,6 @@ function publishDiskObservation(
   structuralIgnoreDirs?: Set<string>,
   publishGeneral = true,
 ): void {
-  for (const { path, winner } of observation.shadowed) {
-    log.warn(
-      { path, winner },
-      `"${winner}" and "${path}" are both on disk; "${winner}" wins (industry convention). Rename or delete one to disambiguate.`,
-    );
-  }
   for (const [path, hash] of observation.hashes) {
     recordObservedHash(path, hash, observation.signatures.get(path));
   }
@@ -2677,8 +2614,6 @@ export function updateFileIndex(event: DiskEvent, fileIndex: Map<string, FileInd
     case 'conflict': {
       const documentPath = event.documentPath;
       const existing = fileIndex.get(documentPath);
-      for (const sibling of shadowedMarkdownSiblings(documentPath, fileIndex))
-        fileIndex.delete(sibling);
       const canonicalPath = existing?.canonicalPath ?? event.path;
       fileIndex.set(documentPath, {
         size: Buffer.byteLength(event.content, 'utf-8'),
@@ -2708,8 +2643,6 @@ export function updateFileIndex(event: DiskEvent, fileIndex: Map<string, FileInd
     case 'rename': {
       const existing = fileIndex.get(event.oldDocumentPath);
       fileIndex.delete(event.oldDocumentPath);
-      for (const sibling of shadowedMarkdownSiblings(event.newDocumentPath, fileIndex))
-        fileIndex.delete(sibling);
       fileIndex.set(event.newDocumentPath, {
         size: Buffer.byteLength(event.content, 'utf-8'),
         modified: new Date().toISOString(),
@@ -3061,16 +2994,6 @@ async function handleRawEventsInternal(
         continue;
       }
       if (admitEvent && !admitEvent(event)) continue;
-      if (event.kind === 'create' || event.kind === 'update' || event.kind === 'conflict') {
-        const winner = shadowingMarkdownSibling(event.documentPath, fileIndex);
-        if (winner !== undefined) {
-          log.warn(
-            { path: event.documentPath, winner },
-            `"${winner}" and "${event.documentPath}" are both on disk; "${winner}" wins (industry convention). Rename or delete one to disambiguate.`,
-          );
-          continue;
-        }
-      }
       if (event.kind === 'rename') {
         admittedMarkdownPaths.add(event.oldPath);
         admittedMarkdownPaths.add(event.newPath);

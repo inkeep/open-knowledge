@@ -10533,7 +10533,6 @@
                   "over_edit_limit",
                   "not_utf8",
                   "svg",
-                  "page_collision",
                   "protected_location",
                   "conversion_failed",
                   "retained_as_asset"
@@ -10542,7 +10541,6 @@
                   "over_edit_limit",
                   "not_utf8",
                   "svg",
-                  "page_collision",
                   "protected_location",
                   "conversion_failed",
                   "retained_as_asset"
@@ -10552,7 +10550,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why this text file is read-only, or `null` if inapplicable: `over_edit_limit` (too large), `not_utf8`, `svg`, `page_collision` (name conflict), `protected_location` (reserved path), `conversion_failed` or `retained_as_asset`. Treat unknown reasons as read-only."
+            "description": "Why this text file is read-only, or `null` if inapplicable: `over_edit_limit` (too large), `not_utf8`, `svg`, `protected_location` (reserved path), `conversion_failed` or `retained_as_asset`. Treat unknown reasons as read-only."
           },
           "link": {
             "x-openknowledge-omitted-when": "not_supported",
@@ -10925,7 +10923,6 @@
                   "over_edit_limit",
                   "not_utf8",
                   "svg",
-                  "page_collision",
                   "protected_location",
                   "conversion_failed",
                   "retained_as_asset"
@@ -10934,7 +10931,6 @@
                   "over_edit_limit",
                   "not_utf8",
                   "svg",
-                  "page_collision",
                   "protected_location",
                   "conversion_failed",
                   "retained_as_asset"
@@ -10944,7 +10940,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why this text file is read-only, or `null` if inapplicable: `over_edit_limit` (too large), `not_utf8`, `svg`, `page_collision` (name conflict), `protected_location` (reserved path), `conversion_failed` or `retained_as_asset`. Treat unknown reasons as read-only."
+            "description": "Why this text file is read-only, or `null` if inapplicable: `over_edit_limit` (too large), `not_utf8`, `svg`, `protected_location` (reserved path), `conversion_failed` or `retained_as_asset`. Treat unknown reasons as read-only."
           }
         },
         "required": [
@@ -11203,7 +11199,6 @@
                   "over_edit_limit",
                   "not_utf8",
                   "svg",
-                  "page_collision",
                   "protected_location",
                   "conversion_failed",
                   "retained_as_asset"
@@ -11212,7 +11207,6 @@
                   "over_edit_limit",
                   "not_utf8",
                   "svg",
-                  "page_collision",
                   "protected_location",
                   "conversion_failed",
                   "retained_as_asset"
@@ -11222,7 +11216,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why this text file is read-only, or `null` if inapplicable: `over_edit_limit` (too large), `not_utf8`, `svg`, `page_collision` (name conflict), `protected_location` (reserved path), `conversion_failed` or `retained_as_asset`. Treat unknown reasons as read-only."
+            "description": "Why this text file is read-only, or `null` if inapplicable: `over_edit_limit` (too large), `not_utf8`, `svg`, `protected_location` (reserved path), `conversion_failed` or `retained_as_asset`. Treat unknown reasons as read-only."
           },
           "link": {
             "x-openknowledge-omitted-when": "not_supported",
@@ -14085,7 +14079,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why a `descriptors` upload was stored as a read-only asset at completion (`over_edit_limit`, `not_utf8`, `svg`, `page_collision`, `protected_location`, `conversion_failed`, `retained_as_asset`, or another value), or `null` if none was recorded or the file cannot become a document. May differ from `asset.assetReason`."
+            "description": "Why a `descriptors` upload was stored as a read-only asset at completion (`over_edit_limit`, `not_utf8`, `svg`, `protected_location`, `conversion_failed`, `retained_as_asset`, or another value), or `null` if none was recorded or the file cannot become a document. May differ from `asset.assetReason`."
           }
         },
         "required": ["kind", "asset", "digest", "storedEtag", "deduped", "storedAssetReason"],

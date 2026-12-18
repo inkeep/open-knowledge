@@ -43,7 +43,6 @@ import {
   type DocumentAdmission,
   namespaceAdmissionKey,
 } from './document-admission.ts';
-import type { PageOverTextSibling, PageOverTextSiblingResult } from './document-to-stored-file.ts';
 import type { RecentlyRemovedDocs } from './recently-removed-docs.ts';
 import { endedResident } from './resident-binding.ts';
 import type { ContentPathAdmission } from './server-content-policy.ts';
@@ -174,11 +173,6 @@ interface BrainApplicationBaseOptions {
   renamedOnDiskTo?: (path: DocumentPath) => DocumentPath | undefined;
   residentClosing?: ResidentClosing;
   uploadFile?: ImportedFileUpload;
-  placePageOverTextSibling?: (
-    page: PageOverTextSibling,
-    caller: StoredFileCaller,
-  ) => Promise<PageOverTextSiblingResult>;
-  releaseTextSibling?: (pagePath: string) => Promise<boolean>;
   writeStoredFile?: (
     write: StoredFileWrite,
     caller: StoredFileCaller,
@@ -405,12 +399,6 @@ export function createBrainApplication(options: BrainApplicationOptions) {
       : { segmentRefusalCause: options.segmentRefusalCause }),
     ...(options.renamedOnDiskTo === undefined ? {} : { renamedOnDiskTo: options.renamedOnDiskTo }),
     ...(options.uploadFile === undefined ? {} : { uploadFile: options.uploadFile }),
-    ...(options.placePageOverTextSibling === undefined
-      ? {}
-      : { placePageOverTextSibling: options.placePageOverTextSibling }),
-    ...(options.releaseTextSibling === undefined
-      ? {}
-      : { releaseTextSibling: options.releaseTextSibling }),
     ...(options.writeStoredFile === undefined ? {} : { writeStoredFile: options.writeStoredFile }),
     ...(options.findSymlink === undefined ? {} : { findSymlink: options.findSymlink }),
     ...(options.admitContentPath === undefined

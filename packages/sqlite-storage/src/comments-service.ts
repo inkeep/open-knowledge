@@ -2,6 +2,7 @@ import { resolveWikiLinkTargetIn } from '@inkeep/openknowledge-core';
 import { BRAIN_FULL_AGENT_MESSAGE } from '@inkeep/openknowledge-core/cloud-constants';
 import {
   COMMENT_BODY_MAX_LENGTH,
+  type CommentFileMention,
   type CommentMentionCandidatesOutcome,
   type CommentMessageDeletionOutcome,
   type CommentOperationResult,
@@ -202,8 +203,6 @@ function storedThreadCredit(tx: BrainTransaction, threadId: string): StoredCredi
   );
 }
 
-type MentionedFile = Pick<Extract<CommentTokenPart, { kind: 'file' }>, 'format' | 'target'>;
-
 const mentionedDocumentsByTransaction = new WeakMap<BrainTransaction, Map<string, string | null>>();
 
 function documentAtPath(tx: BrainTransaction, path: string, workspaceId: string): string | null {
@@ -231,7 +230,7 @@ function documentAtPath(tx: BrainTransaction, path: string, workspaceId: string)
 
 function lookupMentionedDocument(
   tx: BrainTransaction,
-  file: MentionedFile,
+  file: CommentFileMention,
   workspaceId: string,
 ): string | null {
   if (file.format === 'markdown') return documentAtPath(tx, file.target, workspaceId);
@@ -241,7 +240,7 @@ function lookupMentionedDocument(
 
 function resolveMentionedDocument(
   tx: BrainTransaction,
-  file: MentionedFile,
+  file: CommentFileMention,
   workspaceId: string,
 ): string | null {
   let resolved = mentionedDocumentsByTransaction.get(tx);

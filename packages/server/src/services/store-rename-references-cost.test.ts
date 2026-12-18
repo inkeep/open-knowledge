@@ -39,14 +39,14 @@ function pageLinking(relativeHref: string): string {
 function folderMove(renamedDocs: number, renamedAssets: number) {
   const renames = new Map<string, string>();
   for (let index = 1; index <= renamedDocs; index++) {
-    const name = `docs/area-${index % 50}/page-${index}`;
+    const name = `docs/area-${index % 50}/page-${index}.md`;
     renames.set(name, name.replace(/^docs\//, 'archive/'));
   }
   const assets = Array.from({ length: renamedAssets }, (_, index) => ({
     fromPath: `docs/img/pic-${index + 1}.png`,
     toPath: `archive/img/pic-${index + 1}.png`,
   }));
-  const names = new Set([...renames.keys(), 'notes/a', 'notes/b']);
+  const names = new Set([...renames.keys(), 'notes/a.md', 'notes/b.md']);
   return referenceRewriter(
     createWikiRenameContext(names, renames),
     assets,
@@ -61,8 +61,8 @@ function perPageWork(
   page: { readonly from: string; readonly to: string; readonly content: string },
 ) {
   const rewrite = folderMove(renamedDocs, renamedAssets);
-  rewrite(page.content, 'notes/b', 'notes/b');
-  rewrite(page.content, 'docs/area-8/page-8', 'archive/area-8/page-8');
+  rewrite(page.content, 'notes/b.md', 'notes/b.md');
+  rewrite(page.content, 'docs/area-8/page-8.md', 'archive/area-8/page-8.md');
   vi.mocked(renameLinks.stripFrontmatter).mockClear();
   vi.mocked(renameLinks.resolveInternalHrefPath).mockClear();
   vi.mocked(assetNaming.foldCatalogName).mockClear();
@@ -78,13 +78,17 @@ function perPageWork(
 test.each([
   {
     kind: 'a page outside the moved folder',
-    page: { from: 'notes/a', to: 'notes/a', content: pageLinking('../docs/area-2/page-2.md#part') },
+    page: {
+      from: 'notes/a.md',
+      to: 'notes/a.md',
+      content: pageLinking('../docs/area-2/page-2.md#part'),
+    },
   },
   {
     kind: 'a page moved with the folder',
     page: {
-      from: 'docs/area-9/page-9',
-      to: 'archive/area-9/page-9',
+      from: 'docs/area-9/page-9.md',
+      to: 'archive/area-9/page-9.md',
       content: pageLinking('../area-2/page-2.md#part'),
     },
   },

@@ -12,8 +12,8 @@ const documents = {
   'x.md.md': '# Dotted\n\nDOTTED\n',
   'lone.md.md': '# Lone\n\nLONE\n',
   'deep.md.md.MDX': '# Deep\n\nDEEP\n',
-  'pair.md': '# Shadowed\n\nSHADOWED\n',
-  'pair.mdx': '# Winner\n\nWINNER\n',
+  'pair.md': '# Markdown pair\n\nPAIR MD\n',
+  'pair.mdx': '# MDX pair\n\nPAIR MDX\n',
 };
 let contentDir: string;
 let rig: FolderHostRig;
@@ -36,6 +36,7 @@ const pathCases = [
   ['x.md.md', documents['x.md.md']],
   ['lone.md.md', documents['lone.md.md']],
   ['deep.md.md.MDX', documents['deep.md.md.MDX']],
+  ['pair.md', documents['pair.md']],
   ['pair.mdx', documents['pair.mdx']],
 ] as const;
 
@@ -54,7 +55,7 @@ describe('dotted document identities over real serving boundaries', () => {
     },
   );
 
-  test.each(['x', 'lone.md', 'deep.md.md', 'pair.md'])(
+  test.each(['x', 'lone.md', 'deep.md.md', 'pair'])(
     'HTTP read of %s, which names no file of its own, is not found',
     async (path) => {
       const response = await fetch(
@@ -80,7 +81,7 @@ describe('dotted document identities over real serving boundaries', () => {
     },
   );
 
-  test.each(['x', 'lone.md', 'deep.md.md', 'pair', 'pair.md'])(
+  test.each(['x', 'lone.md', 'deep.md.md', 'pair'])(
     'direct connection for %s, which names no file of its own, is refused',
     async (path) => {
       await expect(

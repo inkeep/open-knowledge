@@ -10,6 +10,7 @@ import type {
   SkippedLinkPage,
   SkippedLinkPageReason,
 } from '@inkeep/openknowledge-core/schemas/api';
+import { resolveWikiLinkTargetPath } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 import * as Y from 'yjs';
 import {
   type BrainActionAuthority,
@@ -278,7 +279,14 @@ export function referenceRewriter(
     moves.set(linkText, to);
     for (const suffix of SUPPORTED_DOC_EXTENSIONS) {
       const pageForm = `${linkText}${suffix}`;
-      if (pageForm !== from && !storedFiles.has(foldCatalogName(pageForm))) moves.set(pageForm, to);
+      const owner = resolveWikiLinkTargetPath(pageForm, wikiContext.before);
+      if (
+        pageForm !== from &&
+        !storedFiles.has(foldCatalogName(pageForm)) &&
+        (owner === undefined || owner === from)
+      ) {
+        moves.set(pageForm, to);
+      }
     }
   }
   const context = createAssetMoveRewriteContext(moves, [
@@ -440,9 +448,10 @@ function renameCandidateKeys(
 ): string[] {
   const renameMap = linkTextRenames(pageRenames);
   const keys = new Set<string>();
-  for (const [from, to] of renameMap) {
+  for (const [from, to] of pageRenames) {
     if (from === to) continue;
-    for (const name of [from, to]) for (const key of pageKeys(name)) keys.add(key);
+    for (const name of [wikiLinkStem(from), wikiLinkStem(to)])
+      for (const key of pageKeys(name)) keys.add(key);
   }
   for (const { fromPath, toPath } of renamedAssets)
     for (const path of [fromPath, toPath]) for (const key of pageKeys(path)) keys.add(key);

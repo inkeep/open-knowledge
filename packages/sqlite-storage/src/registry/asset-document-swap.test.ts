@@ -468,7 +468,7 @@ describe('a swap that cannot run leaves the stored file in place', () => {
     expect(registry.getGeneration()).toBe(generation);
   }
 
-  test('a page holding the name of a text file keeps the text file stored, in both spellings of the page', async () => {
+  test('a stored text file can swap to a document even when a same-stem Markdown page exists', async () => {
     for (const [page, file] of [
       [storedDocumentPath('README.md'), 'README'],
       [storedDocumentPath('test.py.md'), 'test.py'],
@@ -480,19 +480,16 @@ describe('a swap that cannot run leaves the stored file in place', () => {
       );
       expect(created.ok, page).toBe(true);
       const stored = await storeFile(file, 'text file bytes\n');
-      const generation = registry.getGeneration();
 
-      expect(
-        await registry.swapAssetForDocument({
-          path: file,
-          expectedEtag: stored.etag,
-          text: 'text file bytes\n',
-          attribution: swapping,
-        }),
-        file,
-      ).toEqual({ ok: false, reason: 'page-sibling' });
-      await expectUnchanged(file, stored.assetId, generation);
+      const swapped = await registry.swapAssetForDocument({
+        path: file,
+        expectedEtag: stored.etag,
+        text: 'text file bytes\n',
+        attribution: swapping,
+      });
+      expect(swapped, file).toMatchObject({ ok: true, path: file, state: 'created' });
       expect(await headText(page)).toBe('# Page\n');
+      expect(await headText(storedDocumentPath(file))).toBe('text file bytes\n');
     }
   });
 
@@ -522,14 +519,14 @@ describe('a swap that cannot run leaves the stored file in place', () => {
     await expectUnchanged('config.json', before.assetId, generation);
   });
 
-  test('a document already holding the name keeps the stored file stored', async () => {
-    const created = await registry.createSeeded(
-      storedDocumentPath('notes'),
-      seeding,
-      sourceUpdate(undefined, 'plain\n'),
-    );
-    expect(created.ok).toBe(true);
+  test('a document already holding the exact folded name keeps the stored file stored', async () => {
     const stored = await storeFile('notes.md', '# Notes\n');
+    await db.query(
+      `INSERT INTO docs (doc_id, brain_id, parent_folder_id, name, name_fold, current_epoch)
+       VALUES ('doc_existing_notes', ?, NULL, 'notes.md', 'notes.md', 'epoch-1')`,
+      [brainId],
+    );
+    registry = await createSqliteDocRegistry({ db, brainId });
     const generation = registry.getGeneration();
 
     expect(

@@ -742,9 +742,9 @@ async function writeThroughApp(active: LocalBrainRuntime, name: DocumentPath, co
   }
 }
 
-test('a same-stem markdown and mdx pair never holds back the projection of other documents', async () => {
+test('a same-stem markdown and mdx pair both live as separate documents without holding back projection', async () => {
   await writeFile(join(folder, 'note.md'), 'markdown sibling');
-  await writeFile(join(folder, 'note.mdx'), 'mdx owner');
+  await writeFile(join(folder, 'note.mdx'), 'mdx sibling');
   await writeFile(join(folder, 'third.md'), 'third before');
   const errors: unknown[] = [];
   runtime = await openLocalBrainRuntime({
@@ -756,10 +756,15 @@ test('a same-stem markdown and mdx pair never holds back the projection of other
     onError: (error) => errors.push(error),
   });
   const pass = await runtime.files.reconcile();
-  expect(pass).toMatchObject({ namespaceChanges: [], conflicts: [], shadowed: ['note.md'] });
+  expect(pass).toMatchObject({ namespaceChanges: [], conflicts: [] });
   expect(pass.projection).not.toBeNull();
-  const owner = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.mdx'));
-  expect(owner && runtime.storage.docRegistry.pathForId(owner)).toBe('note.mdx');
+  const mdId = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
+  const mdxId = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.mdx'));
+  expect(mdId).toBeDefined();
+  expect(mdxId).toBeDefined();
+  expect(mdId).not.toBe(mdxId);
+  expect(await readThroughApp(runtime, storedDocumentPath('note.md'))).toBe('markdown sibling');
+  expect(await readThroughApp(runtime, storedDocumentPath('note.mdx'))).toBe('mdx sibling');
   await writeThroughApp(runtime, storedDocumentPath('third.md'), 'third from the app');
   await expect
     .poll(() => readFile(join(folder, 'third.md'), 'utf8'), { timeout: 2_500, interval: 50 })
@@ -767,66 +772,13 @@ test('a same-stem markdown and mdx pair never holds back the projection of other
   expect(await runtime.files.reconcile()).toMatchObject({
     namespaceChanges: [],
     conflicts: [],
-    shadowed: ['note.md'],
   });
   expect(await readFile(join(folder, 'note.md'), 'utf8')).toBe('markdown sibling');
-  expect(await readFile(join(folder, 'note.mdx'), 'utf8')).toBe('mdx owner');
-  expect(
-    (
-      await runtime.project.db.query(
-        "SELECT rel_path, doc_id FROM recovery_version WHERE reason = 'shadowed-sibling'",
-      )
-    ).rows,
-  ).toEqual([{ rel_path: 'note.md', doc_id: 'unmapped:note' }]);
+  expect(await readFile(join(folder, 'note.mdx'), 'utf8')).toBe('mdx sibling');
   expect(errors).toEqual([]);
 });
 
-test('a shadowed sibling is reported once while it stays shadowed, and again after it reappears', async () => {
-  const errors: unknown[] = [];
-  await writeFile(join(folder, 'note.md'), 'markdown sibling');
-  await writeFile(join(folder, 'note.mdx'), 'mdx owner');
-  const warn = vi.spyOn(getLogger('local-file-sync'), 'warn');
-  onTestFinished(() => warn.mockRestore());
-  const reports = () =>
-    warn.mock.calls.filter(
-      ([fields]) =>
-        typeof fields === 'object' &&
-        fields !== null &&
-        'outcome' in fields &&
-        fields.outcome === 'shadowed-sibling',
-    );
-  runtime = await openLocalBrainRuntime({
-    folder,
-    projectDir: folder,
-    stateRoot,
-    resident: async () => undefined,
-    invalidateResident: async () => undefined,
-    onError: (error) => errors.push(error),
-  });
-  expect(await runtime.files.reconcile()).toMatchObject({ shadowed: ['note.md'] });
-  expect(await runtime.files.reconcile()).toMatchObject({ shadowed: ['note.md'] });
-  expect(reports()).toEqual([
-    [
-      {
-        effective: 'note.mdx',
-        shadowed: 'note.md',
-        outcome: 'shadowed-sibling',
-      },
-      '"note.mdx" and "note.md" are both on disk; "note.mdx" wins. Rename or delete one to disambiguate.',
-    ],
-  ]);
-  const markdown = await readFile(join(folder, 'note.md'));
-  await rename(join(folder, 'note.md'), join(stateRoot, 'note.md'));
-  expect(await runtime.files.reconcile()).toMatchObject({ shadowed: [] });
-  await rename(join(stateRoot, 'note.md'), join(folder, 'note.md'));
-  expect(await runtime.files.reconcile()).toMatchObject({ shadowed: ['note.md'] });
-  expect(reports()).toHaveLength(2);
-  expect(await readFile(join(folder, 'note.md'))).toEqual(markdown);
-  expect(await readFile(join(folder, 'note.mdx'), 'utf8')).toBe('mdx owner');
-  expect(errors).toEqual([]);
-});
-
-test('an mdx file appearing beside an adopted markdown document is shadowed, not adopted', async () => {
+test('an mdx file appearing beside an adopted markdown document is adopted as a second document', async () => {
   await writeFile(join(folder, 'note.md'), 'adopted markdown');
   await writeFile(join(folder, 'third.md'), 'third before');
   const errors: unknown[] = [];
@@ -838,25 +790,24 @@ test('an mdx file appearing beside an adopted markdown document is shadowed, not
     invalidateResident: async () => undefined,
     onError: (error) => errors.push(error),
   });
-  const owner = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
+  const mdId = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'));
   await writeFile(join(folder, 'note.mdx'), 'late mdx');
   const pass = await runtime.files.reconcile();
-  expect(pass).toMatchObject({ namespaceChanges: [], conflicts: [], shadowed: ['note.mdx'] });
+  expect(pass).toMatchObject({ namespaceChanges: [], conflicts: [] });
   expect(pass.projection).not.toBeNull();
-  expect(runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBe(owner);
+  const mdxId = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.mdx'));
+  expect(runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBe(mdId);
+  expect(mdxId).toBeDefined();
+  expect(mdxId).not.toBe(mdId);
+  expect(await readThroughApp(runtime, storedDocumentPath('note.mdx'))).toBe('late mdx');
   await writeThroughApp(runtime, storedDocumentPath('third.md'), 'third from the app');
   await expect
     .poll(() => readFile(join(folder, 'third.md'), 'utf8'), { timeout: 2_500, interval: 50 })
     .toBe('third from the app');
   await rm(join(folder, 'note.md'));
   await runtime.files.reconcile();
-  expect(await runtime.files.reconcile()).toMatchObject({
-    namespaceChanges: [],
-    conflicts: [],
-    shadowed: [],
-  });
-  const adopted = runtime.storage.docRegistry.idForPath(storedDocumentPath('note.mdx'));
-  expect(adopted && runtime.storage.docRegistry.pathForId(adopted)).toBe('note.mdx');
+  expect(runtime.storage.docRegistry.idForPath(storedDocumentPath('note.md'))).toBeUndefined();
+  expect(runtime.storage.docRegistry.idForPath(storedDocumentPath('note.mdx'))).toBe(mdxId);
   expect(errors).toEqual([]);
 });
 
@@ -909,14 +860,6 @@ async function liveMappings(active: LocalBrainRuntime): Promise<string[]> {
   ).rows.map((row) => row.rel_path);
 }
 
-async function recoveredSiblings(active: LocalBrainRuntime): Promise<unknown[]> {
-  return (
-    await active.project.db.query(
-      "SELECT rel_path FROM recovery_version WHERE reason = 'shadowed-sibling'",
-    )
-  ).rows;
-}
-
 describe.each([
   { text: storedDocumentPath('README'), page: storedDocumentPath('README.md') },
   { text: storedDocumentPath('test.py'), page: storedDocumentPath('test.py.md') },
@@ -946,7 +889,7 @@ describe.each([
     await writeFile(join(folder, 'notes.md'), '# Notes\n');
   });
 
-  test('a page appearing on disk takes the name and the text file stays a file with its bytes', async () => {
+  test('a page appearing on disk beside a text document adopts both as separate documents', async () => {
     await writeFile(join(folder, text), textBytes);
     const errors: unknown[] = [];
     const invalidations: unknown[][] = [];
@@ -954,34 +897,26 @@ describe.each([
     const registry = runtime.storage.docRegistry;
     const textDoc = registry.idForPath(text);
     expect(textDoc && registry.pathForId(textDoc)).toBe(text);
-    const released = registry.lookupForLoad(text);
-    expect(released).toEqual({ id: textDoc, epoch: expect.any(String) });
     invalidations.length = 0;
 
     await writeFile(join(folder, page), pageSource);
     expect(await runtime.files.reconcile()).toMatchObject({ namespaceChanges: [], conflicts: [] });
-    expect(invalidations).toEqual([
-      [text, { status: 'deleted-upstream' }, { docId: released?.id, epoch: released?.epoch }],
-    ]);
+    expect(invalidations).toEqual([]);
 
-    const owner = registry.idForPath(page);
-    expect(owner).not.toBe(textDoc);
-    expect(owner && registry.pathForId(owner)).toBe(page);
-    expect(registry.idForPath(text)).toBeUndefined();
+    const pageDoc = registry.idForPath(page);
+    expect(pageDoc).toBeDefined();
+    expect(pageDoc).not.toBe(textDoc);
+    expect(pageDoc && registry.pathForId(pageDoc)).toBe(page);
+    expect(registry.idForPath(text)).toBe(textDoc);
     expect(await readThroughApp(runtime, page)).toBe(pageSource);
-    expect(await liveMappings(runtime)).toEqual(['notes.md', page].sort());
-    expect(await runtime.files.reconcile()).toMatchObject({
-      namespaceChanges: [],
-      conflicts: [],
-      shadowed: [],
-    });
+    expect(await readThroughApp(runtime, text)).toBe(textBytes);
+    expect(await liveMappings(runtime)).toEqual(['notes.md', page, text].sort());
     expect(await readFile(join(folder, text), 'utf8')).toBe(textBytes);
     expect(await readFile(join(folder, page), 'utf8')).toBe(pageSource);
-    expect(await recoveredSiblings(runtime)).toEqual([]);
     expect(errors).toEqual([]);
   });
 
-  test('a text file appearing on disk beside the page stays a file and the page keeps the name', async () => {
+  test('a text file appearing on disk beside the page is adopted as a second document', async () => {
     await writeFile(join(folder, page), pageSource);
     const errors: unknown[] = [];
     runtime = await open(errors);
@@ -990,41 +925,28 @@ describe.each([
     expect(pageDoc && registry.pathForId(pageDoc)).toBe(page);
 
     await writeFile(join(folder, text), textBytes);
-    expect(await runtime.files.reconcile()).toMatchObject({
-      namespaceChanges: [],
-      conflicts: [],
-      shadowed: [],
-    });
-    expect(await runtime.files.reconcile()).toMatchObject({
-      namespaceChanges: [],
-      conflicts: [],
-      shadowed: [],
-    });
+    expect(await runtime.files.reconcile()).toMatchObject({ namespaceChanges: [], conflicts: [] });
 
+    const textDoc = registry.idForPath(text);
     expect(registry.idForPath(page)).toBe(pageDoc);
-    expect(registry.idForPath(text)).toBeUndefined();
+    expect(textDoc).toBeDefined();
+    expect(textDoc).not.toBe(pageDoc);
     expect(await readThroughApp(runtime, page)).toBe(pageSource);
-    expect(await liveMappings(runtime)).toEqual(['notes.md', page].sort());
+    expect(await readThroughApp(runtime, text)).toBe(textBytes);
+    expect(await liveMappings(runtime)).toEqual(['notes.md', page, text].sort());
     expect(await readFile(join(folder, text), 'utf8')).toBe(textBytes);
-    expect(await recoveredSiblings(runtime)).toEqual([]);
     expect(errors).toEqual([]);
   });
 
-  test('a page created while the text document exists takes the name and the text file keeps its bytes', async () => {
+  test('a page created while the text document exists coexists beside it', async () => {
     await writeFile(join(folder, text), textBytes);
     const errors: unknown[] = [];
     const invalidations: unknown[][] = [];
     runtime = await open(errors, invalidations);
     const registry = runtime.storage.docRegistry;
     const textDoc = registry.idForPath(text);
-    const released = registry.lookupForLoad(text);
-    expect(released).toEqual({ id: textDoc, epoch: expect.any(String) });
     invalidations.length = 0;
 
-    await runtime.files.releaseTextSiblingOf(page);
-    expect(invalidations).toEqual([
-      [text, { status: 'deleted-upstream' }, { docId: released?.id, epoch: released?.epoch }],
-    ]);
     const created = await registry.create(page, {
       actor: 'test',
       session: 'create-page',
@@ -1033,15 +955,16 @@ describe.each([
     expect(created).toMatchObject({ ok: true });
     await runtime.files.reconcile();
 
-    const owner = registry.idForPath(page);
-    expect(owner).not.toBe(textDoc);
-    expect(owner && registry.pathForId(owner)).toBe(page);
-    expect(registry.idForPath(text)).toBeUndefined();
+    const pageDoc = registry.idForPath(page);
+    expect(pageDoc).toBeDefined();
+    expect(pageDoc).not.toBe(textDoc);
+    expect(pageDoc && registry.pathForId(pageDoc)).toBe(page);
+    expect(registry.idForPath(text)).toBe(textDoc);
+    expect(invalidations).toEqual([]);
     expect(await readFile(join(folder, text), 'utf8')).toBe(textBytes);
     await expect
       .poll(() => liveMappings(runtime as LocalBrainRuntime))
-      .toEqual(['notes.md', page].sort());
-    expect(await recoveredSiblings(runtime)).toEqual([]);
+      .toEqual(['notes.md', page, text].sort());
     expect(errors).toEqual([]);
   });
 });
@@ -1077,7 +1000,7 @@ describe.each([
     await writeFile(join(folder, 'notes.md'), '# Notes\n');
   });
 
-  test('a page arriving after its text sibling takes its exact path', async () => {
+  test('a page arriving after its text sibling coexists at its exact path', async () => {
     await writeFile(join(folder, text), textBytes);
     const errors: unknown[] = [];
     runtime = await open(errors);
@@ -1091,21 +1014,22 @@ describe.each([
       conflicts: [],
     });
 
-    const owner = registry.idForPath(page);
-    expect(owner).not.toBe(textDoc);
-    expect(owner && registry.pathForId(owner)).toBe(page);
-    expect(registry.idForPath(text)).toBeUndefined();
+    const pageDoc = registry.idForPath(page);
+    expect(pageDoc).toBeDefined();
+    expect(pageDoc).not.toBe(textDoc);
+    expect(pageDoc && registry.pathForId(pageDoc)).toBe(page);
+    expect(registry.idForPath(text)).toBe(textDoc);
     expect(await readThroughApp(runtime, page)).toBe(pageSource);
-    expect(await liveMappings(runtime)).toEqual(['notes.md', page].sort());
+    expect(await readThroughApp(runtime, text)).toBe(textBytes);
+    expect(await liveMappings(runtime)).toEqual(['notes.md', page, text].sort());
     expect(await readFile(join(folder, text))).toEqual(Buffer.from(textBytes));
     expect(await readFile(join(folder, page))).toEqual(Buffer.from(pageSource));
     const pageEntries = await readdir(join(folder, dirname(page)));
     expect(pageEntries).toContain(basename(page));
-    expect(await recoveredSiblings(runtime)).toEqual([]);
     expect(errors).toEqual([]);
   });
 
-  test('a text sibling arriving after its page leaves the page at its exact physical path', async () => {
+  test('a text sibling arriving after its page coexists while leaving the page at its exact physical path', async () => {
     await writeFile(join(folder, page), pageSource);
     const errors: unknown[] = [];
     runtime = await open(errors);
@@ -1119,15 +1043,17 @@ describe.each([
       conflicts: [],
     });
 
+    const textDoc = registry.idForPath(text);
     expect(registry.idForPath(page)).toBe(pageDoc);
-    expect(registry.idForPath(text)).toBeUndefined();
+    expect(textDoc).toBeDefined();
+    expect(textDoc).not.toBe(pageDoc);
     expect(await readThroughApp(runtime, page)).toBe(pageSource);
-    expect(await liveMappings(runtime)).toEqual(['notes.md', page].sort());
+    expect(await readThroughApp(runtime, text)).toBe(textBytes);
+    expect(await liveMappings(runtime)).toEqual(['notes.md', page, text].sort());
     expect(await readFile(join(folder, text))).toEqual(Buffer.from(textBytes));
     expect(await readFile(join(folder, page))).toEqual(Buffer.from(pageSource));
     const pageEntries = await readdir(join(folder, dirname(page)));
     expect(pageEntries).toContain(basename(page));
-    expect(await recoveredSiblings(runtime)).toEqual([]);
     expect(errors).toEqual([]);
   });
 
@@ -1153,7 +1079,6 @@ describe.each([
     expect(await readFile(join(folder, renamedPage))).toEqual(Buffer.from(pageSource));
     const pageEntries = await readdir(join(folder, dirname(renamedPage)));
     expect(pageEntries).toContain(basename(renamedPage));
-    expect(await recoveredSiblings(runtime)).toEqual([]);
     expect(errors).toEqual([]);
   });
 });

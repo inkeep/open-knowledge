@@ -421,14 +421,14 @@ describe('relative Markdown page links after a rename', () => {
     expect(result.markdown).toBe('[Guide](../Guide)\n');
   });
 
-  test('a link written with .md to an .mdx page names the renamed file by its real extension', () => {
+  test('renaming an .mdx page rewrites an extensionless link to it and leaves a link written with .md alone', () => {
     const result = rewriteInCorpus(
       '[Guide](Draft.md) and [bare](Draft)\n',
       'Notes/Index.md',
       new Map([['Notes/Draft.mdx', 'Notes/Guide.mdx']]),
     );
 
-    expect(result.markdown).toBe('[Guide](Guide.mdx) and [bare](Guide)\n');
+    expect(result.markdown).toBe('[Guide](Draft.md) and [bare](Guide)\n');
   });
 
   test('keeps a nested MDX link pointing to the renamed file with its query and fragment', () => {

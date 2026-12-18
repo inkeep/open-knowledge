@@ -611,9 +611,6 @@ msgstr "{displayName} 已安装，但 OpenKnowledge 工具尚未连接到它。"
 msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
 msgstr "{documentPath} 有 {0}。OpenKnowledge 目前最多可打开 {1} 的文件。"
 
-msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "页面{pageName}占用了{documentPath}的名称，因此{documentPath}现在是只读文件。该文件保留已发送的编辑，你未发送的编辑已保存在此设备上。"
-
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, other {# 个文档}}"
 
@@ -11587,9 +11584,6 @@ msgstr "在所有者于账单中订阅之前为只读。"
 
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "只读：无法将 {fileName} 转换为文档。请重新加载大脑；如果仍为只读，请报告此问题。"
-
-msgid "Read-only: {fileName} has a Markdown page with the same name. Rename or remove one of them to edit this file here."
-msgstr "只读：{fileName} 有一个同名 Markdown 页面。请重命名或删除其中一个，以便在此处编辑该文件。"
 
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "只读：{fileName} 的大小为 {fileSize}，超过 {editLimit} 的编辑限制。请下载并缩小文件，删除此存储文件，然后以相同名称上传较小的 UTF-8 文件，即可在此编辑。"

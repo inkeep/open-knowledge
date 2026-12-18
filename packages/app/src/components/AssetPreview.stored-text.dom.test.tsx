@@ -28,7 +28,6 @@ interface StoredFile {
     | 'over_edit_limit'
     | 'not_utf8'
     | 'svg'
-    | 'page_collision'
     | 'protected_location'
     | 'conversion_failed'
     | 'retained_as_asset';
@@ -486,13 +485,6 @@ describe('a stored text file on the cloud names why it is read-only', () => {
   });
 
   test.each([
-    {
-      path: 'README',
-      body: '# not the page\n',
-      assetReason: 'page_collision' as const,
-      expected:
-        'Read-only: README has a Markdown page with the same name. Rename or remove one of them to edit this file here.',
-    },
     {
       path: 'notes/plan.txt',
       body: 'step one\n',

@@ -3,11 +3,7 @@ import { type BigIntStats, constants, type Dirent } from 'node:fs';
 import { link, lstat, open, readdir, rename, unlink } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import {
-  CLOUD_INTAKE_MAX_ASSET_BYTES,
-  isReservedBrainStatePath,
-  textFileYieldsToPageSibling,
-} from '@inkeep/openknowledge-core';
+import { CLOUD_INTAKE_MAX_ASSET_BYTES, isReservedBrainStatePath } from '@inkeep/openknowledge-core';
 import { cloudUploadContentType } from '@inkeep/openknowledge-core/asset-type';
 import { boundedErrnoCode } from '@inkeep/openknowledge-core/server';
 import {
@@ -32,7 +28,6 @@ import type { BrainTransaction } from '@inkeep/openknowledge-sqlite-storage/db/c
 import { isRoutablePath, type StoredFileVerdict, storedFileVerdict } from './cloud-scan.ts';
 import { documentPathOfFile, lexicalDocClass } from './document-class.ts';
 import { GitTransitionDuringPass } from './git-fence.ts';
-import { admittedSiblingFiles } from './inventory.ts';
 import { noMoves, type RewriteMovedReferences } from './moved-references.ts';
 import { recordFoldersHolding } from './namespace-intake.ts';
 
@@ -69,7 +64,6 @@ interface DiskAsset {
   readonly inode: string;
   readonly size: number;
   readonly mtimeMs: number;
-  readonly yieldsToPage?: true;
 }
 
 interface Inventory {
@@ -144,7 +138,7 @@ function fingerprint(disk: DiskAsset): string {
 }
 
 function verdictKey(disk: DiskAsset): string {
-  return `${fingerprint(disk)}:${disk.yieldsToPage === true ? 'page-sibling' : 'alone'}`;
+  return fingerprint(disk);
 }
 
 function underAny(roots: ReadonlyMap<string, string>, relPath: string): boolean {
@@ -322,7 +316,6 @@ async function storedClassOf(
 ): Promise<StoredFileVerdict> {
   return storedFileVerdict(join(root, disk.relPath), disk.relPath, disk.size, {
     skillFile: await filter.isSkillFolderFileAsync(disk.relPath),
-    yieldsToPage: disk.yieldsToPage === true,
   });
 }
 
@@ -333,8 +326,7 @@ export async function scanStorableDiskAssets(
   const { found } = await scanDiskAssets(
     root,
     filter,
-    (relPath, yieldsToPage, skillFile) =>
-      !skillFile && lexicalDocClass(relPath) !== undefined && !yieldsToPage,
+    (relPath, skillFile) => !skillFile && lexicalDocClass(relPath) !== undefined,
   );
   const storable = new Map<string, DiskAsset>();
   const candidates = [...found.values()];
@@ -367,7 +359,7 @@ export async function scanStorableDiskAssets(
 async function scanDiskAssets(
   root: string,
   liveFilter: LocalAssetLaneOptions['filter'],
-  skip: (relPath: string, yieldsToPage: boolean, skillFile: boolean) => boolean,
+  skip: (relPath: string, skillFile: boolean) => boolean,
   documented: (relPath: string) => boolean = () => false,
 ): Promise<Inventory> {
   const filter = liveFilter.createWalkSnapshot?.() ?? liveFilter;
@@ -382,8 +374,6 @@ async function scanDiskAssets(
       if (boundedErrnoCode(error) !== 'ENOENT') unread.set(parent, errorCode(error));
       continue;
     }
-    const fileNames = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
-    const siblingAdmitted = admittedSiblingFiles(parent, fileNames, filter);
     for (const entry of entries) {
       const relPath = parent ? `${parent}/${entry.name}` : entry.name;
       if (entry.isFile() && documented(relPath)) continue;
@@ -394,8 +384,7 @@ async function scanDiskAssets(
         continue;
       }
       if (!entry.isFile()) continue;
-      const yieldsToPage = textFileYieldsToPageSibling(relPath, siblingAdmitted);
-      if (skip(relPath, yieldsToPage, skillFile)) continue;
+      if (skip(relPath, skillFile)) continue;
       const readHead = secretFileHeadAt(root, relPath);
       if (!skillFile && !isRoutablePath(relPath, readHead)) continue;
       const admission: Parameters<typeof fileRefusal>[0] = {
@@ -406,11 +395,7 @@ async function scanDiskAssets(
       if (fileRefusal(admission, root, relPath, undefined, readHead) !== undefined) continue;
       try {
         const stat = await lstat(join(root, relPath), { bigint: true });
-        if (stat.isFile())
-          found.set(relPath, {
-            ...diskAssetOf(relPath, stat),
-            ...(yieldsToPage ? { yieldsToPage } : {}),
-          });
+        if (stat.isFile()) found.set(relPath, diskAssetOf(relPath, stat));
       } catch (error) {
         if (boundedErrnoCode(error) !== 'ENOENT') unread.set(relPath, errorCode(error));
       }

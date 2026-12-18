@@ -187,7 +187,7 @@ function listingOf(
   const { store, namespace } = storeOf(rows);
   return {
     store,
-    listing: createFileListing({ pageExists: () => false, ...options, namespace }),
+    listing: createFileListing({ ...options, namespace }),
   };
 }
 
@@ -255,7 +255,6 @@ describe('fileItemsOf', () => {
       upload('pending.txt', 'unfinished'),
     ];
     const options: FileItemOptions = {
-      pageExists: (pagePath) => pagePath === 'notes.txt.md',
       failedConversionAssetIds: () => new Set(['asset:broken.txt']),
     };
 
@@ -267,7 +266,7 @@ describe('fileItemsOf', () => {
       ),
     ).toEqual({
       'diagram.svg': 'svg',
-      'notes.txt': 'page_collision',
+      'notes.txt': 'retained_as_asset',
       'huge.txt': 'over_edit_limit',
       'limit.txt': 'retained_as_asset',
       'latin1.txt': 'not_utf8',
@@ -281,7 +280,7 @@ describe('fileItemsOf', () => {
 
   test('an asset row names its upload lifecycle status with the published upload values, and no stored fields yet', async () => {
     const items = await fileItemsOf(
-      { pageExists: () => false },
+      {},
       [
         asset('done.png', { size: 70 }),
         upload('going.png', 'uploading', { size: 30 }),
@@ -354,7 +353,6 @@ describe('fileItemsOf', () => {
     ]);
     const items = await fileItemsOf(
       {
-        pageExists: () => false,
         stats: {
           statStoredHeads: async (names) =>
             new Map(
@@ -1056,18 +1054,18 @@ describe('createFileListing whole listings on a host without a revision', () => 
   });
 
   test('a snapshot continuation names an asset the reason it had when the snapshot was taken', async () => {
-    let pages = new Set<string>();
+    let failed = new Set<string>();
     const { listing } = listingOf(
       [
         asset('a.png'),
         asset('notes.txt', { assetClass: 'text' }),
         asset('other.txt', { assetClass: 'text' }),
       ],
-      { pageExists: (pagePath) => pages.has(pagePath) },
+      { failedConversionAssetIds: () => failed },
     );
     const first = await listPage(listing, { recursive: true, limit: 1 });
 
-    pages = new Set(['notes.txt.md']);
+    failed = new Set(['asset:notes.txt']);
 
     const rest = await listPage(listing, {
       recursive: true,

@@ -611,9 +611,6 @@ msgstr "{displayName} مثبَّت، لكن أدوات OpenKnowledge غير مت
 msgid "{documentPath} is {0}. OpenKnowledge currently opens files up to {1}."
 msgstr "حجم {documentPath} هو {0}. يفتح OpenKnowledge حاليًا ملفات حتى {1}."
 
-msgid "{documentPath} is now a read-only file because the page {pageName} took its name. The file keeps the edits that were sent, and your unsent edits were saved on this device."
-msgstr "أصبح {documentPath} الآن ملفًا للقراءة فقط لأن الصفحة {pageName} أخذت اسمه. يحتفظ الملف بالتعديلات التي أُرسلت، وتم حفظ تعديلاتك غير المرسلة على هذا الجهاز."
-
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, zero {# مستند} one {# مستند} two {# مستندان} few {# مستندات} many {# مستندًا} other {# مستند}}"
 
@@ -11587,9 +11584,6 @@ msgstr "للقراءة فقط إلى أن يشترك أحد المالكين م�
 
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "للقراءة فقط: تعذّر تحويل {fileName} إلى مستند. أعد تحميل الدماغ، ثم أبلغ عن المشكلة إذا ظل للقراءة فقط."
-
-msgid "Read-only: {fileName} has a Markdown page with the same name. Rename or remove one of them to edit this file here."
-msgstr "للقراءة فقط: لدى {fileName} صفحة Markdown بالاسم نفسه. أعد تسمية أحدهما أو احذفه لتعديل هذا الملف هنا."
 
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "للقراءة فقط: حجم {fileName} هو {fileSize}، ويتجاوز حد التحرير البالغ {editLimit}. نزّله، وصغّر حجمه، واحذف هذا الملف المخزّن، ثم ارفع ملف UTF-8 الأصغر بالاسم نفسه لتحريره هنا."

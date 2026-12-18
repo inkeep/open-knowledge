@@ -119,6 +119,36 @@ describe('detectRenames', () => {
     });
   });
 
+  test('a moved text document pairs by content with its new name before a same-stem page that receives the same bytes', async () => {
+    const text = 'plain text\n';
+    const ops = await detectRenames({
+      batch: [unlink('README'), change('README.md', text), add('archive/README', text)],
+      lookup: lookup({
+        README: {
+          docId: 'doc-text',
+          relPath: 'README',
+          inode: '10',
+          contentHash: contentHash(text),
+        },
+        'README.md': {
+          docId: 'doc-page',
+          relPath: 'README.md',
+          inode: '20',
+          contentHash: contentHash('# Readme\n'),
+        },
+      }),
+      inodeOf: inodes({ [abs('README.md')]: '20', [abs('archive/README')]: '77' }),
+    });
+
+    expect(only(ops, 'rename')).toMatchObject({
+      docId: 'doc-text',
+      fromPath: 'README',
+      toPath: 'archive/README',
+      pairedBy: 'content-hash',
+    });
+    expect(only(ops, 'edit')).toMatchObject({ docId: 'doc-page', relPath: 'README.md' });
+  });
+
   test('does not pair an unrelated unlink and add — they degrade to delete and create', async () => {
     const ops = await detectRenames({
       batch: [unlink('foo.md'), add('unrelated.md', 'totally different\n')],
@@ -469,6 +499,46 @@ describe('detectRenames pairs an add with a mapping whose path is vacated, whate
         toPath: 'note.mdx',
       }),
     ]);
+  });
+
+  test('a text document moved over its synced same-stem page is one move of the text document, which a byte-identical copy in the same batch does not take', async () => {
+    const TEXT = 'plain text\n';
+    const recorded = lookup({
+      README: { docId: 'text', relPath: 'README', inode: '10', contentHash: contentHash(TEXT) },
+      'README.md': {
+        docId: 'page',
+        relPath: 'README.md',
+        inode: '11',
+        contentHash: contentHash(BODY),
+      },
+      'retired.md': {
+        docId: 'retired',
+        relPath: 'retired.md',
+        inode: '13',
+        contentHash: contentHash(TEXT),
+      },
+    });
+    for (const batch of [
+      [unlink('README'), change('README.md', TEXT)],
+      [unlink('README'), change('README.md', TEXT), add('copy.txt', TEXT)],
+      [unlink('README'), unlink('retired.md'), change('README.md', TEXT)],
+    ]) {
+      const ops = await detectRenames({
+        batch,
+        lookup: recorded,
+        inodeOf: inodes({ [abs('README.md')]: '10', [abs('copy.txt')]: '12' }),
+      });
+      expect(ops.filter((op) => op.kind === 'rename' || op.kind === 'edit')).toEqual([
+        expect.objectContaining({
+          kind: 'rename',
+          docId: 'text',
+          fromPath: 'README',
+          toPath: 'README.md',
+          pairedBy: 'inode',
+        }),
+      ]);
+      expect(ops.filter((op) => op.kind === 'delete').map((op) => op.docId)).not.toContain('text');
+    }
   });
 
   test('an extension-only rename whose unlink came in an earlier batch is a rename of that document', async () => {

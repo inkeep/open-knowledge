@@ -1,4 +1,3 @@
-import { textSiblingOfPage } from '@inkeep/openknowledge-core';
 import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { FOLDER_SYNC_LIMITS, FOLDER_SYNC_PROTOCOL } from '@inkeep/openknowledge-core/public-api';
 import { AssetRenameTooManyReferencesError } from '../brain-asset-reference-rewrite.ts';
@@ -374,13 +373,6 @@ export function createFolderSyncSnapshots(host: FolderSyncHost) {
       };
     if (occupant.kind === 'asset') return assetHoldingName(base, occupant.itemId);
     const settled = await readSettledDocument(occupant.itemId, deadlineMs);
-    const sibling = textSiblingOfPage(subject.path);
-    if (sibling !== undefined && settled.kind === 'document' && settled.observed.path === sibling)
-      return {
-        ...base,
-        kind: 'absent',
-        ...pathFields(subject.path, { ...observed, occupant: null }),
-      };
     return documentEntry(base, settled, subject.path);
   };
 

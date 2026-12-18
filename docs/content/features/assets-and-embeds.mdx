@@ -42,13 +42,13 @@ In a cloud brain in the browser, a Markdown or text file you add becomes a page 
 
 ### Attachment folder
 
-By default, each document gets its own upload folder beside it: a file added to `notes/meeting.md` goes to `notes/meeting.assets/`. Change this with **Location** and **Folder** under **Brain settings ▸ Files and links ▸ Attachments**, as [Brain settings](/docs/features/cloud-brains#brain-settings) describes. In a brain kept in a folder, you can also write [`content.attachmentFolderPath`](/docs/reference/configuration#brain-settings) in its settings file, nested under `content:`; the rest of this section describes the value that setting holds.
+By default, each document gets an upload folder beside it named after it: a file added to `notes/meeting.md` goes to `notes/meeting.assets/`. Documents whose names differ only by extension, such as `notes/plan.md` and `notes/plan.mdx`, share that folder, so check what the other one embeds before moving or deleting files there. Change this with **Location** and **Folder** under **Brain settings ▸ Files and links ▸ Attachments**, as [Brain settings](/docs/features/cloud-brains#brain-settings) describes. In a brain kept in a folder, you can also write [`content.attachmentFolderPath`](/docs/reference/configuration#brain-settings) in its settings file, nested under `content:`; the rest of this section describes the value that setting holds.
 
 The path starts with `./`, relative to the document, or `/`, relative to the content root. A bare name such as `attachments` is read as `/attachments`.
 
 | Value | Where files go |
 | --- | --- |
-| `./{{filename}}.assets` (default) | A folder per document, named after it |
+| `./{{filename}}.assets` (default) | A folder named after the document, without its extension |
 | `./` | Next to the document |
 | `./assets` | A folder next to the document |
 | `/` | The content root |

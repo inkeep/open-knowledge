@@ -14,6 +14,8 @@ import {
   filterClosableTabIds,
   findLocalSkillPreviewTabId,
   folderTabId,
+  getDocumentTabExtensionDisambiguations,
+  getDocumentTabFolderHints,
   listedDocumentForFilePath,
   nextActiveTabAfterClose,
   nextActiveTabAfterCloseMany,
@@ -710,15 +712,6 @@ describe('reconcileTabWithKnownTargets and a document tab on a file the listing 
     expect(reconcileTabWithKnownTargets(docTabId('removed.txt'), localTreeListing)).toBeNull();
   });
 
-  test('a stored text file a page took keeps becoming a stored-file tab', () => {
-    expect(
-      reconcileTabWithKnownTargets(docTabId('latin1.txt'), {
-        ...localTreeListing,
-        storedFilePaths: new Set(['latin1.txt']),
-      }),
-    ).toBe(assetTabId('latin1.txt'));
-  });
-
   test('a cloud host does not keep a document tab on a file its catalog stores', () => {
     vi.stubGlobal('window', { location: { pathname: '/projects/p1/' } });
     expect(reconcileTabWithKnownTargets(docTabId('latin1.txt'), localTreeListing)).not.toBe(
@@ -1107,5 +1100,54 @@ describe('persisted tab ids are repaired on read', () => {
       'specs/demo/SPEC.md',
       'board.excalidraw',
     ]);
+  });
+
+  test('a tab whose stem is another open tab file name shows its extension', () => {
+    const panes = [{ openTabs: ['notes/plan.md', 'notes/plan.mdx', 'notes/plan.md.md'] }];
+    expect([...getDocumentTabExtensionDisambiguations(panes, new Set())].sort()).toEqual([
+      'notes/plan.md',
+      'notes/plan.md.md',
+      'notes/plan.mdx',
+    ]);
+  });
+
+  test('a tab whose expanded file name matches a tab in another folder gets a folder hint', () => {
+    const panes = [{ openTabs: ['a/plan.md', 'a/plan.md.md', 'b/plan.md.md.md'] }];
+    const hints = getDocumentTabFolderHints(panes, new Set());
+    expect(hints.get('a/plan.md.md')).toBe('a');
+    expect(hints.get('b/plan.md.md.md')).toBe('b');
+  });
+
+  test('a tab in two label groups keeps the hint that tells it apart in both', () => {
+    const panes = [
+      {
+        openTabs: ['shared/plan.md.md', 'x/shared/plan.md', 'x/shared/plan.mdx', 'z/other/plan.md'],
+      },
+    ];
+    const hints = getDocumentTabFolderHints(panes, new Set());
+    expect(hints.get('x/shared/plan.md')).toBe('x/shared');
+    expect(hints.get('shared/plan.md.md')).not.toBe(hints.get('x/shared/plan.md'));
+  });
+
+  test('same-folder tabs differing only by extension disambiguate by extension without redundant folder hints', () => {
+    const panes = [{ openTabs: ['notes/plan.md', 'notes/plan.mdx'] }];
+    expect([...getDocumentTabExtensionDisambiguations(panes, new Set())].sort()).toEqual([
+      'notes/plan.md',
+      'notes/plan.mdx',
+    ]);
+    expect(getDocumentTabFolderHints(panes, new Set()).size).toBe(0);
+
+    const mixed = [{ openTabs: ['notes/plan.md', 'notes/plan.mdx', 'archive/plan.md'] }];
+    expect([...getDocumentTabExtensionDisambiguations(mixed, new Set())].sort()).toEqual([
+      'notes/plan.md',
+      'notes/plan.mdx',
+    ]);
+    expect(getDocumentTabFolderHints(mixed, new Set())).toEqual(
+      new Map([
+        ['notes/plan.md', 'notes'],
+        ['notes/plan.mdx', 'notes'],
+        ['archive/plan.md', 'archive'],
+      ]),
+    );
   });
 });

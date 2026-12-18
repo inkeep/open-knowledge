@@ -1791,9 +1791,9 @@ test('an agent edit that names an existing page without its extension never reac
   ).rejects.toMatchObject({
     problem: { status: 404, type: 'urn:openknowledge:error:document-not-found' },
   });
-  await expect(
-    host.runtime.application.createMissingDocument('guide', attribution),
-  ).rejects.toMatchObject({ problem: { status: 409 } });
+  expect(await host.runtime.application.createMissingDocument('guide', attribution)).toBe(
+    'guide.md',
+  );
   expect(await host.runtime.application.createMissingDocument('welcome.md', attribution)).toBe(
     'welcome.md',
   );

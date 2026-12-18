@@ -32,26 +32,18 @@ const PAIRS = [
   { text: 'test.py', page: 'test.py.md' },
 ] as const;
 
-async function servedText(probe: LocalHostProbe, path: string): Promise<string> {
-  const response = await fetch(
-    `http://127.0.0.1:${probe.port}/v1/brains/local/assets/download?path=${encodeURIComponent(path)}`,
-    { headers: { 'openknowledge-connection-type': 'cli' } },
-  );
-  const body = await response.text();
-  if (!response.ok)
-    throw new Error(`The path download route for ${path} answered ${response.status}: ${body}`);
-  return body;
-}
-
 function registeredPath(probe: LocalHostProbe, path: string): string | undefined {
   const registry = probe.server.localBrain.storage.docRegistry;
   const id = registry.idForPath(path);
   return id === undefined ? undefined : registry.pathForId(id);
 }
 
-async function expectPageWins(probe: LocalHostProbe, pair: (typeof PAIRS)[number]): Promise<void> {
+async function expectBothDocuments(
+  probe: LocalHostProbe,
+  pair: (typeof PAIRS)[number],
+): Promise<void> {
   expect(registeredPath(probe, pair.page)).toBe(pair.page);
-  expect(registeredPath(probe, pair.text)).toBeUndefined();
+  expect(registeredPath(probe, pair.text)).toBe(pair.text);
   expect(await fileTreeOpening(probe.port, pair.page)).toEqual({
     kind: 'document',
     documentPath: pair.page,
@@ -59,14 +51,14 @@ async function expectPageWins(probe: LocalHostProbe, pair: (typeof PAIRS)[number
   });
   await expect
     .poll(() => fileTreeOpening(probe.port, pair.text), { timeout: 15_000, interval: 100 })
-    .toEqual({ kind: 'asset' });
-  expect(await servedText(probe, pair.text)).toBe(TEXT_BYTES);
+    .toEqual({ kind: 'document', documentPath: pair.text, editor: 'text' });
+  expect(await readLoadedDocument(probe, pair.text)).toMatchObject({ source: TEXT_BYTES });
   const folder = probe.server.localBrain.project.folder;
   expect(await readFile(join(folder, pair.text), 'utf8')).toBe(TEXT_BYTES);
 }
 
 describe.each(PAIRS)('the text file $text beside the page $page on the local host', (pair) => {
-  test('a page appearing on disk after the text document takes the name and leaves the file as it was', async () => {
+  test('a page appearing on disk after the text document coexists beside it as a second document', async () => {
     await withHarnessLocalHost(new Map([[pair.text, utf8(TEXT_BYTES)]]), async (probe) => {
       expect(registeredPath(probe, pair.text)).toBe(pair.text);
       await writeFile(join(probe.server.localBrain.project.folder, pair.page), PAGE_SOURCE);
@@ -74,28 +66,28 @@ describe.each(PAIRS)('the text file $text beside the page $page on the local hos
         .poll(() => registeredPath(probe, pair.page), { timeout: 15_000, interval: 100 })
         .toBe(pair.page);
       expect(await readLoadedDocument(probe, pair.page)).toMatchObject({ source: PAGE_SOURCE });
-      await expectPageWins(probe, pair);
+      await expectBothDocuments(probe, pair);
     });
   });
 
-  test('a text file appearing on disk after the page stays a read-only file', async () => {
+  test('a text file appearing on disk after the page is adopted as a second document', async () => {
     await withHarnessLocalHost(new Map([[pair.page, utf8(PAGE_SOURCE)]]), async (probe) => {
       await writeFile(join(probe.server.localBrain.project.folder, pair.text), TEXT_BYTES);
       await expect
-        .poll(() => fileTreeOpening(probe.port, pair.text), { timeout: 15_000, interval: 100 })
-        .toEqual({ kind: 'asset' });
+        .poll(() => registeredPath(probe, pair.text), { timeout: 15_000, interval: 100 })
+        .toBe(pair.text);
       await probe.server.localBrain.files.reconcile();
       expect(await readLoadedDocument(probe, pair.page)).toMatchObject({ source: PAGE_SOURCE });
-      await expectPageWins(probe, pair);
+      await expectBothDocuments(probe, pair);
     });
   });
 
-  test('creating the page while the text document exists keeps the page and turns the text file read-only', async () => {
+  test('creating the page while the text document exists keeps both as editable documents', async () => {
     await withHarnessLocalHost(new Map([[pair.text, utf8(TEXT_BYTES)]]), async (probe) => {
       const response = await createPageRequest(probe.port, { path: pair.page });
       expect(response.status, await response.text()).toBeLessThan(300);
       await probe.server.localBrain.files.reconcile();
-      await expectPageWins(probe, pair);
+      await expectBothDocuments(probe, pair);
     });
   });
 });

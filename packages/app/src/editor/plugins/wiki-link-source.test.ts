@@ -130,7 +130,7 @@ describe('source decoration uses document resolution', () => {
 
   test.each([
     'notes/beta.md',
-    'NOTES/BETA.MDX#heading|Alias',
+    'NOTES/BETA.MD#heading|Alias',
     'beta.md|Alias',
     'reports.md',
     'fallback.md',
@@ -145,6 +145,12 @@ describe('source decoration uses document resolution', () => {
       'cm-wiki-link cm-wiki-link-broken',
     );
     expect(wikiLinkSourceClass('missing.md#heading|Alias', lookup)).toBe(
+      'cm-wiki-link cm-wiki-link-broken',
+    );
+  });
+
+  test('a link naming an extension no document carries stays broken', () => {
+    expect(wikiLinkSourceClass('NOTES/BETA.MDX#heading|Alias', lookup)).toBe(
       'cm-wiki-link cm-wiki-link-broken',
     );
   });

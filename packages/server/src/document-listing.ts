@@ -4,7 +4,7 @@ import {
   formatDocumentVersion,
 } from '@inkeep/openknowledge-core';
 import { fileNameTitle } from '@inkeep/openknowledge-core/constants/doc-extensions';
-import { type DocumentPath, storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import type { DocumentItem, DocumentType } from '@inkeep/openknowledge-core/schemas/api';
 import { isSupportedDocFile } from './doc-extensions.ts';
 import { type DocId, parseDocId } from './storage/doc-id.ts';
@@ -237,14 +237,5 @@ export function brainDocumentItemsByIdReader(
   return async (ids) => {
     const items = await read(ids.map(parseDocId));
     return new Map([...items].map(([id, item]) => [id, { ...item, brainId }]));
-  };
-}
-
-export function pageExistsIn(
-  registry: Pick<DocRegistry, 'idForPath'> & Partial<Pick<DocRegistry, 'resolveDocSpelling'>>,
-): (pagePath: string) => boolean {
-  return (pagePath) => {
-    const path = storedDocumentPath(pagePath);
-    return registry.idForPath(registry.resolveDocSpelling?.(path) ?? path) !== undefined;
   };
 }

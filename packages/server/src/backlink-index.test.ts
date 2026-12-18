@@ -1136,7 +1136,7 @@ describe('BacklinkIndex', () => {
     }
   });
 
-  test('rebuildFromDisk first-wins dedup when both .md and .mdx exist for the same stem', async () => {
+  test('rebuildFromDisk indexes both .md and .mdx documents that share a stem', async () => {
     const brainDir = mkdtempSync(join(tmpdir(), 'ok-backlinks-dedup-'));
     const contentDir = join(brainDir, 'content');
     mkdirSync(contentDir, { recursive: true });
@@ -1150,9 +1150,8 @@ describe('BacklinkIndex', () => {
       const index = new BacklinkIndex({ projectDir: brainDir, contentDir });
       await index.rebuildFromDisk();
 
-      const fwd = [...index.getForwardLinks('alpha.md'), ...index.getForwardLinks('alpha.mdx')];
-      expect(fwd).toHaveLength(1);
-      expect(['beta.md', 'gamma.md']).toContain(fwd[0]);
+      expect(index.getForwardLinks('alpha.md')).toEqual(['beta.md']);
+      expect(index.getForwardLinks('alpha.mdx')).toEqual(['gamma.md']);
     } finally {
       rmSync(brainDir, { recursive: true, force: true });
     }
@@ -2179,8 +2178,8 @@ describe('reconcileWithDisk', () => {
 describe('computeBrokenOutboundLinks', () => {
   test('returns [] when every outbound link resolves (AC2.1)', () => {
     const md = 'See [sibling](./real.md) and [root](/docs/guide.md) and [[Existing]].';
-    const admitted = new Set(['notes/real', 'docs/guide', 'Existing']);
-    expect(computeBrokenOutboundLinks(md, 'notes/a', admitted)).toEqual([]);
+    const admitted = new Set(['notes/real.md', 'docs/guide.md', 'Existing.md']);
+    expect(computeBrokenOutboundLinks(md, 'notes/a.md', admitted)).toEqual([]);
   });
 
   test('a folder oracle exempts wiki and markdown links to existing folders', () => {
@@ -2362,7 +2361,7 @@ describe('computeBrokenOutboundLinks', () => {
 
   test('treats a self-link to the admitted source doc as valid', () => {
     const md = 'See [self](./a.md).';
-    expect(computeBrokenOutboundLinks(md, 'notes/a', new Set(['notes/a']))).toEqual([]);
+    expect(computeBrokenOutboundLinks(md, 'notes/a.md', new Set(['notes/a.md']))).toEqual([]);
   });
 
   const fileOracle = (existing: string[]) => {

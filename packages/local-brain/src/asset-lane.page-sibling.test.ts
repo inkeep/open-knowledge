@@ -17,7 +17,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-test('a text file the asset lane read alone is stored once a page of its name appears beside it', async () => {
+test('a text file stays out of the asset lane even after a Markdown page with its stem appears beside it', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'ok-asset-page-sibling-')));
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const folder = join(root, 'content');
@@ -40,5 +40,5 @@ test('a text file the asset lane read alone is stored once a page of its name ap
 
   await writeFile(join(folder, 'real.csv.md'), '# Notes on the data\n');
   await runtime.assets.reconcile();
-  expect(registry.resolveAssetPath('real.csv')).toMatchObject({ path: 'real.csv' });
+  expect(registry.resolveAssetPath('real.csv')).toBeUndefined();
 });

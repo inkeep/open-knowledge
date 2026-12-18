@@ -215,8 +215,8 @@ describe('Cmd/Ctrl-click on a source-mode file: link', () => {
   });
 });
 
-const NOTE = 'trip-notes';
-const NOTE_HASH = `#/${NOTE}.md`;
+const NOTE = 'trip-notes.md';
+const NOTE_HASH = `#/${NOTE}`;
 
 function listPages(names: readonly string[]): void {
   const pages = createTargetNamespace('document', names);
@@ -408,7 +408,7 @@ describe('Cmd/Ctrl-click on a source-mode Markdown link in a desktop single-file
   test.each([
     { name: 'a web link', source: '[go](https://example.com/a)' },
     { name: 'a same-page anchor', source: '[go](#packing)' },
-    { name: 'a link to the note itself', source: `[go](${NOTE}.md)` },
+    { name: 'a link to the note itself', source: `[go](${NOTE})` },
     { name: 'an image', source: '![go](photo.jpg)' },
   ])('$name is not handed to desktop', ({ source }) => {
     const desktop = desktopSingleFileWindow(() => 'opened');

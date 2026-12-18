@@ -10,7 +10,6 @@ import { recordingOperations } from '../../operation-tracing.test-helper.ts';
 import { withOperationTracing } from '../../operation-tracing.ts';
 import type { AssetStore } from '../../storage/providers.ts';
 import { memoryStore, storedFilesOf } from '../crdt-fs.test-helper.ts';
-import type { StoredFileDeps } from '../crdt-fs.ts';
 import { runExecCall } from '../exec-call.ts';
 import {
   createRemoteShell,
@@ -462,65 +461,6 @@ describe('a remote exec shell', () => {
       expect(landed).toEqual([expected, expected]);
     },
   );
-
-  async function demoteReadme(
-    store: ReturnType<typeof memoryStore> & { readonly storesFiles: StoredFileDeps },
-    shell?: ReturnType<typeof wired>['shell'],
-  ) {
-    const stored: Record<string, string> = {};
-    const deps = testExecDeps(store);
-    const result = await runExecCall(
-      {
-        ...deps,
-        commit: {
-          ...deps.commit,
-          storeFile: async (file) => {
-            stored[file.path] = new TextDecoder().decode(file.bytes);
-            return 'created';
-          },
-        },
-        ...(shell === undefined ? {} : { shell }),
-      },
-      { command: "printf '# Read me\\n' > README.md", attribution },
-    );
-    expect(result).toMatchObject({ kind: 'ran', run: { exitCode: 0 } });
-    return stored;
-  }
-
-  test('an exec making a page take a text document’s name stores the head main settled, on main and on a runner', async () => {
-    const stored = await Promise.all(
-      [false, true].map(async (remote) => {
-        const base = memoryStore({ README: 'start\n' }, ['']);
-        const settling = {
-          ...base,
-          storesFiles: {
-            settledHead: async (name: DocumentPath) => {
-              base.editAfterMirror(name, (text) => text.insert(text.length, 'received;'));
-              return base.ledger.readStoredHead(name);
-            },
-          },
-        };
-        return demoteReadme(settling, remote ? wired(base).shell : undefined);
-      }),
-    );
-    expect(stored).toEqual([{ README: 'start\nreceived;' }, { README: 'start\nreceived;' }]);
-  });
-
-  test('a runner answering a brain object that predates settledHead stores the text document’s head from the replica', async () => {
-    const base = memoryStore({ README: 'start\n' }, ['']);
-    const { shell } = wired(base, (request, main) => {
-      const { settlesHeads: _settlesHeads, ...older } = request;
-      const { settledHead: _settledHead, ...olderMain } = main;
-      return runRemoteShellRequest(older, {
-        main: olderMain as RemoteShellMain,
-        reads: readsOver(base),
-      });
-    });
-
-    const stored = await demoteReadme({ ...base, storesFiles: storedFilesOf(base) }, shell);
-
-    expect(stored).toEqual({ README: 'start\n' });
-  });
 
   test.each([
     ['echo -e', "echo -e $'\\udc89'"],

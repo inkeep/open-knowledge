@@ -1,13 +1,11 @@
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { loadRemovedDocsJournal } from '@inkeep/openknowledge-server';
 import { waitWithinTestBudget } from '@inkeep/openknowledge-server/testing';
 import {
   type ErasedSubject,
-  erasedPage,
   leftoversNaming,
 } from '@inkeep/openknowledge-sqlite-storage/doclog/erase-leftovers.test-helper';
 import { afterEach, expect, test } from 'vitest';
@@ -122,13 +120,6 @@ test('the attachments of a folder removed outside the app make no trash entry an
   );
 });
 
-async function pageSubject(rig: FolderHostRig, name: DocumentPath): Promise<ErasedSubject> {
-  const docId = rig.host.localBrain.storage.docRegistry.idForPath(name);
-  if (docId === undefined) throw new Error(`no live page ${name}`);
-  const subject = await erasedPage(rig.host.localBrain.project.db, docId);
-  return subject.kind === 'doc' ? { ...subject, names: [name] } : subject;
-}
-
 const SKILL = '---\nname: tidy\ndescription: Tidy notes\n---\n\n# Tidy\n';
 
 test.each(['SKILL.md', 'skill.md'])(
@@ -169,22 +160,6 @@ test.each(['SKILL.md', 'skill.md'])(
     expect(await trashed(rig)).toEqual([]);
   },
 );
-
-test('a text file giving way to a page of its name makes no trash entry and its old page is erased', async () => {
-  const rig = await boot({ README: 'plain words\n', 'kept.md': '# Kept\n' });
-  const text = await pageSubject(rig, storedDocumentPath('README'));
-
-  const created = await fetch(`${rig.host.url}/v1/brains/local/documents`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'openknowledge-connection-type': 'cli' },
-    body: JSON.stringify({ content: '', path: 'README.md' }),
-  });
-  expect(created.status, await created.clone().text()).toBe(201);
-  await rig.host.localBrain.files.reconcile();
-
-  expect(await trashed(rig)).toEqual([]);
-  await erased(rig, [text]);
-});
 
 async function rewrite(rig: FolderHostRig, documentPath: string, content: string): Promise<void> {
   expect(

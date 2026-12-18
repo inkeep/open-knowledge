@@ -9,7 +9,7 @@ import {
 } from '@inkeep/openknowledge-core/secret-paths';
 import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { isAgentWriterId } from '@inkeep/openknowledge-core/utils/identity';
-import { foldCatalogName, parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
+import { parseDocId } from '@inkeep/openknowledge-server/storage-runtime';
 import { getTableColumns, type Table } from 'drizzle-orm';
 import type { BrainTransaction } from '../db/contract.ts';
 import { dbErrorCode, isForeignKeyViolation, isUniqueViolation } from '../db/errors.ts';
@@ -35,7 +35,7 @@ import { readLiveDocumentLogHeads, storedLogHeadSql } from '../doclog/log-state.
 import { recomputeLogPending } from '../doclog/pending.ts';
 import { pauseBrainFeedStamping, resumeBrainFeedAfterReset } from '../feed/brain-feed.ts';
 import { keyframeDue } from '../persistence/keyframe.ts';
-import { isReservedPath, splitDocFileName, withoutDocSuffix } from '../registry/catalog/names.ts';
+import { isReservedPath, withoutDocSuffix } from '../registry/catalog/names.ts';
 import { portableNameKey } from '../registry/catalog/portable-name.ts';
 import { symlinkRecordRefusal } from '../registry/symlink-records.ts';
 import { HeadMirrorProjection } from '../search-projection.ts';
@@ -618,26 +618,6 @@ export function applyBrainImportBatch(
   return batch.rows.length;
 }
 
-function assertDocumentLeafFree(
-  tx: BrainTransaction,
-  documentSlots: Map<string, string>,
-  parent: string | null,
-  spelling: string,
-): void {
-  const slot = `${parent ?? ''}\u0000${foldCatalogName(splitDocFileName(spelling).leaf)}`;
-  const earlier = documentSlots.get(slot);
-  if (earlier === undefined) {
-    documentSlots.set(slot, spelling);
-    return;
-  }
-  const folder = importedFolderPath(tx, parent) ?? '';
-  throw new BrainImportRefusedError(
-    'invalid-record',
-    `${escapeNameForDisplay(`${folder}${spelling}`)} and ${escapeNameForDisplay(`${folder}${earlier}`)} have the same name apart from the extension, so the two documents can't share a folder`,
-    { reason: 'name-collision', path: `${folder}${earlier}` },
-  );
-}
-
 function assertImportedNamesDistinct(tx: BrainTransaction, brainId: string): void {
   const entries = tx.query<{ kind: number; parent_folder_id: string | null; spelling: string }>(
     `SELECT 0 AS kind, rowid AS seq, parent_folder_id, name AS spelling FROM folders
@@ -655,15 +635,11 @@ function assertImportedNamesDistinct(tx: BrainTransaction, brainId: string): voi
     [brainId, brainId, brainId, brainId],
   ).rows;
   const seen = new Map<string, string>();
-  const documentSlots = new Map<string, string>();
-  for (const { kind, parent_folder_id: parent, spelling } of entries) {
+  for (const { parent_folder_id: parent, spelling } of entries) {
     const slot = `${parent ?? ''}\u0000${portableNameKey(spelling)}`;
     const earlier = seen.get(slot);
     if (earlier === undefined) seen.set(slot, spelling);
-    if (earlier === undefined || earlier === spelling) {
-      if (kind === 1) assertDocumentLeafFree(tx, documentSlots, parent, spelling);
-      continue;
-    }
+    if (earlier === undefined || earlier === spelling) continue;
     const folder = importedFolderPath(tx, parent) ?? '';
     throw new BrainImportRefusedError(
       'invalid-record',

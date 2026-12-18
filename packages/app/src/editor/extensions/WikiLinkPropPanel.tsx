@@ -1,9 +1,11 @@
-import { wikiLinkStem } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import {
   getWikiLinkText,
   normalizeNullableString,
 } from '@inkeep/openknowledge-core/extensions/wiki-link';
-import { resolveWikiLinkTarget } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
+import {
+  resolveWikiLinkTarget,
+  wikiLinkTargetForPage,
+} from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 import { Trans, useLingui } from '@lingui/react/macro';
 import type { Editor } from '@tiptap/core';
 import { posToDOMRect } from '@tiptap/core';
@@ -143,7 +145,9 @@ function EditWikiLinkDialog({
   }
 
   function handlePathSuggestionSelect(suggestion: LinkPathSuggestion) {
-    setEditTarget(suggestion.kind === 'page' ? wikiLinkStem(suggestion.path) : suggestion.path);
+    setEditTarget(
+      suggestion.kind === 'page' ? wikiLinkTargetForPage(suggestion.path, pages) : suggestion.path,
+    );
     setEditAnchor('');
   }
 
@@ -401,7 +405,7 @@ export function WikiLinkPropPanel({
       await createPageFromSeedAndUpdate(seed, {
         addPage,
         onCreated(path) {
-          updateMissingLinkTarget(wikiLinkStem(path));
+          updateMissingLinkTarget(wikiLinkTargetForPage(path, pages));
           writeCreatedPageHash(path, createStartedInScopeGeneration);
           onClose();
         },

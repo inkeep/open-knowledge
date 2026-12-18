@@ -1,6 +1,8 @@
 import { resolveAssetBrainPath } from '@inkeep/openknowledge-core/utils/link-targets';
 import type { JSONContent } from '@tiptap/core';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
+import { publishListedDocuments } from '@/test-utils/listed-documents.test-helper';
+import { __resetPageListCacheForTests } from '../page-list-cache';
 import { type SavedReference, savedReferences } from '../sidebar-drop-saved-references.test-helper';
 import { sidebarDropSourceText } from '../sidebar-drop-source';
 import { getSharedMarkdownManager } from '../utils/md-singleton';
@@ -318,6 +320,18 @@ describe('a sidebar drop of a name that holds wiki-link syntax', () => {
 });
 
 describe('existingPathInsertContent', () => {
+  afterEach(() => __resetPageListCacheForTests());
+
+  test('a page beside a same-stem sibling links with its extension so the link opens it', () => {
+    publishListedDocuments(['notes/plan.md', 'notes/plan.mdx']);
+    expect(
+      existingPathInsertContent({ kind: 'page', documentPath: 'notes/plan.mdx' }, 'notes/Home.md'),
+    ).toEqual({
+      type: 'wikiLink',
+      attrs: { target: 'notes/plan.mdx', alias: null, anchor: null },
+    });
+  });
+
   test('a page links to its path as plain wiki link text without the extension', () => {
     expect(
       existingPathInsertContent({ kind: 'page', documentPath: 'notes/Intro.md' }, 'notes/Home.md'),

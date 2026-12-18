@@ -23,8 +23,6 @@ import {
   MERMAID_FILE_EXTENSIONS,
   mediaKindForSidebarAssetExtension,
   TEXT_VIEWER_FALLBACK_EXTENSIONS,
-  textFileYieldsToPageSibling,
-  textSiblingOfPage,
   VIDEO_EXTENSIONS,
   WIKI_EMBED_EXTENSIONS,
 } from './upload.ts';
@@ -414,51 +412,5 @@ describe('hasTextDocumentExtension', () => {
     ]) {
       expect(hasTextDocumentExtension(path), path).toBe(false);
     }
-  });
-});
-
-describe('a text file beside a page with its name', () => {
-  const pagesOn =
-    (...pages: string[]) =>
-    (path: string) =>
-      pages.includes(path);
-
-  test('a text file stays a file when its .md or .mdx page sibling exists', () => {
-    expect(textFileYieldsToPageSibling('README', pagesOn('README.md'))).toBe(true);
-    expect(textFileYieldsToPageSibling('docs/LICENSE', pagesOn('docs/LICENSE.mdx'))).toBe(true);
-    expect(textFileYieldsToPageSibling('test.py', pagesOn('test.py.md'))).toBe(true);
-    expect(textFileYieldsToPageSibling('flow.mmd', pagesOn('flow.mmd.md'))).toBe(true);
-  });
-
-  test('a text file with no page sibling, or only a page in another folder, keeps its route', () => {
-    expect(textFileYieldsToPageSibling('README', pagesOn())).toBe(false);
-    expect(
-      textFileYieldsToPageSibling('README', pagesOn('docs/README.md', 'README.markdown')),
-    ).toBe(false);
-    expect(textFileYieldsToPageSibling('test.py', pagesOn('test.md'))).toBe(false);
-  });
-
-  test('pages, SVG and names that are not text never yield to a sibling', () => {
-    expect(textFileYieldsToPageSibling('notes.md', pagesOn('notes.md.md'))).toBe(false);
-    expect(textFileYieldsToPageSibling('arch.svg', pagesOn('arch.svg.md'))).toBe(false);
-    expect(textFileYieldsToPageSibling('photo.png', pagesOn('photo.png.md'))).toBe(false);
-    expect(textFileYieldsToPageSibling('.env', pagesOn('.env.md'))).toBe(false);
-  });
-
-  test('a page names the text file it displaces', () => {
-    expect(textSiblingOfPage('README.md')).toBe('README');
-    expect(textSiblingOfPage('docs/LICENSE.mdx')).toBe('docs/LICENSE');
-    expect(textSiblingOfPage('test.py.md')).toBe('test.py');
-    expect(textSiblingOfPage('board.excalidraw.md')).toBe('board.excalidraw');
-    expect(textSiblingOfPage('README.MD')).toBe('README');
-    expect(textSiblingOfPage('test.py.MdX')).toBe('test.py');
-  });
-
-  test('a page whose stem is not a text name, or a non-page, displaces nothing', () => {
-    expect(textSiblingOfPage('notes.md')).toBeUndefined();
-    expect(textSiblingOfPage('arch.svg.md')).toBeUndefined();
-    expect(textSiblingOfPage('.env.md')).toBeUndefined();
-    expect(textSiblingOfPage('README')).toBeUndefined();
-    expect(textSiblingOfPage('test.py')).toBeUndefined();
   });
 });

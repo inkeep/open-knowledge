@@ -493,6 +493,7 @@ export { DISPLACED_VERSION_TTL_MS } from './constants/displaced-versions.ts';
 export {
   DEFAULT_DOC_EXTENSION,
   type DocExtension,
+  docExtensionOf,
   isDocExtension,
   SUPPORTED_DOC_EXTENSIONS,
 } from './constants/doc-extensions.ts';
@@ -795,8 +796,6 @@ export {
   SIDEBAR_TEXT_ASSET_EXTENSIONS,
   SIDEBAR_VIDEO_ASSET_EXTENSIONS,
   TEXT_VIEWER_FALLBACK_EXTENSIONS,
-  textFileYieldsToPageSibling,
-  textSiblingOfPage,
   VIDEO_EXTENSIONS,
   WIKI_EMBED_EXTENSIONS,
 } from './constants/upload.ts';
@@ -2556,6 +2555,7 @@ export {
   type WikiLinkLookupIndex,
   type WikiLinkPagesInput,
   type WikiLinkTargetLookup,
+  wikiLinkTargetForPage,
   wikiLinkTargetLookup,
 } from './utils/wiki-link-resolve.ts';
 export {

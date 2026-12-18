@@ -992,30 +992,23 @@ test.each([
   ['notes.md', 'notes.mdx'],
   ['README', 'README.md'],
 ])(
-  'an import refuses two documents in one folder, %s and %s, that share a name apart from the extension',
+  'an import keeps two documents in one folder, %s and %s, that differ only by extension',
   async (first, second) => {
-    const kept = await sourceStorage.docRegistry.create(storedDocumentPath('kept.md'));
-    const renamed = await sourceStorage.docRegistry.create(storedDocumentPath('renamed.md'));
-    if (!kept.ok || !renamed.ok) throw new Error('fixture create failed');
-    await source.query('UPDATE docs SET name = ? WHERE doc_id = ?', [first, kept.id]);
-    await source.query('UPDATE docs SET name = ? WHERE doc_id = ?', [second, renamed.id]);
+    const kept = await sourceStorage.docRegistry.create(storedDocumentPath(first));
+    const sibling = await sourceStorage.docRegistry.create(storedDocumentPath(second));
+    if (!kept.ok || !sibling.ok) throw new Error('fixture create failed');
     const { batches } = await buildBrainImportManifest(source, { ownerLocalIds: [OWNER_LOCAL] });
+    const destination = await freshDb();
 
-    await expect(importInto(await freshDb(), randomUUID(), batches)).rejects.toMatchObject({
-      name: 'ProjectImportRefusedError',
-      code: 'invalid-record',
-      message: expect.stringMatching(
-        new RegExp(
-          `^(${RegExp.escape(second)} and ${RegExp.escape(first)}|${RegExp.escape(first)} and ${RegExp.escape(second)}) have the same name apart from the extension, so the two documents can't share a folder$`,
-        ),
-      ),
-      details: {
-        reason: 'name-collision',
-        path: expect.stringMatching(
-          new RegExp(`^(${RegExp.escape(first)}|${RegExp.escape(second)})$`),
-        ),
-      },
-    });
+    await importInto(destination, randomUUID(), batches);
+
+    expect(
+      (
+        await destination.query<{ name: string }>(
+          'SELECT name FROM docs WHERE deleted_at IS NULL ORDER BY name',
+        )
+      ).rows.map((row) => row.name),
+    ).toEqual([first, second].sort());
   },
 );
 

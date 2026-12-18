@@ -3,7 +3,6 @@ import type { RawWriterId } from '../agent-id.ts';
 import type { BrainActionAccess } from '../brain-action-authority.ts';
 import type { BrainApplication } from '../brain-application.ts';
 import { isSupportedDocFile } from '../doc-extensions.ts';
-import type { PageOverTextSibling, PageOverTextSiblingResult } from '../document-to-stored-file.ts';
 import { foldAssetName } from '../storage/asset-naming-policy.ts';
 import type { AgentWriteAttribution, DocRegistry, FolderNode } from '../storage/providers.ts';
 
@@ -13,20 +12,6 @@ export interface PageWrite {
   readonly actionAccess?: BrainActionAccess;
   readonly writerKey: string;
   readonly requestId: string;
-}
-
-export function textSiblingTakeover({
-  application,
-  attribution,
-  actionAccess,
-}: Pick<PageWrite, 'application' | 'attribution' | 'actionAccess'>): (
-  page: PageOverTextSibling,
-) => Promise<PageOverTextSiblingResult> {
-  const { placePageOverTextSibling } = application;
-  if (placePageOverTextSibling === undefined)
-    return async () => ({ ok: false, reason: 'not-found' });
-  const caller = { attribution, ...(actionAccess === undefined ? {} : { actionAccess }) };
-  return (page) => placePageOverTextSibling(page, caller);
 }
 
 export function recordPageCreator(

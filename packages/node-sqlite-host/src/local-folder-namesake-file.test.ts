@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { LOCAL_HOST_SANDBOX_MARKER } from '@inkeep/openknowledge-core/server';
 import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { afterEach, expect, test } from 'vitest';
-import { fetchBrainListing, listedNameOf } from './files-listing.test-helper.ts';
+import { fetchBrainListing } from './files-listing.test-helper.ts';
 import { type LocalFolderHost, startLocalFolderHost } from './local-folder.ts';
 
 const POLL = { timeout: 20_000, interval: 50 };
@@ -40,9 +40,14 @@ async function bootFolderWith(files: Readonly<Record<string, string>>) {
 async function tree(host: LocalFolderHost): Promise<string[]> {
   const { items } = await fetchBrainListing(host.url, { recursive: true });
   return items
-    .filter((entry) => listedNameOf(entry).endsWith('.csv'))
-    .map((entry) => `${entry.kind}:${listedNameOf(entry)}`)
+    .filter((entry) => /\.csv(\.md)?$/.test(entry.path))
+    .map((entry) => `${entry.kind}:${entry.path}`)
     .sort();
+}
+
+async function documentIdAt(host: LocalFolderHost, path: string): Promise<string | undefined> {
+  const { items } = await fetchBrainListing(host.url, { recursive: true });
+  return items.find((entry) => entry.kind === 'document' && entry.path === path)?.id;
 }
 
 async function omnibar(host: LocalFolderHost, query: string): Promise<string[]> {
@@ -56,44 +61,50 @@ async function omnibar(host: LocalFolderHost, query: string): Promise<string[]> 
   return items.map(({ kind, path }) => `${kind}:${path}`).sort();
 }
 
-async function served(host: LocalFolderHost, path: string): Promise<string | number> {
+async function contentOf(host: LocalFolderHost, path: string): Promise<unknown> {
   const response = await fetch(
-    `${host.url}/v1/brains/local/assets/download?path=${encodeURIComponent(path)}`,
+    `${host.url}/v1/brains/local/documents/content?${new URLSearchParams({ path })}`,
     { headers: { 'openknowledge-connection-type': 'cli' } },
   );
-  return response.status === 200 ? response.text() : response.status;
+  expect(response.status, await response.clone().text()).toBe(200);
+  return ((await response.json()) as { content: unknown }).content;
 }
 
-test('a file beside its same-name page is in the tree and in search, beside the page', async () => {
+test('a file beside its same-name page is its own document, in the tree and in search, beside the page', async () => {
   const { host } = await bootFolderWith({
     'real.csv.md': '# Notes on the data\n',
     'real.csv': 'local,csv\n',
     'plain.csv': 'plain,csv\n',
   });
 
-  expect(await tree(host)).toEqual(['asset:real.csv', 'document:plain.csv', 'document:real.csv']);
-  expect(await served(host, 'real.csv')).toBe('local,csv\n');
+  expect(await tree(host)).toEqual([
+    'document:plain.csv',
+    'document:real.csv',
+    'document:real.csv.md',
+  ]);
+  expect(await contentOf(host, 'real.csv')).toBe('local,csv\n');
   await expect
     .poll(() => omnibar(host, 'real.csv'), POLL)
-    .toEqual(expect.arrayContaining(['asset:real.csv', 'document:real.csv.md']));
+    .toEqual(expect.arrayContaining(['document:real.csv', 'document:real.csv.md']));
 });
 
-test('a text file becomes a stored file when a page of its name is added, and a text document again when the page goes', async () => {
+test('a text file stays the same text document when a page of its name is added and when the page goes', async () => {
   const { folder, host } = await bootFolderWith({ 'real.csv': 'local,csv\n' });
   expect(await tree(host)).toEqual(['document:real.csv']);
+  const textId = await documentIdAt(host, 'real.csv');
+  expect(textId).toBeDefined();
 
   await writeFile(join(folder, 'real.csv.md'), '# Notes on the data\n');
   await host.localBrain.files.reconcile();
   expect(await host.settleProjection(10_000)).toBe(true);
-  expect(await tree(host)).toEqual(['asset:real.csv', 'document:real.csv']);
-  expect(await served(host, 'real.csv')).toBe('local,csv\n');
+  expect(await tree(host)).toEqual(['document:real.csv', 'document:real.csv.md']);
+  expect(await documentIdAt(host, 'real.csv')).toBe(textId);
+  expect(await contentOf(host, 'real.csv')).toBe('local,csv\n');
 
   await rm(join(folder, 'real.csv.md'));
   await host.localBrain.files.reconcile();
   expect(await host.settleProjection(10_000)).toBe(true);
   expect(await tree(host)).toEqual(['document:real.csv']);
-  const content = await fetch(`${host.url}/v1/brains/local/documents/content?path=real.csv`, {
-    headers: { 'openknowledge-connection-type': 'cli' },
-  });
-  expect(await content.json()).toMatchObject({ content: 'local,csv\n' });
+  expect(await documentIdAt(host, 'real.csv')).toBe(textId);
+  expect(await contentOf(host, 'real.csv')).toBe('local,csv\n');
 });

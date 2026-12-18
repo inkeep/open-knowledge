@@ -6,6 +6,7 @@ export {
   UNKNOWN_MENTIONED_USER,
 } from './comments/display-text.ts';
 export {
+  type CommentFileMention,
   type CommentTokenMention,
   type CommentTokenPart,
   commentAgentMentionToken,

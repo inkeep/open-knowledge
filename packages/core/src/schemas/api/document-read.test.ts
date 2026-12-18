@@ -287,7 +287,6 @@ describe('DocumentListEntrySchema', () => {
   test.each([
     ['over-edit-limit', 'over_edit_limit'],
     ['not-utf8', 'not_utf8'],
-    ['page-collision', 'page_collision'],
     ['protected-location', 'protected_location'],
     ['conversion-failed', 'conversion_failed'],
     ['retained-as-file', 'retained_as_asset'],

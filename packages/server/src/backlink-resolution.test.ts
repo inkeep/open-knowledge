@@ -38,42 +38,40 @@ describe('resolved document relationships', () => {
 
   test('all graph views merge spelling variants and retain the representative source metadata', () => {
     const { index } = createIndex();
-    index.updateDocumentFromMarkdown('notes/beta', '# Beta');
+    index.updateDocumentFromMarkdown('notes/beta.md', '# Beta');
     index.updateDocumentFromMarkdown('source', 'See [[beta#intro]] and [[NOTES/BETA.md|Beta]].');
-    index.updateDocumentFromMarkdown('second', 'See [[beta.mdx]].');
-    expect(index.getBacklinks('notes/beta')).toEqual([
-      { source: 'second', anchor: null, snippet: 'See beta.mdx.' },
+    index.updateDocumentFromMarkdown('second', 'See [[beta.md]].');
+    expect(index.getBacklinks('notes/beta.md')).toEqual([
+      { source: 'second', anchor: null, snippet: 'See beta.md.' },
       { source: 'source', anchor: 'intro', snippet: 'See beta#intro and Beta.' },
     ]);
-    expect(index.getBacklinkCount('notes/beta')).toBe(2);
-    expect(index.getBacklinks('beta')).toEqual([]);
-    expect(index.getForwardLinks('source')).toEqual(['notes/beta']);
+    expect(index.getBacklinkCount('notes/beta.md')).toBe(2);
+    expect(index.getBacklinks('beta.md')).toEqual([]);
+    expect(index.getForwardLinks('source')).toEqual(['notes/beta.md']);
     expect(index.getForwardLinkEntries('source')).toEqual([
       {
         kind: 'doc',
-        target: 'notes/beta',
+        target: 'notes/beta.md',
         resolved: true,
         anchor: 'intro',
         snippet: 'See beta#intro and Beta.',
       },
     ]);
-    expect(index.getOrphans(['notes/beta', 'source', 'second'], 'incoming')).toEqual([
+    expect(index.getOrphans(['notes/beta.md', 'source', 'second'], 'incoming')).toEqual([
       'second',
       'source',
     ]);
-    expect(index.getOrphans(['notes/beta', 'source', 'second'], 'outgoing')).toEqual([
-      'notes/beta',
+    expect(index.getOrphans(['notes/beta.md', 'source', 'second'], 'outgoing')).toEqual([
+      'notes/beta.md',
     ]);
-    expect(index.getHubs()).toEqual([{ documentPath: 'notes/beta', count: 2 }]);
+    expect(index.getHubs()).toEqual([{ documentPath: 'notes/beta.md', count: 2 }]);
     expect(index.getLinkGraph().links).toEqual([
-      { source: 'source', target: 'notes/beta' },
-      { source: 'second', target: 'notes/beta' },
+      { source: 'source', target: 'notes/beta.md' },
+      { source: 'second', target: 'notes/beta.md' },
     ]);
-    expect(index.getLinkGraphNeighborhood('notes/beta', 1).nodes.map((node) => node.id)).toEqual([
-      'notes/beta',
-      'second',
-      'source',
-    ]);
+    expect(index.getLinkGraphNeighborhood('notes/beta.md', 1).nodes.map((node) => node.id)).toEqual(
+      ['notes/beta.md', 'second', 'source'],
+    );
   });
 
   test('literal Markdown and JSX targets remain literal while wiki assets stay out of the graph', () => {
@@ -212,28 +210,30 @@ describe('resolved document relationships', () => {
 
   test('a body-only update replaces edges without an inventory change', () => {
     const { index } = createIndex();
-    for (const doc of ['notes/beta', 'notes/gamma'])
+    for (const doc of ['notes/beta.md', 'notes/gamma.md'])
       index.updateDocumentFromMarkdown(doc, '# Target');
     index.updateDocumentFromMarkdown('source', '[[beta]]');
-    expect(index.getBacklinkCount('notes/beta')).toBe(1);
+    expect(index.getBacklinkCount('notes/beta.md')).toBe(1);
     index.updateDocumentFromMarkdown('source', '[[GAMMA.md#next]]');
-    expect(index.getBacklinks('notes/beta')).toEqual([]);
-    expect(index.getBacklinkCount('notes/gamma')).toBe(1);
+    expect(index.getBacklinks('notes/beta.md')).toEqual([]);
+    expect(index.getBacklinkCount('notes/gamma.md')).toBe(1);
     expect(index.getForwardLinkEntries('source')).toEqual([
       {
         kind: 'doc',
-        target: 'notes/gamma',
+        target: 'notes/gamma.md',
         resolved: true,
         anchor: 'next',
         snippet: 'GAMMA.md#next',
       },
     ]);
-    expect(index.getOrphans(['notes/beta', 'notes/gamma'], 'incoming')).toEqual(['notes/beta']);
-    expect(index.getHubs()).toEqual([{ documentPath: 'notes/gamma', count: 1 }]);
-    expect(index.getLinkGraph().links).toEqual([{ source: 'source', target: 'notes/gamma' }]);
-    expect(index.getLinkGraphNeighborhood('notes/beta', 1).nodes.map((node) => node.id)).toEqual([
-      'notes/beta',
+    expect(index.getOrphans(['notes/beta.md', 'notes/gamma.md'], 'incoming')).toEqual([
+      'notes/beta.md',
     ]);
+    expect(index.getHubs()).toEqual([{ documentPath: 'notes/gamma.md', count: 1 }]);
+    expect(index.getLinkGraph().links).toEqual([{ source: 'source', target: 'notes/gamma.md' }]);
+    expect(index.getLinkGraphNeighborhood('notes/beta.md', 1).nodes.map((node) => node.id)).toEqual(
+      ['notes/beta.md'],
+    );
   });
 
   test('incrementally maintained relationships equal a fresh rebuild after create, delete and edit walks', () => {

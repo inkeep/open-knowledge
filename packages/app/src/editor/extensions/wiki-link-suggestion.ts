@@ -10,6 +10,7 @@ import {
 } from '@inkeep/openknowledge-core/search/brain-search';
 import { isHiddenPath } from '@inkeep/openknowledge-core/util/doc-name';
 import type { HeadingEntry } from '@inkeep/openknowledge-core/utils/slug';
+import { wikiLinkTargetForPage } from '@inkeep/openknowledge-core/utils/wiki-link-resolve';
 import { t } from '@lingui/core/macro';
 import type { Editor } from '@tiptap/core';
 import type { ResolvedPos } from '@tiptap/pm/model';
@@ -465,7 +466,16 @@ export function configureWikiLinkSuggestion(editor: Editor) {
         let attrs: { target: string; alias: string | null; anchor: string | null } | null = null;
 
         if (item.kind === 'page') {
-          attrs = { target: wikiLinkStem(item.documentPath), alias: null, anchor: null };
+          attrs = {
+            target: wikiLinkTargetForPage(
+              item.documentPath,
+              cachedPages
+                .filter((page) => page.kind !== 'folder' && page.kind !== 'asset')
+                .map((page) => page.documentPath),
+            ),
+            alias: null,
+            anchor: null,
+          };
         } else if (item.kind === 'asset') {
           attrs = { target: item.target, alias: item.title, anchor: null };
         } else if (item.kind === 'anchor') {

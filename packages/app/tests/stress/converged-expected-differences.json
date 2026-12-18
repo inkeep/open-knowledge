@@ -127,11 +127,6 @@
       "removedBy": "Remove when the Node server's copy-then-patch duplicate route is retired."
     },
     {
-      "id": "same-stem-markdown-and-mdx",
-      "reason": "A document is one name, so foo.md and foo.mdx in one folder are one document. When both are on disk at the first import the .mdx wins, the Node server's rule (doc-extensions.ts); a sibling that appears beside an adopted document stays hidden. The folder host lists only the winner and leaves the hidden file's bytes untouched on disk, logging once per path that the name has both files and which one wins. The Node server lists both files and opens the hidden one under its full file name. showall-lazy-tree.e2e.ts checks the winner opens and the hidden bytes stay unchanged on both hosts",
-      "removedBy": "Remove when the Node server's file rows for shadowed siblings are retired."
-    },
-    {
       "id": "skill-link-removal-keeps-its-target",
       "reason": "Moving a global skill to project scope when its folder in an editor's skills directory is a symlink removes only the link on the folder host, as the folder host's delete does, and leaves the folder it points at in place. The Node server's move removes that folder too, wherever in the home it lives, which can be a checkout the person keeps the skill in",
       "removedBy": "Remove when the legacy Node server is retired."

@@ -1,9 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  applyFastDiff,
-  type TrashEntry,
-  textFileYieldsToPageSibling,
-} from '@inkeep/openknowledge-core';
+import { applyFastDiff, type TrashEntry } from '@inkeep/openknowledge-core';
 import {
   ASSET_COLLISION_SUFFIX_LIMIT,
   assetCollisionCandidates,
@@ -158,14 +154,7 @@ import {
   writtenAssetVersionSource,
 } from './catalog/asset-versions.ts';
 import { type DeletedAncestor, sqlDeletedAncestors } from './catalog/folder-path.ts';
-import {
-  commentLinkRenames,
-  docFileSuffix,
-  isReservedPath,
-  splitDocFileName,
-  splitPath,
-  storedDocFileName,
-} from './catalog/names.ts';
+import { docFileSuffix, isReservedPath, splitPath, storedDocFileName } from './catalog/names.ts';
 import { planExecCatalog } from './catalog/plan.ts';
 import {
   type CatalogContext,
@@ -674,17 +663,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     return this.replica.resolveDoc(path)?.id;
   }
 
-  stemHolder(path: string): DocId | undefined {
-    const { parentPath, leaf } = splitPath(path);
-    const parentFolderId =
-      parentPath === '' ? null : this.replica.resolveFolder(parentPath)?.folderId;
-    if (parentFolderId === undefined) return undefined;
-    const stem = splitDocFileName(leaf).leaf;
-    return this.replica
-      .stemOccupants(parentFolderId, leaf)
-      .find((node) => splitDocFileName(node.name).leaf === stem)?.id;
-  }
-
   resolveDocSpelling(path: DocumentPath): DocumentPath | undefined {
     const node = this.replica.resolveDocSpelling(path);
     return node ? this.docPath(node) : undefined;
@@ -1187,7 +1165,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const ancestors = this.resolveOrPlanAncestors(parentPath);
     const { parentFolderId, missingFolders } = ancestors;
     if (this.replica.resolveDoc(path)) return { ok: false, reason: 'duplicate' };
-    if (this.stemSiblingAt(ancestors, leaf)) return { ok: false, reason: 'name-collision' };
     const clashesWith = this.clashAt(ancestors, leaf) ?? this.docTwinAt(ancestors, leaf);
     if (clashesWith !== undefined) return { ok: false, reason: 'case-clash', clashesWith };
     if (this.newFolderLandsOnFile(missingFolders)) return { ok: false, reason: 'parent-collision' };
@@ -1517,7 +1494,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const occupied = this.replica.occupiedFolds(parentFolderId, foldAssetName);
     for (const candidate of assetCollisionCandidates(filename)) {
       if (!isStorableAssetName(candidate) || occupied.has(foldAssetName(candidate))) continue;
-      if (this.replica.stemOccupants(parentFolderId, candidate).length === 0) return candidate;
+      if (this.replica.docOccupants(parentFolderId, candidate).length === 0) return candidate;
     }
     return undefined;
   }
@@ -1630,9 +1607,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
       path,
       attribution: request.attribution,
     };
-    if (textFileYieldsToPageSibling(path, (pagePath) => this.livePageAt(pagePath)))
-      return { ok: false, reason: 'page-sibling' };
-    if (this.replica.stemOccupants(target.parentFolderId, target.leaf).length > 0)
+    if (this.replica.docOccupants(target.parentFolderId, target.leaf).length > 0)
       return { ok: false, reason: 'occupied' };
     let swapped: Awaited<ReturnType<typeof this.swapInTransaction>>;
     try {
@@ -1741,10 +1716,6 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     }
   }
 
-  private livePageAt(pagePath: string): boolean {
-    return this.replica.resolveDoc(pagePath) !== undefined;
-  }
-
   async createFolder(request: DocFolderCreateRequest): Promise<DocFolderCreateResult> {
     return this.withMutationSpan(
       'create',
@@ -1817,17 +1788,10 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     return result;
   }
 
-  checkDocumentRename(from: DocumentPath, to: DocumentPath, replaceableSibling?: string) {
+  checkDocumentRename(from: DocumentPath, to: DocumentPath) {
     const plan = this.planDocumentRename(from, to);
-    if (!plan.ok) {
-      if (
-        plan.reason !== 'duplicate' ||
-        replaceableSibling === undefined ||
-        this.replica.resolveDoc(to) ||
-        !this.replica.resolveDoc(storedDocumentPath(replaceableSibling))
-      )
-        return plan;
-    } else if (plan.unchanged) return undefined;
+    if (!plan.ok) return plan;
+    if (plan.unchanged) return undefined;
     return this.db.capacity.admitsGrowth(0) ? undefined : ('storage-full' as const);
   }
 
@@ -1856,8 +1820,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const ancestors = this.resolveOrPlanAncestors(parentPath);
     const { parentFolderId, missingFolders } = ancestors;
     const exactOccupant = this.replica.resolveDoc(to);
-    if ((exactOccupant && exactOccupant !== source) || this.stemSiblingAt(ancestors, leaf, source))
-      return { ok: false, reason: 'duplicate' };
+    if (exactOccupant && exactOccupant !== source) return { ok: false, reason: 'duplicate' };
 
     if (movesIntoSecretPath(from, to)) return { ok: false, reason: 'secret-path' };
     const unchanged = foldCatalogName(from) === foldCatalogName(to);
@@ -1907,7 +1870,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           to,
           attribution: request.attribution,
         });
-        sqlRewriteCommentFileLinks(this.catalog, conn, commentLinkRenames([[request.from, to]]));
+        sqlRewriteCommentFileLinks(this.catalog, conn, { moves: [[request.from, to]] });
         return renamedEpoch;
       },
       refusal: (err) =>
@@ -2000,16 +1963,11 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
           conn,
           childRows.map((row) => row.doc_id),
         );
-        sqlRewriteCommentFileLinks(
-          this.catalog,
-          conn,
-          commentLinkRenames(
-            childRows.map((row) => [
-              `${request.from}/${row.rel_path}`,
-              `${request.to}/${row.rel_path}`,
-            ]),
+        sqlRewriteCommentFileLinks(this.catalog, conn, {
+          moves: childRows.map(
+            (row) => [`${request.from}/${row.rel_path}`, `${request.to}/${row.rel_path}`] as const,
           ),
-        );
+        });
         insertCatalogEvent(this.catalog, conn, {
           docId: null,
           folderId: source.folderId,
@@ -2298,7 +2256,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     if (row === undefined) return false;
     if (
       tombstone.scope === 'doc' &&
-      this.replica.stemOccupants(row.parent_folder_id, row.name).length > 0
+      this.replica.docOccupants(row.parent_folder_id, row.name).length > 0
     )
       return true;
     return this.replica.clashingSibling(row.parent_folder_id, row.name) !== undefined;
@@ -2993,17 +2951,9 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
   ): string | undefined {
     if (ancestors.missingFolders.length > 0) return undefined;
     const twin = this.replica
-      .stemOccupants(ancestors.parentFolderId, leaf)
+      .docOccupants(ancestors.parentFolderId, leaf)
       .find((node) => node !== self);
     return twin === undefined ? undefined : this.replica.pathOf(twin);
-  }
-
-  private stemSiblingAt(ancestors: PlannedAncestors, leaf: string, self?: ReplicaDocNode): boolean {
-    if (ancestors.missingFolders.length > 0) return false;
-    const stem = splitDocFileName(leaf).leaf;
-    return this.replica
-      .stemOccupants(ancestors.parentFolderId, leaf)
-      .some((node) => node !== self && splitDocFileName(node.name).leaf === stem);
   }
 
   private landsOnFile(
@@ -3031,10 +2981,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
     const [first] = missingFolders;
     if (first === undefined) return false;
     if (this.fileHolds(first.parentFolderId, first.name)) return true;
-    const fold = foldCatalogName(first.name);
-    return this.replica
-      .stemOccupants(first.parentFolderId, first.name)
-      .some((doc) => foldCatalogName(doc.name) === fold);
+    return this.replica.docOccupants(first.parentFolderId, first.name).length > 0;
   }
 
   private takesDocumentName(source: ReplicaAssetNode, toPath: string, leaf: string): boolean {
@@ -3122,7 +3069,7 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
         const exists =
           this.replica.assetByFold(folderId, fold) !== undefined ||
           (exactFolder &&
-            this.replica.stemOccupants(folderId, name).some((doc) => doc.name === name));
+            this.replica.docOccupants(folderId, name).some((doc) => doc.name === name));
         const folded = this.replica.folderNamed(folderId, name);
         if (!exists && folded === undefined) return undefined;
         return { node: { folderId: folded?.folderId, exactFolder: false, exists } };

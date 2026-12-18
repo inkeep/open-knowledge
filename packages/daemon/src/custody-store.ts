@@ -10,7 +10,7 @@ import {
   RecoveryOperationSchema,
 } from '@inkeep/openknowledge-sqlite-storage/local-projection/recovery-state';
 import * as Y from 'yjs';
-import { AssetCustody, type SettlementInput as AssetSettlementInput } from './asset-custody.ts';
+import { AssetCustody } from './asset-custody.ts';
 import { type AssetId, pathFold, sha256Bytes } from './asset-model.ts';
 import { BranchLockStore } from './binding-safety/branch-lock-store.ts';
 import { HeldConflictStore } from './binding-safety/held-conflict-store.ts';
@@ -1598,52 +1598,6 @@ export class CustodyStore {
       key.docId,
     );
     this.clearDocStatus(key);
-  }
-
-  replaceTextDocumentWithAssetAndPage(
-    textKey: DocKey | null,
-    textPath: string,
-    asset: AssetSettlementInput,
-    page: Settlement & { readonly mapping: DocMapping },
-  ): void {
-    if (this.#borrowed) throw new Error('Local custody requires explicit verified replacement');
-    this.assets.atomically(() => {
-      const workspaceId = page.key.workspaceId;
-      if (textKey !== null && textKey.workspaceId !== workspaceId)
-        throw new Error('Local custody changed before the text sibling transition settled');
-      const current = textKey === null ? null : this.readMapping(textKey);
-      const pathWinner = this.findMappingByPath(workspaceId, textPath);
-      if (textKey !== null && current?.relPath === textPath) {
-        const base = this.readBase(textKey);
-        if (
-          pathWinner?.docId !== textKey.docId ||
-          current.contentHash !== asset.sha256 ||
-          base === null ||
-          sha256Bytes(base.baseBytes) !== asset.sha256
-        )
-          throw new Error('Local custody changed before the text sibling transition settled');
-        this.#purge(textKey);
-      } else if (textKey !== null && current !== null) {
-        throw new Error('Local custody changed before the text sibling transition settled');
-      } else {
-        const settledAsset = this.assets.byAssetId(workspaceId, asset.assetId);
-        const settledPage = this.readMapping(page.key);
-        if (
-          pathWinner !== null ||
-          settledAsset?.relPath !== asset.relPath ||
-          settledAsset.sha256 !== asset.sha256 ||
-          settledAsset.byteLength !== asset.byteLength ||
-          settledPage?.relPath !== page.mapping.relPath
-        )
-          throw new Error('Local custody changed before the text sibling transition settled');
-        return;
-      }
-      this.assets.settle(workspaceId, asset);
-      this.#writeReplica(page);
-      this.#writePending(page);
-      this.#writeMapping(page);
-      this.#writeBase(page);
-    });
   }
 
   recordQuarantine(key: DocKey, status: { reason: string }): void {

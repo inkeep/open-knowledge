@@ -13,6 +13,7 @@ import {
   cloudAssetClassFor,
   SKILL_FILE_ASSET_EXT,
 } from '@inkeep/openknowledge-core/asset-type';
+import { foldCase } from '@inkeep/openknowledge-core/case-fold';
 import type {
   CloudConvertBlocker,
   CloudConvertFolderCount,
@@ -48,7 +49,6 @@ import {
 } from '@inkeep/openknowledge-server';
 import { assetContentTypeForPath } from '@inkeep/openknowledge-server/asset-serving';
 import { parseImportedAssetPath } from '@inkeep/openknowledge-sqlite-storage/brain-import/assets';
-import { withoutDocSuffix } from '@inkeep/openknowledge-sqlite-storage/registry/catalog/names';
 import { fileHoldsDocumentBytes, lexicalDocClass } from './document-class.ts';
 import { isDeniedRead } from './inventory.ts';
 
@@ -92,7 +92,7 @@ export interface UploadScope {
   isIgnoredByRules(relPath: string, kind: FolderEntryKind): boolean;
   admitsDocument(relPath: string): boolean;
   isSkillFolderFile(relPath: string): boolean;
-  route(relPath: string, pageExists?: (pagePath: string) => boolean): RouteVerdict;
+  route(relPath: string): RouteVerdict;
   readsAsUtf8(relPath: string): boolean | undefined;
 }
 
@@ -124,18 +124,16 @@ export type StoredFileVerdict =
 
 interface StoredFileFacts {
   readonly skillFile?: boolean;
-  readonly yieldsToPage?: boolean;
 }
 
 export async function storedFileVerdict(
   absPath: string,
   relPath: string,
   size: number,
-  { skillFile = false, yieldsToPage = false }: StoredFileFacts = {},
+  { skillFile = false }: StoredFileFacts = {},
 ): Promise<StoredFileVerdict> {
   const docClass = lexicalDocClass(relPath);
   if (
-    !yieldsToPage &&
     docClass !== undefined &&
     !(skillFile && docClass === 'markdown') &&
     (await fileHoldsDocumentBytes(absPath, relPath))
@@ -175,17 +173,13 @@ export function cloudUploadScope(folder: string, options: CloudScopeOptions): Up
     isIgnoredByRules: scope.isIgnoredByRules,
     isSkillFolderFile: scope.isSkillFolderFile,
     admitsDocument: (relPath) => scope.refusal(relPath, 'page') === undefined,
-    route: (relPath, pageExists) =>
-      routeAndAdmit(folderFileAt(folder, relPath, utf8Cache), {
-        ...scope,
-        ...(pageExists === undefined ? {} : { pageExists }),
-      }),
+    route: (relPath) => routeAndAdmit(folderFileAt(folder, relPath, utf8Cache), scope),
     readsAsUtf8: (relPath) => folderFileAt(folder, relPath, utf8Cache).readsAsUtf8?.(),
   };
 }
 
 export function cloudFold(path: string): string {
-  return path.normalize('NFC').toLowerCase();
+  return foldCase(path).normalize('NFC');
 }
 
 export function findCloudNameCollisions(files: {
@@ -205,7 +199,7 @@ export function findCloudNameCollisions(files: {
   };
   for (const path of [...files.documents, ...files.attachments])
     for (const dir of ancestorDirs(path)) claim('folder', dir, dir);
-  for (const path of files.documents) claim('document', withoutDocSuffix(path), path);
+  for (const path of files.documents) claim('document', path, path);
   for (const path of files.attachments) claim('file', path, path);
   return [...collisions].sort();
 }
@@ -240,16 +234,6 @@ export async function scanFolderForCloud(
   const pending = [''];
   for (let parent = pending.pop(); parent !== undefined; parent = pending.pop()) {
     const entries = await readdir(join(root, parent), { withFileTypes: true });
-    const pagePaths = new Set(
-      entries
-        .filter((entry) => entry.isFile())
-        .map((entry) => (parent ? `${parent}/${entry.name}` : entry.name))
-        .filter(
-          (relPath) => fileRouteOfName(relPath) === 'page' && scope.route(relPath).route === 'page',
-        )
-        .map(cloudFold),
-    );
-    const pageExists = (pagePath: string): boolean => pagePaths.has(cloudFold(pagePath));
     for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
       const relPath = parent ? `${parent}/${entry.name}` : entry.name;
       if (entry.isSymbolicLink()) continue;
@@ -259,7 +243,7 @@ export async function scanFolderForCloud(
         continue;
       }
       if (!entry.isFile()) continue;
-      const verdict = scope.route(relPath, pageExists);
+      const verdict = scope.route(relPath);
       if (verdict.route === 'out-of-scope') {
         if (verdict.reason === 'secret') withheld(relPath, 'file');
         continue;

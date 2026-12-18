@@ -143,7 +143,6 @@ const PASS_FINDINGS = {
   toleratedNamespaceChanges: none,
   claimed: none,
   held: none,
-  shadowed: none,
   conflicts: (pass, context) =>
     pass.conflicts.flatMap((docId) =>
       context.unreadable.has(context.pathOf(docId)) ? [] : context.causesOfDoc(docId),

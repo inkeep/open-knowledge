@@ -301,7 +301,7 @@ describe('a click on a link to another file in a desktop single-file window', ()
   test.each([
     { name: 'a web link', content: markdownLink('https://example.com/a') },
     { name: 'a same-page anchor', content: markdownLink('#packing') },
-    { name: 'a Markdown link to the note itself', content: markdownLink(`${NOTE}`) },
+    { name: 'a Markdown link to the note itself', content: markdownLink(NOTE) },
     { name: 'a wiki link to the note itself', content: wikiLink('Trip Notes') },
   ])('$name is not handed to desktop', async ({ content }) => {
     const desktop = desktopSingleFileWindow(() => 'opened');

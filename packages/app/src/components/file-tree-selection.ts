@@ -6,7 +6,6 @@ import {
 import {
   type InlineAssetMediaKind,
   isTextDocumentName,
-  textFileYieldsToPageSibling,
 } from '@inkeep/openknowledge-core/constants/upload';
 import { assetTabId, docTabId } from '@/editor/editor-tabs';
 import { brainCapabilities } from '@/lib/brain-capabilities';
@@ -128,7 +127,6 @@ export function resolveFileTreeSelectionAction(
   if (entry && isAssetEntry(entry)) {
     if (
       isTextDocumentName(entry.path) &&
-      !textFileYieldsToPageSibling(entry.path, listsDocument(entries)) &&
       !(
         isEditableTextDocFile(entry.path) &&
         isDocumentOverOpenByteLimit(entry.size, TEXT_DOC_OPEN_BYTE_LIMIT)

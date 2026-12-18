@@ -821,7 +821,6 @@ function importedShortfall(
     case 'not_utf8':
       return 'not-utf8';
     case 'svg':
-    case 'page_collision':
     case 'protected_location':
     case 'conversion_failed':
     case 'retained_as_asset':

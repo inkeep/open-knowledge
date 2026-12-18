@@ -44,10 +44,10 @@ function assessOne(markdown: string, inv: LocalTargetInventory) {
 
 describe('canonical assessment per authored form', () => {
   test('inline markdown link to an existing document is exact', () => {
-    const a = assessOne('[see](./guide.md)', inventory({ docs: ['notes/guide'] }));
+    const a = assessOne('[see](./guide.md)', inventory({ docs: ['notes/guide.md'] }));
     expect(a).toMatchObject({
       targetKind: 'document',
-      resolvedTarget: 'notes/guide',
+      resolvedTarget: 'notes/guide.md',
       status: 'exact',
       reason: null,
       resolutionMethod: 'source-relative',
@@ -168,9 +168,9 @@ describe('document vs ordinary-file membership', () => {
   });
 
   test('root-relative resolution records its own method', () => {
-    const a = assessOne('[x](/root/file.md)', inventory({ docs: ['root/file'] }));
+    const a = assessOne('[x](/root/file.md)', inventory({ docs: ['root/file.md'] }));
     expect(a).toMatchObject({
-      resolvedTarget: 'root/file',
+      resolvedTarget: 'root/file.md',
       status: 'exact',
       resolutionMethod: 'root-relative',
     });
@@ -212,7 +212,7 @@ describe('exact existence is authoritative; tolerant navigation is explicit, nev
   test('an exact hit is never downgraded even when a tolerant match also exists', () => {
     const a = assessOne(
       '[g](./guide.md)',
-      inventory({ docs: ['notes/guide'], tolerant: { 'notes/guide': 'somewhere/else' } }),
+      inventory({ docs: ['notes/guide.md'], tolerant: { 'notes/guide.md': 'somewhere/else.md' } }),
     );
     expect(a?.status).toBe('exact');
     expect(a?.fallbackTarget).toBeNull();
@@ -574,18 +574,18 @@ describe('percent-encoded targets are assessed against the decoded document', ()
   test('an encoded link to an existing document is exact, not missing', () => {
     const a = assessOne(
       '[Agent Memory](./Agent%20Memory.md)',
-      inventory({ docs: ['notes/Agent Memory'] }),
+      inventory({ docs: ['notes/Agent Memory.md'] }),
     );
     expect(a).toMatchObject({
       targetKind: 'document',
-      resolvedTarget: 'notes/Agent Memory',
+      resolvedTarget: 'notes/Agent Memory.md',
       status: 'exact',
       reason: null,
     });
   });
 
   test('an encoded link to a genuinely absent document still reports missing', () => {
-    const a = assessOne('[Gone](./Not%20Here.md)', inventory({ docs: ['notes/Agent Memory'] }));
+    const a = assessOne('[Gone](./Not%20Here.md)', inventory({ docs: ['notes/Agent Memory.md'] }));
     expect(a).toMatchObject({ targetKind: 'document', status: 'missing' });
   });
 
@@ -618,11 +618,11 @@ describe('canonically equivalent spellings resolve to the existing raw name', ()
   ])(
     'an %s href to an %s document is exact and names the stored spelling',
     (_h, _d, linked, stored) => {
-      const a = assessOne(`[x](/${linked}.md)`, inventory({ docs: [stored] }));
+      const a = assessOne(`[x](/${linked}.md)`, inventory({ docs: [`${stored}.md`] }));
       expect(a).toMatchObject({
         targetKind: 'document',
         status: 'exact',
-        resolvedTarget: stored,
+        resolvedTarget: `${stored}.md`,
         reason: null,
         fallbackTarget: null,
       });

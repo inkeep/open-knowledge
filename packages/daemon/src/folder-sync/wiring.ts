@@ -48,7 +48,6 @@ export interface FolderSyncWiringInput {
   readonly dropBinding: (docId: string) => void;
   readonly clearStuck: (docId: string) => void;
   readonly relocateStuck: LocalPhaseHost['relocateStuck'];
-  readonly completePageCreate: LocalPhaseHost['completePageCreate'];
   readonly documentKey: LocalPhaseHost['documentKey'];
   readonly settleCreatedPage: LocalPhaseHost['settleCreatedPage'];
   readonly settleDiskLink: LocalPhaseHost['settleDiskLink'];
@@ -131,7 +130,6 @@ export function createFolderSyncWiring(input: FolderSyncWiringInput): FolderSync
     dropBinding: input.dropBinding,
     clearStuck: input.clearStuck,
     relocateStuck: input.relocateStuck,
-    completePageCreate: input.completePageCreate,
     documentKey: input.documentKey,
     settleCreatedPage: input.settleCreatedPage,
     settleDiskLink: input.settleDiskLink,

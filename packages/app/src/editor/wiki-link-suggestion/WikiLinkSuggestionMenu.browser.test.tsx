@@ -76,6 +76,28 @@ describe('WikiLinkSuggestionMenu — link visibility', () => {
   });
 });
 
+describe('WikiLinkSuggestionMenu — same-stem pages', () => {
+  const PLAN_MD: WikiLinkSuggestionItem = { kind: 'page', documentPath: 'plan.md', title: 'Plan' };
+  const PLAN_MDX: WikiLinkSuggestionItem = {
+    kind: 'page',
+    documentPath: 'plan.mdx',
+    title: 'Plan',
+  };
+
+  test('pages that share a title show their full file names', () => {
+    renderMenu([PLAN_MD, PLAN_MDX]);
+    const [first, second] = screen.getAllByRole('option');
+    expect(within(first as HTMLElement).getByText('plan.md', { exact: true })).toBeVisible();
+    expect(within(second as HTMLElement).getByText('plan.mdx', { exact: true })).toBeVisible();
+  });
+
+  test('selecting one of them announces its file name', () => {
+    renderMenu([PLAN_MD, PLAN_MDX], 1);
+    const live = document.querySelector('[aria-live="polite"][aria-atomic="true"]');
+    expect(live?.textContent).toBe('plan.mdx');
+  });
+});
+
 describe('WikiLinkSuggestionMenu — existing behavior preserved', () => {
   test('the selected option is aria-selected and data-selected', () => {
     renderMenu([PAGE, ASSET], 1);

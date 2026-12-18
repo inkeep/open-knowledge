@@ -1,4 +1,4 @@
-import { wikiLinkStem } from '../constants/doc-extensions.ts';
+import { docExtensionOf, wikiLinkStem } from '../constants/doc-extensions.ts';
 import {
   compareSpellings,
   type IdentityKey,
@@ -74,9 +74,19 @@ class SpellingIndexedNamespace<K extends TargetKind>
     this.byKey.clear();
   }
 
+  private matchingCandidates(spelling: string): readonly string[] | undefined {
+    const bucket = this.byKey.get(spellingKey(this.kind, spelling));
+    if (bucket === undefined) return undefined;
+    if (this.kind !== 'document') return bucket;
+    const extension = docExtensionOf(spelling);
+    if (extension === '') return bucket;
+    const matching = bucket.filter((candidate) => docExtensionOf(candidate) === extension);
+    return matching.length === 0 ? undefined : matching;
+  }
+
   lookup(spelling: string): TargetMatch {
     if (super.has(spelling)) return { kind: 'exact', name: spelling };
-    const bucket = this.byKey.get(spellingKey(this.kind, spelling));
+    const bucket = this.matchingCandidates(spelling);
     if (bucket === undefined) return { kind: 'absent' };
     const name = bucket[0] as string;
     return bucket.length === 1
@@ -86,7 +96,7 @@ class SpellingIndexedNamespace<K extends TargetKind>
 
   resolve(spelling: string): string | undefined {
     if (super.has(spelling)) return spelling;
-    return this.byKey.get(spellingKey(this.kind, spelling))?.[0];
+    return this.matchingCandidates(spelling)?.[0];
   }
 }
 

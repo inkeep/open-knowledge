@@ -666,7 +666,7 @@ export class LocalBrainImport {
       for await (const file of inventoryImportedDocs(this.#root, this.#options.filter, {
         isStored: storedIn(owned),
       })) {
-        if (file.shadowed || !inImportScope(file, owned.has(file.relPath))) continue;
+        if (!inImportScope(file, owned.has(file.relPath))) continue;
         walked.add(file.relPath);
         const path = documentPathOfFile(file.relPath);
         const content = decodeUtf8(file.bytes);
@@ -1168,7 +1168,6 @@ export class LocalBrainImport {
         isStored: storedIn(owned),
       })) {
         signal?.throwIfAborted();
-        if (file.shadowed) continue;
         const readSettled = settledRead(file);
         const row = await db.transaction((tx) => {
           const captured = tx.query<ImportRow>(

@@ -1008,13 +1008,6 @@ describe('resolveNavigationTarget across canonically equivalent spellings', () =
       }),
     ).toEqual({ kind: 'folder', target: NFC, folderPath: NFD });
   });
-
-  test('plain sets keep exact matching', () => {
-    expect(resolveNavigationTarget(`${NFC}.md`, { pages: new Set([`${NFD}.md`]) })).toEqual({
-      kind: 'missing',
-      target: `${NFC}.md`,
-    });
-  });
 });
 
 describe('machineSkillOpen', () => {

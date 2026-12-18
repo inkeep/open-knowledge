@@ -66,7 +66,6 @@ type StoredTextFileReason =
       readonly kind:
         | 'not_utf8'
         | 'svg'
-        | 'page_collision'
         | 'protected_location'
         | 'conversion_failed'
         | 'retained_as_asset';
@@ -84,7 +83,6 @@ function storedTextFileReason(
     return { kind: 'too-large', byteLength };
   if (listedReason === 'not_utf8') return { kind: 'not_utf8' };
   if (
-    listedReason === 'page_collision' ||
     listedReason === 'protected_location' ||
     listedReason === 'conversion_failed' ||
     listedReason === 'retained_as_asset'
@@ -134,13 +132,6 @@ function StoredTextFileReasonText({
       ) : reason.kind === 'svg' ? (
         <span>
           <Trans>Read-only: {fileName} is an SVG image, so it can't be edited here.</Trans>
-        </span>
-      ) : reason.kind === 'page_collision' ? (
-        <span>
-          <Trans>
-            Read-only: {fileName} has a Markdown page with the same name. Rename or remove one of
-            them to edit this file here.
-          </Trans>
         </span>
       ) : reason.kind === 'protected_location' ? (
         <span>

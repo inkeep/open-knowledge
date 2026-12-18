@@ -208,42 +208,6 @@ export class ManifestBuilder {
     return this.#push(operation, deps);
   }
 
-  createPageOverTextSibling(
-    path: string,
-    content: DocumentContent,
-    siblingPath: string,
-    sibling: Extract<FolderSyncSnapshotEntry, { kind: 'document' }>,
-  ): string {
-    const operationId = this.create('document_create', path, content);
-    const operation = this.#operations.at(-1);
-    if (operation?.kind !== 'document_create' || operation.operationId !== operationId)
-      throw new Error('A document create was not appended to its manifest');
-    const itemResource = { kind: 'document' as const, itemId: sibling.item.itemId };
-    const pathResource: PathResource = {
-      kind: 'path',
-      path: siblingPath,
-      parent: sibling.parent,
-    };
-    const dependsOn = new Set(operation.dependsOn);
-    const guarded = {
-      ...operation,
-      guards: [
-        ...operation.guards,
-        {
-          resource: itemResource,
-          expected: this.#expect(itemResource, dependsOn, sibling.version),
-        },
-        {
-          resource: pathResource,
-          expected: this.#expect(pathResource, dependsOn, sibling.pathVersion),
-        },
-      ],
-      dependsOn: [...dependsOn].sort(compareIds(this.#prefix)),
-    };
-    this.#operations[this.#operations.length - 1] = guarded;
-    return operationId;
-  }
-
   update(
     kind: 'document_update' | 'asset_update',
     path: string,
