@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { DocId, StoredKeyframe } from '@inkeep/openknowledge-server/storage-runtime';
 import * as Y from 'yjs';
 import type { BrainDb, BrainTransaction } from '../db/open.ts';
@@ -13,10 +12,6 @@ export const REPLAY_PAGE_BYTES = 4 * 1024 * 1024;
 export interface Replayed {
   readonly rows: number;
   readonly seq: number;
-}
-
-export function epochCarrierClientId(docId: string, epoch: string): number {
-  return createHash('sha1').update(`${docId}:${epoch}`).digest().readUInt32BE(0);
 }
 
 interface TailRow {

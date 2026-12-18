@@ -4,11 +4,13 @@ import type { DocumentPath } from '@inkeep/openknowledge-core/document-path';
 import { messageYjsSyncStep1, messageYjsSyncStep2, messageYjsUpdate } from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { HocuspocusAuthRejection, LINEAGE_EPOCH_KEY } from './auth-token-schema.ts';
+import { encodeEpochCarrier, epochCarrierClientId } from './epoch-carrier.ts';
 import { refuseExpectedPage } from './expected-page-refusal.ts';
 import {
   incrementAuthDocLineageGuardError,
   incrementAuthDocLineageMismatch,
   incrementDocLineageForeignFrame,
+  incrementDocLineageStampRewrite,
   incrementStaleResidentFrame,
 } from './metrics.ts';
 import { documentPathOfRoom, type Room } from './room-name.ts';
@@ -105,18 +107,23 @@ export function namesDocumentLineage(update: Uint8Array): boolean {
   );
 }
 
-export function foreignLineageItem(
-  document: Y.Doc,
-  update: Uint8Array,
-  lineage: DocLineage,
-): Y.ID | undefined {
-  if (!namesLifecycleRoot(update)) return undefined;
-  let structs: ReturnType<typeof Y.decodeUpdate>['structs'];
+type DecodedUpdate = ReturnType<typeof Y.decodeUpdate>;
+
+type DecodedStruct = DecodedUpdate['structs'][number];
+
+function decodedUpdate(update: Uint8Array): DecodedUpdate | undefined {
   try {
-    structs = Y.decodeUpdate(update).structs;
+    return Y.decodeUpdate(update);
   } catch {
     return undefined;
   }
+}
+
+function foreignItemIn(
+  document: Y.Doc,
+  structs: readonly DecodedStruct[],
+  lineage: DocLineage,
+): Y.ID | undefined {
   for (const struct of structs) {
     if (!(struct instanceof Y.Item)) continue;
     const parent: unknown = struct.parent;
@@ -132,6 +139,96 @@ export function foreignLineageItem(
     if (struct.content.getContent()[0] !== expected) return struct.id;
   }
   return undefined;
+}
+
+const STAMP_KEYS = [LINEAGE_EPOCH_KEY, LINEAGE_DOC_ID_KEY] as const;
+
+function heldStruct(document: Y.Doc, client: number, clock: number): Y.Item | Y.GC | undefined {
+  return Y.getState(document.store, client) > clock
+    ? Y.getItem(document.store, Y.createID(client, clock))
+    : undefined;
+}
+
+function isStampItem(lifecycle: Y.Map<unknown>, struct: Y.Item | Y.GC | undefined): boolean {
+  return (
+    struct instanceof Y.Item &&
+    struct.parent === lifecycle &&
+    STAMP_KEYS.some((key) => key === struct.parentSub)
+  );
+}
+
+function landsOnStamp(document: Y.Doc, lifecycle: Y.Map<unknown>, struct: DecodedStruct): boolean {
+  if (!(struct instanceof Y.Item)) return false;
+  const { client, clock } = struct.id;
+  const held = Y.getState(document.store, client);
+  if (clock + struct.length <= held) return false;
+  if (clock < held && isStampItem(lifecycle, heldStruct(document, client, held - 1))) return true;
+  const parent: unknown = struct.parent;
+  if (parent !== null) {
+    return parent === LIFECYCLE_ROOT && STAMP_KEYS.some((key) => key === struct.parentSub);
+  }
+  return [struct.origin, struct.rightOrigin].some(
+    (anchor) =>
+      anchor !== null && isStampItem(lifecycle, heldStruct(document, anchor.client, anchor.clock)),
+  );
+}
+
+function sameValues(left: readonly unknown[], right: readonly unknown[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+function echoesCarrier(struct: DecodedStruct, carrier: ReadonlyMap<number, Y.Item>): boolean {
+  if (struct instanceof Y.Skip) return true;
+  const expected = carrier.get(struct.id.clock);
+  return (
+    struct instanceof Y.Item &&
+    expected !== undefined &&
+    struct.length === expected.length &&
+    struct.origin === null &&
+    struct.rightOrigin === null &&
+    struct.parent === expected.parent &&
+    struct.parentSub === expected.parentSub &&
+    struct.content instanceof Y.ContentAny &&
+    sameValues(struct.content.getContent(), expected.content.getContent())
+  );
+}
+
+function rewritesCarrier(structs: readonly DecodedStruct[], lineage: DocLineage): boolean {
+  if (lineage.docId === undefined) return false;
+  const carrierClient = epochCarrierClientId(lineage.docId, lineage.epoch);
+  const carried = structs.filter((struct) => struct.id.client === carrierClient);
+  if (carried.length === 0) return false;
+  const carrier = new Map<number, Y.Item>();
+  for (const struct of Y.decodeUpdate(encodeEpochCarrier(lineage.docId, lineage.epoch)).structs) {
+    if (struct instanceof Y.Item) carrier.set(struct.id.clock, struct);
+  }
+  return carried.some((struct) => !echoesCarrier(struct, carrier));
+}
+
+function deletesStamp(lifecycle: Y.Map<unknown>, ds: DecodedUpdate['ds']): boolean {
+  return STAMP_KEYS.some((key) => {
+    const holder = lifecycle._map.get(key);
+    if (holder === undefined || holder.deleted) return false;
+    const { client, clock } = holder.id;
+    return (
+      ds.clients
+        .get(client)
+        ?.some((range) => range.clock <= clock && clock < range.clock + range.len) === true
+    );
+  });
+}
+
+function rewritesLineageStamp(
+  document: Y.Doc,
+  { structs, ds }: DecodedUpdate,
+  lineage: DocLineage,
+): boolean {
+  const lifecycle = document.getMap(LIFECYCLE_ROOT);
+  return (
+    rewritesCarrier(structs, lineage) ||
+    structs.some((struct) => landsOnStamp(document, lifecycle, struct)) ||
+    deletesStamp(lifecycle, ds)
+  );
 }
 
 function holdsForeignItem(
@@ -202,6 +299,27 @@ export function refuseStaleResidentFrame(
   );
 }
 
+function refuseStampRewriteFrame(
+  documentName: string,
+  connection: beforeSyncPayload['connection'],
+  type: number,
+  payload: Uint8Array,
+): never {
+  incrementDocLineageStampRewrite();
+  console.warn(
+    JSON.stringify({
+      event: 'doc-lineage-stamp-rewrite',
+      documentName,
+      frameType: FRAME_TYPES[type],
+      frameBytes: payload.byteLength,
+    }),
+  );
+  rejectFrame(
+    connection,
+    `doc lineage mismatch for ${documentName}: the frame changes the document's lineage stamp`,
+  );
+}
+
 function rejectFrame(connection: beforeSyncPayload['connection'], message: string): never {
   const rejection = new HocuspocusAuthRejection('doc-lineage-mismatch', message);
   connection.send(
@@ -244,10 +362,16 @@ export function createDocLineageFrameGuard(deps: {
       if (path === undefined) return;
       const lineage = deps.lineageOf(path, document);
       if (lineage === undefined) return;
-      const foreign = foreignLineageItem(document, payload, lineage);
-      if (foreign === undefined) return;
-      remember(documentName, foreign);
-      refuseForeignFrame(documentName, connection, type, payload);
+      const update = decodedUpdate(payload);
+      if (update === undefined) return;
+      const foreign = foreignItemIn(document, update.structs, lineage);
+      if (foreign !== undefined) {
+        remember(documentName, foreign);
+        refuseForeignFrame(documentName, connection, type, payload);
+      }
+      if (rewritesLineageStamp(document, update, lineage)) {
+        refuseStampRewriteFrame(documentName, connection, type, payload);
+      }
     },
   };
 }

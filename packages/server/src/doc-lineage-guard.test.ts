@@ -8,10 +8,19 @@ import {
   createDocLineageFrameGuard,
   type DocLineage,
   type DocLineageGuardDeps,
-  foreignLineageItem,
   lineageOfLoadedDoc,
   runDocLineageGuard,
 } from './doc-lineage-guard.ts';
+import { encodeEpochCarrier } from './epoch-carrier.ts';
+import {
+  anchoredStampWriteFrame,
+  editFrame,
+  restatedStampFrame,
+  stampDeletionFrame,
+  stampWriteFrame,
+  textUnderStampClientFrame,
+  wholeCacheEchoFrame,
+} from './lineage-stamp-frames.test-helper.ts';
 import { getMetrics, resetMetrics } from './metrics.ts';
 import { parseRoomName } from './room-name.ts';
 
@@ -223,25 +232,76 @@ function syncStep2From(client: Y.Doc, server: Y.Doc): Uint8Array {
 const current: DocLineage = { epoch: 'epoch-current', docId: 'doc-current' };
 const replaced: DocLineage = { epoch: 'epoch-replaced', docId: 'doc-replaced' };
 
-describe('foreignLineageItem', () => {
-  test("a stale tab's state for a replaced document is foreign to the document now at that path", () => {
+function frame(
+  documentName: string,
+  document: Y.Doc,
+  type: number,
+  payload: Uint8Array,
+): { payload: beforeSyncPayload; sent: Uint8Array[] } {
+  const sent: Uint8Array[] = [];
+  const connection = {
+    messageAddress: documentName,
+    send: (message: Uint8Array) => sent.push(message),
+  };
+  return {
+    payload: {
+      documentName,
+      document,
+      type,
+      payload,
+      connection,
+    } as unknown as beforeSyncPayload,
+    sent,
+  };
+}
+
+async function offerUpdate(lineage: DocLineage, server: Y.Doc, update: Uint8Array) {
+  const guard = createDocLineageFrameGuard({ lineageOf: () => lineage });
+  const { payload, sent } = frame('notes/a', server, messageYjsUpdate, update);
+  const outcome = await Promise.resolve(guard.beforeSync?.(payload)).then(
+    () => 'admitted',
+    (error: unknown) =>
+      error instanceof HocuspocusAuthRejection ? `refused: ${error.reason}` : String(error),
+  );
+  return { outcome, sent: sent.length };
+}
+
+describe('foreign lineage state at the frame guard', () => {
+  async function offered(server: Y.Doc, payload: Uint8Array, lineage: DocLineage) {
+    const { outcome } = await offerUpdate(lineage, server, payload);
+    return { outcome, foreignFrames: getMetrics().docLineageForeignFrameCount };
+  }
+
+  test("a stale tab's state for a replaced document is refused as foreign to the document now at that path", async () => {
     const server = lineageDoc(current, 11, '# Current\n');
     const staleTab = lineageDoc(replaced, 22, '# Replaced tracker\n');
-    expect(foreignLineageItem(server, syncStep2From(staleTab, server), current)).toBeDefined();
-    expect(foreignLineageItem(server, Y.encodeStateAsUpdate(staleTab), current)).toBeDefined();
+    expect(await offered(server, syncStep2From(staleTab, server), current)).toEqual({
+      outcome: 'refused: doc-lineage-mismatch',
+      foreignFrames: 1,
+    });
+    expect(await offered(server, Y.encodeStateAsUpdate(staleTab), current)).toEqual({
+      outcome: 'refused: doc-lineage-mismatch',
+      foreignFrames: 2,
+    });
   });
 
-  test('a tab of the same document is never foreign, whether it sends edits or echoes its whole cache', () => {
+  test('a tab of the same document is admitted, whether it sends edits or echoes its whole cache', async () => {
     const server = lineageDoc(current, 11, '# Current\n');
     const tab = new Y.Doc();
     docs.push(tab);
     Y.applyUpdate(tab, Y.encodeStateAsUpdate(server));
     tab.getText('source').insert(0, 'Typed offline. ');
-    expect(foreignLineageItem(server, syncStep2From(tab, server), current)).toBeUndefined();
-    expect(foreignLineageItem(server, Y.encodeStateAsUpdate(tab), current)).toBeUndefined();
+    expect(await offered(server, syncStep2From(tab, server), current)).toEqual({
+      outcome: 'admitted',
+      foreignFrames: 0,
+    });
+    expect(await offered(server, Y.encodeStateAsUpdate(tab), current)).toEqual({
+      outcome: 'admitted',
+      foreignFrames: 0,
+    });
   });
 
-  test('a lineage entry the document already holds is not refused again', () => {
+  test('a lineage entry the document already holds is not refused again', async () => {
     const server = lineageDoc(current, 11, '# Current\n');
     const staleTab = lineageDoc(replaced, 22, '# Replaced tracker\n');
     Y.applyUpdate(server, Y.encodeStateAsUpdate(staleTab));
@@ -249,64 +309,57 @@ describe('foreignLineageItem', () => {
     docs.push(tab);
     Y.applyUpdate(tab, Y.encodeStateAsUpdate(server));
     tab.getText('source').insert(0, 'Edit on an already merged document. ');
-    expect(foreignLineageItem(server, Y.encodeStateAsUpdate(tab), current)).toBeUndefined();
+    expect(await offered(server, Y.encodeStateAsUpdate(tab), current)).toEqual({
+      outcome: 'admitted',
+      foreignFrames: 0,
+    });
   });
 
-  test('the same epoch under another document id is foreign', () => {
+  test('the same epoch under another document id is foreign when the document id is known, and a stamp rewrite when it is not', async () => {
     const server = lineageDoc(current, 11);
     const other = lineageDoc({ epoch: current.epoch, docId: 'doc-other' }, 33);
-    expect(foreignLineageItem(server, syncStep2From(other, server), current)).toBeDefined();
+    expect(await offered(server, syncStep2From(other, server), current)).toEqual({
+      outcome: 'refused: doc-lineage-mismatch',
+      foreignFrames: 1,
+    });
     expect(
-      foreignLineageItem(server, syncStep2From(other, server), {
+      await offered(server, syncStep2From(other, server), {
         epoch: current.epoch,
         docId: undefined,
       }),
-    ).toBeUndefined();
+    ).toEqual({ outcome: 'refused: doc-lineage-mismatch', foreignFrames: 1 });
+    expect(getMetrics().docLineageStampRewriteCount).toBe(1);
   });
 
-  test('a replaced lineage whose epoch was later overwritten is still foreign', () => {
+  test('a replaced lineage whose epoch was later overwritten is still foreign', async () => {
     const server = lineageDoc(current, 11);
     const staleTab = lineageDoc(replaced, 22);
     staleTab.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, current.epoch);
     staleTab.getMap('lifecycle').set(LINEAGE_DOC_ID_KEY, current.docId);
-    expect(foreignLineageItem(server, syncStep2From(staleTab, server), current)).toBeDefined();
+    expect(await offered(server, syncStep2From(staleTab, server), current)).toEqual({
+      outcome: 'refused: doc-lineage-mismatch',
+      foreignFrames: 1,
+    });
   });
 
-  test('frames with no lineage entries and undecodable frames are left to the rest of the pipeline', () => {
+  test('frames with no lineage entries and undecodable frames pass the guard to the rest of the pipeline', async () => {
     const server = lineageDoc(current, 11);
     const typist = new Y.Doc();
     docs.push(typist);
     typist.getText('source').insert(0, 'notes about the lifecycle of a launch');
-    expect(foreignLineageItem(server, Y.encodeStateAsUpdate(typist), current)).toBeUndefined();
+    expect(await offered(server, Y.encodeStateAsUpdate(typist), current)).toEqual({
+      outcome: 'admitted',
+      foreignFrames: 0,
+    });
     const garbage = new TextEncoder().encode('\u00ff\u00fflifecycle\u00ff');
-    expect(foreignLineageItem(server, garbage, current)).toBeUndefined();
+    expect(await offered(server, garbage, current)).toEqual({
+      outcome: 'admitted',
+      foreignFrames: 0,
+    });
   });
 });
 
 describe('createDocLineageFrameGuard', () => {
-  function frame(
-    documentName: string,
-    document: Y.Doc,
-    type: number,
-    payload: Uint8Array,
-  ): { payload: beforeSyncPayload; sent: Uint8Array[] } {
-    const sent: Uint8Array[] = [];
-    const connection = {
-      messageAddress: documentName,
-      send: (message: Uint8Array) => sent.push(message),
-    };
-    return {
-      payload: {
-        documentName,
-        document,
-        type,
-        payload,
-        connection,
-      } as unknown as beforeSyncPayload,
-      sent,
-    };
-  }
-
   function permissionDeniedReason(message: Uint8Array): { address: string; reason: string } {
     const incoming = new IncomingMessage(message);
     const address = incoming.readVarString();
@@ -495,6 +548,117 @@ describe('createDocLineageFrameGuard', () => {
     await expect(guard.beforeSync?.(unminted.payload)).resolves.toBeUndefined();
     expect(getMetrics().docLineageForeignFrameCount).toBe(1);
     expect(secondLoad.getText('source').toString()).toBe('# Tracker\n');
+  });
+});
+
+describe('the lineage stamp', () => {
+  function stampedDoc(lineage: { epoch: string; docId: string }, text: string): Y.Doc {
+    const doc = new Y.Doc();
+    docs.push(doc);
+    Y.applyUpdate(doc, encodeEpochCarrier(lineage.docId, lineage.epoch));
+    doc.getText('source').insert(0, text);
+    return doc;
+  }
+
+  const stamp = { epoch: 'epoch-current', docId: 'doc-current' };
+
+  function offer(server: Y.Doc, payload: Uint8Array) {
+    return offerUpdate(stamp, server, payload);
+  }
+
+  function restatedByNewClient(doc: Y.Doc): Uint8Array {
+    const restating = new Y.Doc();
+    restating.clientID = 9090;
+    restating.getMap('lifecycle').set(LINEAGE_EPOCH_KEY, stamp.epoch);
+    restating.getMap('lifecycle').set(LINEAGE_DOC_ID_KEY, stamp.docId);
+    const frame = Y.mergeUpdates([Y.encodeStateAsUpdate(restating), editFrame(doc, 'Typed. ')]);
+    restating.destroy();
+    return frame;
+  }
+
+  const rewrites: readonly (readonly [string, (doc: Y.Doc) => Uint8Array])[] = [
+    ['restates the stamp at its own ids', (doc) => restatedStampFrame(doc, replaced, 'Typed. ')],
+    [
+      'types under the stamp client past the stamp',
+      (doc) => textUnderStampClientFrame(doc, 'TYPED'),
+    ],
+    [
+      'sets the epoch in a client transaction',
+      (doc) => stampWriteFrame(doc, LINEAGE_EPOCH_KEY, 'rewritten', 'Typed. '),
+    ],
+    [
+      'sets the document id in a client transaction',
+      (doc) => stampWriteFrame(doc, LINEAGE_DOC_ID_KEY, 'doc-rewritten', 'Typed. '),
+    ],
+    [
+      'anchors a value after the epoch',
+      (doc) =>
+        anchoredStampWriteFrame(doc, LINEAGE_EPOCH_KEY, 'anchored', {
+          client: 9090,
+          anchor: 'origin',
+        }),
+    ],
+    [
+      'anchors a value before the epoch',
+      (doc) =>
+        anchoredStampWriteFrame(doc, LINEAGE_EPOCH_KEY, 'anchored', {
+          client: 9090,
+          anchor: 'right-origin',
+        }),
+    ],
+    ['deletes the epoch', (doc) => stampDeletionFrame(doc, LINEAGE_EPOCH_KEY)],
+    ['deletes the document id', (doc) => stampDeletionFrame(doc, LINEAGE_DOC_ID_KEY)],
+    ['restates the current values from a new client', restatedByNewClient],
+  ];
+
+  test.for(rewrites)(
+    'a frame that %s is refused and counted apart from foreign state',
+    async ([, frameOf]) => {
+      const server = stampedDoc(stamp, '# Current\n');
+
+      expect(await offer(server, frameOf(server))).toEqual({
+        outcome: 'refused: doc-lineage-mismatch',
+        sent: 1,
+      });
+      expect(getMetrics().docLineageStampRewriteCount).toBe(1);
+      expect(getMetrics().docLineageForeignFrameCount).toBe(0);
+    },
+  );
+
+  test('a struct that runs past a stamp entry merged from earlier history is refused', async () => {
+    const server = stampedDoc(stamp, '# Current\n');
+    Y.applyUpdate(server, Y.encodeStateAsUpdate(lineageDoc(replaced, 22)));
+    const typist = new Y.Doc();
+    docs.push(typist);
+    typist.clientID = 22;
+    typist.getText('source').insert(0, 'run past the entry');
+
+    expect(await offer(server, Y.encodeStateAsUpdate(typist))).toEqual({
+      outcome: 'refused: doc-lineage-mismatch',
+      sent: 1,
+    });
+    expect(getMetrics().docLineageStampRewriteCount).toBe(1);
+  });
+
+  test('edits, whole-cache echoes and echoes of earlier merged history are admitted', async () => {
+    const server = stampedDoc(stamp, '# Current\n');
+    const merged = stampedDoc(stamp, '# Merged\n');
+    Y.applyUpdate(merged, Y.encodeStateAsUpdate(lineageDoc(replaced, 22)));
+
+    expect(await offer(server, editFrame(server, 'Typed. '))).toEqual({
+      outcome: 'admitted',
+      sent: 0,
+    });
+    expect(await offer(server, wholeCacheEchoFrame(server, 'Typed offline. '))).toEqual({
+      outcome: 'admitted',
+      sent: 0,
+    });
+    expect(await offer(merged, wholeCacheEchoFrame(merged, 'Typed after a merge. '))).toEqual({
+      outcome: 'admitted',
+      sent: 0,
+    });
+    expect(getMetrics().docLineageStampRewriteCount).toBe(0);
+    expect(getMetrics().docLineageForeignFrameCount).toBe(0);
   });
 });
 
