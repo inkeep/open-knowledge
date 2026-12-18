@@ -11,7 +11,8 @@ export const cwdArg = z
       "under `/brain` (`/brain/notes`); defaults to that brain's root. `..` works inside " +
       'the brain; nothing outside it is reachable. It never selects a brain; `brain` ' +
       'does. Folders on this computer are refused. A folder that does not exist refuses the ' +
-      'command with `cwd-not-found`; one outside the brain with `outside-brain`.',
+      'command with `cwd-not-found`; one outside the brain with `outside-brain`. ' +
+      'One longer than 4096 characters as written, not counting a leading `/brain/`, refuses it with `invalid-arguments`.',
   );
 
 export const brainArg = z
