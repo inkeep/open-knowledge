@@ -116,7 +116,7 @@ describe('findOkProcessPids with Windows Unix tools', () => {
     spawnSyncSpy.mockReturnValue(
       makeSpawnResult({
         stdout:
-          '54321 /usr/local/bin/node /Users/mike/.npm/_npx/64e3e56af53daa3b/node_modules/.bin/openknowledge start\n',
+          '54321 /usr/local/bin/node /Users/demo/.npm/_npx/64e3e56af53daa3b/node_modules/.bin/openknowledge start\n',
         status: 0,
       }),
     );
@@ -126,7 +126,7 @@ describe('findOkProcessPids with Windows Unix tools', () => {
   });
 
   it('finds Electron utility processes by explicit lock-dir marker', async () => {
-    const encoded = Buffer.from('/Users/mike/notes/.openknowledge/local', 'utf8').toString(
+    const encoded = Buffer.from('/Users/demo/notes/.openknowledge/local', 'utf8').toString(
       'base64url',
     );
     spawnSyncSpy.mockReturnValue(
@@ -250,12 +250,12 @@ describe('readPidCwds', () => {
   it('maps each pid to its CWD from lsof -Fn output', async () => {
     spawnSyncSpy.mockReturnValue(
       makeSpawnResult({
-        stdout: 'p12345\nfcwd\nn/Users/mike/my-notes\n',
+        stdout: 'p12345\nfcwd\nn/Users/demo/my-notes\n',
         status: 0,
       }),
     );
 
-    expect(readPidCwds([12345]).get(12345)).toBe('/Users/mike/my-notes');
+    expect(readPidCwds([12345]).get(12345)).toBe('/Users/demo/my-notes');
   });
 
   it('reports a failed query when lsof is unavailable (ENOENT) — no crash', async () => {
@@ -310,12 +310,12 @@ describe('readPidCwds', () => {
 
   it('attributes a batch from Linux lsof output, which omits the fcwd line', async () => {
     spawnSyncSpy.mockReturnValue(
-      makeSpawnResult({ stdout: 'p249\nn/srv/notes\np250\nn/home/mike/second-notes\n', status: 0 }),
+      makeSpawnResult({ stdout: 'p249\nn/srv/notes\np250\nn/home/demo/second-notes\n', status: 0 }),
     );
 
     const cwds = readPidCwds([249, 250]);
     expect(cwds.get(249)).toBe('/srv/notes');
-    expect(cwds.get(250)).toBe('/home/mike/second-notes');
+    expect(cwds.get(250)).toBe('/home/demo/second-notes');
   });
 
   it('keeps the first cwd line for a pid (parity pin: real lsof emits one per pid)', async () => {
@@ -370,21 +370,21 @@ describe('discoverLockDirs', () => {
       )
       .mockReturnValueOnce(
         makeSpawnResult({
-          stdout: 'p111\nfcwd\nn/Users/mike/notes\n',
+          stdout: 'p111\nfcwd\nn/Users/demo/notes\n',
           status: 0,
         }),
       )
       .mockReturnValueOnce(
         makeSpawnResult({
-          stdout: 'COMMAND  PID USER   FD   TYPE\nbun      111 mike  ...\n',
+          stdout: 'COMMAND  PID USER   FD   TYPE\nbun      111 demo  ...\n',
           status: 0,
         }),
       );
 
     existsSyncSpy.mockImplementation(
       (p: unknown) =>
-        p === getLocalDir('/Users/mike/notes') ||
-        p === `${getLocalDir('/Users/mike/notes')}/server.lock`,
+        p === getLocalDir('/Users/demo/notes') ||
+        p === `${getLocalDir('/Users/demo/notes')}/server.lock`,
     );
 
     const dirs = await discoverLockDirs();
@@ -426,7 +426,7 @@ describe('discoverLockDirs', () => {
   });
 
   it('discovers Electron utility lock dirs from the explicit argv marker', async () => {
-    const lockDir = '/Users/mike/notes with spaces/.openknowledge/local';
+    const lockDir = '/Users/demo/notes with spaces/.openknowledge/local';
     const encoded = Buffer.from(lockDir, 'utf8').toString('base64url');
     spawnSyncSpy
       .mockReturnValueOnce(
@@ -455,13 +455,13 @@ describe('discoverLockDirs', () => {
   });
 
   it('discovers desktop project locks from renderer --ok-project-path argv', async () => {
-    const brainPath = '/Users/mike/Documents/OpenKnowledge/garth_nix';
+    const brainPath = '/Users/demo/Documents/OpenKnowledge/demo_brain';
     const lockDir = getLocalDir(brainPath);
 
     spawnSyncSpy
       .mockReturnValueOnce(
         makeSpawnResult({
-          stdout: `PID COMMAND\n93943 /Applications/OpenKnowledge.app/Contents/Frameworks/OpenKnowledge Helper (Renderer).app/Contents/MacOS/OpenKnowledge Helper (Renderer) --type=renderer --ok-collab-url=ws://localhost:51473/collab --ok-project-path=${brainPath} --ok-project-name=garth_nix --seatbelt-client=53\n`,
+          stdout: `PID COMMAND\n93943 /Applications/OpenKnowledge.app/Contents/Frameworks/OpenKnowledge Helper (Renderer).app/Contents/MacOS/OpenKnowledge Helper (Renderer) --type=renderer --ok-collab-url=ws://localhost:51473/collab --ok-project-path=${brainPath} --ok-project-name=demo_brain --seatbelt-client=53\n`,
           status: 0,
         }),
       )
@@ -495,7 +495,7 @@ describe('discoverLockDirs', () => {
   });
 
   it('does not discover lock dirs holding only a legacy ui.lock', async () => {
-    const brainPath = '/Users/mike/notes';
+    const brainPath = '/Users/demo/notes';
     const lockDir = getLocalDir(brainPath);
 
     spawnSyncSpy
@@ -556,8 +556,8 @@ describe('discoverLockDirs', () => {
 
   it('discovers child brain locks from the current-directory subtree fallback', async () => {
     const cwdSpy = vi.spyOn(process, 'cwd');
-    const parent = '/Users/mike/Documents/OpenKnowledge';
-    const child = `${parent}/garth_nix`;
+    const parent = '/Users/demo/Documents/OpenKnowledge';
+    const child = `${parent}/demo_brain`;
     const lockDir = getLocalDir(child);
 
     spawnSyncSpy
@@ -574,7 +574,7 @@ describe('discoverLockDirs', () => {
       (p: unknown) => p === lockDir || p === `${lockDir}/server.lock`,
     );
     readdirSyncSpy.mockImplementation((p: unknown) => {
-      if (p === parent) return ['garth_nix'] as unknown as ReturnType<typeof realFs.readdirSync>;
+      if (p === parent) return ['demo_brain'] as unknown as ReturnType<typeof realFs.readdirSync>;
       return [] as unknown as ReturnType<typeof realFs.readdirSync>;
     });
     lstatSyncSpy.mockImplementation(
@@ -592,10 +592,10 @@ describe('discoverLockDirs', () => {
 
   it('runs subtree fallback for slash-cwd helpers even when another candidate was found', async () => {
     const cwdSpy = vi.spyOn(process, 'cwd');
-    const parent = '/Users/mike/Documents/OpenKnowledge';
-    const directBrain = '/Users/mike/direct-notes';
+    const parent = '/Users/demo/Documents/OpenKnowledge';
+    const directBrain = '/Users/demo/direct-notes';
     const directLockDir = getLocalDir(directBrain);
-    const childBrain = `${parent}/garth_nix`;
+    const childBrain = `${parent}/demo_brain`;
     const childLockDir = getLocalDir(childBrain);
 
     spawnSyncSpy
@@ -622,7 +622,7 @@ describe('discoverLockDirs', () => {
         p === `${childLockDir}/server.lock`,
     );
     readdirSyncSpy.mockImplementation((p: unknown) => {
-      if (p === parent) return ['garth_nix'] as unknown as ReturnType<typeof realFs.readdirSync>;
+      if (p === parent) return ['demo_brain'] as unknown as ReturnType<typeof realFs.readdirSync>;
       return [] as unknown as ReturnType<typeof realFs.readdirSync>;
     });
     lstatSyncSpy.mockImplementation(
@@ -679,11 +679,11 @@ describe('discoverLockDirs', () => {
     });
   }
 
-  it.each(['/Users/mike/notes/.ok/local', '/Users/mike/notes/.ok'])(
+  it.each(['/Users/demo/notes/.ok/local', '/Users/demo/notes/.ok'])(
     'does not discover a server whose only lock is in the retired %s',
     async (retiredLockDir) => {
       const cwdSpy = vi.spyOn(process, 'cwd');
-      answerDiscoveryQueries('111 /usr/local/bin/openknowledge start', '/Users/mike/notes');
+      answerDiscoveryQueries('111 /usr/local/bin/openknowledge start', '/Users/demo/notes');
       existsSyncSpy.mockImplementation(
         (p: unknown) => p === retiredLockDir || p === `${retiredLockDir}/server.lock`,
       );
@@ -705,11 +705,11 @@ describe('discoverLockDirs', () => {
 
   it('does not treat a bare retired `ok start` command as an OpenKnowledge process', async () => {
     const cwdSpy = vi.spyOn(process, 'cwd');
-    answerDiscoveryQueries('444 /usr/local/bin/ok start', '/Users/mike/notes');
+    answerDiscoveryQueries('444 /usr/local/bin/ok start', '/Users/demo/notes');
     existsSyncSpy.mockImplementation(
       (p: unknown) =>
-        p === getLocalDir('/Users/mike/notes') ||
-        p === `${getLocalDir('/Users/mike/notes')}/server.lock`,
+        p === getLocalDir('/Users/demo/notes') ||
+        p === `${getLocalDir('/Users/demo/notes')}/server.lock`,
     );
 
     try {

@@ -147,7 +147,7 @@ describe('executePlan', () => {
 
     const report = await executePlan(
       plan,
-      () => ({ action: 'failed', errorId: '/Users/mike/secret/path' }) as never,
+      () => ({ action: 'failed', errorId: '/Users/demo/secret/path' }) as never,
     );
 
     expect(actionFor(report, CLAUDE_PROJECT_MCP)).toEqual({ action: 'failed' });
