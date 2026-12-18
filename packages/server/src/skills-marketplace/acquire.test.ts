@@ -544,20 +544,68 @@ test('a preview decodes a readable companion once, preserving order and strippin
   expect(decode.mock.results.filter((result) => result.value === readable)).toHaveLength(1);
 });
 
-test('a website preview keeps the root decode and returns null for an invalid UTF-8 companion', async () => {
+test('only the preview treats a companion just above 30% control bytes as binary', async () => {
+  const contents = '\u0008'.repeat(31) + 'x'.repeat(69);
+  const registry = fakeFetch({
+    [download('kit', 'writer')]: bundle({ 'SKILL.md': '# Writer', 'data.txt': contents }),
+  });
+  expect(isBinary(text(contents))).toBe(false);
+  const preview = await previewMarketplaceSkill(publicSkillFetchTransports(registry), {
+    source: 'acme/kit',
+    name: 'writer',
+  });
+  expect(preview.files).toEqual([{ relPath: 'data.txt', content: null }]);
+});
+
+test.each([
+  ['tab', '\t'],
+  ['line feed', '\n'],
+  ['form feed', '\f'],
+  ['carriage return', '\r'],
+  ['escape', '\u001b'],
+])('a preview keeps a companion with frequent %s characters as text', async (_, character) => {
+  const contents = `${character.repeat(4)}sample`;
+  const registry = fakeFetch({
+    [download('kit', 'writer')]: bundle({ 'SKILL.md': '# Writer', 'sample.txt': contents }),
+  });
+  const preview = await previewMarketplaceSkill(publicSkillFetchTransports(registry), {
+    source: 'acme/kit',
+    name: 'writer',
+  });
+  expect(preview.files).toEqual([{ relPath: 'sample.txt', content: contents }]);
+});
+
+test('a website preview returns null for an invalid UTF-8 companion', async () => {
   const base = 'https://docs.example.com/.well-known/agent-skills';
   const site = fakeFetch({
     [`${base}/index.json`]: () =>
       Response.json({ skills: [{ name: 'writer', files: ['SKILL.md', 'bad.bin'] }] }),
-    [`${base}/writer/SKILL.md`]: () => new Response(new Uint8Array([0xff, 1])),
-    [`${base}/writer/bad.bin`]: () => new Response(new Uint8Array([0xff, 1])),
+    [`${base}/writer/SKILL.md`]: () => new Response('# Writer'),
+    [`${base}/writer/bad.bin`]: () => new Response(new Uint8Array([0xff])),
   });
   const preview = await previewMarketplaceSkill(publicSkillFetchTransports(site), {
     source: 'docs.example.com',
     name: 'writer',
   });
-  expect(preview.skillMd).toBe('\ufffd\u0001');
+  expect(preview.skillMd).toBe('# Writer');
   expect(preview.files).toEqual([{ relPath: 'bad.bin', content: null }]);
+});
+
+test('a website preview refuses invalid UTF-8 in SKILL.md', async () => {
+  const base = 'https://docs.example.com/.well-known/agent-skills';
+  const site = fakeFetch({
+    [`${base}/index.json`]: () =>
+      Response.json({ skills: [{ name: 'writer', files: ['SKILL.md'] }] }),
+    [`${base}/writer/SKILL.md`]: () => new Response(new Uint8Array([0xff])),
+  });
+  await expect(
+    previewMarketplaceSkill(publicSkillFetchTransports(site), {
+      source: 'docs.example.com',
+      name: 'writer',
+    }),
+  ).rejects.toMatchObject({
+    problem: { status: 400, type: 'urn:openknowledge:error:not-text' },
+  });
 });
 
 describe('isBinary', () => {

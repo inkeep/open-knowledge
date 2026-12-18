@@ -1,4 +1,5 @@
 import {
+  isDisallowedContentControl,
   parseFrontmatterRecord,
   parseGitHubRepoSearch,
   parseOpenGraph,
@@ -291,6 +292,24 @@ export async function marketplaceSkillDetail(
   };
 }
 
+function decodePreviewCompanion(bytes: Uint8Array): string | null {
+  const text = decodeTextOrNull(bytes);
+  if (text === null) return text;
+  let controlBytes = 0;
+  for (const byte of bytes) {
+    if (
+      byte <= 0x1f &&
+      byte !== 0x09 &&
+      byte !== 0x0a &&
+      byte !== 0x0c &&
+      byte !== 0x0d &&
+      byte !== 0x1b
+    )
+      controlBytes++;
+  }
+  return controlBytes * 10 > bytes.byteLength * 3 ? null : text;
+}
+
 export async function previewMarketplaceSkill(
   transports: SkillFetchTransports,
   query: { readonly source?: string; readonly name?: string },
@@ -312,7 +331,17 @@ export async function previewMarketplaceSkill(
   );
   const skillMdFile = skill.files.find((file) => file.path === 'SKILL.md');
   if (!skillMdFile) throw operationProblem(404, 'not-found', 'No SKILL.md found in source.');
-  const skillMd = new TextDecoder().decode(skillMdFile.bytes);
+  const skillMd = decodeTextOrNull(skillMdFile.bytes);
+  if (skillMd === null)
+    throw operationProblem(400, 'not-text', 'SKILL.md must be UTF-8 text without NUL bytes.');
+  for (let offset = 0; offset < skillMd.length; offset++) {
+    if (isDisallowedContentControl(skillMd.charCodeAt(offset)))
+      throw operationProblem(
+        400,
+        'invalid-markdown-content',
+        'SKILL.md contains a disallowed control character.',
+      );
+  }
   const frontmatter = parseFrontmatterRecord(skillMd) ?? {};
   return {
     name: typeof frontmatter.name === 'string' ? frontmatter.name : skill.name,
@@ -322,7 +351,7 @@ export async function previewMarketplaceSkill(
       .filter((file) => file !== skillMdFile)
       .map((file) => ({
         relPath: file.path,
-        content: decodeTextOrNull(file.bytes),
+        content: decodePreviewCompanion(file.bytes),
       })),
   };
 }

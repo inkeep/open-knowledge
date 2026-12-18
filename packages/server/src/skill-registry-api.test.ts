@@ -206,6 +206,51 @@ function upstream(
 }
 
 describe('local v1 skill registry get and discover', () => {
+  test('a preview distinguishes empty text and binary files by the original file bytes', async () => {
+    const markdown = '# Writer\r\n\tDraft\n';
+    const atThirtyPercent = '\u0001\u000b\u001féguide';
+    const { answer } = upstream({
+      'https://skills.sh/api/download/acme/tools/writer': bundle({
+        'SKILL.md': `\ufeff${markdown}`,
+        'empty.txt': '',
+        'guide.txt': atThirtyPercent,
+        'data.txt': '\u0001\u000b\u001f\u0008sample',
+      }),
+    });
+    expect(
+      await answer('/v1/skill-registry/skill?source=acme/tools&name=writer&includeContent=true'),
+    ).toEqual({
+      status: 200,
+      body: {
+        ...writerCard,
+        files: [
+          { path: 'SKILL.md', text: markdown },
+          { path: 'empty.txt', text: '' },
+          { path: 'guide.txt', text: atThirtyPercent },
+          { path: 'data.txt', text: null },
+        ],
+      },
+    });
+  });
+
+  test.each([
+    ['# Writer\0', 'not-text'],
+    ['# Writer\f', 'invalid-markdown-content'],
+  ])(
+    'SKILL.md %j prevents a content preview as %s but leaves the listing available',
+    async (skillMd, type) => {
+      const { answer } = upstream({
+        'https://skills.sh/api/download/acme/tools/writer': bundle({ 'SKILL.md': skillMd }),
+      });
+      const path = '/v1/skill-registry/skill?source=acme/tools&name=writer';
+      expect(await answer(path)).toEqual({ status: 200, body: writerCard });
+      expect(await answer(`${path}&includeContent=true`)).toMatchObject({
+        status: 400,
+        body: { code: 'BAD_REQUEST', data: { type: `urn:openknowledge:error:${type}` } },
+      });
+    },
+  );
+
   test('a get answers the listing card for every source that names the skill, and includeContent adds the files', async () => {
     const { answer } = upstream();
     for (const query of [
