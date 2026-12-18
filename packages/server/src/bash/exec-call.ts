@@ -164,6 +164,7 @@ export interface RemoteShell {
     context: {
       readonly actionAccess?: BrainActionAccess;
       readonly agent: string;
+      readonly onBehalfOf?: string | null;
       readonly report?: { readonly adviseReads: boolean };
       readonly lineMatcher?: LineMatcherMode;
     },
@@ -335,6 +336,7 @@ export async function runExecShellAndSave(
       : shell(input, {
           ...(request.actionAccess === undefined ? {} : { actionAccess: request.actionAccess }),
           agent: request.attribution.actor,
+          onBehalfOf: request.attribution.onBehalfOf,
           ...(deps.adviseOnRunner === true
             ? { report: { adviseReads: request.advise === true } }
             : {}),

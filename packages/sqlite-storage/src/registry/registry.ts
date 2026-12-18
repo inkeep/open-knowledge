@@ -266,6 +266,7 @@ import {
   type UploadPagePosition,
   type UploadPartLeaseRequest,
   type UploadPartReceipt,
+  type UploadPartReceiptFields,
   type UploadPartRecord,
   type UploadPartTokenRecord,
   type UploadPartTokenResult,
@@ -315,6 +316,7 @@ import {
   sqlRecordPageImport,
   sqlReleaseAssembledObjectNotKept,
   sqlReleasePart,
+  sqlRestorePart,
   sqlRetireUploadKey,
   sqlSettleAssembledObject,
   sqlSettleObjectRelease,
@@ -4145,13 +4147,35 @@ export class SqliteDocRegistry implements DocRegistry, AssetRecords, UploadRecor
             input.now,
             input.now + input.agentHoldMs,
           );
-        return { kind: 'leased', upload, retried: held !== undefined };
+        return {
+          kind: 'leased',
+          upload,
+          retried: held !== undefined,
+          prior:
+            held?.size != null && held.sha256 !== null && held.receivedAt !== null
+              ? {
+                  size: held.size,
+                  sha256: held.sha256,
+                  r2Etag: held.r2Etag,
+                  receivedAt: held.receivedAt,
+                }
+              : null,
+        };
       }),
     );
   }
 
-  async releaseUploadPart(uploadId: string, partNumber: number, token: string): Promise<void> {
-    await this.db.transaction((conn) => sqlReleasePart(conn, uploadId, partNumber, token));
+  async releaseUploadPart(
+    uploadId: string,
+    partNumber: number,
+    token: string,
+    restore?: UploadPartReceiptFields,
+  ): Promise<void> {
+    await this.db.transaction((conn) =>
+      restore === undefined
+        ? sqlReleasePart(conn, uploadId, partNumber, token)
+        : sqlRestorePart(conn, uploadId, partNumber, token, restore),
+    );
   }
 
   async recordUploadPart(receipt: UploadPartReceipt): Promise<UploadRecordPartResult> {
