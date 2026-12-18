@@ -18,7 +18,7 @@ import {
   isDeterministicDataFailure,
   isUniqueViolation,
 } from '../db/errors.ts';
-import { appendLogUpdates, type LogUpdate } from '../doclog/append.ts';
+import { appendLogUpdates, assertLiveSessionSize, type LogUpdate } from '../doclog/append.ts';
 import { readLogHead } from '../doclog/log-state.ts';
 import { type DuplicateGuard, readCommittedCommand } from '../doclog/recent-writes.ts';
 import { FenceTokenChangedError, type SyncLeaseQueryExecutor } from '../lease/lease.ts';
@@ -694,6 +694,9 @@ export class UpdateAppender {
       readonly retained: () => readonly AppendInput[];
     },
   ): Promise<AppendResult> {
+    if (policy === 'retain') {
+      for (const input of inputs) assertLiveSessionSize(input.metadata.session);
+    }
     const park = this.parked.get(key);
     if (park) {
       if (policy === 'retain') {

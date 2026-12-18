@@ -238,7 +238,36 @@ it.each([null, 'private-role', { secret: 'private-hint' }])(
   },
 );
 
+it('accepts tab session IDs through 200 code points and rejects longer IDs', () => {
+  const parse = (tabSessionId: string) =>
+    parseHocuspocusAuthToken(JSON.stringify({ tabSessionId }));
+  const limit = 'x'.repeat(200);
+  expect(parse(limit)?.tabSessionId).toBe(limit);
+  expect(parse(`${limit}x`)).toBeUndefined();
+  expect(parse('x'.repeat(70 * 1024))).toBeUndefined();
+});
+
+it.each([
+  'principalId',
+  'expectedBrainId',
+  'expectedServerInstanceId',
+  'expectedDocLineageEpoch',
+  'expectedDocumentId',
+  'clientRuntimeVersion',
+])('rejects an oversized %s claim', (field) => {
+  const token = JSON.stringify({ [field]: 'x'.repeat(70 * 1024) });
+  expect(parseHocuspocusAuthToken(token)).toBeUndefined();
+});
+
 describe('parseHocuspocusAuthToken connection type', () => {
+  it('keeps other claims when an oversized connection type is marked invalid', () => {
+    const parsed = parseHocuspocusAuthToken(
+      JSON.stringify({ tabSessionId: 's-1', clientConnectionType: 'x'.repeat(70 * 1024) }),
+    );
+    expect(parsed?.tabSessionId).toBe('s-1');
+    expect(parsed?.clientConnectionType).toBe('invalid');
+  });
+
   it('a token carrying a connection type parses', () => {
     const parsed = parseHocuspocusAuthToken(
       JSON.stringify({

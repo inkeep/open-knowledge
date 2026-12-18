@@ -16,7 +16,10 @@ import {
 } from '@inkeep/openknowledge-server/storage-runtime';
 import { beforeEach, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
+import { listenBrainCollab } from '../../server/src/brain-collab.test-helper.ts';
+import { connectCollabDocClient } from '../../server/src/collab-doc-client.test-helper.ts';
 import { ARCHIVE_OFF } from './archive/archive-mode.ts';
+import { MemoryArchive } from './archive/memory-archive.test-helper.ts';
 import {
   APPENDED_UPDATES_SINCE,
   type BrainStorageBundle,
@@ -25,6 +28,7 @@ import {
 import { applyLocalBrainMigrations } from './db/migrate.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from './db/open.ts';
 import { insertUpdateFixture } from './doclog/append.test-helper.ts';
+import { runSealPass } from './doclog/seal-pass.ts';
 import { writeHeadMirrorTransaction } from './persistence/head-mirror.ts';
 
 let db: NodeBrainDb;
@@ -62,6 +66,52 @@ test('canonical transaction rejects writes before lease acquisition and after fe
   expect(await storage.transactCanonical(() => 1)).toBe(1);
   await db.query('UPDATE leases SET fence_token = fence_token + 1');
   await expect(storage.transactCanonical(() => 2)).rejects.toThrow('fence token');
+});
+
+test('the brain runtime refuses an oversized tab ID and archives the next tab’s edit', async ({
+  onTestFinished,
+}) => {
+  const resolution = { outcome: 'resolved', principal: { id: 'person', source: 'test' } } as const;
+  const runtime = await createBrainRuntime({
+    projectId: brainId,
+    storage,
+    serverInstanceId: 'test-server',
+    maxResidentDocuments: 10,
+    websiteTransport: { fetch: globalThis.fetch },
+    principalResolver: { name: 'test', resolve: async () => resolution },
+  });
+  onTestFinished(() => runtime.destroy());
+  const listener = await listenBrainCollab((socket, request) =>
+    runtime.handleConnection(socket, request, { resolution, admit: async () => true }),
+  );
+  onTestFinished(() => listener.close());
+  const documentName = storedDocumentPath('notes.md');
+  const created = await storage.docRegistry.create(documentName);
+  assert(created.ok);
+  const openTab = async (tabSessionId: string) => {
+    const client = await connectCollabDocClient({
+      port: listener.port,
+      documentName,
+      token: JSON.stringify({ tabSessionId }),
+    });
+    onTestFinished(() => client.close());
+    return client;
+  };
+  await expect(openTab('x'.repeat(70 * 1024))).rejects.toThrow('collab permission denied');
+  const tab = randomUUID();
+  const client = await openTab(tab);
+  expect(await client.handshake()).toBe(true);
+  expect(await client.replaceSource('A normal edit\n')).toBe(true);
+  const edits = await db.query('SELECT session FROM doc_updates WHERE doc_id = ? AND session = ?', [
+    created.id,
+    `tab-${tab}`,
+  ]);
+  expect(edits.rows).toHaveLength(1);
+  const archive = new MemoryArchive();
+  const due = db.now() + 24 * 60 * 60 * 1000;
+  const pass = await runSealPass({ db, brainId, leaseKey: brainId, archive, now: () => due });
+  expect(pass).toMatchObject({ outcome: 'ran', docId: created.id, run: { outcome: 'committed' } });
+  expect(archive.keys()).toHaveLength(1);
 });
 
 async function leaseExpiry(): Promise<number> {

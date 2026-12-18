@@ -33,6 +33,7 @@ import {
 import * as Y from 'yjs';
 import type { BrainDbCapacity } from '../db/capacity.ts';
 import { dbErrorFields } from '../db/error-fields.ts';
+import { assertLiveSessionSize } from '../doclog/append.ts';
 import {
   type AppendResult,
   classifyAppendFailure,
@@ -504,6 +505,7 @@ export async function captureAgentWrite(
   mutate: (doc: Y.Doc, write?: AgentWriteContext) => void,
 ): Promise<AppendResult | null> {
   const { appender, doc, origin, epoch, attribution, maxDocBytes, pageGrowthLimit } = capture;
+  assertLiveSessionSize(attribution.session);
   if (!capture.authority) assertBrainMutationAuthority(undefined);
   if (capture.authority || maxDocBytes !== undefined || pageGrowthLimit !== undefined) {
     let route: AgentAppendRoute = 'staged';
@@ -599,6 +601,7 @@ export async function captureUndoWrite(
   append: AppendResult | null;
   failure: { readonly error: unknown } | undefined;
 }> {
+  assertLiveSessionSize(capture.attribution.session);
   return withDocumentMutation(capture.doc, () => captureLockedUndoWrite(capture, runUndo));
 }
 

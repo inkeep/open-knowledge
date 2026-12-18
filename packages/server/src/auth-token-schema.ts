@@ -7,18 +7,20 @@ import { z } from 'zod';
 
 export const CollaborationRoleHintSchema = z.enum(['page', 'live-embed']);
 
+const OptionalClaimText = z.string().max(4096).optional();
+
 export const HocuspocusAuthTokenSchema = z
   .object({
-    principalId: z.string().optional(),
-    tabSessionId: z.string().optional(),
-    expectedBrainId: z.string().optional(),
-    expectedServerInstanceId: z.string().optional(),
-    expectedDocLineageEpoch: z.string().optional(),
-    expectedDocumentId: z.string().optional(),
+    principalId: OptionalClaimText,
+    tabSessionId: z.string().max(200).optional(),
+    expectedBrainId: OptionalClaimText,
+    expectedServerInstanceId: OptionalClaimText,
+    expectedDocLineageEpoch: OptionalClaimText,
+    expectedDocumentId: OptionalClaimText,
     clientProtocolVersion: z.number().optional(),
     clientFragmentFormat: z.number().optional(),
-    clientRuntimeVersion: z.string().optional(),
-    clientConnectionType: z.string().optional().catch('invalid'),
+    clientRuntimeVersion: OptionalClaimText,
+    clientConnectionType: OptionalClaimText.catch('invalid'),
     collaborationRoleHint: CollaborationRoleHintSchema.optional().catch(undefined),
     understandsPageOpenLimit: z.boolean().optional(),
   })

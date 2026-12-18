@@ -36,10 +36,12 @@ import { ImportBatchCodec } from '@inkeep/openknowledge-sqlite-storage/brain-imp
 import { applyLocalBrainMigrations } from '@inkeep/openknowledge-sqlite-storage/db/migrate';
 import { openNodeSqliteDb } from '@inkeep/openknowledge-sqlite-storage/db/open';
 import { appendLogUpdate } from '@inkeep/openknowledge-sqlite-storage/doclog/append';
+import { readLogHead } from '@inkeep/openknowledge-sqlite-storage/doclog/log-state';
 import { replayDocStateInTransaction } from '@inkeep/openknowledge-sqlite-storage/persistence/replay';
 import { afterEach, beforeEach, expect, onTestFinished, test } from 'vitest';
 import * as Y from 'yjs';
 import { TEXT_BYTES_FIXTURES } from '../../core/src/text-bytes-oracle.test-helper.ts';
+import { insertUpdateFixture } from '../../sqlite-storage/src/doclog/append.test-helper.ts';
 import { exportLocalBrainForCloud } from './cloud-export.ts';
 import { inventoryLocalBrainForCloud } from './cloud-inventory.ts';
 import { readOwnerLocalIdsForCloud } from './cloud-owner.ts';
@@ -1353,9 +1355,10 @@ async function appendSummarizedUpdates(
     const bytes = Y.encodeStateAsUpdate(empty);
     await db.transaction((tx) => {
       for (const [session, summary] of Object.entries(summaries))
-        appendLogUpdate(tx, {
-          docId: parseDocId(docId),
+        insertUpdateFixture(tx, {
+          docId,
           epoch,
+          seq: readLogHead(tx, parseDocId(docId), epoch) + 1,
           bytes,
           principal: OWNER,
           session,
