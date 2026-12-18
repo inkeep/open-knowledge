@@ -95,7 +95,7 @@ describe('presence dedupe — same principalId', () => {
 
     clientA.provider.awareness?.setLocalStateField('user', {
       type: 'human' as const,
-      name: 'Miles KT',
+      name: 'Trial AB',
       color: '#f0ece3',
       coeditor: 'standalone',
       tabId: 'tab-a',
@@ -103,7 +103,7 @@ describe('presence dedupe — same principalId', () => {
     });
     clientB.provider.awareness?.setLocalStateField('user', {
       type: 'human' as const,
-      name: 'Miles KT',
+      name: 'Trial AB',
       color: '#f0ece3',
       coeditor: 'standalone',
       tabId: 'tab-b',
@@ -147,7 +147,7 @@ describe('presence dedupe — tab navigates away (clears local awareness without
     try {
       clientA.provider.awareness?.setLocalStateField('user', {
         type: 'human' as const,
-        name: 'Miles KT',
+        name: 'Trial AB',
         color: '#f0ece3',
         coeditor: 'standalone',
         tabId: 'tab-a',
@@ -155,7 +155,7 @@ describe('presence dedupe — tab navigates away (clears local awareness without
       });
       clientB.provider.awareness?.setLocalStateField('user', {
         type: 'human' as const,
-        name: 'Miles KT',
+        name: 'Trial AB',
         color: '#f0ece3',
         coeditor: 'standalone',
         tabId: 'tab-b',
@@ -178,7 +178,7 @@ describe('presence dedupe — tab navigates away (clears local awareness without
       clientA.provider.awareness?.setLocalState({
         user: {
           type: 'human' as const,
-          name: 'Miles KT',
+          name: 'Trial AB',
           color: '#f0ece3',
           coeditor: 'standalone',
           tabId: 'tab-a',
@@ -202,7 +202,7 @@ describe('presence dedupe — different principalIds', () => {
     try {
       clientA.provider.awareness?.setLocalStateField('user', {
         type: 'human' as const,
-        name: 'Miles KT',
+        name: 'Trial AB',
         color: '#f0ece3',
         coeditor: 'standalone',
         tabId: 'tab-a',

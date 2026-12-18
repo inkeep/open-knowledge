@@ -231,7 +231,7 @@ describe('runHandoffDispatch — success path', () => {
     const deps = buildDeps();
     const input: HandoffDispatchInput = {
       docContext: null,
-      projectDir: '/Users/sarah/proj',
+      projectDir: '/Users/demo1/proj',
       docPath: '',
     };
 
@@ -242,7 +242,7 @@ describe('runHandoffDispatch — success path', () => {
       HandoffPayload,
     ];
     expect(payload.target).toBe('codex');
-    expect(payload.projectDir).toBe('/Users/sarah/proj');
+    expect(payload.projectDir).toBe('/Users/demo1/proj');
     expect(payload.docPath).toBe('');
     expect(payload.prompt).toBe(withSkillPointer(composeEmptySpacePrompt()));
     expect(payload.prompt).toBe(withSkillPointer("Let's work on this brain using OpenKnowledge."));
@@ -255,7 +255,7 @@ describe('runHandoffDispatch — success path', () => {
     const input: HandoffDispatchInput = {
       docContext: null,
       folderRelativePath: 'specs/2026-05-16-sidebar-context-menus',
-      projectDir: '/Users/sarah/proj',
+      projectDir: '/Users/demo1/proj',
       docPath: '',
     };
 
@@ -265,7 +265,7 @@ describe('runHandoffDispatch — success path', () => {
       HandoffPayload,
     ];
     expect(payload.target).toBe('codex');
-    expect(payload.projectDir).toBe('/Users/sarah/proj');
+    expect(payload.projectDir).toBe('/Users/demo1/proj');
     expect(payload.docPath).toBe('');
     expect(payload.prompt).toBe(
       withSkillPointer(composeFolderPrompt('specs/2026-05-16-sidebar-context-menus')),
@@ -545,12 +545,12 @@ describe('buildSkillHandoffInput + selectScopedPrompt — skill scope (author-wi
     const input = buildSkillHandoffInput({
       skillName: 'commit-helper',
       scope: 'global',
-      workspace: { contentDir: '/Users/sarah/proj', pathSeparator: '/' },
+      workspace: { contentDir: '/Users/demo1/proj', pathSeparator: '/' },
     });
     expect(input).toEqual({
       docContext: null,
       skill: { name: 'commit-helper', scope: 'global' },
-      projectDir: '/Users/sarah/proj',
+      projectDir: '/Users/demo1/proj',
       docPath: '',
     });
   });
@@ -578,11 +578,11 @@ describe('buildBrainScopedHandoffInput — empty-state cards helper', () => {
   test('returns docContext: null + empty docPath + brainDir from workspace', async () => {
     const { buildBrainScopedHandoffInput } = await import('./useHandoffDispatch');
     const input = buildBrainScopedHandoffInput({
-      workspace: { contentDir: '/Users/sarah/proj', pathSeparator: '/' },
+      workspace: { contentDir: '/Users/demo1/proj', pathSeparator: '/' },
     });
     expect(input).toEqual({
       docContext: null,
-      projectDir: '/Users/sarah/proj',
+      projectDir: '/Users/demo1/proj',
       docPath: '',
     });
   });
@@ -590,9 +590,9 @@ describe('buildBrainScopedHandoffInput — empty-state cards helper', () => {
   test('Windows: brainDir carries native backslash path verbatim', async () => {
     const { buildBrainScopedHandoffInput } = await import('./useHandoffDispatch');
     const input = buildBrainScopedHandoffInput({
-      workspace: { contentDir: 'C:\\Users\\sarah\\proj', pathSeparator: '\\' },
+      workspace: { contentDir: 'C:\\Users\\demo1\\proj', pathSeparator: '\\' },
     });
-    expect(input?.projectDir).toBe('C:\\Users\\sarah\\proj');
+    expect(input?.projectDir).toBe('C:\\Users\\demo1\\proj');
     expect(input?.docPath).toBe('');
     expect(input?.docContext).toBeNull();
   });
@@ -626,7 +626,7 @@ describe('buildCreateHandoffInput — empty-state create-composer helper', () =>
   test('carries the brief + scenario + mentions on the create-scope shape (docContext null, empty docPath)', async () => {
     const { buildCreateHandoffInput } = await import('./useHandoffDispatch');
     const input = buildCreateHandoffInput({
-      workspace: { contentDir: '/Users/sarah/proj', pathSeparator: '/' },
+      workspace: { contentDir: '/Users/demo1/proj', pathSeparator: '/' },
       description: 'a research knowledge base',
       scenario: 'existing-repo',
       mentions: ['notes/a.md', 'glossary.md'],
@@ -636,7 +636,7 @@ describe('buildCreateHandoffInput — empty-state create-composer helper', () =>
       createDescription: 'a research knowledge base',
       createScenario: 'existing-repo',
       createMentions: ['notes/a.md', 'glossary.md'],
-      projectDir: '/Users/sarah/proj',
+      projectDir: '/Users/demo1/proj',
       docPath: '',
     });
   });
@@ -644,7 +644,7 @@ describe('buildCreateHandoffInput — empty-state create-composer helper', () =>
   test('empty description is preserved verbatim (composer degrades it, not the builder)', async () => {
     const { buildCreateHandoffInput } = await import('./useHandoffDispatch');
     const input = buildCreateHandoffInput({
-      workspace: { contentDir: '/Users/sarah/proj', pathSeparator: '/' },
+      workspace: { contentDir: '/Users/demo1/proj', pathSeparator: '/' },
       description: '',
       scenario: 'new-project',
       mentions: [],
@@ -669,7 +669,7 @@ describe('buildFolderHandoffInput — folder-scoped helper (D23 / FR4 / FR14)', 
     expect(
       buildFolderHandoffInput({
         folderRelativePath: '',
-        workspace: { contentDir: '/Users/sarah/proj', pathSeparator: '/' },
+        workspace: { contentDir: '/Users/demo1/proj', pathSeparator: '/' },
       }),
     ).toBeNull();
   });
@@ -688,12 +688,12 @@ describe('buildFolderHandoffInput — folder-scoped helper (D23 / FR4 / FR14)', 
     const { buildFolderHandoffInput } = await import('./useHandoffDispatch');
     const input = buildFolderHandoffInput({
       folderRelativePath: 'specs/foo',
-      workspace: { contentDir: '/Users/sarah/proj', pathSeparator: '/' },
+      workspace: { contentDir: '/Users/demo1/proj', pathSeparator: '/' },
     });
     expect(input).toEqual({
       docContext: null,
       folderRelativePath: 'specs/foo',
-      projectDir: '/Users/sarah/proj',
+      projectDir: '/Users/demo1/proj',
       docPath: '',
     });
   });
@@ -702,9 +702,9 @@ describe('buildFolderHandoffInput — folder-scoped helper (D23 / FR4 / FR14)', 
     const { buildFolderHandoffInput } = await import('./useHandoffDispatch');
     const input = buildFolderHandoffInput({
       folderRelativePath: 'specs/foo',
-      workspace: { contentDir: 'C:\\Users\\sarah\\proj', pathSeparator: '\\' },
+      workspace: { contentDir: 'C:\\Users\\demo1\\proj', pathSeparator: '\\' },
     });
-    expect(input?.projectDir).toBe('C:\\Users\\sarah\\proj');
+    expect(input?.projectDir).toBe('C:\\Users\\demo1\\proj');
     expect(input?.folderRelativePath).toBe('specs/foo');
     expect(input?.docPath).toBe('');
     expect(input?.docContext).toBeNull();
@@ -714,7 +714,7 @@ describe('buildFolderHandoffInput — folder-scoped helper (D23 / FR4 / FR14)', 
     const { buildFolderHandoffInput, buildBrainScopedHandoffInput } = await import(
       './useHandoffDispatch'
     );
-    const workspace = { contentDir: '/Users/sarah/proj', pathSeparator: '/' as const };
+    const workspace = { contentDir: '/Users/demo1/proj', pathSeparator: '/' as const };
     const brain = buildBrainScopedHandoffInput({ workspace });
     const folder = buildFolderHandoffInput({
       folderRelativePath: 'notes',
@@ -726,8 +726,8 @@ describe('buildFolderHandoffInput — folder-scoped helper (D23 / FR4 / FR14)', 
     expect(folder?.docPath).toBe('');
     expect(brain?.folderRelativePath).toBeUndefined();
     expect(folder?.folderRelativePath).toBe('notes');
-    expect(brain?.projectDir).toBe('/Users/sarah/proj');
-    expect(folder?.projectDir).toBe('/Users/sarah/proj');
+    expect(brain?.projectDir).toBe('/Users/demo1/proj');
+    expect(folder?.projectDir).toBe('/Users/demo1/proj');
   });
 });
 
