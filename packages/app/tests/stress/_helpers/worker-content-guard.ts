@@ -1,15 +1,9 @@
 import { readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { isMarkdownDocFile, isTextDocumentBareName } from '@inkeep/openknowledge-core';
-import { isPagePath } from '../../../src/lib/listed-entry.ts';
 import { ACP_REGISTRY_RUNTIME_DIRECTORY, isAcpRegistryCachePath } from './acp-registry-runtime.ts';
 
 const RUNTIME_DIRECTORIES = new Set(['.git', '.openknowledge/local']);
 const PAGE_EXTENSION = /\.(md|mdx)$/i;
-function storedPagePath(path: string): string {
-  if (isPagePath(path)) return path;
-  return isMarkdownDocFile(path) || isTextDocumentBareName(path) ? `${path}.md` : path;
-}
 
 function inventory(contentDir: string): Set<string> {
   const paths = new Set<string>();
@@ -28,11 +22,12 @@ function inventory(contentDir: string): Set<string> {
 
 export function trackWorkerContent(contentDir: string) {
   const allowed = inventory(contentDir);
-  function createdPath(path: string): void {
+  function createdPath(path: string, before?: ReadonlySet<string>): void {
     if (posix.isAbsolute(path) || path.split('/').some((part) => part === '..' || part === '')) {
       throw new Error(`Invalid worker content path: ${path}`);
     }
     for (let current = path; current !== '.'; current = posix.dirname(current)) {
+      if (before?.has(current)) break;
       allowed.add(current);
     }
   }
@@ -58,8 +53,8 @@ export function trackWorkerContent(contentDir: string) {
         }
       }
     },
-    createdPage(path: string): void {
-      createdPath(storedPagePath(path));
+    createdPage(storedPath: string, before: ReadonlySet<string>): void {
+      createdPath(storedPath, before);
     },
     check() {
       const current = inventory(contentDir);

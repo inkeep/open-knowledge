@@ -1,5 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import {
+  appendFileSync,
+  copyFileSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -10,7 +14,14 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { acpCatalogBody, test as base, expect } from './_helpers';
+import {
+  acpCatalogBody,
+  test as base,
+  expect,
+  isBrainMutationResponse,
+  observeWorkerContentRequests,
+  trackWorkerContent,
+} from './_helpers';
 import { deleteBrainSkill } from './_helpers/brain-skills.ts';
 import { createNestedPlaywrightEnv } from './_helpers/port-ownership/nested-playwright-env.test-helper.ts';
 import {
@@ -156,6 +167,95 @@ test('the worker fixture reports each leftover on its writer after test cleanup'
     ]) {
       rmSync(join(workerServer.contentDir, path), { recursive: true, force: true });
     }
+  }
+});
+
+test('page creates preserve prior writes and credit late files across clients', async ({
+  browser,
+  page,
+  request,
+  workerServer,
+}, testInfo) => {
+  const observed = testInfo.outputPath('observed');
+  mkdirSync(observed);
+  const tracker = trackWorkerContent(observed);
+  const folder = 'guard-attribution';
+  mkdirSync(join(observed, folder));
+  const clients = ['browser', 'node', 'page-request', 'request'];
+  const prior = clients.map((client) => `${folder}/${client}.md`);
+  for (const path of prior) writeFileSync(join(observed, path), '# Direct write\n');
+
+  const serverRequestLog = testInfo.outputPath('observed-requests.jsonl');
+  await page.goto('/');
+  try {
+    const observer = observeWorkerContentRequests({
+      baseURL: workerServer.baseURL,
+      browser,
+      tracker,
+      serverRequestLog,
+    });
+    try {
+      observer.watchRequestContext(request);
+      const route = '/v1/brains/local/documents';
+      const headers = {
+        'openknowledge-connection-type': 'browser',
+        'content-type': 'application/json',
+      };
+      for (const prefix of [folder, `${folder}/late`]) {
+        const data = (client: string) => ({ path: `${prefix}/${client}.md`, content: '' });
+        const post = (client: string) => ({
+          method: 'POST',
+          headers,
+          body: JSON.stringify(data(client)),
+        });
+        const node = await fetch(new URL(route, workerServer.baseURL), post('node'));
+        expect(node.status).toBe(201);
+        const context = await page.request.post(route, { headers, data: data('page-request') });
+        expect(context.status()).toBe(201);
+        const standalone = await request.post(route, { headers, data: data('request') });
+        expect(standalone.status()).toBe(201);
+        const browserRequestId = randomUUID();
+        appendFileSync(
+          serverRequestLog,
+          `${JSON.stringify({ id: browserRequestId, method: 'POST', path: route, before: [...tracker.snapshot()] })}\n`,
+        );
+        const browserPost = post('browser');
+        const [, browserAnswer] = await Promise.all([
+          page.waitForResponse(isBrainMutationResponse('create-page')),
+          page.evaluate(
+            async ({ route, init }) => {
+              const answer = await fetch(route, init);
+              const body: { document?: { path?: string } } = await answer.json();
+              return { status: answer.status, stored: body.document?.path };
+            },
+            {
+              route,
+              init: {
+                ...browserPost,
+                headers: { ...browserPost.headers, 'x-request-id': browserRequestId },
+              },
+            },
+          ),
+        ]);
+        expect(browserAnswer).toEqual({ status: 201, stored: `${prefix}/browser.md` });
+        appendFileSync(
+          serverRequestLog,
+          `${JSON.stringify({ id: browserRequestId, stored: browserAnswer.stored })}\n`,
+        );
+      }
+    } finally {
+      await observer.dispose();
+    }
+    expect(observer.failures()).toEqual([]);
+    await expect(await request.post('/api/test-settle')).toBeOK();
+    mkdirSync(join(observed, folder, 'late'));
+    for (const client of clients) {
+      const path = `${folder}/late/${client}.md`;
+      copyFileSync(join(workerServer.contentDir, path), join(observed, path));
+    }
+    expect(tracker.check().leftovers).toEqual([folder, ...prior]);
+  } finally {
+    rmSync(join(workerServer.contentDir, folder), { recursive: true, force: true });
   }
 });
 

@@ -10,6 +10,20 @@ function testAgentsFile(sandbox: WorkerSandbox): string {
   return join(sandbox.contentDir, '.openknowledge', 'local', 'acp-agents.json');
 }
 
+const CONTENT_REQUEST_RECORDER = `--require=${JSON.stringify(
+  join(import.meta.dirname, 'worker-content-request-recorder.cjs'),
+)}`;
+
+function withContentRequestRecorder(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const options = env.NODE_OPTIONS ?? '';
+  if (options.includes(CONTENT_REQUEST_RECORDER)) return env;
+  return {
+    ...env,
+    NODE_OPTIONS:
+      options === '' ? CONTENT_REQUEST_RECORDER : `${options} ${CONTENT_REQUEST_RECORDER}`,
+  };
+}
+
 export function workerServerHome(contentDir: string): string {
   return dirname(contentDir);
 }
@@ -86,53 +100,57 @@ export function spawnWorkerServerCommand({
       const admitted = admittedCommand(command);
       return spawn('pnpm', [...admitted.args], {
         cwd: APP_PACKAGE_ROOT,
-        env: testHomeEnvironment({
-          home: workerServerHome(sandbox.contentDir),
-          environment: {
-            ...process.env,
-            ...workerServerEnv,
-            ...request.environment,
-            ...admitted.env,
-            OK_TEST_CONTENT_DIR: sandbox.contentDir,
-            OK_TEST_STATE_ROOT: sandbox.stateRoot,
-            OK_TEST_ACP_AGENTS_FILE: testAgentsFile(sandbox),
-            OK_TEST_ACP_REGISTRY_FILE: testRegistryFile(sandbox.contentDir),
-            ...loopbackBypassesProxy(process.env),
-            OK_TEST_VITE_CACHE_DIR: viteCacheDir,
-            OK_TEST_SKIP_I18N_COMPILE: '1',
-            OK_TEST_GIT_ENABLED: '1',
-            NO_COLOR: process.env.NO_COLOR ?? '1',
-          },
-        }),
+        env: withContentRequestRecorder(
+          testHomeEnvironment({
+            home: workerServerHome(sandbox.contentDir),
+            environment: {
+              ...process.env,
+              ...workerServerEnv,
+              ...request.environment,
+              ...admitted.env,
+              OK_TEST_CONTENT_DIR: sandbox.contentDir,
+              OK_TEST_STATE_ROOT: sandbox.stateRoot,
+              OK_TEST_ACP_AGENTS_FILE: testAgentsFile(sandbox),
+              OK_TEST_ACP_REGISTRY_FILE: testRegistryFile(sandbox.contentDir),
+              ...loopbackBypassesProxy(process.env),
+              OK_TEST_VITE_CACHE_DIR: viteCacheDir,
+              OK_TEST_SKIP_I18N_COMPILE: '1',
+              OK_TEST_GIT_ENABLED: '1',
+              NO_COLOR: process.env.NO_COLOR ?? '1',
+            },
+          }),
+        ),
         stdio: ['ignore', 'pipe', 'pipe'],
       });
     }
     case 'production-shell':
       return spawn(serving.launch.command, [...serving.launch.args], {
         cwd: sandbox.contentDir,
-        env: testHomeEnvironment({
-          home: workerServerHome(sandbox.contentDir),
-          environment: {
-            ...process.env,
-            ...workerServerEnv,
-            ...request.environment,
-            OK_TEST_CONTENT_DIR: sandbox.contentDir,
-            OK_TEST_STATE_ROOT: sandbox.stateRoot,
-            OK_TEST_ACP_AGENTS_FILE: testAgentsFile(sandbox),
-            OK_TEST_ACP_REGISTRY_FILE: testRegistryFile(sandbox.contentDir),
-            ...loopbackBypassesProxy(process.env),
-            OK_TEST_VITE_CACHE_DIR: viteCacheDir,
-            OK_TEST_SKIP_I18N_COMPILE: '1',
-            OK_TEST_GIT_ENABLED: '1',
-            NO_COLOR: process.env.NO_COLOR ?? '1',
-          },
-        }),
+        env: withContentRequestRecorder(
+          testHomeEnvironment({
+            home: workerServerHome(sandbox.contentDir),
+            environment: {
+              ...process.env,
+              ...workerServerEnv,
+              ...request.environment,
+              OK_TEST_CONTENT_DIR: sandbox.contentDir,
+              OK_TEST_STATE_ROOT: sandbox.stateRoot,
+              OK_TEST_ACP_AGENTS_FILE: testAgentsFile(sandbox),
+              OK_TEST_ACP_REGISTRY_FILE: testRegistryFile(sandbox.contentDir),
+              ...loopbackBypassesProxy(process.env),
+              OK_TEST_VITE_CACHE_DIR: viteCacheDir,
+              OK_TEST_SKIP_I18N_COMPILE: '1',
+              OK_TEST_GIT_ENABLED: '1',
+              NO_COLOR: process.env.NO_COLOR ?? '1',
+            },
+          }),
+        ),
         stdio: ['ignore', 'pipe', 'pipe'],
       });
     case 'dev-server':
       return spawn('pnpm', ['run', 'dev', '--host', request.host], {
         cwd: APP_PACKAGE_ROOT,
-        env: {
+        env: withContentRequestRecorder({
           ...testHomeEnvironment({
             home: workerServerHome(sandbox.contentDir),
             environment: { ...process.env, ...workerServerEnv, ...request.environment },
@@ -146,7 +164,7 @@ export function spawnWorkerServerCommand({
           OK_TEST_SKIP_I18N_COMPILE: '1',
           OK_TEST_GIT_ENABLED: '1',
           NO_COLOR: process.env.NO_COLOR ?? '1',
-        },
+        }),
         stdio: ['ignore', 'pipe', 'pipe'],
       });
     default:

@@ -1,4 +1,4 @@
-import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SESSION_ID_HEADER, SESSION_NAME_HEADER } from '@inkeep/openknowledge-core/public-api';
 import { DocumentSchema } from '@inkeep/openknowledge-core/schemas/api';
@@ -39,7 +39,10 @@ import { declareSetupNonResult } from './setup-non-result.ts';
 import { removeAllDuringTeardown, runTeardownPhases } from './teardown-fs.ts';
 import { testDocumentPath } from './test-document-path.ts';
 import { trackWorkerContent } from './worker-content-guard.ts';
-import { observeWorkerContentRequests } from './worker-content-requests.ts';
+import {
+  observeWorkerContentRequests,
+  workerContentRequestLog,
+} from './worker-content-requests.ts';
 import { createWorkerSandbox, type WorkerSandbox } from './worker-sandbox.ts';
 import {
   WORKER_SERVER_BUDGET_RESERVES,
@@ -642,6 +645,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         baseURL: workerServer.baseURL,
         browser,
         tracker,
+        serverRequestLog: workerContentRequestLog(workerServer.contentDir),
       });
       let useFailure: unknown;
       try {
@@ -670,7 +674,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         const observationFailures = requests.failures();
         throw new Error(
           [
-            `Worker content leftovers: ${leftovers.join(', ')}. Each path is new in the worker content dir since this test started and did not appear while an observed server content request ran. Remove every path the test writes, directly or through the app, before the test ends (an afterEach or a finally), so the next test in this worker starts from the same content.`,
+            `Worker content leftovers: ${leftovers.join(', ')}. Each path is new in the worker content dir since this test started and no observed server content request created it: a page create is credited only with the stored path its answer names and the parent folders absent when it arrived, so a path another writer adds during a request stays charged. Remove every path the test writes, directly or through the app, before the test ends (an afterEach or a finally), so the next test in this worker starts from the same content.`,
             ...(observationFailures.length > 0
               ? [`Worker content observer failures: ${observationFailures.join('; ')}`]
               : []),
@@ -694,6 +698,11 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   workerServer: [
     async ({ workerServerEnv, browser, serverLease }, use, workerInfo) => {
       if (serverLease?.kind === 'leased') {
+        const requestLog = workerContentRequestLog(serverLease.server.contentDir);
+        if (!existsSync(requestLog))
+          throw new Error(
+            `Leased worker server ${serverLease.server.baseURL} did not load the content request recorder: ${requestLog} does not exist. Restart the reuse supervisor so the servers it starts load tests/stress/_helpers/worker-content-request-recorder.cjs.`,
+          );
         await use(serverLease.server);
         return;
       }
