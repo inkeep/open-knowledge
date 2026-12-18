@@ -351,11 +351,13 @@ describe('a move onto a path where one of its folders is a file', () => {
 });
 
 describe('a link reached through a folder link, addressed by ID for move and deletion', () => {
+  const linkTarget = join('..', 'other');
+
   async function linkInsideLinkedFolder() {
     const sandbox = await makeFolderHostSandbox({ 'other/kept.md': PAGE }, 'ok-linked-page-');
     onTestFinished(() => sandbox.close());
     mkdirSync(join(sandbox.folder, 'real'));
-    symlinkSync('../other', join(sandbox.folder, 'real', 'M'));
+    symlinkSync(linkTarget, join(sandbox.folder, 'real', 'M'));
     symlinkSync('real', join(sandbox.folder, 'L'));
     const host = await sandbox.start();
     await host.opening;
@@ -379,7 +381,7 @@ describe('a link reached through a folder link, addressed by ID for move and del
       link: readlinkSync(join(folder, 'real', 'M')),
       kept: regularFileText(join(folder, 'other', 'kept.md')),
       renamed: lstatSync(join(folder, 'real', 'M2'), { throwIfNoEntry: false }) !== undefined,
-    }).toEqual({ throughLink: 404, direct: 404, link: '../other', kept: PAGE, renamed: false });
+    }).toEqual({ throughLink: 404, direct: 404, link: linkTarget, kept: PAGE, renamed: false });
   });
 
   test('deleting L/M deletes the link real/M, and the folder the link points to keeps its page', async () => {
