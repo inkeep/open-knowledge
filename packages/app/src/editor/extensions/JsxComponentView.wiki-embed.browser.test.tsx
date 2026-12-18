@@ -1,17 +1,15 @@
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { cleanup, waitFor } from '@testing-library/react';
 import type { NodeViewProps } from '@tiptap/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { __resetPageListCacheForTests } from '@/editor/page-list-cache';
 import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
 import { listingOf } from '@/lib/brain-listing.test-helper';
 import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
+import { renderWithI18n as render } from '../../../tests/foundation/render-with-i18n.test-helper';
 
 const listBrainEntries =
   vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>();
 vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
-vi.doMock('@/lib/documents-events', () => ({
-  subscribeToDocumentsChanged: () => () => {},
-}));
 
 const CAFE_NFD = 'media/Café.png';
 const CAFE_NFC = 'media/Café.png';

@@ -1,10 +1,8 @@
-// @vitest-environment jsdom
-
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
 import { Suspense } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import {
@@ -13,6 +11,9 @@ import {
   OUTLINE_NAV_SETTLED_BREADCRUMB,
   type OutlineNavDetail,
 } from '@/components/OutlinePanel';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { sharedExtensions } from './extensions/shared';
 import {
   __resetScrollRestoreCoordination,
@@ -26,14 +27,22 @@ const HEADINGS = [
   { text: 'Gamma', level: 2 },
 ] as const;
 
-let editorEntry: {
+interface MountedEditor {
   editor: Editor;
   ydoc: Y.Doc;
   ytext: Y.Text;
   provider: HocuspocusProvider;
-} | null = null;
+}
+let editorEntry: MountedEditor | null = null;
 
-vi.doMock('./DocumentContext', () => ({
+vi.mock('@/components/PageListContext', () => ({
+  usePageList: () => pageListDouble(),
+  useOptionalPageList: () => null,
+}));
+expectPageListDoublesToConform('usePageList', 'useOptionalPageList');
+
+vi.mock('./DocumentContext', () => ({
+  useOptionalDocumentContext: () => null,
   useDocumentContext: () => ({
     principal: null,
     activePath: DOC_NAME,
@@ -41,20 +50,11 @@ vi.doMock('./DocumentContext', () => ({
     openTarget: () => {},
   }),
 }));
-vi.doMock('../presence/identity', () => ({
-  useIdentity: () => ({ name: 'Tester', color: '#336699' }),
+let mounted: Promise<MountedEditor>;
+vi.mock('./mount-promise', () => ({
+  mountTiptapEditorPromise: () => mounted,
 }));
-vi.doMock('./mount-promise', () => ({
-  mountTiptapEditorPromise: () => Promise.resolve(editorEntry),
-}));
-vi.doMock('./editor-cache', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./editor-cache')>()),
-  claimTiptapEditor: () => {},
-  releaseTiptapEditor: () => {},
-  peekRenameSnapshot: () => null,
-  clearRenameSnapshot: () => {},
-}));
-vi.doMock('./utils/get-editor-view', async (importOriginal) => {
+vi.mock('./utils/get-editor-view', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./utils/get-editor-view')>();
   return {
     ...actual,
@@ -62,13 +62,6 @@ vi.doMock('./utils/get-editor-view', async (importOriginal) => {
       viewUnavailable ? undefined : actual.getEditorView(editor),
   };
 });
-vi.doMock('./bubble-menu/BubbleMenuBar', () => ({ BubbleMenuBar: () => <div /> }));
-vi.doMock('./table-controls/TableCellHandles', () => ({ TableCellHandles: () => <div /> }));
-vi.doMock('@/components/editor/SelectionAnnouncer', () => ({
-  SelectionAnnouncer: () => <div />,
-}));
-vi.doMock('./interaction-layer', () => ({ InteractionLayerView: () => <div /> }));
-vi.doMock('./EditorContent', () => ({ EditorContent: () => <div data-testid="editor-content" /> }));
 
 const { TiptapEditor } = await import('./TiptapEditor');
 
@@ -95,18 +88,19 @@ describe('outline click breadcrumb', () => {
     scroller = document.createElement('div');
     scroller.setAttribute('data-testid', 'editor-scroll-container');
     document.body.appendChild(scroller);
-    scroller.scrollTop = 250;
-    Object.defineProperty(scroller, 'clientHeight', { value: 800, configurable: true });
-    Object.defineProperty(scroller, 'scrollHeight', { value: 6000, configurable: true });
+    scroller.style.cssText =
+      'position:fixed;inset:0;height:800px;overflow:auto;overflow-anchor:none';
     host = document.createElement('div');
+    host.style.cssText = 'box-sizing:border-box;height:6000px;padding-top:250px';
     scroller.appendChild(host);
+    scroller.scrollTop = 250;
     portalTarget = document.createElement('div');
     document.body.appendChild(portalTarget);
 
     const ydoc = new Y.Doc();
     const ytext = ydoc.getText('source');
     const editor = new Editor({
-      element: host,
+      element: document.createElement('div'),
       extensions: sharedExtensions,
       content: {
         type: 'doc',
@@ -118,21 +112,16 @@ describe('outline click breadcrumb', () => {
       },
     });
     editorEntry = { editor, ydoc, ytext, provider: makeProvider(ydoc) };
-    for (const heading of editor.view.dom.querySelectorAll<HTMLElement>('h1, h2, h3')) {
-      heading.getBoundingClientRect = () => ({ top: 0, height: 40 }) as DOMRect;
-    }
+    mounted = Promise.resolve(editorEntry);
 
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
-      value: vi.fn(),
-      configurable: true,
-      writable: true,
-    });
     infoSpy = vi.spyOn(console, 'info').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
     cleanup();
     editorEntry?.editor.destroy();
+    editorEntry?.provider.awareness?.destroy();
+    editorEntry?.ydoc.destroy();
     editorEntry = null;
     host.remove();
     portalTarget.remove();
@@ -140,11 +129,19 @@ describe('outline click breadcrumb', () => {
     scroller = null;
     __resetScrollRestoreCoordination();
     vi.restoreAllMocks();
-    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
   });
 
+  function controlSettlement() {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'],
+    });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+  }
+
   function breadcrumbs(event = OUTLINE_NAV_BREADCRUMB): Array<Record<string, unknown>> {
-    return infoSpy.mock.calls.flatMap(([first]) => {
+    return infoSpy.mock.calls.flatMap(([first]: unknown[]) => {
       if (typeof first !== 'string') return [];
       let parsed: Record<string, unknown>;
       try {
@@ -173,7 +170,7 @@ describe('outline click breadcrumb', () => {
   async function mountEditor(): Promise<ReturnType<typeof render>> {
     let result: ReturnType<typeof render> | undefined;
     await act(async () => {
-      result = render(tree(false));
+      result = render(tree(false), { container: host });
     });
     if (!result) throw new Error('render did not commit');
     return result;
@@ -265,8 +262,13 @@ describe('outline click breadcrumb', () => {
   test('the scroller is this editor own, not whichever pane happens to be painted', async () => {
     const otherPane = document.createElement('div');
     otherPane.setAttribute('data-testid', 'editor-scroll-container');
-    otherPane.scrollTop = 8888;
+
+    otherPane.style.cssText = 'height:100px;overflow:auto';
+    const spacer = document.createElement('div');
+    spacer.style.height = '11000px';
+    otherPane.append(spacer);
     document.body.insertBefore(otherPane, document.body.firstChild);
+    otherPane.scrollTop = 8888;
     try {
       await mountEditor();
       await clickOutlineRow({ index: 0, slug: 'alpha' });
@@ -291,203 +293,174 @@ describe('outline click breadcrumb', () => {
   });
 
   test('where the scroller came to rest arrives after the smooth scroll settles', async () => {
-    vi.useFakeTimers();
-    try {
-      await mountEditor();
-      await clickOutlineRow({ index: 0, slug: 'alpha' });
-      expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([]);
-      if (scroller) scroller.scrollTop = 40;
-      await act(async () => {
-        vi.runAllTimers();
-      });
-      expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([
-        expect.objectContaining({
-          documentPath: DOC_NAME,
-          index: 0,
-          scrollTopAfter: 40,
-          targetTopAfter: 0,
-          scrollHeightAfter: 6000,
-        }),
-      ]);
-    } finally {
-      vi.useRealTimers();
-    }
+    controlSettlement();
+    await mountEditor();
+    await clickOutlineRow({ index: 0, slug: 'alpha' });
+    expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([]);
+    host.style.paddingTop = '40px';
+    if (scroller) scroller.scrollTop = 40;
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([
+      expect.objectContaining({
+        documentPath: DOC_NAME,
+        index: 0,
+        scrollTopAfter: 40,
+        targetTopAfter: 0,
+        scrollHeightAfter: 6000,
+      }),
+    ]);
   });
 
   test('the settle read re-measures the target, not just where the scroller stopped', async () => {
-    vi.useFakeTimers();
-    try {
-      await mountEditor();
-      await clickOutlineRow({ index: 0, slug: 'alpha' });
-      const target = editorEntry?.editor.view.dom.querySelector('h1');
-      if (!target || !scroller) throw new Error('fixture not prepared');
-      target.getBoundingClientRect = () => ({ top: 17_000 }) as DOMRect;
-      Object.defineProperty(scroller, 'scrollHeight', { value: 26_000, configurable: true });
-      await act(async () => {
-        vi.runAllTimers();
-      });
-      expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([
-        expect.objectContaining({ targetTopAfter: 17_000, scrollHeightAfter: 26_000 }),
-      ]);
-    } finally {
-      vi.useRealTimers();
-    }
+    controlSettlement();
+    await mountEditor();
+    await clickOutlineRow({ index: 0, slug: 'alpha' });
+    const target = editorEntry?.editor.view.dom.querySelector('h1');
+    if (!target || !scroller) throw new Error('fixture not prepared');
+    scroller.dispatchEvent(new WheelEvent('wheel'));
+    host.style.height = '26000px';
+    host.style.paddingTop = '17250px';
+    expect(target.getBoundingClientRect().top).toBe(17000);
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([
+      expect.objectContaining({ targetTopAfter: 17_000, scrollHeightAfter: 26_000 }),
+    ]);
   });
 
   test('a heading replaced mid-animation reports its absence, not a zero-rect position', async () => {
-    vi.useFakeTimers();
-    try {
-      await mountEditor();
-      await clickOutlineRow({ index: 0, slug: 'alpha' });
-      editorEntry?.editor.view.dom.querySelector('h1')?.remove();
-      await act(async () => {
-        vi.runAllTimers();
-      });
-      const [line] = breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB);
-      expect(line).toMatchObject({ targetDetached: true, scrollerDetached: false });
-      expect('targetTopAfter' in line).toBe(false);
-      expect(line.scrollTopAfter).toBe(250);
-    } finally {
-      vi.useRealTimers();
-    }
+    controlSettlement();
+    await mountEditor();
+    await clickOutlineRow({ index: 0, slug: 'alpha' });
+    editorEntry?.editor.view.dom.querySelector('h1')?.remove();
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    const [line] = breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB);
+    expect(line).toMatchObject({ targetDetached: true, scrollerDetached: false });
+    expect('targetTopAfter' in line).toBe(false);
+    expect(line.scrollTopAfter).toBe(250);
   });
 
   test('the before-scroll height is read before the scroll, not after it', async () => {
     await mountEditor();
     if (!scroller) throw new Error('fixture not prepared');
-    Object.defineProperty(scroller, 'scrollHeight', {
-      get: () =>
-        vi.mocked(HTMLElement.prototype.scrollIntoView).mock.calls.length > 0 ? 99_999 : 1234,
+    host.style.paddingTop = '350px';
+    const pane = scroller;
+    Object.defineProperty(pane, 'scrollHeight', {
+      get: () => (pane.scrollTop === 250 ? 1234 : 99_999),
       configurable: true,
     });
     await clickOutlineRow({ index: 0, slug: 'alpha' });
+    expect(pane.scrollHeight).toBe(99_999);
     expect(breadcrumbs()).toEqual([
       expect.objectContaining({ scrollHeightBefore: 1234, outcome: 'scrolled' }),
     ]);
   });
 
   test('unmounting cancels the pending settle read rather than firing it late', async () => {
-    vi.useFakeTimers();
-    try {
-      await mountEditor();
-      await clickOutlineRow({ index: 0, slug: 'alpha' });
-      cleanup();
-      await act(async () => {
-        vi.runAllTimers();
-      });
-      expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
+    controlSettlement();
+    await mountEditor();
+    await clickOutlineRow({ index: 0, slug: 'alpha' });
+    cleanup();
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([]);
   });
 
   test('flipping to source mode cancels the settle instead of measuring the other pane', async () => {
-    vi.useFakeTimers();
-    try {
-      const result = await mountEditor();
-      await clickOutlineRow({ index: 0, slug: 'alpha' });
-      await act(async () => {
-        result.rerender(tree(true));
-      });
-      await act(async () => {
-        vi.runAllTimers();
-      });
-      expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
+    controlSettlement();
+    const result = await mountEditor();
+    await clickOutlineRow({ index: 0, slug: 'alpha' });
+    await act(async () => {
+      result.rerender(tree(true));
+    });
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([]);
   });
 
   test('the settled line names its surface, like both of its siblings', async () => {
-    vi.useFakeTimers();
-    try {
-      await mountEditor();
-      await clickOutlineRow({ index: 0, slug: 'alpha' });
-      await act(async () => {
-        vi.runAllTimers();
-      });
-      expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([
-        expect.objectContaining({ mode: 'wysiwyg' }),
-      ]);
-    } finally {
-      vi.useRealTimers();
-    }
+    controlSettlement();
+    await mountEditor();
+    await clickOutlineRow({ index: 0, slug: 'alpha' });
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([
+      expect.objectContaining({ mode: 'wysiwyg' }),
+    ]);
   });
 
   test('rapid clicking settles once, on the landing that survived', async () => {
-    vi.useFakeTimers();
-    try {
-      await mountEditor();
-      await clickOutlineRow({ index: 0, slug: 'alpha' });
-      await clickOutlineRow({ index: 2, slug: 'gamma' });
-      await act(async () => {
-        vi.runAllTimers();
-      });
-      expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([
-        expect.objectContaining({ index: 2 }),
-      ]);
-    } finally {
-      vi.useRealTimers();
-    }
+    controlSettlement();
+    await mountEditor();
+    await clickOutlineRow({ index: 0, slug: 'alpha' });
+    await clickOutlineRow({ index: 2, slug: 'gamma' });
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([
+      expect.objectContaining({ index: 2 }),
+    ]);
   });
 
   test('the settle read measures the scroller the click measured, not the visible one', async () => {
-    vi.useFakeTimers();
-    try {
-      await mountEditor();
-      const clicked = scroller;
-      await clickOutlineRow({ index: 0, slug: 'alpha' });
-      if (clicked) clicked.scrollTop = 77;
+    controlSettlement();
+    await mountEditor();
+    const clicked = scroller;
+    await clickOutlineRow({ index: 0, slug: 'alpha' });
+    host.style.paddingTop = '77px';
+    if (clicked) clicked.scrollTop = 77;
 
-      const otherDoc = document.createElement('div');
-      otherDoc.setAttribute('data-testid', 'editor-scroll-container');
-      otherDoc.getClientRects = (() => [{}]) as unknown as Element['getClientRects'];
-      document.body.insertBefore(otherDoc, document.body.firstChild);
-      otherDoc.scrollTop = 9999;
-      scroller = otherDoc;
+    const otherDoc = document.createElement('div');
+    otherDoc.setAttribute('data-testid', 'editor-scroll-container');
 
-      await act(async () => {
-        vi.runAllTimers();
-      });
-      expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([
-        expect.objectContaining({ scrollTopAfter: 77, scrollerDetached: false }),
-      ]);
-      otherDoc.remove();
-      scroller = clicked;
-    } finally {
-      vi.useRealTimers();
-    }
+    otherDoc.style.cssText = 'height:100px;overflow:auto';
+    const spacer = document.createElement('div');
+    spacer.style.height = '11000px';
+    otherDoc.append(spacer);
+    document.body.insertBefore(otherDoc, document.body.firstChild);
+    otherDoc.scrollTop = 9999;
+
+    scroller = otherDoc;
+
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([
+      expect.objectContaining({ scrollTopAfter: 77, scrollerDetached: false }),
+    ]);
+    otherDoc.remove();
+    scroller = clicked;
   });
 
   test('a scroller torn down before the settle reports the teardown, not a zero', async () => {
-    vi.useFakeTimers();
-    try {
-      await mountEditor();
-      await clickOutlineRow({ index: 0, slug: 'alpha' });
-      scroller?.remove();
-      await act(async () => {
-        vi.runAllTimers();
-      });
-      const [line] = breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB);
-      expect(line).toMatchObject({ scrollerDetached: true });
-      expect('scrollTopAfter' in line).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    controlSettlement();
+    await mountEditor();
+    await clickOutlineRow({ index: 0, slug: 'alpha' });
+    scroller?.remove();
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    const [line] = breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB);
+    expect(line).toMatchObject({ scrollerDetached: true });
+    expect('scrollTopAfter' in line).toBe(false);
   });
 
   test('a declined click schedules no settle read, having moved nothing', async () => {
-    vi.useFakeTimers();
-    try {
-      await mountEditor();
-      registerLandingScrollOwner(DOC_NAME, { yieldsToNavigation: false, supersede: () => {} });
-      await clickOutlineRow({ index: 0, slug: 'alpha' });
-      await act(async () => {
-        vi.runAllTimers();
-      });
-      expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
+    controlSettlement();
+    await mountEditor();
+    registerLandingScrollOwner(DOC_NAME, { yieldsToNavigation: false, supersede: () => {} });
+    await clickOutlineRow({ index: 0, slug: 'alpha' });
+    await act(async () => {
+      vi.runAllTimers();
+    });
+    expect(breadcrumbs(OUTLINE_NAV_SETTLED_BREADCRUMB)).toEqual([]);
   });
 });

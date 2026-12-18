@@ -1,12 +1,15 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import type { Content, JSONContent } from '@tiptap/core';
 import { Editor } from '@tiptap/core';
 import { createRef } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { fileEntryPathIconToSvgString } from '@/components/file-entry-icon';
 import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
 import { listingOf } from '@/lib/brain-listing.test-helper';
 import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
 import { getEditorForDoc, registerEditor, unregisterEditor } from './active-editor';
 import { ComposerMentionInput, type ComposerMentionInputHandle } from './ComposerMentionInput';
 import {
@@ -16,6 +19,8 @@ import {
   serializeComposerContent,
 } from './composer-mention/composer-mention';
 import { suggestionHasSelectableItem } from './extensions/suggestion-floating-ui';
+
+withAppStylesheet();
 
 const listBrainEntries = vi.hoisted(() =>
   vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>(),
@@ -55,22 +60,13 @@ function getComposerEditor(box: HTMLElement): Editor {
 }
 
 async function waitForSelectableItem(editor: Editor): Promise<void> {
-  for (let i = 0; i < 50; i++) {
-    if (suggestionHasSelectableItem(editor.view)) return;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-  throw new Error('mention popup never produced a selectable item');
+  await expect.poll(() => suggestionHasSelectableItem(editor.view)).toBe(true);
 }
-
-let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
-
-beforeEach(() => {
-  consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-});
 
 afterEach(() => {
   cleanup();
-  consoleErrorSpy.mockRestore();
+  listBrainEntries.mockReset();
+  __resetDocumentListInflightForTests();
 });
 
 describe('serializeComposerContent / isComposerEmpty', () => {
@@ -395,7 +391,7 @@ describe('ComposerMentionInput (component)', () => {
     expect(box.querySelector('[data-placeholder="A wiki"]')).not.toBeNull();
   });
 
-  test('an inline @-mention chip exposes a leading icon-button that removes the node', () => {
+  test('an inline @-mention chip exposes a leading icon-button that removes the node', async () => {
     const ref = createRef<ComposerMentionInputHandle>();
     render(
       <ComposerMentionInput
@@ -408,16 +404,15 @@ describe('ComposerMentionInput (component)', () => {
       />,
     );
     const removeBtn = screen.getByRole('button', { name: /Remove Notes/i });
-    expect(removeBtn).toBeTruthy();
-    const chip = removeBtn.closest('.composer-mention-chip');
-    expect(chip).not.toBeNull();
-    expect(chip?.getAttribute('title')).toBe('Notes');
-    expect(chip?.querySelector('.composer-mention-label')?.textContent).toBe('Notes');
-    expect(removeBtn.classList.contains('composer-mention-icon')).toBe(true);
-    expect(removeBtn.matches('.composer-mention-chip > .composer-mention-icon:first-child')).toBe(
-      true,
-    );
-    expect(chip?.querySelector('.composer-mention-remove')).toBeNull();
+    const chip = removeBtn.closest('[data-composer-mention]');
+    expect.assert(chip);
+    expect(chip.getAttribute('title')).toBe('Notes');
+    const label = screen.getByText('Notes');
+    expect(chip.contains(label)).toBe(true);
+    expect(chip.querySelectorAll('button')).toHaveLength(1);
+    const buttonBox = removeBtn.getBoundingClientRect();
+    expect(buttonBox.width).toBeGreaterThan(0);
+    expect(buttonBox.right).toBeLessThanOrEqual(label.getBoundingClientRect().left);
     const restIcon = removeBtn.querySelector('.composer-mention-glyph-icon');
     const hoverIcon = removeBtn.querySelector('.composer-mention-glyph-x');
     expect(restIcon?.querySelector('svg')).not.toBeNull();
@@ -428,7 +423,7 @@ describe('ComposerMentionInput (component)', () => {
     expect(restSvg?.getAttribute('fill')).toBe('currentColor');
     expect(ref.current?.getContent().mentions).toEqual(['notes.md']);
 
-    fireEvent.click(removeBtn);
+    await userEvent.click(removeBtn);
     expect(ref.current?.getContent().mentions).toEqual([]);
     expect(screen.queryByRole('button', { name: /Remove Notes/i })).toBeNull();
   });
@@ -503,18 +498,8 @@ describe('ComposerMentionInput (component)', () => {
 });
 
 describe('ComposerMentionInput — Enter defers to the @-mention popup', () => {
-  let fetchSpy: ReturnType<typeof vi.spyOn>;
-
   beforeEach(() => {
     listPages({ documentPath: 'foo.md', title: 'Foo' });
-    fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(async () => Response.json({}, { status: 200 }));
-  });
-
-  afterEach(() => {
-    fetchSpy.mockRestore();
-    listBrainEntries.mockReset();
   });
 
   function isSuggestionActive(editor: Editor): boolean {
@@ -578,7 +563,8 @@ describe('ComposerMentionInput — Enter defers to the @-mention popup', () => {
 
     editor.commands.insertContent('@zzz');
     expect(isSuggestionActive(editor)).toBe(true);
-    for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+    await screen.findByText('No matching docs');
+    expect(suggestionHasSelectableItem(editor.view)).toBe(false);
 
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(onSubmit).toHaveBeenCalledTimes(1);
@@ -674,6 +660,7 @@ describe('ComposerMentionInput — setText round-trips the text it was given', (
         attachmentDrop={{ kind: 'host' }}
         ref={ref}
         ariaLabel="Ask AI"
+        onSubmit={() => {}}
         onEmptyChange={() => {}}
       />,
     );
@@ -692,6 +679,7 @@ describe('ComposerMentionInput — setText round-trips the text it was given', (
         attachmentDrop={{ kind: 'host' }}
         ref={ref}
         ariaLabel="Ask AI"
+        onSubmit={() => {}}
         onEmptyChange={onEmptyChange}
       />,
     );
@@ -707,22 +695,12 @@ describe('ComposerMentionInput — setText round-trips the text it was given', (
 });
 
 describe('ComposerMentionInput — what the @ popup lists first', () => {
-  let fetchSpy: ReturnType<typeof vi.spyOn>;
-
   beforeEach(() => {
     listPages(
       { documentPath: 'foo.md', title: 'Foo' },
       { documentPath: 'bar.md', title: 'Bar' },
       { documentPath: 'baz.md', title: 'Baz' },
     );
-    fetchSpy = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementation(async () => Response.json({}, { status: 200 }));
-  });
-
-  afterEach(() => {
-    fetchSpy.mockRestore();
-    listBrainEntries.mockReset();
   });
 
   test('the open doc leads, then what the chat attached, then the rest', async () => {

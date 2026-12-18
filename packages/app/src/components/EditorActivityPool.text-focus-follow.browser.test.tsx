@@ -1,16 +1,18 @@
 import { EditorSelection } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
-import { cleanup, render, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { act, cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
 import { pageListDouble } from '@/components/page-list-double.test-helper';
+import { __resetSyncPromiseCache } from '@/editor/sync-promise';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
 interface FakePoolEntry {
   documentPath: string;
   provider: {
+    synced: true;
     document: Y.Doc;
     awareness: Awareness;
     configuration: { name: string };
@@ -28,13 +30,8 @@ vi.doMock('@/editor/DocumentContext', () => ({
   useOptionalDocumentContext: () => ({ poolEntries, serverRestartRecovery: { kind: 'idle' } }),
 }));
 vi.doMock('./PageListContext', () => ({
+  useOptionalPageList: () => null,
   usePageList: () => pageListDouble(),
-}));
-vi.doMock('./DocumentBoundary', () => ({
-  DocumentBoundary: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-}));
-vi.doMock('./DocumentErrorBoundary', () => ({
-  DocumentErrorBoundary: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
 const { EditorActivityPool } = await import('./EditorActivityPool');
@@ -54,6 +51,7 @@ function makeEntry(documentPath: string): FakePoolEntry {
   return {
     documentPath,
     provider: {
+      synced: true,
       document,
       awareness: new Awareness(document),
       configuration: { name: documentPath },
@@ -95,13 +93,6 @@ function textEditors(): HTMLElement[] {
 
 describe('a text document renamed while open keeps keyboard focus', () => {
   beforeEach(() => {
-    globalThis.fetch = (() =>
-      Promise.resolve(
-        new Response('{"conflicts":[]}', {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-      )) as typeof fetch;
     __resetRenameSnapshotStore();
     poolEntries.length = 0;
   });
@@ -110,6 +101,7 @@ describe('a text document renamed while open keeps keyboard focus', () => {
     cleanup();
     clearRenameFocusIdentity();
     __resetCacheForTests();
+    __resetSyncPromiseCache();
     __resetRenameSnapshotStore();
     for (const entry of poolEntries) {
       entry.provider.awareness.destroy();
@@ -121,7 +113,7 @@ describe('a text document renamed while open keeps keyboard focus', () => {
 
   test('the editor of a text document renamed while open takes focus and the caret', async () => {
     poolEntries.push(makeEntry(OPEN_DOC));
-    const { rerender } = render(pool(OPEN_DOC));
+    const { rerender } = await act(async () => render(pool(OPEN_DOC)));
     const openView = await onlyTextEditor();
     openView.focus();
     openView.dispatch({ selection: EditorSelection.cursor(5) });
@@ -130,7 +122,7 @@ describe('a text document renamed while open keeps keyboard focus', () => {
     beginDomOwnedRenameFocus(OPEN_DOC, RENAMED_DOC);
     const opened = poolEntries.splice(0, 1)[0];
     poolEntries.push(makeEntry(RENAMED_DOC));
-    rerender(pool(RENAMED_DOC));
+    await act(async () => rerender(pool(RENAMED_DOC)));
     opened?.provider.awareness.destroy();
     opened?.provider.document.destroy();
 
@@ -147,14 +139,14 @@ describe('a text document renamed while open keeps keyboard focus', () => {
     const outside = document.createElement('input');
     document.body.append(outside);
     poolEntries.push(makeEntry(OPEN_DOC));
-    const { rerender } = render(pool(OPEN_DOC));
+    const { rerender } = await act(async () => render(pool(OPEN_DOC)));
     await onlyTextEditor();
     outside.focus();
 
     beginDomOwnedRenameFocus(OPEN_DOC, RENAMED_DOC);
     const opened = poolEntries.splice(0, 1)[0];
     poolEntries.push(makeEntry(RENAMED_DOC));
-    rerender(pool(RENAMED_DOC));
+    await act(async () => rerender(pool(RENAMED_DOC)));
     opened?.provider.awareness.destroy();
     opened?.provider.document.destroy();
 

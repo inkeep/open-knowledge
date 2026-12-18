@@ -1,10 +1,12 @@
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import { act, cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { act, cleanup, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
+import { installSettingsApi } from '@/lib/data/settings-api.test-helper';
 import { setBrainRuntime } from '@/lib/runtime-profile';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
-vi.doMock('@/lib/use-collab-url', () => ({
+vi.mock('@/lib/use-collab-url', () => ({
   useCollabUrl: () => ({
     collabUrl: 'ws://localhost:1/collab',
     attempts: 0,
@@ -14,6 +16,14 @@ vi.doMock('@/lib/use-collab-url', () => ({
   }),
 }));
 
+const originalUrl = window.location.href;
+beforeEach(({ onTestFinished }) => {
+  const settings = installSettingsApi();
+  onTestFinished(() => {
+    settings.uninstall();
+    vi.unstubAllGlobals();
+  });
+});
 setBrainRuntime(false);
 
 const { DocumentProvider, useDocumentContext } = await import('./DocumentContext');
@@ -122,7 +132,7 @@ afterEach(() => {
   cleanup();
   __resetPageListCacheForTests();
   window.localStorage.clear();
-  window.location.hash = '';
+  window.history.replaceState(null, '', originalUrl);
 });
 
 describe('an open file tab after the page list loads', () => {

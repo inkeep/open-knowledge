@@ -1,32 +1,42 @@
-// @vitest-environment jsdom
-
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
 import { Suspense } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { OUTLINE_NAV_EVENT, type OutlineNavDetail } from '@/components/OutlinePanel';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
 import {
   __resetScrollRestoreCoordination,
   isScrollRestoreSuppressed,
   registerLandingScrollOwner,
 } from '@/editor/scroll-restore-coordination';
 import { getCollector } from '@/lib/perf/collector';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { sharedExtensions } from './extensions/shared';
 
+const originalUrl = window.location.href;
 const DOC_NAME = 'outline-nav-doc';
 const NAVIGATION_DECLINED_MARK = 'ok/scroll-nav/declined';
 
-let editorEntry: {
+interface MountedEditor {
   editor: Editor;
   ydoc: Y.Doc;
   ytext: Y.Text;
   provider: HocuspocusProvider;
-} | null = null;
+}
+let editorEntry: MountedEditor | null = null;
 
-vi.doMock('./DocumentContext', () => ({
+vi.mock('@/components/PageListContext', () => ({
+  usePageList: () => pageListDouble(),
+  useOptionalPageList: () => null,
+}));
+expectPageListDoublesToConform('usePageList', 'useOptionalPageList');
+
+vi.mock('./DocumentContext', () => ({
+  useOptionalDocumentContext: () => null,
   useDocumentContext: () => ({
     principal: null,
     activePath: DOC_NAME,
@@ -34,35 +44,12 @@ vi.doMock('./DocumentContext', () => ({
     openTarget: () => {},
   }),
 }));
-vi.doMock('../presence/identity', () => ({
-  useIdentity: () => ({ name: 'Tester', color: '#336699' }),
+let mounted: Promise<MountedEditor>;
+vi.mock('./mount-promise', () => ({
+  mountTiptapEditorPromise: () => mounted,
 }));
-vi.doMock('./mount-promise', () => ({
-  mountTiptapEditorPromise: () => Promise.resolve(editorEntry),
-}));
-vi.doMock('./editor-cache', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./editor-cache')>()),
-  claimTiptapEditor: () => {},
-  releaseTiptapEditor: () => {},
-  peekRenameSnapshot: () => null,
-  clearRenameSnapshot: () => {},
-}));
-vi.doMock('./bubble-menu/BubbleMenuBar', () => ({ BubbleMenuBar: () => <div /> }));
-vi.doMock('./table-controls/TableCellHandles', () => ({ TableCellHandles: () => <div /> }));
-vi.doMock('@/components/editor/SelectionAnnouncer', () => ({
-  SelectionAnnouncer: () => <div />,
-}));
-vi.doMock('./interaction-layer', () => ({ InteractionLayerView: () => <div /> }));
-vi.doMock('./EditorContent', () => ({ EditorContent: () => <div data-testid="editor-content" /> }));
 
 const { TiptapEditor } = await import('./TiptapEditor');
-
-if (typeof globalThis.CSS === 'undefined') {
-  Object.defineProperty(globalThis, 'CSS', {
-    value: { escape: (value: string) => value.replace(/[^\w-]/g, (c) => `\\${c}`) },
-    configurable: true,
-  });
-}
 
 function makeProvider(ydoc: Y.Doc): HocuspocusProvider {
   return {
@@ -79,7 +66,6 @@ describe('outline navigation in the WYSIWYG editor', () => {
   let portalTarget: HTMLElement;
   let scrolled: HTMLElement[];
   let suppressedAtScroll: boolean[];
-  let originalScrollIntoView: PropertyDescriptor | undefined;
 
   beforeEach(() => {
     __resetScrollRestoreCoordination();
@@ -108,36 +94,32 @@ describe('outline navigation in the WYSIWYG editor', () => {
       },
     });
     editorEntry = { editor, ydoc, ytext, provider: makeProvider(ydoc) };
+    mounted = Promise.resolve(editorEntry);
 
     scrolled = [];
     suppressedAtScroll = [];
-    originalScrollIntoView = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      'scrollIntoView',
-    );
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
-      value: function scrollIntoViewStub(this: HTMLElement) {
-        scrolled.push(this);
-        suppressedAtScroll.push(isScrollRestoreSuppressed(DOC_NAME));
-      },
-      configurable: true,
-      writable: true,
+    const scroll = Element.prototype.scrollIntoView;
+    vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(function (
+      this: HTMLElement,
+      options,
+    ) {
+      scrolled.push(this);
+      suppressedAtScroll.push(isScrollRestoreSuppressed(DOC_NAME));
+      return scroll.call(this, options);
     });
-    window.location.hash = '';
+    window.history.replaceState(null, '', originalUrl);
   });
 
   afterEach(() => {
     cleanup();
     editorEntry?.editor.destroy();
+    editorEntry?.provider.awareness?.destroy();
+    editorEntry?.ydoc.destroy();
     editorEntry = null;
     host.remove();
     portalTarget.remove();
     __resetScrollRestoreCoordination();
-    if (originalScrollIntoView) {
-      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView);
-    } else {
-      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
-    }
+    vi.restoreAllMocks();
   });
 
   function tree() {

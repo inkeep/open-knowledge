@@ -1,27 +1,35 @@
-import { brainCapabilities } from '@inkeep/openknowledge-core/public-api';
-import 'fake-indexeddb/auto';
 import { parseCloudBrainId, parseCloudServer } from '@inkeep/openknowledge-core/names';
-import { cleanup, render, waitFor } from '@testing-library/react';
+import { brainCapabilities } from '@inkeep/openknowledge-core/public-api';
+import { cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { TEST_CLOUD_BRAIN_ID } from '@/editor/stored-names.test-helper';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
 import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
+import { renderWithI18n as render } from '../../../tests/foundation/render-with-i18n.test-helper';
 
-const requested: string[] = [];
+const requested: (string | Uint8Array | undefined)[] = [];
+const savedBytes = new Uint8Array([37, 80, 68, 70]);
 const loadFailure = { value: null as Error | null };
 const queuedFailures: Error[] = [];
 
 vi.mock('pdfjs-dist', () => ({
   GlobalWorkerOptions: { workerSrc: 'pdf.worker.mjs' },
   getDocument: (source: { url?: string; data?: Uint8Array }) => {
-    requested.push(source.url ?? 'saved-copy');
-    const page = { getViewport: () => ({ width: 100, height: 100 }) };
+    requested.push(source.url ?? source.data);
+    const page = {
+      getViewport: ({ scale }: { scale: number }) => ({ width: 100 * scale, height: 100 * scale }),
+      render: () => ({ promise: Promise.resolve(), cancel: () => {} }),
+    };
     const failure = source.url === undefined ? null : (queuedFailures.shift() ?? loadFailure.value);
     return {
       promise:
         failure !== null
           ? Promise.reject(failure)
-          : Promise.resolve({ numPages: 1, getPage: async () => page, destroy: async () => {} }),
+          : Promise.resolve({
+              numPages: 1,
+              getPage: async () => page,
+              loadingTask: { destroy: async () => {} },
+            }),
       destroy: async () => undefined,
     };
   },
@@ -29,6 +37,8 @@ vi.mock('pdfjs-dist', () => ({
 
 const { saveOfflineAsset } = await import('@/lib/offline-assets');
 const { PdfViewer } = await import('./Pdf.tsx');
+
+await import('pdfjs-dist');
 
 const URL_OF_PDF = `/v1/brains/${TEST_CLOUD_BRAIN_ID}/assets/download?path=report.pdf`;
 const originalFetch = globalThis.fetch;
@@ -66,12 +76,12 @@ beforeEach(() => {
 
 async function saveCopy(): Promise<void> {
   globalThis.fetch = (async (input: RequestInfo | URL) => {
-    const response = new Response(new Uint8Array([37, 80, 68, 70]), {
+    const response = new Response(savedBytes, {
       status: 200,
       headers: { 'content-type': 'application/pdf' },
     });
     Object.defineProperty(response, 'url', {
-      value: new URL(String(input), 'http://localhost').href,
+      value: new URL(String(input), location.origin).href,
     });
     return response;
   }) as typeof fetch;
@@ -136,7 +146,8 @@ describe('a saved PDF', () => {
       <PdfViewer url={URL_OF_PDF} title="report.pdf" fileName="report.pdf" />,
     );
 
-    await waitFor(() => expect(requested).toEqual([URL_OF_PDF, URL_OF_PDF, 'saved-copy']));
+    await waitFor(() => expect(requested).toEqual([URL_OF_PDF, URL_OF_PDF, savedBytes]));
+    await waitFor(() => expect(container.querySelector('canvas')).not.toBeNull());
     expect(container.querySelector('.ok-pdf-error')).toBeNull();
   });
 
@@ -149,7 +160,8 @@ describe('a saved PDF', () => {
       <PdfViewer url={URL_OF_PDF} title="report.pdf" fileName="report.pdf" />,
     );
 
-    await waitFor(() => expect(requested).toEqual([URL_OF_PDF, 'saved-copy']));
+    await waitFor(() => expect(requested).toEqual([URL_OF_PDF, savedBytes]));
+    await waitFor(() => expect(container.querySelector('canvas')).not.toBeNull());
     expect(container.querySelector('.ok-pdf-error')).toBeNull();
   });
 });

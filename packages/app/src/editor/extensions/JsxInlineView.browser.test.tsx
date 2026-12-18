@@ -1,15 +1,13 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { Editor } from '@tiptap/core';
 import { EditorContent, useEditor } from '@tiptap/react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
+import { CollaborationSessionContext } from '@/lib/collaboration-session-context';
+import { renderWithI18n as render } from '../../../tests/foundation/render-with-i18n.test-helper';
 import { getSharedMarkdownManager } from '../utils/md-singleton.ts';
 import { sharedExtensions } from './shared';
-
-vi.mock('@/lib/collaboration-session-context', () => ({
-  useCollaborationSession: () => null,
-}));
 
 function Host({ content, onEditor }: { content: object; onEditor: (e: Editor) => void }) {
   const editor = useEditor({
@@ -28,7 +26,18 @@ function Host({ content, onEditor }: { content: object; onEditor: (e: Editor) =>
     return () => portalTarget.remove();
   }, [portalTarget]);
   if (editor) onEditor(editor);
-  return createPortal(<EditorContent editor={editor} />, portalTarget);
+  return createPortal(
+    <CollaborationSessionContext value={null}>
+      <EditorContent editor={editor} />
+    </CollaborationSessionContext>,
+    portalTarget,
+  );
+}
+
+function gearButton() {
+  const button = document.querySelector<HTMLElement>('[data-jsx-inline] [data-jsx-gear]');
+  if (!button) throw new Error('The inline component has no properties button');
+  return button;
 }
 
 function mountEditor(content: object): {
@@ -116,9 +125,7 @@ describe('JsxInlineView', () => {
     });
     const editor = getEditor();
     editor.commands.setNodeSelection(1 + 'before '.length);
-    fireEvent.click(
-      document.querySelector<HTMLElement>('[data-jsx-inline] [data-jsx-gear]') ?? document.body,
-    );
+    fireEvent.click(gearButton());
 
     const nameField = await screen.findByDisplayValue('plans');
     fireEvent.change(nameField, { target: { value: 'faq' } });
@@ -145,9 +152,7 @@ describe('JsxInlineView', () => {
     const editor = getEditor();
     {
       editor.commands.setNodeSelection(1 + 'before '.length);
-      fireEvent.click(
-        document.querySelector<HTMLElement>('[data-jsx-inline] [data-jsx-gear]') ?? document.body,
-      );
+      fireEvent.click(gearButton());
 
       const titleInput = await screen.findByDisplayValue('careful');
       fireEvent.change(titleInput, { target: { value: 'updated' } });

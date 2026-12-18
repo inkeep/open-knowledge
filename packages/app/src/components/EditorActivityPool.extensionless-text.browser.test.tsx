@@ -1,5 +1,5 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { use } from 'react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
@@ -10,12 +10,18 @@ import {
   invalidatePageListCache,
   setPageListCache,
 } from '@/editor/page-list-cache';
+import { __resetSyncPromiseCache } from '@/editor/sync-promise';
 import { brainDirectoryScope } from '@/lib/brain-directory-scope';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
 import type { ListingRefreshOutcome } from './PageListContext';
+
+withAppStylesheet();
 
 interface FakePoolEntry {
   documentPath: string;
   provider: {
+    synced: true;
     document: Y.Doc;
     awareness: Awareness;
     configuration: { name: string };
@@ -34,11 +40,13 @@ vi.doMock('@/editor/DocumentContext', () => ({
   useOptionalDocumentContext: () => ({ poolEntries, serverRestartRecovery: { kind: 'idle' } }),
 }));
 vi.doMock('./PageListContext', () => ({
+  useOptionalPageList: () => null,
   usePageList: () => pageList,
 }));
 vi.doMock('@/editor/TiptapEditor', () => ({
   TiptapEditor: () => (
     <div
+      style={{ display: delayLayout ? 'none' : 'block' }}
       data-markdown-editor="wysiwyg"
       className="ProseMirror"
       contentEditable
@@ -47,17 +55,19 @@ vi.doMock('@/editor/TiptapEditor', () => ({
   ),
 }));
 const { promise: sourceEditorLoaded, resolve: releaseSourceEditor } = Promise.withResolvers<void>();
-vi.doMock('@/editor/SourceEditor', async () => {
-  await sourceEditorLoaded;
+vi.doMock('@/editor/SourceEditor', () => {
   return {
-    SourceEditor: () => (
-      <div
-        data-source-editor
-        className="cm-content"
-        contentEditable
-        suppressContentEditableWarning
-      />
-    ),
+    SourceEditor: () => {
+      use(sourceEditorLoaded);
+      return (
+        <div
+          data-source-editor
+          className="cm-content"
+          contentEditable
+          suppressContentEditableWarning
+        />
+      );
+    },
   };
 });
 vi.doMock('./PageHeader', () => ({
@@ -65,12 +75,6 @@ vi.doMock('./PageHeader', () => ({
 }));
 vi.doMock('./PropertyPanel', () => ({
   PropertyPanel: () => <div data-markdown-editor="properties" />,
-}));
-vi.doMock('./DocumentBoundary', () => ({
-  DocumentBoundary: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-}));
-vi.doMock('./DocumentErrorBoundary', () => ({
-  DocumentErrorBoundary: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
 await import('./TextDocEditor');
@@ -88,6 +92,7 @@ function makeEntry(documentPath: string): FakePoolEntry {
   return {
     documentPath,
     provider: {
+      synced: true,
       document,
       awareness: new Awareness(document),
       configuration: { name: documentPath },
@@ -147,15 +152,7 @@ function pool(documentPath = MAKEFILE, focusedPath = documentPath, isSourceMode 
   );
 }
 
-function laidOut(): void {
-  vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(
-    () => [new DOMRect(0, 0, 100, 20)] as unknown as DOMRectList,
-  );
-  const style = document.createElement('style');
-  style.textContent = '.ok-mode-hidden { visibility: hidden; }';
-  document.head.append(style);
-  onTestFinished(() => style.remove());
-}
+let delayLayout = false;
 
 async function retryListingThenPlace(
   place: () => void,
@@ -165,7 +162,7 @@ async function retryListingThenPlace(
   await waitFor(() => expect(document.activeElement).toBe(retry));
   await act(async () => retry.click());
   pageList = pageListDouble({ refetch });
-  act(() => place());
+  await act(async () => place());
 }
 
 function focusElsewhere(): HTMLElement {
@@ -189,54 +186,45 @@ function paneAnnouncementRegion(): Element {
   return region;
 }
 
+beforeEach(() => {
+  delayLayout = false;
+  __resetPageListCacheForTests();
+  __resetRenameSnapshotStore();
+  poolEntries.length = 0;
+  pageList = pageListDouble();
+});
+
+afterEach(() => {
+  cleanup();
+  __resetCacheForTests();
+  __resetSyncPromiseCache();
+  __resetRenameSnapshotStore();
+  delayLayout = false;
+  __resetPageListCacheForTests();
+  for (const entry of poolEntries) {
+    entry.provider.awareness.destroy();
+    entry.provider.document.destroy();
+  }
+  poolEntries.length = 0;
+  vi.restoreAllMocks();
+});
+
 describe('an extensionless name listed as a text document', () => {
-  beforeEach(() => {
-    globalThis.fetch = (() =>
-      Promise.resolve(
-        new Response('{"conflicts":[]}', {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-      )) as typeof fetch;
-    __resetPageListCacheForTests();
-    __resetRenameSnapshotStore();
-    poolEntries.length = 0;
-    pageList = pageListDouble();
-  });
-
-  afterEach(() => {
-    cleanup();
-    __resetCacheForTests();
-    __resetRenameSnapshotStore();
-    __resetPageListCacheForTests();
-    for (const entry of poolEntries) {
-      entry.provider.awareness.destroy();
-      entry.provider.document.destroy();
-    }
-    poolEntries.length = 0;
-    vi.restoreAllMocks();
-  });
-
   test('a restored Makefile tab mounts no editor until the listing places it, then only the text editor', async () => {
-    let markdownEditorMounted = false;
-    const observer = new MutationObserver(() => {
-      if (document.querySelector('[data-markdown-editor]') !== null) markdownEditorMounted = true;
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-    onTestFinished(() => observer.disconnect());
+    const markdownEditorMounted = watchMarkdownEditors();
     poolEntries.push(makeEntry(MAKEFILE));
 
-    render(pool());
+    await act(async () => render(pool()));
     expect(await screen.findByTestId('editor-scroll-container')).toBeTruthy();
     await act(async () => {});
     expect(textEditorContents()).toEqual([]);
-    expect(markdownEditorMounted).toBe(false);
+    expect(markdownEditorMounted()).toBe(false);
     expect(screen.getByRole('status', { name: 'Loading document' })).toBeTruthy();
 
-    act(() => listMakefileAsFile());
+    await act(async () => listMakefileAsFile());
 
     await waitFor(() => expect(textEditorContents()).toEqual([RECIPE.replaceAll('\n', '')]));
-    expect(markdownEditorMounted).toBe(false);
+    expect(markdownEditorMounted()).toBe(false);
   });
 
   test('a restored Makefile tab shows the failed listing with a retry, mounts no Markdown editor, and opens once the retried listing places it', async () => {
@@ -251,7 +239,7 @@ describe('an extensionless name listed as a text document', () => {
     pageList = pageListDouble({ error: 'Failed to load pages', refetch });
     poolEntries.push(makeEntry(MAKEFILE));
 
-    const { rerender } = render(pool());
+    const { rerender } = await act(async () => render(pool()));
     const failure = await screen.findByRole('region', { name: "Couldn't open document" });
     expect(failure.textContent).toContain('Failed to load pages');
     expect(screen.queryByRole('status', { name: 'Loading document' })).toBeNull();
@@ -278,8 +266,8 @@ describe('an extensionless name listed as a text document', () => {
     act(() => screen.getByRole('button', { name: 'Try again' }).click());
     expect(refetch).toHaveBeenCalledTimes(2);
     pageList = pageListDouble({ refetch });
-    act(() => listMakefileAsFile());
-    rerender(pool());
+    await act(async () => listMakefileAsFile());
+    await act(async () => rerender(pool()));
     await act(async () => attempts[1]?.('loaded'));
 
     await waitFor(() => expect(textEditorContents()).toEqual([RECIPE.replaceAll('\n', '')]));
@@ -289,7 +277,7 @@ describe('an extensionless name listed as a text document', () => {
 
   test('a failed listing is announced through the pane’s pre-mounted live node, and Try again sits in no live region', async () => {
     poolEntries.push(makeEntry(MAKEFILE));
-    const { rerender } = render(pool());
+    const { rerender } = await act(async () => render(pool()));
     await screen.findByRole('status', { name: 'Loading document' });
     const region = paneAnnouncementRegion();
     expect(region.getAttribute('role')).toBe('status');
@@ -303,7 +291,7 @@ describe('an extensionless name listed as a text document', () => {
     onTestFinished(() => observer.disconnect());
 
     pageList = pageListDouble({ error: 'Failed to load pages' });
-    rerender(pool());
+    await act(async () => rerender(pool()));
 
     const failure = await screen.findByRole('region', { name: "Couldn't open document" });
     const retry = within(failure).getByRole('button', { name: 'Try again' });
@@ -323,7 +311,7 @@ describe('an extensionless name listed as a text document', () => {
     pageList = pageListDouble({ error: 'Failed to load pages', refetch });
     poolEntries.push(makeEntry(MAKEFILE));
 
-    render(pool());
+    await act(async () => render(pool()));
     await screen.findByRole('region', { name: "Couldn't open document" });
     const region = paneAnnouncementRegion();
     const announcement = region.firstElementChild;
@@ -340,14 +328,13 @@ describe('an extensionless name listed as a text document', () => {
   });
 
   test('a Try again that held focus hands it to the text editor the retried listing opens', async () => {
-    laidOut();
     const refetch = vi.fn(async (): Promise<ListingRefreshOutcome> => 'loaded');
     pageList = pageListDouble({ error: 'Failed to load pages', refetch });
     poolEntries.push(makeEntry(MAKEFILE));
 
-    const { rerender } = render(pool());
+    const { rerender } = await act(async () => render(pool()));
     await retryListingThenPlace(listMakefileAsFile, refetch);
-    rerender(pool());
+    await act(async () => rerender(pool()));
 
     await waitFor(() => expect(textEditorContents()).toEqual([RECIPE.replaceAll('\n', '')]));
     await waitFor(() =>
@@ -360,14 +347,13 @@ describe('an extensionless name listed as a text document', () => {
   });
 
   test('a Try again that held focus hands it to the page editor the retried listing opens', async () => {
-    laidOut();
     const refetch = vi.fn(async (): Promise<ListingRefreshOutcome> => 'loaded');
     pageList = pageListDouble({ error: 'Failed to load pages', refetch });
     poolEntries.push(makeEntry(README));
 
-    const { rerender } = render(pool(README));
+    const { rerender } = await act(async () => render(pool(README)));
     await retryListingThenPlace(listReadmeAsPage, refetch);
-    rerender(pool(README));
+    await act(async () => rerender(pool(README)));
 
     await waitFor(() =>
       expect(document.activeElement).toBe(document.querySelector('.ProseMirror')),
@@ -375,13 +361,14 @@ describe('an extensionless name listed as a text document', () => {
   });
 
   test('a Try again that held focus stops waiting for the editor once the person presses a key', async () => {
+    delayLayout = true;
     const refetch = vi.fn(async (): Promise<ListingRefreshOutcome> => 'loaded');
     pageList = pageListDouble({ error: 'Failed to load pages', refetch });
     poolEntries.push(makeEntry(README));
 
-    const { rerender } = render(pool(README));
+    const { rerender } = await act(async () => render(pool(README)));
     await retryListingThenPlace(listReadmeAsPage, refetch);
-    rerender(pool(README));
+    await act(async () => rerender(pool(README)));
     const editor = await waitFor(() => {
       const mounted = document.querySelector<HTMLElement>('.ProseMirror');
       if (mounted === null) throw new Error('the page editor has not mounted');
@@ -391,21 +378,22 @@ describe('an extensionless name listed as a text document', () => {
     expect(document.activeElement).not.toBe(editor);
 
     fireEvent.keyDown(document.body, { key: 'a' });
-    laidOut();
-    await act(async () => editor.setAttribute('style', 'min-height: 1px'));
+    await act(async () => {
+      editor.style.display = 'block';
+    });
+    expect(editor.getClientRects().length).toBeGreaterThan(0);
 
     expect(document.activeElement).not.toBe(editor);
   });
 
   test('in source mode a Try again that held focus waits for the source editor instead of the hidden page editor', async () => {
-    laidOut();
     const refetch = vi.fn(async (): Promise<ListingRefreshOutcome> => 'loaded');
     pageList = pageListDouble({ error: 'Failed to load pages', refetch });
     poolEntries.push(makeEntry(README));
 
-    const { rerender } = render(pool(README, README, true));
+    const { rerender } = await act(async () => render(pool(README, README, true)));
     await retryListingThenPlace(listReadmeAsPage, refetch);
-    rerender(pool(README, README, true));
+    await act(async () => rerender(pool(README, README, true)));
     await waitFor(() =>
       expect(document.querySelector('.ok-mode-hidden .ProseMirror')).not.toBeNull(),
     );
@@ -424,7 +412,7 @@ describe('an extensionless name listed as a text document', () => {
     pageList = pageListDouble({ error: 'Failed to load pages' });
     poolEntries.push(makeEntry(MAKEFILE));
 
-    render(pool(MAKEFILE, 'notes/other'));
+    await act(async () => render(pool(MAKEFILE, 'notes/other')));
 
     await screen.findByRole('region', { name: "Couldn't open document" });
     await act(async () => {});
@@ -436,7 +424,7 @@ describe('an extensionless name listed as a text document', () => {
     pageList = pageListDouble({ error: 'Failed to load pages' });
     poolEntries.push(makeEntry(MAKEFILE));
 
-    render(pool());
+    await act(async () => render(pool()));
 
     const retry = await screen.findByRole('button', { name: 'Try again' });
     await waitFor(() => expect(document.activeElement).not.toBe(elsewhere));
@@ -447,7 +435,7 @@ describe('an extensionless name listed as a text document', () => {
     const markdownEditorMounted = watchMarkdownEditors();
     listMakefileAsFile();
     poolEntries.push(makeEntry(MAKEFILE));
-    render(pool());
+    await act(async () => render(pool()));
     await waitFor(() => expect(textEditorContents()).toEqual([RECIPE.replaceAll('\n', '')]));
     const editor = document.querySelector('[data-text-doc-editor]');
 
@@ -461,42 +449,16 @@ describe('an extensionless name listed as a text document', () => {
   test('a Makefile the listing shows as a file opens in the text editor', async () => {
     listMakefileAsFile();
     poolEntries.push(makeEntry(MAKEFILE));
-    render(pool());
+    await act(async () => render(pool()));
     await waitFor(() => expect(textEditorContents()).toEqual([RECIPE.replaceAll('\n', '')]));
   });
 });
 
 describe('an allowlisted bare name listed as a page', () => {
-  beforeEach(() => {
-    globalThis.fetch = (() =>
-      Promise.resolve(
-        new Response('{"conflicts":[]}', {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-      )) as typeof fetch;
-    __resetPageListCacheForTests();
-    __resetRenameSnapshotStore();
-    poolEntries.length = 0;
-    pageList = pageListDouble();
-  });
-
-  afterEach(() => {
-    cleanup();
-    __resetCacheForTests();
-    __resetRenameSnapshotStore();
-    __resetPageListCacheForTests();
-    for (const entry of poolEntries) {
-      entry.provider.awareness.destroy();
-      entry.provider.document.destroy();
-    }
-    poolEntries.length = 0;
-  });
-
   test('an open README page keeps its mounted editor when the listing scope resets', async () => {
     listReadmeAsPage();
     poolEntries.push(makeEntry(README));
-    render(pool(README));
+    await act(async () => render(pool(README)));
     const editor = await waitFor(() => {
       const mounted = document.querySelector('[data-markdown-editor="wysiwyg"]');
       expect(mounted).not.toBeNull();

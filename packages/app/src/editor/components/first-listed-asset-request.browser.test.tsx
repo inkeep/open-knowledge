@@ -5,9 +5,10 @@ import {
   type UploadCreateAnswer,
   type UploadPartResponse,
 } from '@inkeep/openknowledge-core/uploads';
-import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { act, cleanup, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { commands } from 'vitest/browser';
 import {
   brainListingFake,
   expectSameAssetRequest,
@@ -22,9 +23,12 @@ import { emitDocumentsChanged } from '@/lib/documents-events';
 import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
 import { listedEntryOf } from '@/lib/listed-entry';
 import { uploadedAssetItem, uploadingAssetItem } from '@/test-utils/file-items.test-helper';
+import { renderWithI18n as render } from '../../../tests/foundation/render-with-i18n.test-helper';
+import video from '../../../tests/stress/_fixtures/real-video.mp4?inline';
 import { assetBytes, createdUploadAnswer } from '../image-upload/cloud-lifecycle.test-helper';
 import {
   __resetCloudUploadQueueForTests,
+  type CloudUploadConnectivity,
   createCloudUploadQueue,
 } from '../image-upload/cloud-upload-queue';
 import { Audio } from './Audio';
@@ -36,6 +40,15 @@ vi.mock(
   '@/lib/brain-listing',
   async () => (await import('@/components/listed-asset-replace.test-helper')).brainListingFake,
 );
+
+async function serveMediaBytes() {
+  onTestFinished(() => commands.stopServingPathBytes());
+  await commands.servePathBytes({
+    pathname: '/v1/brains/p1/assets/download',
+    contentType: 'video/mp4',
+    body: { base64: video.slice(video.indexOf(',') + 1) },
+  });
+}
 
 interface MediaBlock {
   readonly name: string;
@@ -91,6 +104,7 @@ describe.each(REPLACE_MODES)(
     test.each(BLOCKS)(
       'the $name issues no request before the first listing, first requests the version the listing reports, and requests the new bytes each time they change',
       async (media) => {
+        if (mode !== 'local' && media.name !== 'image') await serveMediaBytes();
         const { container } = render(<PageListProvider>{media.block}</PageListProvider>);
         expect(
           media.requestUrl(container),
@@ -177,6 +191,7 @@ describe('cloud: an asset block mounted while the first listing is in flight', (
 
   afterEach(() => {
     cleanup();
+    releaseListing();
     brainListingFake.listBrainEntries.mockReset();
     window.history.replaceState(null, '', '/');
     __resetDocumentListInflightForTests();
@@ -185,10 +200,9 @@ describe('cloud: an asset block mounted while the first listing is in flight', (
   test.each(BLOCKS.filter((block) => block.name === 'image' || block.name === 'video'))(
     'the $name requests nothing until the first listing lands, so a replace before it is served at the new version',
     async (media) => {
+      if (media.name === 'video') await serveMediaBytes();
       const { container } = render(<PageListProvider>{media.block}</PageListProvider>);
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
+      await waitFor(() => expect(brainListingFake.listBrainEntries).toHaveBeenCalled());
       expect(
         media.requestUrl(container),
         `${media.name} request while the first listing is in flight`,
@@ -216,6 +230,7 @@ describe('cloud: an asset block mounted while the first listing is in flight', (
   test.each(BLOCKS.filter((block) => block.name === 'image' || block.name === 'video'))(
     'the $name is requested at its plain path once the first listing has stalled for the hold bound, and at the listed version once that listing lands',
     async (media) => {
+      if (media.name === 'video') await serveMediaBytes();
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       let container: HTMLElement;
       try {
@@ -318,8 +333,8 @@ function finishableUploadClient(publish: (asset: ReturnType<typeof uploadedAsset
       const value: UploadPartResponse = { partNumber, size: bytes.byteLength };
       return { ok: true, status: 200, value };
     },
-    status() {
-      return Promise.reject(new Error('status is not part of this script'));
+    get() {
+      return Promise.reject(new Error('get is not part of this script'));
     },
     async complete() {
       await finished;
@@ -343,6 +358,7 @@ function finishableUploadClient(publish: (asset: ReturnType<typeof uploadedAsset
         mode: 'single',
         partSize: sent.byteLength,
         partCount: 1,
+        maxConcurrentParts: 1,
         partsReceived: [],
         expiresAt: '2026-10-02T00:00:00.000Z',
         requestId: null,
@@ -360,15 +376,20 @@ function finishableUploadClient(publish: (asset: ReturnType<typeof uploadedAsset
       publish(asset);
       return { ok: true, status: 200, value };
     },
-    async end() {
-      return { ok: true, status: 204, value: null };
+    end() {
+      return Promise.reject(new Error('end is not part of this script'));
     },
-    usage() {
-      return Promise.reject(new Error('usage is not part of this script'));
+    delete() {
+      return Promise.reject(new Error('delete is not part of this script'));
     },
   };
   return { client, finish };
 }
+
+const ONLINE: CloudUploadConnectivity = {
+  isOnline: () => true,
+  onOnline: () => () => undefined,
+};
 
 describe('cloud: the uploader of a video the listing reported in flight', () => {
   let rows: ReturnType<typeof listedEntryOf>[] = [];
@@ -396,13 +417,18 @@ describe('cloud: the uploader of a video the listing reported in flight', () => 
   });
 
   test('requests the same asset when the listing reports the completed file, and requests the new bytes once they change', async () => {
+    await serveMediaBytes();
     const bytes = assetBytes('mp4', 16);
     const sha256 = await sha256Hex(bytes);
     rows = [listedEntryOf(uploadingAssetItem(UPLOADED_PATH, 'uploading', { size: bytes.length }))];
     const { client, finish } = finishableUploadClient((asset) => {
       rows = [listedEntryOf(asset)];
     });
-    const queue = createCloudUploadQueue({ client, newId: () => 'job-1' });
+    const queue = createCloudUploadQueue({
+      client,
+      newId: () => 'job-1',
+      connectivity: ONLINE,
+    });
     __resetCloudUploadQueueForTests(queue);
     const upload = queue.enqueue(new File([bytes], 'clip.mp4', { type: 'video/mp4' }), {
       parentPath: 'notes.md',

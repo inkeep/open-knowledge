@@ -1,12 +1,8 @@
-/**
- * One-transaction pin for every non-slash `@tiptap/suggestion` surface (precedent #one-transaction-menu-insert): tag,
- * wiki-link and the Ask-AI `@`-mention each land trigger delete and insert as one transaction.
- */
-
-import { cleanup } from '@testing-library/react';
+import { cleanup, waitFor } from '@testing-library/react';
 import type { Extensions } from '@tiptap/core';
 import { Editor } from '@tiptap/core';
 import type { PluginKey } from '@tiptap/pm/state';
+import { EditorContent } from '@tiptap/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
 import { listingOf } from '@/lib/brain-listing.test-helper';
@@ -16,6 +12,7 @@ import {
   setAdvertisedServerCapabilities,
 } from '@/lib/server-capabilities-store';
 import { brainApiRoute } from '@/test-utils/brain-api-fetch.test-helper';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import {
   composerMentionExtensions,
   composerMentionSuggestionKey,
@@ -58,24 +55,21 @@ function stubCorpusFetch(): void {
   );
 }
 
-function mountEditor(extensions: Extensions): { editor: Editor; container: HTMLDivElement } {
+function mountEditor(extensions: Extensions): { editor: Editor; unmount: () => void } {
   const container = document.createElement('div');
-  document.body.appendChild(container);
   const editor = new Editor({
     element: container,
     extensions,
     editable: true,
     content: { type: 'doc', content: [{ type: 'paragraph' }] },
   });
-  return { editor, container };
+  const { unmount } = renderWithI18n(<EditorContent editor={editor} />);
+  return { editor, unmount };
 }
 
-function teardown(editor: Editor, container: HTMLDivElement): void {
+function teardown(editor: Editor, unmount: () => void): void {
+  unmount();
   editor.destroy();
-  container.remove();
-  for (const node of Array.from(document.body.children)) {
-    if (node !== container) node.remove();
-  }
 }
 
 function pressEnterOnSuggestion(editor: Editor, pluginKey: PluginKey): boolean {
@@ -87,11 +81,10 @@ function pressEnterOnSuggestion(editor: Editor, pluginKey: PluginKey): boolean {
 }
 
 async function pressEnterOnceItemsLoad(editor: Editor, pluginKey: PluginKey): Promise<boolean> {
-  for (let i = 0; i < 50; i++) {
-    if (pressEnterOnSuggestion(editor, pluginKey)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-  return false;
+  await waitFor(() =>
+    expect(document.querySelector('[role="option"][aria-selected="true"]')).not.toBeNull(),
+  );
+  return pressEnterOnSuggestion(editor, pluginKey);
 }
 
 interface SurfaceCase {
@@ -138,6 +131,8 @@ describe('Suggestion-surface insertion is a single transaction', () => {
   afterEach(() => {
     cleanup();
     __resetServerCapabilitiesStoreForTests();
+    listBrainEntries.mockReset();
+    __resetDocumentListInflightForTests();
     vi.unstubAllGlobals();
   });
 
@@ -145,9 +140,9 @@ describe('Suggestion-surface insertion is a single transaction', () => {
     setAdvertisedServerCapabilities({ linkGraph: false });
     const fetch = vi.fn(async () => fetchResponse(501, { error: 'feature_disabled' }));
     vi.stubGlobal('fetch', fetch);
-    const { editor, container } = mountEditor(sharedExtensions);
+    const { editor, unmount } = mountEditor(sharedExtensions);
     try {
-      editor.commands.focus('end');
+      editor.view.focus();
       editor.commands.insertContent('#pilot');
       expect(await pressEnterOnceItemsLoad(editor, tagSuggestionKey)).toBe(true);
       expect(countNodesOfType(editor, 'tag')).toBe(1);
@@ -155,16 +150,16 @@ describe('Suggestion-surface insertion is a single transaction', () => {
       expect(fetch.mock.calls).toEqual([]);
       expect(document.body.textContent).not.toContain('Failed to load tags');
     } finally {
-      teardown(editor, container);
+      teardown(editor, unmount);
     }
   });
 
   for (const surface of SURFACES) {
     test(`${surface.name}: selecting an item dispatches exactly one doc-changing transaction`, async () => {
       stubCorpusFetch();
-      const { editor, container } = mountEditor(surface.extensions());
+      const { editor, unmount } = mountEditor(surface.extensions());
       try {
-        editor.commands.focus('end');
+        editor.view.focus();
         editor.commands.insertContent(surface.trigger);
 
         let docChangingCount = 0;
@@ -180,7 +175,7 @@ describe('Suggestion-surface insertion is a single transaction', () => {
 
         expect(docChangingCount).toBe(1);
       } finally {
-        teardown(editor, container);
+        teardown(editor, unmount);
       }
     });
   }

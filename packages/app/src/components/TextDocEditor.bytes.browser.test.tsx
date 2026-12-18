@@ -1,14 +1,13 @@
 import { EditorSelection } from '@codemirror/state';
 import { type EditorView, runScopeHandlers } from '@codemirror/view';
-import { HocuspocusProvider } from '@hocuspocus/provider';
-import * as actualLinguiMacro from '@lingui/react/macro';
-import { cleanup, render } from '@testing-library/react';
+import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
+import { cleanup } from '@testing-library/react';
 import { isMacOS } from '@tiptap/core';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import * as Y from 'yjs';
+import { evictCmEditor } from '@/editor/editor-cache';
 import { getFullPageCmEntryForDoc, unregisterFullPageCmView } from '@/editor/full-page-cm-views';
-import { renderLinguiTemplate } from '@/test-utils/lingui-mock';
 import {
   enteredAtLineEnd,
   lineContents,
@@ -18,16 +17,8 @@ import {
   type TextBytesFixture,
   typedAtLineEnd,
 } from '../../../core/src/text-bytes-oracle.test-helper.ts';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { pressKey, typeText } from '../../tests/integration/text-doc-editor-rig.test-helper';
-
-vi.doMock('@lingui/react/macro', () => ({
-  ...actualLinguiMacro,
-  useLingui: () => ({ t: renderLinguiTemplate }),
-}));
-
-vi.doMock('next-themes', () => ({
-  useTheme: () => ({ resolvedTheme: 'light' }),
-}));
 
 const { TextDocEditor } = await import('./TextDocEditor');
 const { acquireDocUndoManager } = await import('./doc-undo-manager');
@@ -39,6 +30,7 @@ const disposers: (() => void)[] = [];
 afterEach(() => {
   cleanup();
   for (const documentPath of mountedPaths.splice(0)) {
+    evictCmEditor(documentPath);
     const entry = getFullPageCmEntryForDoc(documentPath);
     if (entry) unregisterFullPageCmView(documentPath, entry.view);
   }
@@ -46,13 +38,19 @@ afterEach(() => {
 });
 
 function providerFor(document: Y.Doc, name: string): HocuspocusProvider {
-  const provider = new HocuspocusProvider({
+  const websocketProvider = new HocuspocusProviderWebsocket({
     url: 'ws://127.0.0.1:1',
-    name,
-    document,
     autoConnect: false,
   });
-  disposers.push(() => provider.destroy());
+  const provider = new HocuspocusProvider({
+    websocketProvider,
+    name,
+    document,
+  });
+  disposers.push(() => {
+    provider.destroy();
+    websocketProvider.destroy();
+  });
   return provider;
 }
 
