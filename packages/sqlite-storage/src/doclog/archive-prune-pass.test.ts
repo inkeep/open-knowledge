@@ -10,6 +10,7 @@ import {
   runArchivePrunePass,
 } from './archive-prune-pass.ts';
 import {
+  type ArchivePrunePassSettings,
   DEFAULT_ARCHIVE_PRUNE_PASS_SETTINGS,
   DEFAULT_ARCHIVE_PRUNE_SETTINGS,
 } from './archive-prune-settings.ts';
@@ -26,6 +27,13 @@ const KIB = 1024;
 const ROW = 64 * KIB;
 const T0 = 1_000_000;
 const DAY = 24 * 60 * 60 * 1000;
+const smallPage = {
+  scanLimit: 2,
+  prune: {
+    ...DEFAULT_ARCHIVE_PRUNE_SETTINGS,
+    window: { minTailBytes: 0, stateMultiple: 0.75, tailRows: 10 },
+  },
+};
 
 let fixture: SealFixture;
 let heads: string[];
@@ -107,7 +115,12 @@ async function sealAll(doc: SealDoc): Promise<void> {
   }
 }
 
-function pass(mode: ArchivePrunePassMode, at = T0, budgetBytes?: number) {
+function pass(
+  mode: ArchivePrunePassMode,
+  at = T0,
+  budgetBytes?: number,
+  settings: Partial<ArchivePrunePassSettings> = {},
+) {
   return runArchivePrunePass({
     db: fixture.db,
     archive,
@@ -119,6 +132,7 @@ function pass(mode: ArchivePrunePassMode, at = T0, budgetBytes?: number) {
       ...DEFAULT_ARCHIVE_PRUNE_PASS_SETTINGS,
       prune: DEFAULT_ARCHIVE_PRUNE_SETTINGS,
       ...(budgetBytes === undefined ? {} : { budgetBytes }),
+      ...settings,
     },
   });
 }
@@ -142,6 +156,258 @@ async function truncatedThrough(doc: SealDoc): Promise<number> {
 }
 
 describe('the prune pass', () => {
+  test.each([false, true])(
+    'counts every sealed document without a keyframe and finds the next cut (over budget: %s)',
+    async (overBudget) => {
+      const count = overBudget ? 65 : 3;
+      const budget = overBudget ? 1 : undefined;
+      const settings = overBudget ? {} : smallPage;
+      for (let i = 0; i < count; i++) {
+        const doc = await createSealDoc(fixture, storedDocumentPath(`waiting-${i}.md`));
+        await appendRows(doc, 5, null, KIB);
+        await sealAll(doc);
+      }
+
+      const waiting = await pass('seal-and-prune', T0, budget, settings);
+      expect(waiting.waitingForKeyframe).toBe(count);
+      if (overBudget) {
+        expect(waiting.prune).toEqual({ outcome: 'over-budget', reported: true });
+        expect(fixture.eventsNamed('doclog.prune-over-budget')).toEqual([
+          expect.objectContaining({ waitingForKeyframe: count }),
+        ]);
+      } else {
+        expect(waiting.prune).toEqual({ outcome: 'idle' });
+      }
+
+      const ready = await createSealDoc(fixture, storedDocumentPath('ready.md'));
+      await appendRows(ready, 4, 2, KIB);
+      await sealAll(ready);
+      const next = await pass('seal-and-prune', T0 + 1, budget, settings);
+      expect(next.prune).toMatchObject({ docId: ready.docId, run: { outcome: 'truncated' } });
+    },
+  );
+
+  test('over budget, a document pruned to its head is not counted as waiting for a keyframe', async () => {
+    const drained = await createSealDoc(fixture, storedDocumentPath('drained.md'));
+    await appendRows(drained, 4, 2, KIB);
+    await sealAll(drained);
+    expect((await pass('seal-and-prune', T0, 1)).prune).toMatchObject({
+      docId: drained.docId,
+      run: { outcome: 'truncated' },
+    });
+    expect(await truncatedThrough(drained)).toBe(await headSeq(drained));
+    const waiting = await createSealDoc(fixture, storedDocumentPath('waiting.md'));
+    await appendRows(waiting, 3, null, KIB);
+    await sealAll(waiting);
+
+    const next = await pass('seal-and-prune', T0 + 1, 1);
+
+    expect(next.prune).toEqual({ outcome: 'over-budget', reported: true });
+    expect(next.waitingForKeyframe).toBe(1);
+  });
+
+  test('a row-only cut survives a large byte window behind keyframes too close to the head', async () => {
+    for (let i = 0; i < 3; i++) {
+      const doc = await createSealDoc(fixture, storedDocumentPath(`close-${i}.md`));
+      await appendRows(doc, 5, 5, KIB);
+      await sealAll(doc);
+    }
+    const ready = await createSealDoc(fixture, storedDocumentPath('rows.md'));
+    await appendRows(ready, 5, 2, 16);
+    await sealAll(ready);
+
+    const result = await pass('seal-and-prune', T0, undefined, {
+      ...smallPage,
+      prune: {
+        ...smallPage.prune,
+        window: { minTailBytes: 8 * KIB, stateMultiple: 1, tailRows: 2 },
+      },
+    });
+
+    expect(result.prune).toMatchObject({ docId: ready.docId, run: { outcome: 'truncated' } });
+    expect(result.waitingForKeyframe).toBe(3);
+  });
+
+  test('seal-only reaches the next dry run past already verified cuts', async () => {
+    for (let i = 0; i < 3; i++) {
+      const doc = await createSealDoc(fixture, storedDocumentPath(`verified-${i}.md`));
+      await appendRows(doc, 6, 2, KIB);
+      await sealAll(doc);
+      expect((await pass('seal-only', T0, undefined, smallPage)).prune).toMatchObject({
+        docId: doc.docId,
+        run: { outcome: 'verified' },
+      });
+    }
+    const ready = await createSealDoc(fixture, storedDocumentPath('unchecked.md'));
+    await appendRows(ready, 4, 2, KIB);
+    await sealAll(ready);
+
+    const result = await pass('seal-only', T0, undefined, smallPage);
+    expect(result.prune).toMatchObject({ docId: ready.docId, run: { outcome: 'verified' } });
+    expect(result.check).toMatchObject({ docId: ready.docId, outcome: 'match' });
+    expect(result.dueAt).toBeNull();
+  });
+
+  test('seal-only reaches every document of one size across a page boundary', async () => {
+    const docs: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const doc = await createSealDoc(fixture, storedDocumentPath(`same-${i}.md`));
+      await appendRows(doc, 6, 2, KIB);
+      await sealAll(doc);
+      docs.push(doc.docId);
+    }
+
+    const verified: unknown[] = [];
+    for (let i = 0; i < docs.length; i++) {
+      const result = await pass('seal-only', T0, undefined, smallPage);
+      expect(result.prune).toMatchObject({ outcome: 'ran', run: { outcome: 'verified' } });
+      verified.push('docId' in result.prune ? result.prune.docId : undefined);
+    }
+
+    expect(verified.toSorted()).toEqual(docs.toSorted());
+  });
+
+  test('over budget with only a backed-off cut, the pass waits for its retry without reporting', async () => {
+    const doc = await createSealDoc(fixture, storedDocumentPath('deferred.md'));
+    await appendRows(doc, 4, 2, KIB);
+    await sealAll(doc);
+    await fixture.db.query('UPDATE doc_log_state SET prune_retry_at = ? WHERE doc_id = ?', [
+      T0 + 5,
+      doc.docId,
+    ]);
+
+    const result = await pass('seal-and-prune', T0, 1);
+
+    expect(result.prune).toEqual({ outcome: 'idle' });
+    expect(result.dueAt).toBe(T0 + 5);
+    expect(fixture.eventsNamed('doclog.prune-over-budget')).toHaveLength(0);
+  });
+
+  test.each([false, true])(
+    'counts waiting documents on both sides of a ready cut (over budget: %s)',
+    async (overBudget) => {
+      const larger = overBudget ? 65 : 4;
+      for (let i = 0; i <= larger; i++) {
+        const pinned = await createSealDoc(fixture, storedDocumentPath(`pinned-${i}.md`));
+        await appendRows(pinned, i === larger ? 4 : 6, 2, KIB);
+        await sealAll(pinned);
+        await fixture.db.query(
+          "INSERT INTO search_jobs (doc_id, epoch, through_seq, generation, available_at) VALUES (?, ?, 1, 'g', 0)",
+          [pinned.docId, pinned.epoch],
+        );
+      }
+      const ready = await createSealDoc(fixture, storedDocumentPath('ready.md'));
+      await appendRows(ready, 5, 2, KIB);
+      await sealAll(ready);
+
+      const result = overBudget
+        ? await pass('seal-and-prune', T0, 1)
+        : await pass('seal-and-prune', T0, undefined, smallPage);
+
+      expect(result.prune).toMatchObject({ docId: ready.docId, run: { outcome: 'truncated' } });
+      expect(result.waitingForKeyframe).toBe(larger + 1);
+      expect(fixture.eventsNamed('doclog.prune-over-budget')).toHaveLength(0);
+    },
+  );
+
+  test('ready work wins over larger backed-off documents and the earliest retry survives across pages', async () => {
+    for (const delay of [5, 4, 3, 2, 1]) {
+      const doc = await createSealDoc(fixture, storedDocumentPath(`retry-${delay}.md`));
+      await appendRows(doc, 4 + delay, 2, KIB);
+      await sealAll(doc);
+      await fixture.db.query('UPDATE doc_log_state SET prune_retry_at = ? WHERE doc_id = ?', [
+        T0 + delay,
+        doc.docId,
+      ]);
+    }
+    const ready = await createSealDoc(fixture, storedDocumentPath('ready.md'));
+    await appendRows(ready, 4, 2, KIB);
+    await sealAll(ready);
+
+    const result = await pass('seal-and-prune', T0, undefined, smallPage);
+
+    expect(result.prune).toMatchObject({ docId: ready.docId, run: { outcome: 'truncated' } });
+    expect(result.dueAt).toBe(T0 + 1);
+    expect(await pruneDue()).toBe(T0 + 1);
+  });
+
+  test('a larger usable retry survives a page of earlier retries with no cut', async () => {
+    for (const delay of [1, 2]) {
+      const doc = await createSealDoc(fixture, storedDocumentPath(`uncut-${delay}.md`));
+      await appendRows(doc, 1, 1, 1000);
+      await appendRows(doc, 2, null, 900);
+      await sealAll(doc);
+      await fixture.db.query('UPDATE doc_log_state SET prune_retry_at = ? WHERE doc_id = ?', [
+        T0 + delay,
+        doc.docId,
+      ]);
+    }
+    const usable = await createSealDoc(fixture, storedDocumentPath('usable.md'));
+    await appendRows(usable, 6, 2, KIB);
+    await sealAll(usable);
+    await fixture.db.query('UPDATE doc_log_state SET prune_retry_at = ? WHERE doc_id = ?', [
+      T0 + 3,
+      usable.docId,
+    ]);
+
+    const result = await pass('seal-and-prune', T0, undefined, smallPage);
+
+    expect(result.prune).toEqual({ outcome: 'idle' });
+    expect(result.dueAt).toBe(T0 + 3);
+    expect(await pruneDue()).toBe(T0 + 3);
+  });
+
+  test.each([false, true])(
+    'unsealed documents cannot hide a sealed cut (over budget: %s)',
+    async (overBudget) => {
+      for (let i = 0; i < 3; i++) {
+        const doc = await createSealDoc(fixture, storedDocumentPath(`unsealed-${i}.md`));
+        await appendRows(doc, 5, 2, KIB);
+      }
+      const ready = await createSealDoc(fixture, storedDocumentPath('sealed.md'));
+      await appendRows(ready, 4, 2, KIB);
+      await sealAll(ready);
+
+      const result = await pass('seal-and-prune', T0, overBudget ? 1 : undefined, smallPage);
+
+      expect(result.prune).toMatchObject({
+        docId: ready.docId,
+        run: { outcome: 'truncated' },
+      });
+      expect(result.waitingForKeyframe).toBe(3);
+    },
+  );
+
+  test('a seal wakes and prunes a smaller document behind larger documents inside their own windows', async () => {
+    for (let i = 0; i < 3; i++) {
+      const large = await createSealDoc(fixture, storedDocumentPath(`large-${i}.md`));
+      await appendRows(large, 32, null);
+      await fixture.db.transaction((tx) =>
+        insertKeyframe(tx, {
+          docId: large.docId,
+          epoch: large.epoch,
+          uptoSeq: 8,
+          bytes: new Uint8Array(512 * KIB),
+        }),
+      );
+      await sealAll(large);
+    }
+    const ready = await createSealDoc(fixture, storedDocumentPath('ready.md'));
+    await appendRows(ready, 28, 8);
+    expect(await pruneDue()).toBeNull();
+    await sealAll(ready);
+    expect(await pruneDue()).toBe(1);
+
+    const result = await pass('seal-and-prune', T0, undefined, { scanLimit: 2 });
+
+    expect(result.prune).toMatchObject({
+      outcome: 'ran',
+      docId: ready.docId,
+      run: { outcome: 'truncated' },
+    });
+    expect(await truncatedThrough(ready)).toBe(8);
+  });
+
   test('a document with few bytes but more than two blocks of rows is due, and the pass cuts one block of rows', async () => {
     const doc = await createSealDoc(fixture, storedDocumentPath('many-small-edits.md'));
     await appendRows(doc, 20_500, 500, 16);
