@@ -35,6 +35,21 @@ import {
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
 import { openKnowledgeUserHomeDir } from '@inkeep/openknowledge-core/server';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+
+const beforeQueuedUpdates = vi.hoisted(() => ({ fn: null as null | (() => void) }));
+vi.mock('node:timers/promises', async (orig) => {
+  const real = await orig<typeof import('node:timers/promises')>();
+  return {
+    ...real,
+    setImmediate: (...args: Parameters<typeof real.setImmediate>) => {
+      const run = beforeQueuedUpdates.fn;
+      beforeQueuedUpdates.fn = null;
+      run?.();
+      return real.setImmediate(...args);
+    },
+  };
+});
+
 import * as Y from 'yjs';
 import {
   executableFacts,
@@ -8560,6 +8575,23 @@ describe('AcpThreadManager steering into the running turn', () => {
     });
     reply({ outcome: 'injected' });
   };
+  const injectAfterAnswer = () =>
+    process.stdout.write(
+      JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { outcome: 'injected' } }) +
+        '\\n' +
+        JSON.stringify({
+          jsonrpc: '2.0',
+          method: 'session/update',
+          params: {
+            sessionId: 'sess-1',
+            update: {
+              sessionUpdate: 'agent_message_chunk',
+              content: { type: 'text', text: 'steered:' + text + '[' + blocks.map((b) => b.type).join(',') + '];' },
+            },
+          },
+        }) +
+        '\\n',
+    );
   const handBack = () => {
     globalThis.handedBack = (globalThis.handedBack ?? 0) + 1;
     reply(
@@ -8576,11 +8608,19 @@ describe('AcpThreadManager steering into the running turn', () => {
   }
   if (text.includes('HOLD')) {
     while (!cancelled) await new Promise((r) => setTimeout(r, 20));
-    if (text.includes('INJECT')) return inject();
+    if (text.includes('INJECT')) {
+      while (!fs.existsSync(${JSON.stringify(releasePath)})) await new Promise((r) => setTimeout(r, 20));
+      return injectAfterAnswer();
+    }
     return handBack();
   }
   if (text.includes('REJECT')) return refuse('steering refused');
   if (text.includes('FAIL')) return reply({ outcome: 'failed' });
+  if (text.includes('RETURN')) {
+    fs.writeFileSync(${JSON.stringify(releasePath)}, 'go');
+    while (!fs.existsSync(${JSON.stringify(releasePath + '.return')})) await new Promise((r) => setTimeout(r, 20));
+    return handBack();
+  }
   if (text.includes('AFTER')) {
     fs.writeFileSync(${JSON.stringify(releasePath)}, 'go');
     while ((globalThis.running ?? 0) > 0) await new Promise((r) => setTimeout(r, 5));
@@ -8604,6 +8644,7 @@ describe('AcpThreadManager steering into the running turn', () => {
     events: Collected;
     infos: ThreadInfo[];
     release: () => void;
+    handBack: () => void;
     wire: () => string[];
   }> {
     const contentDir = tmp();
@@ -8643,6 +8684,7 @@ describe('AcpThreadManager steering into the running turn', () => {
       events,
       infos,
       release: () => writeFileSync(releasePath, 'go'),
+      handBack: () => writeFileSync(`${releasePath}.return`, 'go'),
       wire,
     };
   }
@@ -9044,8 +9086,31 @@ describe('AcpThreadManager steering into the running turn', () => {
     await manager.closeThread(threadId);
   }, 40_000);
 
-  test('a steer the agent takes after Stop is shown once and not kept in the queue', async () => {
+  test('a steer the agent took stays in the transcript when the chat closes right after', async () => {
     const { manager, threadId, events, wire } = await steerableTurn();
+
+    let closing: Promise<void> | undefined;
+    beforeQueuedUpdates.fn = () => {
+      closing = manager.closeThread(threadId);
+    };
+    manager.steerPrompt(threadId, 'take this');
+    await waitUntil(
+      () => wire().includes('_session/steering'),
+      10_000,
+      'the steer to reach the agent',
+    );
+    await waitUntil(
+      () => beforeQueuedUpdates.fn === null,
+      10_000,
+      'the chat to close as the answer is handled',
+    );
+    await closing;
+
+    expect(userMessages(events)).toEqual(['WAIT at the gate', 'take this']);
+  }, 40_000);
+
+  test('a steer the agent takes after Stop is shown once and not kept in the queue', async () => {
+    const { manager, threadId, events, wire, release } = await steerableTurn();
 
     manager.steerPrompt(threadId, 'HOLD then INJECT');
     await waitUntil(
@@ -9054,14 +9119,56 @@ describe('AcpThreadManager steering into the running turn', () => {
       'the steer to reach the agent',
     );
     manager.cancel(threadId);
+    await waitUntil(
+      () => internals(manager).openTurnRequests(threadId) === 1,
+      10_000,
+      'the opening prompt to settle while the steer is still open',
+    );
+    release();
 
     await turnsEnded(events, 1);
     await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 10_000, 'ready');
 
+    const turnEnd = events.findIndex((e) => e.event.kind === 'turn_ended');
+    expect(agentText(events.slice(0, turnEnd))).toContain('steered:HOLD then INJECT[text];');
     expect(stopReasons(events)).toEqual(['cancelled']);
     expect(userMessages(events)).toEqual(['WAIT at the gate', 'HOLD then INJECT']);
     expect(manager.getInfo(threadId)?.queue).toBeUndefined();
     expect(turnsStarted(events)).toBe(1);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('a steer the agent hands back as Stop arrives is not lost', async () => {
+    const { manager, threadId, events, handBack, wire } = await steerableTurn();
+
+    manager.steerPrompt(threadId, 'RETURN this one');
+    await waitUntil(
+      () => wire().includes('_session/steering'),
+      10_000,
+      'the steer to reach the agent',
+    );
+    await waitUntil(
+      () => internals(manager).openTurnRequests(threadId) === 1,
+      10_000,
+      'the opening prompt to settle while the steer is still open',
+    );
+    beforeQueuedUpdates.fn = () => manager.cancel(threadId);
+    handBack();
+    await waitUntil(
+      () =>
+        beforeQueuedUpdates.fn === null &&
+        !internals(manager).turnActive(threadId) &&
+        turnAndStatusTrail(events).at(-1) === 'status:ready',
+      20_000,
+      'the handed-back steer and the Stop to settle',
+    );
+
+    const kept = [
+      ...userMessages(events),
+      ...(manager.getInfo(threadId)?.queue ?? []).map((m) => m.content),
+    ];
+    expect(kept).toContain('RETURN this one');
 
     await manager.closeThread(threadId);
   }, 40_000);
@@ -9354,6 +9461,7 @@ describe('AcpThreadManager steering into the running turn', () => {
         await new Promise((r) => setTimeout(r, 20));
       }
     }
+    if (text.includes('LAST')) say('last words;');
     if (text.includes('EXIT')) process.exit(1);
     finish();
   } finally {
@@ -9397,6 +9505,28 @@ describe('AcpThreadManager steering into the running turn', () => {
     expect(stopReasons(events)).toEqual(['end_turn']);
     expect(wire()).not.toContain('session/cancel');
     expect(wire().filter((method) => method === 'session/prompt')).toHaveLength(2);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('the last words of a steer sent as a second prompt stay in the one turn', async () => {
+    const { manager, threadId, events, release } = await handOffTurn();
+
+    manager.steerPrompt(threadId, 'LAST thought');
+    await waitUntil(
+      () => internals(manager).openTurnRequests(threadId) === 1,
+      10_000,
+      'the first prompt to hand off and settle',
+    );
+    release();
+
+    await turnsEnded(events, 1);
+    await waitUntil(() => manager.getInfo(threadId)?.status === 'ready', 10_000, 'ready');
+
+    const turnEnd = events.findIndex((e) => e.event.kind === 'turn_ended');
+    expect(agentText(events.slice(0, turnEnd))).toContain('last words;');
+    expect(turnsStarted(events)).toBe(1);
+    expect(stopReasons(events)).toEqual(['end_turn']);
 
     await manager.closeThread(threadId);
   }, 40_000);

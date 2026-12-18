@@ -3608,7 +3608,8 @@ export class AcpThreadManager {
     );
     sent
       .then(
-        (response) => {
+        async (response) => {
+          await afterQueuedUpdates();
           this.settleTurnRequest(t, agent, request, {
             kind: 'stopped',
             stopReason: response.stopReason,
@@ -3666,7 +3667,7 @@ export class AcpThreadManager {
       }),
     );
     Promise.race([answered, unanswered])
-      .then((outcome) => {
+      .then(async (outcome) => {
         t.unansweredSteers.delete(request);
         if (isThreadClosed(t)) return;
         if (outcome.kind === 'delivered') {
@@ -3682,6 +3683,7 @@ export class AcpThreadManager {
             steer.resendOfSeq,
           );
           this.emitInfo(t);
+          await afterQueuedUpdates();
         } else {
           this.keepUndeliveredSteer(t, agent, request, steer, outcome);
         }
