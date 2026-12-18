@@ -36,9 +36,9 @@ function brainOpensDocument(brainPath: string | null): boolean {
   return savedSessionOpensDocument(shownBrainStorageScope({ kind: 'cloud', brain }));
 }
 
-function SkeletonRows({ widths }: { widths: readonly string[] }) {
+function SkeletonRows({ widths, delayed }: { widths: readonly string[]; delayed: boolean }) {
   return (
-    <div className={cn('flex w-full flex-col gap-3 p-3', SKELETON_DELAYED_FADE_CLASS)}>
+    <div className={cn('flex w-full flex-col gap-3 p-3', delayed && SKELETON_DELAYED_FADE_CLASS)}>
       {widths.map((width, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows have no identity
         <div key={index} className={width}>
@@ -49,7 +49,13 @@ function SkeletonRows({ widths }: { widths: readonly string[] }) {
   );
 }
 
-export function BrainLayoutSkeleton({ brainPath }: { brainPath: string | null }) {
+export function BrainLayoutSkeleton({
+  brainPath,
+  delayed = true,
+}: {
+  brainPath: string | null;
+  delayed?: boolean;
+}) {
   const [saved] = useState(() =>
     readSavedBrainLayout(detectEmbeddedHostFromBrowser(), window.innerWidth),
   );
@@ -79,7 +85,7 @@ export function BrainLayoutSkeleton({ brainPath }: { brainPath: string | null })
         files.side === 'start' ? 'border-e' : 'border-s',
       )}
     >
-      <SkeletonRows widths={FILE_ROW_WIDTHS} />
+      <SkeletonRows widths={FILE_ROW_WIDTHS} delayed={delayed} />
     </div>
   ) : null;
   const documentRegion = documentPanel.docked ? (
@@ -89,7 +95,7 @@ export function BrainLayoutSkeleton({ brainPath }: { brainPath: string | null })
         style={{ '--brain-panel-width': `${documentPanel.widthPx}px` } as CSSProperties}
         className="flex w-(--brain-panel-width) shrink-0 bg-sidebar"
       >
-        <SkeletonRows widths={DOCUMENT_ROW_WIDTHS} />
+        <SkeletonRows widths={DOCUMENT_ROW_WIDTHS} delayed={delayed} />
       </div>
       {documentPanel.side === 'start' ? <div className="w-px shrink-0 bg-border" /> : null}
     </>
@@ -99,7 +105,12 @@ export function BrainLayoutSkeleton({ brainPath }: { brainPath: string | null })
       <div ref={card} className={cn(SHELL_PAGE_CARD_CLASS, 'flex-row')}>
         {files.side === 'start' ? filesRegion : null}
         {documentPanel.side === 'start' ? documentRegion : null}
-        <div className={cn('flex min-w-0 flex-1 flex-col gap-3 p-8', SKELETON_DELAYED_FADE_CLASS)}>
+        <div
+          className={cn(
+            'flex min-w-0 flex-1 flex-col gap-3 p-8',
+            delayed && SKELETON_DELAYED_FADE_CLASS,
+          )}
+        >
           <Skeleton className="mb-3 h-7 w-1/3" />
           {EDITOR_LINE_WIDTHS.map((width, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: placeholder lines have no identity
@@ -115,7 +126,7 @@ export function BrainLayoutSkeleton({ brainPath }: { brainPath: string | null })
   );
 }
 
-export function BrainSkeleton() {
+export function BrainSkeleton({ delayed = true }: { delayed?: boolean }) {
   const { brainPath } = usePresentedRoute();
-  return <BrainLayoutSkeleton key={brainPath} brainPath={brainPath} />;
+  return <BrainLayoutSkeleton key={brainPath} brainPath={brainPath} delayed={delayed} />;
 }
