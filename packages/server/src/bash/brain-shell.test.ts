@@ -1405,6 +1405,138 @@ describe('per-call limits', () => {
     expect(result.stdout).toBe(`${'x'.repeat(99)}\n`.repeat(2));
   });
 
+  test.each([
+    ['an excessive printf width', "printf '%100000000d' 1"],
+    ['a nested shell with redirected errors', "bash -c 'f(){ f; }; f' 2>/dev/null"],
+    ['awk reading more than 10,000 records', "seq 10001 | awk '{ n++ } END { print n }'"],
+  ])('a limit in %s discards earlier writes', async (_, command) => {
+    const result = await runBrainCommand({
+      store: memoryStore({}),
+      command: `echo hi > a.md; ${command}; echo after`,
+    });
+
+    expect(result.refusal).toMatchObject({
+      code: 'exec-budget-exceeded',
+      detail: expect.any(String),
+    });
+    expect(result.exitCode).not.toBe(0);
+    expect(result.changes).toBeUndefined();
+  });
+
+  test('doubling a shell string past 10 MiB discards earlier writes even with stderr redirected', async () => {
+    const result = await runBrainCommand({
+      store: memoryStore({}),
+      command: `echo hi > a.md; { s=abcdefghijk; for i in {1..20}; do s="$s$s"; done; } 2>/dev/null; echo \${#s}`,
+    });
+
+    expect(result.refusal).toMatchObject({ code: 'exec-budget-exceeded' });
+    expect(result.exitCode).not.toBe(0);
+    expect(result.changes).toBeUndefined();
+  });
+
+  test('a hidden sh limit takes precedence over a later output limit', async () => {
+    const result = await runBrainCommand({
+      store: memoryStore({ 'big.txt': 'x'.repeat(9 * 1024 * 1024) }),
+      command: "echo hi > a.md; sh -c 'f(){ f; }; f' 2>/dev/null || true; cat big.txt",
+    });
+
+    expect(result.stderr).toContain('output size limit exceeded');
+    expect(result.refusal).toMatchObject({ code: 'exec-budget-exceeded' });
+    expect(result.changes).toBeUndefined();
+  });
+
+  test('a redirected awk limit discards only its own command’s writes', async () => {
+    const ordinaryWaiting = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const gated = memoryStore({ 'gate.md': 'go\n' });
+    const pending = runBrainCommand({
+      store: {
+        ...gated,
+        corpus: {
+          ...gated.corpus,
+          readMirroredHead: async (name) => {
+            ordinaryWaiting.resolve();
+            await gate.promise;
+            return gated.corpus.readMirroredHead(name);
+          },
+        },
+      },
+      command: 'echo hi > a.md; cat gate.md',
+    });
+    const settledFirst = pending.then(
+      () => 'ordinary call settled',
+      () => 'ordinary call settled',
+    );
+    let limited: Awaited<ReturnType<typeof runBrainCommand>>;
+    try {
+      const first = await Promise.race([
+        ordinaryWaiting.promise.then(() => 'ordinary call reading'),
+        settledFirst,
+      ]);
+      expect(first).toBe('ordinary call reading');
+      limited = await runBrainCommand({
+        store: memoryStore({}),
+        command: "echo hi > a.md; awk 'BEGIN { for (i=0;i<10001;i++) x++ }' 2>/dev/null || true",
+      });
+    } finally {
+      gate.resolve();
+    }
+    const ordinary = await pending;
+
+    expect(limited.refusal).toMatchObject({ code: 'exec-budget-exceeded' });
+    expect(limited.changes).toBeUndefined();
+    expect(ordinary.stdout).toBe('go\n');
+    expect(ordinary.refusal).toBeUndefined();
+    expect(ordinary.changes?.wrote).toEqual([{ path: 'a.md', op: 'create', bytes: 3 }]);
+  });
+
+  test('a limit discards earlier writes when a later redirect fails', async () => {
+    const result = await runBrainCommand({
+      store: memoryStore({}),
+      command:
+        "echo hi > a.md; awk 'BEGIN { for (i=0;i<10001;i++) x++ }' 2>/dev/null || true; { rm -f b.md; mkdir b.md; echo x; } > b.md",
+    });
+
+    expect(result.stderr).toContain('EISDIR');
+    expect(result.refusal).toMatchObject({ code: 'exec-budget-exceeded' });
+    expect(result.exitCode).toBe(1);
+    expect(result.changes).toBeUndefined();
+  });
+
+  test.each([
+    ['jq', `jq -n -r '"x" * 9000000' > out.txt`],
+    [
+      'awk',
+      `awk 'BEGIN { s = sprintf("%1000s", ""); while (n < 9000) { print s; n++ } }' > out.txt`,
+    ],
+    [
+      'awk printf',
+      `awk 'BEGIN { s = sprintf("%10000s", ""); for (i = 0; i < 7; i++) s = s s; while (n < 9) { printf "%s", s; n++ } }' > out.txt`,
+    ],
+    ['printf', `s=x; for i in {1..23}; do s="$s$s"; done; printf '%s' "\${s}y" > out.txt`],
+  ])('%s output past the pipe limit is refused as too large', async (_, command) => {
+    const result = await runBrainCommand({
+      store: memoryStore({}),
+      command: `echo hi > a.md; ${command}`,
+    });
+
+    expect(result.refusal).toMatchObject({ code: 'output-too-large' });
+    expect(result.changes).toBeUndefined();
+  });
+
+  test('sed building more than 10 MiB in place is refused as a work budget limit, not as output', async () => {
+    const result = await runBrainCommand({
+      store: memoryStore({ 'big.txt': `${'x'.repeat(999)}\n`.repeat(7 * 1024) }),
+      command: "echo hi > a.md; sed -i 's/x/xx/g' big.txt",
+    });
+
+    expect(result.refusal).toMatchObject({
+      code: 'exec-budget-exceeded',
+      detail: expect.stringContaining('text or working memory'),
+    });
+    expect(result.changes).toBeUndefined();
+  });
+
   test('a command that exits 126 on its own is not an output or budget refusal', async () => {
     const result = await runBrainCommand({
       store: memoryStore({}),
