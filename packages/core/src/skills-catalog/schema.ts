@@ -204,7 +204,10 @@ export type RegistryDiscover = z.infer<typeof RegistryDiscoverSchema>;
 const RegistrySkillFileSchema = z
   .object({
     path: z.string().meta({ description: 'Path inside the skill folder.' }),
-    text: z.string().nullable().meta({ description: 'File contents, or `null` for binary files.' }),
+    text: z.string().nullable().meta({
+      description:
+        'File contents, `""` for an empty file, or `null` for a binary or control-dense file.',
+    }),
   })
   .meta({ id: 'RegistrySkillFile', description: 'One file of a skill from its source.' });
 
@@ -220,7 +223,8 @@ export const RegistrySkillListingSchema = z
       description: 'Preview image URL, or `null` if missing.',
     }),
     listingUrl: z.string().nullable().meta({
-      description: 'Registry URL, or `null` if the skill has no listing.',
+      description:
+        'Registry URL, or `null` for unlisted skills. If the skills.sh listing lookup fails, successful previews with `includeContent=true` use the skill name as `title` and return `null` for `listingUrl`, `description`, and `image`.',
     }),
     files: z.array(RegistrySkillFileSchema).optional().meta({
       description:

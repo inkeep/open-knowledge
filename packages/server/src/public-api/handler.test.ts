@@ -3,18 +3,31 @@ import { getRequestListener } from '@hono/node-server';
 import {
   causeError,
   causes,
+  getPublicApiMeta,
   listPublicApiProcedures,
   PUBLIC_API_CLIENT_TIMEOUT_MS,
   PUBLIC_API_ERROR_CODES,
   PUBLIC_API_ERROR_STATUS_MAP,
   PUBLIC_API_TRANSPORT_ERROR_CODES,
+  type PublicApiMeta,
   publicApiContract,
   publicApiDeprecation,
 } from '@inkeep/openknowledge-core/public-api';
 import { RegistrySkillListingSchema } from '@inkeep/openknowledge-core/skills-catalog/schema';
+import { defineMeta } from '@orpc/contract';
 import { openapi } from '@orpc/openapi';
 import { os as bareOs, type Context, call, implement, ORPCError } from '@orpc/server';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vitest';
 import { MAX_BODY_BYTES } from '../http/request-body-policy.ts';
 import { listenOnLoopback } from '../loopback-rig-test-helpers.ts';
 import { setRuntimeLoggerFactory } from '../runtime-logger.ts';
@@ -2178,6 +2191,41 @@ describe('skill registry preview responses', () => {
   const contract = implement({ skillRegistry: { get: publicApiContract.skillRegistry.get } });
   const card = { title: 'Writer', description: null, image: null, listingUrl: null };
   const url = 'https://example.test/v1/skill-registry/skill?source=acme/tools/writer';
+
+  test.for([
+    { operationId: 'skillRegistry_preview', stream: true },
+    { operationId: 'skillRegistry_preview', stream: false },
+    { operationId: 'skillRegistry_get', stream: false },
+  ])('$operationId with preview streaming set to $stream', async ({ operationId, stream }) => {
+    const [routeMeta] = defineMeta('ok', (meta: PublicApiMeta) => meta);
+    const read = getPublicApiMeta(publicApiContract.skillRegistry.discover);
+    assert.isDefined(read);
+    const listing = {
+      ...card,
+      files: Array.from({ length: 128 }, (_, i) => ({
+        path: i === 0 ? 'SKILL.md' : `file-${i}.txt`,
+        text: 'x'.repeat(1024),
+      })),
+    };
+    const preview = bareOs
+      .meta(
+        openapi({ method: 'GET', path: '/v1/preview', operationId }),
+        routeMeta(stream ? { ...read, streamPreviewJson: true } : read),
+      )
+      .output(RegistrySkillListingSchema)
+      .handler(() => listing);
+    const handler = createPublicApiPolicyHandler({ preview });
+    const response = await handler.handle(new Request('https://example.test/v1/preview'), {});
+    assert.isDefined(response);
+    expect(response.status).toBe(200);
+    assert.isNotNull(response.body);
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of response.body) chunks.push(chunk);
+    expect(Buffer.concat(chunks).equals(Buffer.from(JSON.stringify(listing)))).toBe(true);
+    const largest = Math.max(...chunks.map((chunk) => chunk.byteLength));
+    if (stream) expect(largest).toBeLessThanOrEqual(65_536);
+    else expect(largest).toBeGreaterThan(65_536);
+  });
 
   test('streams the validated JSON in bounded UTF-8 chunks with the original response headers', async () => {
     const text = `${'a'.repeat(10_921)}📚漢字\n"\\\ud800${'\u0001'.repeat(70_000)}`;

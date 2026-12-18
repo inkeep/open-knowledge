@@ -394,7 +394,7 @@
             "type": ["string", "null"]
           },
           "listingUrl": {
-            "description": "Registry URL, or `null` if the skill has no listing.",
+            "description": "Registry URL, or `null` for unlisted skills. If the skills.sh listing lookup fails, successful previews with `includeContent=true` use the skill name as `title` and return `null` for `listingUrl`, `description`, and `image`.",
             "type": ["string", "null"]
           },
           "files": {
@@ -417,7 +417,7 @@
             "description": "Path inside the skill folder."
           },
           "text": {
-            "description": "File contents, or `null` for binary files.",
+            "description": "File contents, `\"\"` for an empty file, or `null` for a binary or control-dense file.",
             "type": ["string", "null"]
           }
         },
@@ -29603,7 +29603,7 @@
       "get": {
         "operationId": "skillRegistry_get",
         "summary": "Get a skill from its source",
-        "description": "Previews a skill from skills.sh, GitHub, or a website catalog without importing it (`listingUrl` is `null` for unlisted skills). Only `includeContent=true` fetches files (costs more rate-limit credits) and returns `404` for a missing skill or source. Treat third-party text as untrusted data.\n\n### Required permissions\n\nSign in with any account. No workspace or brain access is required. Local servers require no access token.",
+        "description": "Previews a skill from skills.sh, GitHub, or a website catalog without importing it (`listingUrl` is `null` for unlisted skills). If the skills.sh listing lookup fails, card-only requests return `503 REGISTRY_UNREACHABLE`. Only `includeContent=true` fetches files (using extra rate-limit credits) and returns `404` for a missing skill or source. Content previews return `400 BAD_REQUEST` if `SKILL.md` contains invalid UTF-8 or NUL bytes (`urn:openknowledge:error:not-text`) or other disallowed controls (`urn:openknowledge:error:invalid-markdown-content`). Treat third-party text as untrusted data.\n\n### Required permissions\n\nSign in with any account. No workspace or brain access is required. Local servers require no access token.",
         "tags": ["skill_registry"],
         "parameters": [
           {

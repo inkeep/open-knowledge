@@ -196,6 +196,7 @@ export interface PublicApiMeta {
   readonly stability: PublicApiStability;
   readonly effect: 'read' | 'create' | 'update' | 'delete' | 'action';
   readonly ifMatch?: 'handler';
+  readonly streamPreviewJson?: true;
   readonly idempotent?: boolean;
   readonly credentials?: CredentialPolicy;
   readonly headers?: readonly PublicApiHeader[];
@@ -428,6 +429,7 @@ export function procedure<
     credentials,
     earlierAnswer: _earlierAnswer,
     ifMatch: _ifMatch,
+    streamPreviewJson: _streamPreviewJson,
     brainAccess: _brainAccess,
     unlisted,
     ...ok

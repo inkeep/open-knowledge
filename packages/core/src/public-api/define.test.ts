@@ -6,10 +6,30 @@ import { z } from 'zod';
 import {
   deprecatedUntil,
   getPublicApiDeprecation,
+  getPublicApiMeta,
   procedure,
   publicApiDeprecation,
 } from './define.ts';
 import { deprecationHeaders } from './deprecation.ts';
+import { skillRegistryContract } from './families/skills/registry.ts';
+
+test('only registry get opts into preview streaming and the flag stays out of OpenAPI', async () => {
+  const { get, search, list, discover } = skillRegistryContract;
+  expect(getPublicApiMeta(get)?.streamPreviewJson).toBe(true);
+  for (const route of [search, list, discover]) {
+    const meta = getPublicApiMeta(route);
+    expect(meta).toHaveProperty('effect', 'read');
+    expect(meta).not.toHaveProperty('streamPreviewJson');
+  }
+  const document = await new OpenAPIGenerator({
+    converters: [new ZodToJsonSchemaConverter()],
+  }).generate({ skillRegistry: skillRegistryContract }, { version: '3.2.0' });
+  const operation = document.paths?.['/v1/skill-registry/skill']?.get;
+  expect(operation?.operationId).toBe('skillRegistry_get');
+  expect(operation).toHaveProperty('x-openknowledge.effect', 'read');
+  expect(operation).not.toHaveProperty('streamPreviewJson');
+  expect(operation?.['x-openknowledge']).not.toHaveProperty('streamPreviewJson');
+});
 
 test('a deprecated route, its sunset date, its replacement and deprecated fields reach the OpenAPI document both checks read', async () => {
   const listThings = procedure(
