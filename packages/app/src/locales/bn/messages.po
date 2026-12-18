@@ -7378,9 +7378,6 @@ msgstr "প্যানেল লুকান ({panelShortcutLabel})"
 msgid "Hide replace"
 msgstr "বদলানো লুকান"
 
-msgid "Hide resolved"
-msgstr "মীমাংসিত লুকান"
-
 msgid "Hide selection preview"
 msgstr "নির্বাচনের প্রাকদর্শন লুকান"
 

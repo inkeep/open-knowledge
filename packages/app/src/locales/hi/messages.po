@@ -7378,9 +7378,6 @@ msgstr "पैनल छिपाएँ ({panelShortcutLabel})"
 msgid "Hide replace"
 msgstr "बदलें छिपाएँ"
 
-msgid "Hide resolved"
-msgstr "सुलझे हुए छिपाएँ"
-
 msgid "Hide selection preview"
 msgstr "चयन पूर्वावलोकन छिपाएँ"
 

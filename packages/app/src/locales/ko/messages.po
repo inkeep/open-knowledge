@@ -7378,9 +7378,6 @@ msgstr "패널 숨기기 ({panelShortcutLabel})"
 msgid "Hide replace"
 msgstr "바꾸기 숨기기"
 
-msgid "Hide resolved"
-msgstr "해결됨 숨기기"
-
 msgid "Hide selection preview"
 msgstr "선택 영역 미리보기 숨기기"
 

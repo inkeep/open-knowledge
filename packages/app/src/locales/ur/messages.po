@@ -7378,9 +7378,6 @@ msgstr "پینل چھپائیں ({panelShortcutLabel})"
 msgid "Hide replace"
 msgstr "تبدیلی چھپائیں"
 
-msgid "Hide resolved"
-msgstr "حل شدہ چھپائیں"
-
 msgid "Hide selection preview"
 msgstr "انتخاب کا پیش منظر چھپائیں"
 

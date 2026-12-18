@@ -28,6 +28,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/base-collapsible';
+import { Toggle } from '@/components/ui/base-toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import {
   Panel,
@@ -676,14 +677,12 @@ export function V1CommentsPanel({
           <Tooltip>
             <TooltipTrigger
               render={
-                <Button
-                  type="button"
+                <Toggle
                   size="sm"
-                  variant="ghost"
-                  className="h-6 gap-1 px-1.5 text-muted-foreground"
-                  aria-pressed={showResolved}
-                  aria-label={showResolved ? t`Hide resolved` : t`Show resolved`}
-                  onClick={() => setShowResolved((value) => !value)}
+                  pressed={showResolved}
+                  onPressedChange={setShowResolved}
+                  aria-label={t`Show resolved`}
+                  className="h-6 min-w-6 gap-1 px-1.5 text-muted-foreground data-pressed:bg-primary/10 data-pressed:text-foreground data-pressed:ring-1 data-pressed:ring-inset data-pressed:ring-primary/50"
                 />
               }
             >
@@ -691,7 +690,7 @@ export function V1CommentsPanel({
               <span className="text-[11px] tabular-nums">{resolvedCount}</span>
             </TooltipTrigger>
             <TooltipContent>
-              {showResolved ? <Trans>Hide resolved</Trans> : <Trans>Show resolved</Trans>}
+              <Trans>Show resolved</Trans>
             </TooltipContent>
           </Tooltip>
         )}
