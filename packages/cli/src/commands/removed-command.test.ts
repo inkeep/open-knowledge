@@ -2,7 +2,6 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterAll, expect, test } from 'vitest';
 
 const directory = mkdtempSync(join(tmpdir(), 'ok-removed-command-'));
@@ -12,7 +11,13 @@ writeFileSync(join(directory, '.openknowledge', 'config.yml'), '');
 writeFileSync(join(directory, 'history'), '# A note named history\n');
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-const entry = fileURLToPath(new URL('../cli.ts', import.meta.url));
+const entry = join(import.meta.dirname, '../../dist/cli.mjs');
+const env = {
+  ...process.env,
+  HOME: directory,
+  USERPROFILE: directory,
+  OPEN_KNOWLEDGE_CONTENT_DIR: '/nonexistent/removed-command',
+};
 
 const gitSync = {
   message: 'Git sync was removed in v1.',
@@ -140,21 +145,12 @@ test.each([
   for (const json of [false, true]) {
     const result = spawnSync(
       process.execPath,
-      [
-        '--import',
-        import.meta.resolve('tsx'),
-        '--conditions=development',
-        entry,
-        ...argv,
-        '--legacy-option',
-        ...(json ? ['--json'] : []),
-      ],
+      [entry, ...argv, '--legacy-option', ...(json ? ['--json'] : [])],
       {
         encoding: 'utf8',
         cwd: directory,
         env: {
-          ...process.env,
-          OPEN_KNOWLEDGE_CONTENT_DIR: '/nonexistent/removed-command',
+          ...env,
           OPENKNOWLEDGE_CHANNEL: 'stable',
         },
       },
@@ -169,19 +165,14 @@ test.each([
 });
 
 test('seed derives the CLI command name from the active channel', () => {
-  const result = spawnSync(
-    process.execPath,
-    ['--import', import.meta.resolve('tsx'), '--conditions=development', entry, 'seed', '--json'],
-    {
-      encoding: 'utf8',
-      cwd: directory,
-      env: {
-        ...process.env,
-        OPEN_KNOWLEDGE_CONTENT_DIR: '/nonexistent/removed-command',
-        OPENKNOWLEDGE_CHANNEL: 'beta',
-      },
+  const result = spawnSync(process.execPath, [entry, 'seed', '--json'], {
+    encoding: 'utf8',
+    cwd: directory,
+    env: {
+      ...env,
+      OPENKNOWLEDGE_CHANNEL: 'beta',
     },
-  );
+  });
   expect(result.status).toBe(1);
   expect(JSON.parse(result.stdout)).toEqual({
     type: 'error',
@@ -192,19 +183,14 @@ test('seed derives the CLI command name from the active channel', () => {
 });
 
 test('init names the Beta app and command on Beta', () => {
-  const result = spawnSync(
-    process.execPath,
-    ['--import', import.meta.resolve('tsx'), '--conditions=development', entry, 'init', '--json'],
-    {
-      encoding: 'utf8',
-      cwd: directory,
-      env: {
-        ...process.env,
-        OPEN_KNOWLEDGE_CONTENT_DIR: '/nonexistent/removed-command',
-        OPENKNOWLEDGE_CHANNEL: 'beta',
-      },
+  const result = spawnSync(process.execPath, [entry, 'init', '--json'], {
+    encoding: 'utf8',
+    cwd: directory,
+    env: {
+      ...env,
+      OPENKNOWLEDGE_CHANNEL: 'beta',
     },
-  );
+  });
   expect(result.status).toBe(1);
   expect(JSON.parse(result.stdout)).toEqual({
     type: 'error',

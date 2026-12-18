@@ -1,14 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, realpathSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { mkdirSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { createTempDirFactory } from '../../../test-support/temp-dir.test-helper.ts';
 import { testHomeEnvironment } from '../../../test-support/test-home-environment.test-helper.ts';
-import { createCliSourceLayout } from '../tests/support/cli-source-layout.test-helper.ts';
+import { createCliBundleLayout } from '../tests/support/cli-bundle-layout.test-helper.ts';
 
-const tsx = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 const makeTempDir = createTempDirFactory(afterAll);
 const topics = [
   { topic: 'preview', usage: /^Usage: openknowledge preview\b/m },
@@ -17,10 +14,13 @@ const topics = [
 const rootUsage = /^Usage: openknowledge \[options\]/m;
 
 let sandbox: string;
+let withBrain: ReturnType<typeof createCliBundleLayout>;
+let withoutBrain: ReturnType<typeof createCliBundleLayout>;
 
 beforeAll(() => {
   sandbox = realpathSync(makeTempDir('ok-cli-topic-help-'));
-  createCliSourceLayout(sandbox);
+  withBrain = createCliBundleLayout(join(sandbox, 'complete'), 'present');
+  withoutBrain = createCliBundleLayout(join(sandbox, 'incomplete'), 'missing');
   mkdirSync(join(sandbox, 'work'));
   mkdirSync(join(sandbox, 'home'));
 });
@@ -30,50 +30,39 @@ function runLauncher(
   brainEntryPresent: boolean,
   channel: 'stable' | 'beta' | 'cloud' = 'stable',
 ) {
-  const source = join(sandbox, 'cli', 'src');
-  const launcher = join(source, 'dist', 'cli.mjs');
-  const brainEntry = join(source, 'project', 'openknowledge.mjs');
+  const { launcher, brainEntry } = brainEntryPresent ? withBrain : withoutBrain;
   const home = join(sandbox, 'home');
-  if (brainEntryPresent) {
-    mkdirSync(dirname(brainEntry), { recursive: true });
-    symlinkSync(join(source, 'brain-cli.ts'), brainEntry, 'file');
-  }
-  try {
-    expect(statSync(brainEntry, { throwIfNoEntry: false }) !== undefined).toBe(brainEntryPresent);
-    const result = spawnSync(process.execPath, [launcher, ...args], {
-      cwd: join(sandbox, 'work'),
-      encoding: 'utf8',
-      env: testHomeEnvironment({
-        home,
-        launchingHome: home,
-        environment: {
-          SystemRoot: process.env.SystemRoot,
-          CODEX_HOME: home,
-          TMPDIR: sandbox,
-          TEMP: sandbox,
-          TMP: sandbox,
-          DO_NOT_TRACK: '1',
-          GIT_CEILING_DIRECTORIES: sandbox,
-          NODE_DISABLE_COMPILE_CACHE: '1',
-          NODE_OPTIONS: `--conditions=@inkeep/source --import=${tsx}`,
-          NO_COLOR: '1',
-          OK_FORCE_BROWSER: '1',
-          OK_NO_BACKGROUND_HOST: '1',
-          OK_SINGLE_FILE_NO_OPEN: '1',
-          OPENKNOWLEDGE_CHANNEL: channel,
-          OPENKNOWLEDGE_RECLAIM_DISABLE: '1',
-        },
-      }),
-      stdio: ['ignore', 'pipe', 'pipe'],
-      timeout: 25_000,
-    });
-    expect(result.error, result.stderr).toBeUndefined();
-    expect(result.signal, result.stderr).toBeNull();
-    expect(result.status, result.stderr).toBeTypeOf('number');
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr };
-  } finally {
-    if (brainEntryPresent) unlinkSync(brainEntry);
-  }
+  expect(statSync(brainEntry, { throwIfNoEntry: false }) !== undefined).toBe(brainEntryPresent);
+  const result = spawnSync(process.execPath, [launcher, ...args], {
+    cwd: join(sandbox, 'work'),
+    encoding: 'utf8',
+    env: testHomeEnvironment({
+      home,
+      launchingHome: home,
+      environment: {
+        SystemRoot: process.env.SystemRoot,
+        CODEX_HOME: home,
+        TMPDIR: sandbox,
+        TEMP: sandbox,
+        TMP: sandbox,
+        DO_NOT_TRACK: '1',
+        GIT_CEILING_DIRECTORIES: sandbox,
+        NODE_DISABLE_COMPILE_CACHE: '1',
+        NO_COLOR: '1',
+        OK_FORCE_BROWSER: '1',
+        OK_NO_BACKGROUND_HOST: '1',
+        OK_SINGLE_FILE_NO_OPEN: '1',
+        OPENKNOWLEDGE_CHANNEL: channel,
+        OPENKNOWLEDGE_RECLAIM_DISABLE: '1',
+      },
+    }),
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 25_000,
+  });
+  expect(result.error, result.stderr).toBeUndefined();
+  expect(result.signal, result.stderr).toBeNull();
+  expect(result.status, result.stderr).toBeTypeOf('number');
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
 for (const entry of ['missing', 'present']) {
