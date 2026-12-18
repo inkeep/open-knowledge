@@ -391,10 +391,10 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "^1.1.0",
     "@hocuspocus/server": "4.6.0",
-    "@hono/node-server": "^2.1.11",
+    "@hono/node-server": "^2.1.13",
     "@inkeep/openknowledge-core": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@modelcontextprotocol/server": "^2.3.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "@opentelemetry/api": "^1.9.0",
     "@opentelemetry/api-logs": "^0.204.0",
     "@opentelemetry/context-async-hooks": "^2.0.0",
