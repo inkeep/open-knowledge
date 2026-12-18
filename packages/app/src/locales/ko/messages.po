@@ -3242,6 +3242,9 @@ msgstr "그래도 포함될 수 있음"
 msgid "Can view"
 msgstr "보기 가능"
 
+msgid "Can’t end with a dot or space."
+msgstr "이름은 마침표나 공백으로 끝날 수 없습니다."
+
 msgid "Can’t move files with unresolved conflicts to the Trash"
 msgstr "해결되지 않은 충돌이 있는 파일은 휴지통으로 이동할 수 없습니다"
 
@@ -17740,6 +17743,9 @@ msgstr "<0>{effective}</0>(으)로 생성됩니다"
 
 msgid "Will be created at: <0>{targetPreview}</0>"
 msgstr "다음 위치에 생성됩니다: <0>{targetPreview}</0>"
+
+msgid "Will be hidden from this list."
+msgstr "이 목록에서 숨겨집니다."
 
 msgid "Will be saved as <0>{sanitized}</0>."
 msgstr "<0>{sanitized}</0>으로 저장됩니다."

@@ -3242,6 +3242,9 @@ msgstr "Can still appear"
 msgid "Can view"
 msgstr "Can view"
 
+msgid "Can’t end with a dot or space."
+msgstr "Can’t end with a dot or space."
+
 msgid "Can’t move files with unresolved conflicts to the Trash"
 msgstr "Can’t move files with unresolved conflicts to the Trash"
 
@@ -17740,6 +17743,9 @@ msgstr "Will be created as <0>{effective}</0>"
 
 msgid "Will be created at: <0>{targetPreview}</0>"
 msgstr "Will be created at: <0>{targetPreview}</0>"
+
+msgid "Will be hidden from this list."
+msgstr "Will be hidden from this list."
 
 msgid "Will be saved as <0>{sanitized}</0>."
 msgstr "Will be saved as <0>{sanitized}</0>."

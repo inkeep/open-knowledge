@@ -44,6 +44,10 @@ export function trackInputModality(): void {
   );
 }
 
+export function lastInputWasKeyboard(): boolean {
+  return inputModality === 'keyboard';
+}
+
 export function lastInputWasTouch(): boolean {
   return inputModality === 'touch';
 }

@@ -4,6 +4,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { cdp, page, userEvent } from 'vitest/browser';
 import { sentFileChange } from '@/lib/keyed-file-change.test-helper';
 import { emitLocalMenuAction } from '@/lib/local-menu-action-bus';
+import { browserPoint } from '@/test-utils/chromium-touch.test-helper';
 import {
   clickAndFlush,
   framesPassed,
@@ -417,19 +418,107 @@ test('a new file named and created with Enter on its default name sends one crea
   await expect.element(row('Untitled.md')).toBeVisible();
 });
 
+test('inline filename feedback stays with the field without shifting the file list', async () => {
+  const server = await openCreateWindow(created);
+  await newItemIn('notes', 'New file');
+  const field = nameField('Untitled.md');
+  await expect.element(field).toBeVisible();
+  const top = field.element().getBoundingClientRect().top;
+  await row('source.md').hover();
+  await field.fill('Untitled.');
+  await expect.element(field).toHaveAttribute('aria-invalid', 'true');
+  expect(field.element().closest('[title]')?.getAttribute('title')).toBeFalsy();
+  await expect
+    .element(page.getByText(/Remove surrounding spaces or the final dot/))
+    .toBeInTheDocument();
+  expect(field.element().getBoundingClientRect().top).toBe(top);
+  expect(page.getByRole('tooltip').query()).toBeNull();
+
+  await field.hover();
+  await expect
+    .element(page.getByRole('tooltip'))
+    .toHaveTextContent('Can’t end with a dot or space.');
+  const popup = page.getByRole('tooltip');
+  await expect.element(popup).toHaveAttribute('data-open');
+  await Promise.all(
+    popup
+      .element()
+      .getAnimations()
+      .map((animation) => animation.finished),
+  );
+  const inputBox = field.element().getBoundingClientRect();
+  const popupBox = popup.element().getBoundingClientRect();
+  const gap = browserPoint(inputBox.right - 8, (inputBox.bottom + popupBox.top) / 2);
+  await cdp().send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...gap });
+  await nextRenderingUpdate();
+  expect(popup.element().hasAttribute('data-open')).toBe(true);
+  await popup.hover();
+  await nextRenderingUpdate();
+  expect(popup.element().hasAttribute('data-open')).toBe(true);
+  expect(field.element().getBoundingClientRect().top).toBe(top);
+  await row('notes').hover();
+  await expect.element(popup).not.toBeInTheDocument();
+  await field.fill('Plan');
+  await inTree('[data-rename-feedback="info"]');
+  expect(popup.query()).toBeNull();
+  await userEvent.keyboard(' ');
+  await expect.element(field).toHaveAccessibleDescription(/Save as .*Plan.md/);
+  await expect.element(page.getByRole('tooltip')).toHaveTextContent('Save as “notes/Plan.md”');
+  await userEvent.keyboard('{Escape}');
+  await expect.element(popup).not.toBeInTheDocument();
+  expect(treeRoot()?.activeElement).toBe(field.element());
+  await expect.element(field).toHaveValue('Plan ');
+  await field.fill('Plan.md');
+  expect(field.element().getBoundingClientRect().top).toBe(top);
+  await userEvent.keyboard('{Enter}');
+  await expect.poll(() => server.creates).toEqual(['notes/Plan.md']);
+});
+
+test('a hidden folder warning allows the typed name to be submitted', async () => {
+  const server = await openCreateWindow(created, {
+    answerFolderCreate: ({ path }, listed) => {
+      listed.push({ kind: 'folder', path });
+      return folderCreated(path);
+    },
+  });
+  await newItemIn('notes', 'New folder');
+  const field = nameField('New Folder');
+  await expect.element(field).toBeVisible();
+  const top = field.element().getBoundingClientRect().top;
+  await row('notes').hover();
+  await userEvent.keyboard('.drafts');
+  await expect
+    .element(page.getByRole('tooltip'))
+    .toHaveTextContent('Will be hidden from this list.');
+  expect(field.element().getBoundingClientRect().top).toBe(top);
+  await userEvent.keyboard('{Escape}');
+  await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
+  expect(treeRoot()?.activeElement).toBe(field.element());
+  await expect.element(field).toHaveValue('.drafts');
+  await userEvent.keyboard('{Enter}');
+  await expect.poll(() => server.folderCreates).toEqual(['notes/.drafts']);
+  await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
+});
+
 test('a reserved name keeps the field open until a valid name is submitted', async () => {
   const server = await openCreateWindow(created);
   await newItemIn('notes', 'New file');
   const field = nameField('Untitled.md');
   await field.fill('CON.md');
   await userEvent.keyboard('{Enter}');
-  await expect.element(page.getByText(/Windows reserves/)).toBeVisible();
+  await expect
+    .element(page.getByRole('tooltip'))
+    .toHaveTextContent('Windows reserves “CON.md”. Choose another name.');
   await expect.element(field).toHaveValue('CON.md');
   await expect.element(field).toHaveAttribute('aria-invalid', 'true');
   expect(server.creates).toEqual([]);
 
   await field.fill(' .private ');
-  await expect.element(page.getByText(/hidden by default/)).toBeVisible();
+  await expect.element(field).toHaveAccessibleDescription(/hidden by default.*Show hidden files/);
+  await field.hover();
+  await expect
+    .element(page.getByRole('tooltip'))
+    .toHaveTextContent('Will be hidden from this list.');
   await expect.element(field).not.toHaveAttribute('aria-invalid', 'true');
   await field.fill('plan.md');
   await userEvent.keyboard('{Enter}');
@@ -445,11 +534,22 @@ test('canceling rename clears its hint and keeps a legacy path in the row title'
   await expect.element(legacy).toHaveAttribute('title', 'notes/what?.md');
   await legacy.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
-  await nameField('what?.md').fill('CON.md');
-  await expect.element(page.getByText(/Windows reserves/)).toBeVisible();
+  const field = nameField('what?.md');
+  await field.fill('CON.md');
+  await expect.element(field).toHaveAccessibleDescription(/Windows reserves/);
+  await field.hover();
+  await expect
+    .element(page.getByRole('tooltip'))
+    .toHaveTextContent('Windows reserves “CON.md”. Choose another name.');
+  await userEvent.keyboard('{Escape}');
+  await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
+  expect(treeRoot()?.activeElement).toBe(field.element());
+  await expect.element(field).toHaveValue('CON.md');
   await userEvent.keyboard('{Escape}');
   await expect.element(nameField('what?.md')).not.toBeInTheDocument();
+  await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
   await expect.element(page.getByText(/Windows reserves/)).not.toBeInTheDocument();
+  await expect.element(legacy).toHaveAttribute('title', 'notes/what?.md');
 });
 
 test('a name already used in the folder keeps the name field open, says so and sends nothing', async () => {

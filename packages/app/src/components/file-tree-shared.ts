@@ -91,9 +91,14 @@ export function stampRowTitles(
   toTitle: (treePath: string) => string,
   toMenuButtonTitle: (treePath: string) => string = toTitle,
 ): void {
+  const editing = shadow.querySelector('[data-item-rename-input]')?.closest('[data-item-path]');
   for (const row of shadow.querySelectorAll<HTMLElement>('[data-item-path]')) {
     const treePath = row.dataset.itemPath;
     if (!treePath) continue;
+    if (row === editing) {
+      row.removeAttribute('title');
+      continue;
+    }
     const title = toTitle(treePath);
     if (row.title !== title) row.title = title;
   }

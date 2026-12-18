@@ -3242,6 +3242,9 @@ msgstr "仍可能出现"
 msgid "Can view"
 msgstr "可以查看"
 
+msgid "Can’t end with a dot or space."
+msgstr "名称不能以英文句点或空格结尾。"
+
 msgid "Can’t move files with unresolved conflicts to the Trash"
 msgstr "无法将存在未解决冲突的文件移到废纸篓"
 
@@ -17740,6 +17743,9 @@ msgstr "将创建为 <0>{effective}</0>"
 
 msgid "Will be created at: <0>{targetPreview}</0>"
 msgstr "将创建在：<0>{targetPreview}</0>"
+
+msgid "Will be hidden from this list."
+msgstr "此项将在列表中隐藏。"
 
 msgid "Will be saved as <0>{sanitized}</0>."
 msgstr "将保存为 <0>{sanitized}</0>。"

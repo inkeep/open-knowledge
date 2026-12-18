@@ -12,6 +12,39 @@ export const FILE_TREE_RENAME_INPUT_CSS = `
   [data-item-section="content"]:has([data-item-rename-input]) {
     flex: 1 1 auto;
   }
+  [data-item-rename-input] {
+    line-height: calc(var(--trees-row-height) - 4px);
+  }
+  [data-item-section="content"]:has([data-rename-feedback]) {
+    position: relative;
+  }
+  [data-rename-feedback] {
+    position: absolute;
+    inset-inline-end: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: var(--rename-color, var(--muted-foreground));
+  }
+  [data-item-rename-input]:has(~ [data-rename-feedback]) {
+    padding-inline-end: 1.5rem;
+  }
+  [data-type="item"]:has([data-rename-feedback="error"]) {
+    --rename-tone: var(--destructive);
+  }
+  [data-type="item"]:has([data-rename-feedback="warning"]) {
+    --rename-tone: var(--warning);
+  }
+  [data-type="item"]:has([data-rename-feedback]:not([data-rename-feedback="info"])) {
+    --rename-color: color-mix(in oklab, var(--rename-tone) 75%, var(--sidebar-foreground));
+    background-color: color-mix(in oklab, var(--rename-tone) 9%, var(--sidebar));
+    color: var(--sidebar-foreground);
+    [data-item-rename-input] {
+      text-decoration: underline wavy var(--rename-color) 1px;
+      text-underline-offset: 1px;
+      text-decoration-skip-ink: none;
+    }
+  }
   @media (pointer: coarse) {
     [data-item-rename-input] {
       font-size: 1rem;
