@@ -624,6 +624,41 @@
         "required": ["issues"],
         "description": "The request failed validation. No changes were applied."
       },
+      "NameChangeLimit": {
+        "title": "NameChangeLimit",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "NAME_CHANGE_LIMIT",
+            "description": "`NAME_CHANGE_LIMIT` corresponds to HTTP `429`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "maximum": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "How many times in a 24-hour window a profile change can be shared with the brains you belong to. A change shared with several brains counts once."
+              },
+              "retryAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When the limit resets."
+              }
+            },
+            "required": ["maximum", "retryAt"],
+            "description": "Error details for `NAME_CHANGE_LIMIT`."
+          }
+        },
+        "required": ["code", "message", "data"],
+        "description": "Your account reached its 24-hour limit on profile updates, so your name cannot change until `retryAt`. The request saved nothing; a request changing only `imageSource` still works. Retry the same request after the delay in `Retry-After`.",
+        "additionalProperties": false
+      },
       "AccountReactivation": {
         "type": "object",
         "properties": {
@@ -30099,7 +30134,60 @@
             "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "429": {
-            "$ref": "#/components/responses/TooManyRequests"
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["TOO_MANY_REQUESTS"],
+                              "x-enumDescriptions": {
+                                "TOO_MANY_REQUESTS": "You reached a request or usage limit. Follow `Retry-After` if present. Otherwise, check the operation’s limits."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/NameChangeLimit"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["TOO_MANY_REQUESTS", "NAME_CHANGE_LIMIT"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"

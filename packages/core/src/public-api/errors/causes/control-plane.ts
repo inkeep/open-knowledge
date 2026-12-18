@@ -432,6 +432,20 @@ export const CONTROL_PLANE_CAUSES = {
     summary: `The trimmed name is longer than ${ACCOUNT_NAME_MAX_LENGTH} characters and is not your sign-in name. Choose a shorter name.`,
     legacyReason: 'name_too_long',
   }),
+  NAME_CHANGE_LIMIT: defineCause('NAME_CHANGE_LIMIT', {
+    status: 429,
+    retryable: true,
+    summary:
+      'Your account reached its 24-hour limit on profile updates, so your name cannot change until `retryAt`. The request saved nothing; a request changing only `imageSource` still works.',
+    data: {
+      maximum: z.number().int().meta({
+        description:
+          'How many times in a 24-hour window a profile change can be shared with the brains you belong to. A change shared with several brains counts once.',
+      }),
+      retryAt: z.iso.datetime().meta({ description: 'When the limit resets.' }),
+    },
+    legacyReason: null,
+  }),
   COMPANY_DOMAIN_REFUSED: defineCause('COMPANY_DOMAIN_REFUSED', {
     status: 409,
     retryable: false,
