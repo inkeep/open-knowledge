@@ -47,13 +47,13 @@ import {
   SERVED_SKILL_ROOTS,
   skillCompanionDocumentPaths,
 } from '@inkeep/openknowledge-core/skills-catalog/served-skill';
-import ignore from 'ignore';
 import { isReservedForUserTree } from './cc1-broadcast.ts';
 import { withHiddenWindowsConsole } from './child-process-windows-hide.ts';
 import { isSupportedDocFile } from './doc-extensions.ts';
 import { isProjectRoot } from './fs/find-brain-root.ts';
 import { isRelativePathOutsideRoot } from './fs/path-containment.ts';
 import { gitExecutable } from './git-preflight.ts';
+import { createGitignoreMatcher } from './gitignore-matcher.ts';
 import { getLogger } from './logger.ts';
 import { incrementInPlaceSkillRescanFailures } from './metrics.ts';
 import { escapesRoot, toPosix } from './path-utils.ts';
@@ -271,12 +271,9 @@ function patternIsUnsafeForWatcherIgnore(pattern: string): boolean {
   if (watcherPatternIsConfinedToAlwaysSkippedTree(candidate)) return false;
   if (segments.some((segment) => WATCHER_CARVE_OUT_CAPABLE_DIRS.has(segment))) return true;
 
-  try {
-    const matcher = ignore().add(candidate);
-    return WATCHER_MANAGED_CONTENT_PROBES.some((path) => matcher.ignores(path));
-  } catch {
-    return true;
-  }
+  const matcher = createGitignoreMatcher();
+  matcher.add([candidate]);
+  return WATCHER_MANAGED_CONTENT_PROBES.some((path) => matcher.ignores(path));
 }
 
 function buildWatcherIgnoreGlobs(patterns: readonly string[]): string[] {
@@ -758,7 +755,7 @@ interface IgnoreMatcher {
 }
 
 function createIgnoreMatcher(normalizePaths = false): IgnoreMatcher {
-  const raw = ignore();
+  const raw = createGitignoreMatcher();
   if (!normalizePaths) {
     const ignores = (path: string) => raw.ignores(path);
     return {
@@ -769,7 +766,7 @@ function createIgnoreMatcher(normalizePaths = false): IgnoreMatcher {
       ignoresCanonical: ignores,
     };
   }
-  const canonical = ignore();
+  const canonical = createGitignoreMatcher();
   const ignoresCanonical = (path: string) => canonical.ignores(path.normalize('NFC'));
   return {
     add(patterns) {
@@ -1077,25 +1074,9 @@ function createLiveIgnoreReader(opts: ContentFilterOptions) {
     };
     type PathMatcher = Pick<IgnoreMatcher, 'ignores' | 'ignoresCanonical'>;
     const matcherFor = (patterns: readonly string[]): PathMatcher => {
-      const build = () => {
-        const next = createIgnoreMatcher(opts.normalizeIgnorePaths);
-        next.add(patterns);
-        return next;
-      };
-      let matcher = build();
-      let queries = 0;
-      const current = () => {
-        if (queries === 256) {
-          matcher = build();
-          queries = 0;
-        }
-        queries++;
-        return matcher;
-      };
-      return {
-        ignores: (path) => current().ignores(path),
-        ignoresCanonical: (path) => current().ignoresCanonical(path),
-      };
+      const matcher = createIgnoreMatcher(opts.normalizeIgnorePaths);
+      matcher.add(patterns);
+      return matcher;
     };
     interface Layer {
       readonly parent: Layer | null;
