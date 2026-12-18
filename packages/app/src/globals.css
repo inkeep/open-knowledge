@@ -1915,11 +1915,34 @@ section[data-editor-pane-id] {
 
 /* Task lists — unified List extension emits <li data-type="taskItem"> */
 
-.ProseMirror .ok-markdown-checkbox ~ .ok-markdown-checkbox-marker {
+.ProseMirror p:has(> .ok-markdown-checkbox) .ok-markdown-checkbox-marker {
   display: none;
 }
 
+.ProseMirror p:has(> .ok-markdown-checkbox) .ok-markdown-checkbox-marker[data-comment-thread] {
+  display: inline-block;
+  visibility: hidden;
+  inline-size: 1rem;
+  block-size: 1.25rem;
+  margin-inline-start: -1rem;
+  vertical-align: middle;
+  font-size: 0;
+}
+
+.ProseMirror
+  p:has(> .ok-markdown-checkbox)
+  .ok-markdown-checkbox-marker[data-comment-thread]::before {
+  content: "";
+  display: block;
+  visibility: visible;
+  block-size: 100%;
+  background-color: inherit;
+  border-radius: inherit;
+  box-shadow: inherit;
+}
+
 .ProseMirror input.ok-markdown-checkbox {
+  position: relative;
   appearance: none;
   width: 1rem;
   height: 1rem;

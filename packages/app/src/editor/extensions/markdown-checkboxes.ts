@@ -1,3 +1,4 @@
+import { COMMENT_THREAD_MARK_NAME } from '@inkeep/openknowledge-core/extensions/comment-thread-mark';
 import { getWikiLinkText } from '@inkeep/openknowledge-core/extensions/wiki-link';
 import { normalizeReferenceLabel } from '@inkeep/openknowledge-core/markdown/reference-label';
 import { i18n } from '@lingui/core';
@@ -13,6 +14,10 @@ import { editsParagraphText } from './edits-paragraph-text';
 
 const markerPattern = /^\[[ xX]\]$/;
 
+function isMarkerText(node: PmNode) {
+  return node.isText && node.marks.every((mark) => mark.type.name === COMMENT_THREAD_MARK_NAME);
+}
+
 type LineMarkers = Map<number, { lineNumber: number; label: string }>;
 
 interface CheckboxView {
@@ -27,15 +32,19 @@ function paragraphMarkers(paragraph: PmNode, checkboxes: CheckboxView) {
   const labels: LineMarkers = new Map();
   let lineNumber = 0;
   let start = 0;
-  let plainMarker = false;
+  let plainMarker = true;
   let line = '';
   function finish(next: number) {
-    if (plainMarker && (line.length === 3 || line[3] === ' ' || line[3] === '\t')) {
+    if (
+      plainMarker &&
+      markerPattern.test(line.slice(0, 3)) &&
+      (line.length === 3 || line[3] === ' ' || line[3] === '\t')
+    ) {
       labels.set(start, { lineNumber, label: line.slice(3).trim() });
     }
     start = next;
     lineNumber++;
-    plainMarker = false;
+    plainMarker = true;
     line = '';
   }
   paragraph.forEach((child, offset) => {
@@ -43,7 +52,7 @@ function paragraphMarkers(paragraph: PmNode, checkboxes: CheckboxView) {
       finish(offset + child.nodeSize);
       return;
     }
-    if (!child.isText && line.length === 3) plainMarker = false;
+    if (!child.isText && offset - start <= 3) plainMarker = false;
     if (child.type.name === 'wikiLink') {
       const { alias, target, anchor } = child.attrs;
       line += getWikiLinkText({ alias, target, anchor });
@@ -56,9 +65,7 @@ function paragraphMarkers(paragraph: PmNode, checkboxes: CheckboxView) {
     let at = offset;
     for (const part of child.text.split(/[\r\n]/)) {
       if (at > offset) finish(at);
-      if (at === start && !child.marks.length && markerPattern.test(part.slice(0, 3))) {
-        plainMarker = true;
-      }
+      if (part.length && at - start < 3 && !isMarkerText(child)) plainMarker = false;
       line += part;
       at += part.length + 1;
     }
@@ -113,7 +120,8 @@ function addCheckbox(
           const from = getPos();
           if (from === undefined) return;
           const position = view.state.doc.resolve(from);
-          input.checked = position.nodeAfter?.text?.[1] !== ' ';
+          const middle = position.parentOffset + 1;
+          input.checked = position.parent.textBetween(middle, middle + 1) !== ' ';
           input.disabled = !view.editable;
           const label = checkboxName(position, checkboxes);
           if (input.getAttribute('aria-label') !== label) input.setAttribute('aria-label', label);
@@ -148,7 +156,9 @@ function addCheckbox(
             (started.from !== from || !started.target.eq(pressTarget(view.state.doc.resolve(from))))
           )
             return sync();
-          const value = view.state.schema.text(input.checked ? 'x' : ' ');
+          const middle = view.state.doc.nodeAt(from + 1);
+          if (!middle || !isMarkerText(middle)) return sync();
+          const value = view.state.schema.text(input.checked ? 'x' : ' ', middle.marks);
           const tr = view.state.tr.replaceWith(from + 1, from + 2, value);
           dispatchAsOwnUndoStep(view, tr);
           sync();
@@ -197,14 +207,12 @@ function markdownCheckboxes(doc: PmNode, checkboxes: CheckboxView): DecorationSe
     }
     if (node.type.name === 'tableCell') {
       const paragraph = node.firstChild;
-      const text = paragraph?.firstChild;
       if (
         node.childCount === 1 &&
         paragraph?.type.name === 'paragraph' &&
-        paragraph.childCount === 1 &&
-        text?.text &&
-        !text.marks.length &&
-        markerPattern.test(text.text)
+        paragraph.content.size === 3 &&
+        paragraph.children.every(isMarkerText) &&
+        markerPattern.test(paragraph.textContent)
       ) {
         addCheckbox(decorations, pos + 2, checkboxes);
       }

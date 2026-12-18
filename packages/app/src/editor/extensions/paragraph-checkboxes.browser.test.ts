@@ -1,4 +1,8 @@
-import { sharedExtensions as coreExtensions, MarkdownManager } from '@inkeep/openknowledge-core';
+import {
+  sharedExtensions as coreExtensions,
+  findCommentThreadRanges,
+  MarkdownManager,
+} from '@inkeep/openknowledge-core';
 import { Editor } from '@tiptap/core';
 import { assert, expect, onTestFinished, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -15,6 +19,54 @@ function mount(markdown: string) {
   onTestFinished(() => editor.destroy());
   return editor;
 }
+
+test('overlapping comments can split a marker without changing its state or range', async () => {
+  const editor = mount('[ ] Review\n[x] Ship');
+  const tr = editor.state.tr;
+  const thread = (threadId: string) => editor.schema.marks.commentThread.create({ threadId });
+  tr.addMark(1, 4, thread('whole'));
+  tr.addMark(2, 3, thread('middle'));
+  tr.addMark(3, 13, thread('across'));
+  editor.view.dispatch(tr);
+  const ranges = findCommentThreadRanges(editor.state.doc);
+  const review = page.getByRole('checkbox', { name: 'Review' });
+  const ship = page.getByRole('checkbox', { name: 'Ship' });
+  expect(page.getByRole('checkbox').elements()).toHaveLength(2);
+  await expect.element(review).not.toBeChecked();
+  await expect.element(ship).toBeChecked();
+  expect(editor.view.dom.innerText).not.toMatch(/\[[ x]\]/);
+  await review.click();
+  await ship.click();
+  expect(editor.state.doc.textContent).toBe('[x] Review\n[ ] Ship');
+  expect(findCommentThreadRanges(editor.state.doc)).toEqual(ranges);
+});
+
+test('a comment does not override code or formatting on any marker character', () => {
+  const editor = mount('[ ] Review\n`[x]`');
+  editor.view.dispatch(
+    editor.state.tr
+      .addMark(2, 3, editor.schema.marks.strong.create())
+      .addMark(1, 13, editor.schema.marks.commentThread.create({ threadId: 'both' })),
+  );
+  expect(page.getByRole('checkbox').elements()).toHaveLength(0);
+});
+
+test('a table marker can be split by a comment on only the opening bracket', async () => {
+  const editor = mount('| Done | Item |\n| --- | --- |\n| [ ] | Draft |');
+  const tr = editor.state.tr;
+  editor.state.doc.descendants((node, pos) => {
+    if (node.text === '[ ]')
+      tr.addMark(pos, pos + 1, editor.schema.marks.commentThread.create({ threadId: 'bracket' }));
+  });
+  editor.view.dispatch(tr);
+  const ranges = findCommentThreadRanges(editor.state.doc);
+  expect(ranges).toHaveLength(1);
+  const box = page.getByRole('checkbox');
+  await expect.element(box).not.toBeChecked();
+  await box.click();
+  await expect.element(box).toBeChecked();
+  expect(findCommentThreadRanges(editor.state.doc)).toEqual(ranges);
+});
 
 test('leaves inline, marked and escaped examples, headings, links and code alone', () => {
   mount(
