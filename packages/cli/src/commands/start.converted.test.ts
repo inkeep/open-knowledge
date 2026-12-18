@@ -16,20 +16,11 @@ const CLOUD_TARGET = {
 };
 
 function runStart(args: readonly string[]) {
-  return spawnSync(
-    'node',
-    [
-      '--import',
-      'tsx',
-      '--conditions=development',
-      '-e',
-      `
-      process.argv = [process.execPath, process.cwd() + '/src/cli.ts', ...${JSON.stringify(args)}];
-      await import('./src/cli.ts');
-      `,
-    ],
-    { cwd: CLI_PACKAGE_ROOT, env: { ...process.env, NO_COLOR: '1' }, encoding: 'utf-8' },
-  );
+  return spawnSync(process.execPath, ['dist/cli.mjs', ...args], {
+    cwd: CLI_PACKAGE_ROOT,
+    env: { ...process.env, NO_COLOR: '1' },
+    encoding: 'utf-8',
+  });
 }
 
 describe('open-knowledge start on a brain moved to the Cloud', () => {

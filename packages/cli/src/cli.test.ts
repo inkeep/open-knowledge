@@ -13,9 +13,12 @@ import {
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { afterAll, afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { createCliBundleLayout } from '../tests/support/cli-bundle-layout.test-helper.ts';
 
 const CLI_PACKAGE_ROOT = dirname(import.meta.dirname);
+const CLI_ENTRY = join(CLI_PACKAGE_ROOT, 'dist', 'cli.mjs');
+
 const REPORT_SHARE_OF_CASE_BUDGET = 10;
 const OUTPUT_TAIL_CHARACTERS = 2_000;
 
@@ -172,35 +175,49 @@ async function traceCliSpawn(
 const ISOLATED_HOME = mkdtempSync(join(tmpdir(), 'ok-cli-test-home-'));
 const ISOLATED_HOME_ENV = { HOME: ISOLATED_HOME, USERPROFILE: ISOLATED_HOME };
 
+let mainCliWithoutBrain: string;
+beforeAll(() => {
+  mainCliWithoutBrain = createCliBundleLayout(ISOLATED_HOME, 'missing').launcher;
+});
+
 afterAll(() => {
   rmSync(ISOLATED_HOME, { recursive: true, force: true });
 });
+
+function cliParserCommand(args: readonly string[]) {
+  return [
+    'node',
+    '--import',
+    'tsx',
+    '--conditions=development',
+    '-e',
+    `
+    process.argv = [process.execPath, process.cwd() + '/src/cli.ts', ...${JSON.stringify(args)}];
+    await import('./src/cli.ts');
+    `,
+  ] as const;
+}
 
 describe('CLI argv parsing', () => {
   test('uses node argv slicing when launched by Electron as Node', async () => {
     const result = await traceCliSpawn('Electron argv parsing', 'diagnose', {
       cmd: [
-        'node',
-        '--import',
-        'tsx',
-        '--conditions=development',
+        process.execPath,
+        '--input-type=module',
         '-e',
         `
         Object.defineProperty(process.versions, 'electron', {
           value: '35.0.0',
           configurable: true,
         });
-        process.argv = [
-          process.execPath,
-          process.cwd() + '/src/cli.ts',
-          'diagnose',
-          'health',
-          '--check',
-          'config-yaml',
-          '--json',
-        ];
-        await import('./src/cli.ts');
+        await import('./dist/cli.mjs');
         `,
+        CLI_ENTRY,
+        'diagnose',
+        'health',
+        '--check',
+        'config-yaml',
+        '--json',
       ],
       cwd: CLI_PACKAGE_ROOT,
       env: { ...process.env, ...ISOLATED_HOME_ENV, NO_COLOR: '1' },
@@ -300,17 +317,7 @@ describe('a CLI child that does not complete', () => {
 describe('openknowledge ui tombstone', () => {
   test('`openknowledge ui` prints the removal pointer and exits non-zero (not the default-command arity error)', async () => {
     const result = await traceCliSpawn('UI tombstone', 'ui', {
-      cmd: [
-        'node',
-        '--import',
-        'tsx',
-        '--conditions=development',
-        '-e',
-        `
-        process.argv = [process.execPath, process.cwd() + '/src/cli.ts', 'ui', '--port', '39847'];
-        await import('./src/cli.ts');
-        `,
-      ],
+      cmd: [process.execPath, CLI_ENTRY, 'ui', '--port', '39847'],
       cwd: CLI_PACKAGE_ROOT,
       env: { ...process.env, ...ISOLATED_HOME_ENV, NO_COLOR: '1', OPENKNOWLEDGE_CHANNEL: 'stable' },
     });
@@ -323,26 +330,17 @@ describe('openknowledge ui tombstone', () => {
   }, 30_000);
 });
 
-function runCliSource(args: readonly string[], channel: 'stable' | 'beta' | 'cloud' | 'oss') {
-  return traceCliSpawn('runCliSource', args[0], {
-    cmd: [
-      'node',
-      '--import',
-      'tsx',
-      '--conditions=development',
-      '-e',
-      `
-      process.argv = [process.execPath, process.cwd() + '/src/cli.ts', ...${JSON.stringify(args)}];
-      await import('./src/cli.ts');
-      `,
-    ],
+function runMainCli(args: readonly string[], channel: 'stable' | 'beta' | 'cloud') {
+  return traceCliSpawn('runMainCli', args[0], {
+    cmd: [process.execPath, mainCliWithoutBrain, ...args],
     cwd: CLI_PACKAGE_ROOT,
     env: {
       ...process.env,
       ...ISOLATED_HOME_ENV,
       NO_COLOR: '1',
       OPENKNOWLEDGE_CHANNEL: channel,
-      ...(channel === 'oss' ? { OK_CLOUD_ORIGIN: '' } : {}),
+      OK_FORCE_BROWSER: '1',
+      OK_SINGLE_FILE_NO_OPEN: '1',
     },
     timeout: 25_000,
   });
@@ -357,7 +355,7 @@ describe('opening a file beside an option the file launcher does not know', () =
   ])(
     '%j opens nothing and reports the unknown option',
     async (args, flag) => {
-      const result = await runCliSource(args, 'stable');
+      const result = await runMainCli(args, 'stable');
       expect(result.exitCode).toBe(1);
       expect(result.stderr.toString()).toContain(`error: unknown option '${flag}'`);
     },
@@ -367,13 +365,24 @@ describe('opening a file beside an option the file launcher does not know', () =
 
 describe('CLI names the running channel command', () => {
   test('the OSS device command refuses the legacy port proxy before opening it', async () => {
-    const result = await runCliSource(['mcp', '--port', 'not-a-port'], 'oss');
+    const result = await traceCliSpawn('OSS device command', 'mcp', {
+      cmd: cliParserCommand(['mcp', '--port', 'not-a-port']),
+      cwd: CLI_PACKAGE_ROOT,
+      env: {
+        ...process.env,
+        ...ISOLATED_HOME_ENV,
+        NO_COLOR: '1',
+        OPENKNOWLEDGE_CHANNEL: 'oss',
+        OK_CLOUD_ORIGIN: '',
+      },
+      timeout: 25_000,
+    });
     expect(result.exitCode).toBe(69);
     expect(result.stderr.toString()).toContain('OK_CLOUD_ORIGIN');
     expect(result.stdout.toString()).toBe('');
   }, 30000);
   test('Stable --help keeps its program name and examples', async () => {
-    const result = await runCliSource(['--help'], 'stable');
+    const result = await runMainCli(['--help'], 'stable');
     const stdout = result.stdout.toString();
     expect(result.exitCode).toBe(0);
     expect(stdout).toContain('Usage: openknowledge [options] [file | command]');
@@ -383,7 +392,7 @@ describe('CLI names the running channel command', () => {
   }, 30_000);
 
   test('Beta --help names openknowledge-beta', async () => {
-    const result = await runCliSource(['--help'], 'beta');
+    const result = await runMainCli(['--help'], 'beta');
     const stdout = result.stdout.toString();
     expect(result.exitCode).toBe(0);
     expect(stdout).toContain('Usage: openknowledge-beta [options] [file | command]');
@@ -394,7 +403,7 @@ describe('CLI names the running channel command', () => {
   }, 30_000);
 
   test('Beta `ui` tombstone points at openknowledge-beta start', async () => {
-    const result = await runCliSource(['ui'], 'beta');
+    const result = await runMainCli(['ui'], 'beta');
     expect(result.exitCode).toBe(1);
     expect(result.stderr.toString()).toContain(
       '`openknowledge-beta ui` was removed — the editor UI is served by the brain server. Run `openknowledge-beta start` instead.',
@@ -408,7 +417,7 @@ describe('CLI names the running channel command', () => {
   ] as const)(
     '%s --help lists no background process command',
     async (channel, command) => {
-      const result = await runCliSource(['--help'], channel);
+      const result = await runMainCli(['--help'], channel);
       const stdout = result.stdout.toString();
       expect(result.exitCode).toBe(0);
       expect(stdout).toContain(`Usage: ${command} [options] [file | command]`);
@@ -425,7 +434,7 @@ describe('CLI names the running channel command', () => {
   ] as const)(
     '%s registers the hidden `host` command for its background process',
     async (channel, command) => {
-      const result = await runCliSource(['host', '--help'], channel);
+      const result = await runMainCli(['host', '--help'], channel);
       expect(result.exitCode).toBe(0);
       expect(result.stdout.toString()).toContain(`Usage: ${command} host [options] [command]`);
       expect(result.stdout.toString()).toContain('--host-kind <kind>');
@@ -434,7 +443,7 @@ describe('CLI names the running channel command', () => {
   );
 
   test('Cloud `ui` tombstone points at openknowledge-cloud start', async () => {
-    const result = await runCliSource(['ui'], 'cloud');
+    const result = await runMainCli(['ui'], 'cloud');
     expect(result.exitCode).toBe(1);
     expect(result.stderr.toString()).toContain(
       '`openknowledge-cloud ui` was removed — the editor UI is served by the brain server. Run `openknowledge-cloud start` instead.',
@@ -445,17 +454,7 @@ describe('CLI names the running channel command', () => {
 describe('CLI --version notice', () => {
   test('--version emits the version plus the GPL copyright / free-software / no-warranty trio', async () => {
     const result = await traceCliSpawn('version notice', '--version', {
-      cmd: [
-        'node',
-        '--import',
-        'tsx',
-        '--conditions=development',
-        '-e',
-        `
-        process.argv = [process.execPath, process.cwd() + '/src/cli.ts', '--version'];
-        await import('./src/cli.ts');
-        `,
-      ],
+      cmd: [process.execPath, CLI_ENTRY, '--version'],
       cwd: CLI_PACKAGE_ROOT,
       env: { ...process.env, ...ISOLATED_HOME_ENV, NO_COLOR: '1' },
     });
@@ -474,22 +473,21 @@ describe('the Windows process-start reader', () => {
   test('the CLI entry registers it for every command', async () => {
     const result = await traceCliSpawn('process-start reader registration', '--version', {
       cmd: [
-        'node',
-        '--import',
-        'tsx',
-        '--conditions=development',
+        process.execPath,
+        '--input-type=module',
         '-e',
         `
         process.on('exit', () => {
           const reader = globalThis[Symbol.for('@inkeep/openknowledge/native-process-start-reader')];
           process.stdout.write('process-start-reader=' + typeof reader + '\\n');
         });
-        process.argv = [process.execPath, process.cwd() + '/src/cli.ts', '--version'];
-        await import('./src/cli.ts');
+        await import('./dist/cli.mjs');
         `,
+        CLI_ENTRY,
+        '--version',
       ],
       cwd: CLI_PACKAGE_ROOT,
-      env: { ...process.env, NO_COLOR: '1' },
+      env: { ...process.env, ...ISOLATED_HOME_ENV, NO_COLOR: '1' },
     });
 
     expect(result.exitCode).toBe(0);
@@ -508,37 +506,10 @@ describe('a --cwd folder the CLI cannot enter', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  function runCli(args: string[]) {
-    return traceCliSpawn('runCli', 'mcp', {
-      cmd: [
-        'node',
-        '--import',
-        'tsx',
-        '--conditions=development',
-        '-e',
-        `
-        process.argv = [process.execPath, process.cwd() + '/src/cli.ts', ...${JSON.stringify(args)}];
-        await import('./src/cli.ts');
-        `,
-      ],
-      cwd: CLI_PACKAGE_ROOT,
-      env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1' },
-    });
-  }
-
   test('a --cwd folder it cannot enter names the folder and the error, with no stack', async () => {
     const missing = join(home, 'gone');
     const result = await traceCliSpawn('CLI binary with missing cwd', 'preview', {
-      cmd: [
-        'node',
-        '--import',
-        'tsx',
-        '--conditions=development',
-        'src/bin.ts',
-        '--cwd',
-        missing,
-        'preview',
-      ],
+      cmd: [process.execPath, CLI_ENTRY, '--cwd', missing, 'preview'],
       cwd: CLI_PACKAGE_ROOT,
       env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1' },
     });
@@ -549,7 +520,11 @@ describe('a --cwd folder the CLI cannot enter', () => {
 
   test('mcp with a --cwd it cannot enter and no early handshake prints one line, not a stack', async () => {
     const missing = join(home, 'gone');
-    const result = await runCli(['--cwd', missing, 'mcp']);
+    const result = await traceCliSpawn('CLI parser with missing cwd', 'mcp', {
+      cmd: cliParserCommand(['--cwd', missing, 'mcp']),
+      cwd: CLI_PACKAGE_ROOT,
+      env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: '1' },
+    });
     expect(result.exitCode).toBe(1);
     expect(result.stderr.toString()).toContain(`error: cannot chdir to --cwd ${missing}: ENOENT\n`);
     expect(result.stderr.toString()).not.toMatch(/\n\s+at /);
@@ -575,19 +550,17 @@ describe('a relative --cwd', () => {
   function runFromParent(cwdArg: string, cwdKind: 'relative' | 'absolute') {
     return traceCliSpawn(`runFromParent (${cwdKind} cwd)`, 'diagnose health', {
       cmd: [
-        'node',
-        '--import',
-        'tsx',
-        '--conditions=development',
-        '-e',
-        `
-        const entry = process.cwd() + '/src/cli.ts';
-        process.chdir(${JSON.stringify(parent)});
-        process.argv = [process.execPath, entry, '--cwd', ${JSON.stringify(cwdArg)}, 'diagnose', 'health', '--check', 'config-yaml', '--json'];
-        await import((await import('node:url')).pathToFileURL(entry).href);
-        `,
+        process.execPath,
+        CLI_ENTRY,
+        '--cwd',
+        cwdArg,
+        'diagnose',
+        'health',
+        '--check',
+        'config-yaml',
+        '--json',
       ],
-      cwd: CLI_PACKAGE_ROOT,
+      cwd: parent,
       env: { ...process.env, ...ISOLATED_HOME_ENV, NO_COLOR: '1', OPENKNOWLEDGE_CHANNEL: 'stable' },
     });
   }
@@ -628,7 +601,7 @@ describe('Cloud CLI keeps its brain files out of the folder', () => {
     site = 'runIn',
   ) {
     return traceCliSpawn(site, args[0], {
-      cmd: [process.execPath, join(CLI_PACKAGE_ROOT, 'dist', 'cli.mjs'), ...args],
+      cmd: [process.execPath, CLI_ENTRY, ...args],
       cwd: dir,
       env: {
         ...process.env,

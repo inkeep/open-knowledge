@@ -32,10 +32,7 @@ test('a server started outside its folder with the folder it serves named serves
   const child = spawn(
     process.execPath,
     [
-      '--import',
-      import.meta.resolve('tsx'),
-      '--conditions=development',
-      fileURLToPath(new URL('../cli.ts', import.meta.url)),
+      fileURLToPath(new URL('../../dist/cli.mjs', import.meta.url)),
       'start',
       `--served-folder=${brain}`,
       '--mode',

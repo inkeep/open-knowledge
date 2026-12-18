@@ -27,17 +27,8 @@ test('a start refused before it opens the folder names its reason as a structure
   const { OPENKNOWLEDGE_CHANNEL: _channel, ...env } = process.env;
 
   const result = spawnSync(
-    'node',
-    [
-      '--import',
-      'tsx',
-      '--conditions=development',
-      '-e',
-      `
-      process.argv = [process.execPath, process.cwd() + '/src/cli.ts', ...${JSON.stringify(['--cwd', folder, 'start', '--port', '0', '--only', 'server'])}];
-      await import('./src/cli.ts');
-      `,
-    ],
+    process.execPath,
+    ['dist/cli.mjs', '--cwd', folder, 'start', '--port', '0', '--only', 'server'],
     {
       cwd: CLI_PACKAGE_ROOT,
       env: {
