@@ -49,6 +49,7 @@ import { SlashCommand } from './slash-command';
 import { SourceDirtyObserver } from './source-dirty-observer';
 import { SuggestionCompositionEnd } from './suggestion-ime';
 import { TabFocusTrap } from './tab-focus-trap';
+import { TableCheckboxes } from './table-checkboxes';
 import { TableInsertControls } from './table-insert-controls';
 import { TableLayout } from './table-layout';
 import { TableRowEdges } from './table-row-edges';
@@ -137,6 +138,7 @@ export const sharedExtensions = [
   CodeExitCaret,
   BlockMover,
   TrailingAffordance,
+  TableCheckboxes,
   TableInsertControls,
   TableLayout,
   TableRowEdges,

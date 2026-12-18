@@ -488,6 +488,9 @@ msgstr "{chars, plural, other {#자}}"
 msgid "{client} asked for a file."
 msgstr "{client}에서 파일을 요청했습니다."
 
+msgid "{column}: {task}"
+msgstr "{column}: {task}"
+
 msgid "{componentLabel} (empty)"
 msgstr "{componentLabel} (비어 있음)"
 
