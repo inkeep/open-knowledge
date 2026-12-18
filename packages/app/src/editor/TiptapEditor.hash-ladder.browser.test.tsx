@@ -1,30 +1,40 @@
-import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-// @vitest-environment jsdom
-
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-import { act, cleanup, render } from '@testing-library/react';
+import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
+import { act, cleanup } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
 import { Suspense } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, type MockInstance, test, vi } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { OUTLINE_NAV_EVENT } from '@/components/OutlinePanel';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { hashFromDocPath, pushHashWithoutNavigation } from '@/lib/doc-hash';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { REPEAT_ANCHOR_NAV_EVENT } from './anchor-navigation-event';
 import { sharedExtensions } from './extensions/shared';
 
+const originalUrl = window.location.href;
 const DOC_NAME = 'hash-ladder-doc';
 const DOC_PATH = storedDocumentPath('hash-ladder-doc.md');
 const HANGUL_HEADING = '한국어';
 
-let editorEntry: {
+interface MountedEditor {
   editor: Editor;
   ydoc: Y.Doc;
   ytext: Y.Text;
   provider: HocuspocusProvider;
-} | null = null;
+}
+let editorEntry: MountedEditor | null = null;
 
-vi.doMock('./DocumentContext', () => ({
+vi.mock('@/components/PageListContext', () => ({
+  usePageList: () => pageListDouble(),
+  useOptionalPageList: () => null,
+}));
+expectPageListDoublesToConform('usePageList', 'useOptionalPageList');
+
+vi.mock('./DocumentContext', () => ({
+  useOptionalDocumentContext: () => null,
   useDocumentContext: () => ({
     principal: null,
     activePath: DOC_NAME,
@@ -32,35 +42,12 @@ vi.doMock('./DocumentContext', () => ({
     openTarget: () => {},
   }),
 }));
-vi.doMock('../presence/identity', () => ({
-  useIdentity: () => ({ name: 'Tester', color: '#336699' }),
+let mounted: Promise<MountedEditor>;
+vi.mock('./mount-promise', () => ({
+  mountTiptapEditorPromise: () => mounted,
 }));
-vi.doMock('./mount-promise', () => ({
-  mountTiptapEditorPromise: () => Promise.resolve(editorEntry),
-}));
-vi.doMock('./editor-cache', () => ({
-  editorScrollContainerOf: () => null,
-  claimTiptapEditor: () => {},
-  releaseTiptapEditor: () => {},
-  peekRenameSnapshot: () => null,
-  clearRenameSnapshot: () => {},
-}));
-vi.doMock('./bubble-menu/BubbleMenuBar', () => ({ BubbleMenuBar: () => <div /> }));
-vi.doMock('./table-controls/TableCellHandles', () => ({ TableCellHandles: () => <div /> }));
-vi.doMock('@/components/editor/SelectionAnnouncer', () => ({
-  SelectionAnnouncer: () => <div />,
-}));
-vi.doMock('./interaction-layer', () => ({ InteractionLayerView: () => <div /> }));
-vi.doMock('./EditorContent', () => ({ EditorContent: () => <div data-testid="editor-content" /> }));
 
 const { TiptapEditor } = await import('./TiptapEditor');
-
-if (typeof globalThis.CSS === 'undefined') {
-  Object.defineProperty(globalThis, 'CSS', {
-    value: { escape: (value: string) => value.replace(/[^\w-]/g, (c) => `\\${c}`) },
-    configurable: true,
-  });
-}
 
 function makeProvider(ydoc: Y.Doc): HocuspocusProvider {
   return {
@@ -75,8 +62,7 @@ function makeProvider(ydoc: Y.Doc): HocuspocusProvider {
 describe('TiptapEditor deep-link hash ladder', () => {
   let host: HTMLElement;
   let portalTarget: HTMLElement;
-  let scrollIntoView: ReturnType<typeof vi.fn>;
-  let originalScrollIntoView: PropertyDescriptor | undefined;
+  let scrollIntoView: MockInstance<Element['scrollIntoView']>;
 
   beforeEach(() => {
     host = document.createElement('div');
@@ -109,32 +95,22 @@ describe('TiptapEditor deep-link hash ladder', () => {
       },
     });
     editorEntry = { editor, ydoc, ytext, provider: makeProvider(ydoc) };
+    mounted = Promise.resolve(editorEntry);
 
-    scrollIntoView = vi.fn();
-    originalScrollIntoView = Object.getOwnPropertyDescriptor(
-      HTMLElement.prototype,
-      'scrollIntoView',
-    );
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
-      value: scrollIntoView,
-      configurable: true,
-      writable: true,
-    });
-    window.location.hash = `#/${DOC_NAME}#target-heading`;
+    scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+    window.history.replaceState(null, '', `#/${DOC_NAME}#target-heading`);
   });
 
   afterEach(() => {
     cleanup();
     editorEntry?.editor.destroy();
+    editorEntry?.provider.awareness?.destroy();
+    editorEntry?.ydoc.destroy();
     editorEntry = null;
     host.remove();
     portalTarget.remove();
-    if (originalScrollIntoView) {
-      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView);
-    } else {
-      Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
-    }
-    window.location.hash = '';
+    vi.restoreAllMocks();
+    window.history.replaceState(null, '', originalUrl);
   });
 
   function tree(isSourceMode: boolean) {
@@ -197,7 +173,7 @@ describe('TiptapEditor deep-link hash ladder', () => {
     await renderEditor(false);
     scrollIntoView.mockClear();
     await act(async () => {
-      pushHashWithoutNavigation(hashFromDocPath(DOC_PATH, 'target-heading'));
+      pushHashWithoutNavigation(hashFromDocPath(DOC_PATH, 'target-heading'), 'permanent');
       window.dispatchEvent(
         new CustomEvent(OUTLINE_NAV_EVENT, {
           detail: {
@@ -211,6 +187,7 @@ describe('TiptapEditor deep-link hash ladder', () => {
       );
     });
     const ordinalCalls = scrollIntoView.mock.calls.length;
+    expect(ordinalCalls).toBe(1);
     await act(async () => {
       editorEntry?.editor.commands.setTextSelection(1);
     });
@@ -221,18 +198,17 @@ describe('TiptapEditor deep-link hash ladder', () => {
     const composed = HANGUL_HEADING.normalize('NFC');
     const decomposed = HANGUL_HEADING.normalize('NFD');
     expect(decomposed).not.toBe(composed);
-    const heading = headingById(composed);
-    window.location.hash = hashFromDocPath(DOC_PATH, decomposed);
+    window.history.replaceState(null, '', hashFromDocPath(DOC_PATH, decomposed));
 
     await renderEditor(false);
 
-    expect(scrollIntoView.mock.contexts).toContain(heading);
+    expect(scrollIntoView.mock.contexts).toContain(headingById(composed));
     expect(scrollIntoView.mock.contexts).not.toContain(headingById('target-heading'));
   });
 
   test('the repeat-anchor event scrolls the heading the hash already names again', async () => {
-    const heading = headingById('target-heading');
     await renderEditor(false);
+    const heading = headingById('target-heading');
     expect(scrollIntoView.mock.contexts).toContain(heading);
     scrollIntoView.mockClear();
 

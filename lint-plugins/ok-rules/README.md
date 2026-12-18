@@ -246,7 +246,7 @@ The rule does NOT catch:
 - a second dispatch made inside a delegated item body (`item.command(editor)` running its own `editor.chain().run()`) — lint can't see through delegation
 - raw `view.dispatch(tr.delete(...))` inside a Suggestion config — no occurrence today
 
-Runtime complement: `packages/app/src/editor/extensions/suggestion-atomicity.dom.test.tsx` + `slash-command-atomicity.browser.test.tsx` drive every registered suggestion surface through a real Enter and assert exactly one doc-changing transaction — they catch the delegated-dispatch shapes the lint can't.
+Runtime complement: `packages/app/src/editor/extensions/suggestion-atomicity.browser.test.tsx` + `slash-command-atomicity.browser.test.tsx` drive every registered suggestion surface through a real Enter and assert exactly one doc-changing transaction — they catch the delegated-dispatch shapes the lint can't.
 
 Rule: [`lint-plugins/ok-rules/rules/no-split-suggestion-dispatch.mjs`](rules/no-split-suggestion-dispatch.mjs). Fixture: [`lint-plugins/ok-rules/__fixtures__/no-split-suggestion-dispatch.fixture.tsx`](__fixtures__/no-split-suggestion-dispatch.fixture.tsx). Test: [`lint-plugins/ok-rules/tests/no-split-suggestion-dispatch.uncached.test.mjs`](tests/no-split-suggestion-dispatch.uncached.test.mjs).
 

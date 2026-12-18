@@ -1,11 +1,13 @@
-import { cleanup } from '@testing-library/react';
+import { cleanup, waitFor } from '@testing-library/react';
 import type { Extensions } from '@tiptap/core';
 import { Editor } from '@tiptap/core';
 import type { Plugin, PluginKey } from '@tiptap/pm/state';
+import { EditorContent } from '@tiptap/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
 import { listingOf } from '@/lib/brain-listing.test-helper';
 import { __resetDocumentListInflightForTests } from '@/lib/documents-fetch';
+import { renderWithI18n } from '../../../tests/foundation/render-with-i18n.test-helper';
 import {
   composerMentionExtensions,
   composerMentionSuggestionKey,
@@ -33,10 +35,6 @@ const COMMANDS: SlashCommandItem[] = [
   { name: 'create_plan', description: 'Draft an implementation plan' },
 ];
 
-function fetchResponse(status: number, body: unknown): Response {
-  return Response.json(body, { status });
-}
-
 function stubCorpusFetch(): void {
   __resetDocumentListInflightForTests();
   listBrainEntries.mockResolvedValue(
@@ -51,30 +49,23 @@ function stubCorpusFetch(): void {
       },
     ]),
   );
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => fetchResponse(404, {})),
-  );
 }
 
-function mountEditor(extensions: Extensions): { editor: Editor; container: HTMLDivElement } {
+function mountEditor(extensions: Extensions): { editor: Editor; unmount: () => void } {
   const container = document.createElement('div');
-  document.body.appendChild(container);
   const editor = new Editor({
     element: container,
     extensions,
     editable: true,
     content: { type: 'doc', content: [{ type: 'paragraph' }] },
   });
-  return { editor, container };
+  const { unmount } = renderWithI18n(<EditorContent editor={editor} />);
+  return { editor, unmount };
 }
 
-function teardown(editor: Editor, container: HTMLDivElement): void {
+function teardown(editor: Editor, unmount: () => void): void {
+  unmount();
   editor.destroy();
-  container.remove();
-  for (const node of Array.from(document.body.children)) {
-    if (node !== container) node.remove();
-  }
 }
 
 function editorSlashPlugin(editor: Editor): Plugin | undefined {
@@ -103,11 +94,10 @@ async function pressEnterOnceItemsLoad(
   editor: Editor,
   plugin: (editor: Editor) => Plugin | undefined,
 ): Promise<boolean> {
-  for (let i = 0; i < 50; i++) {
-    if (pressEnterOnSuggestion(editor, plugin(editor))) return true;
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  }
-  return false;
+  await waitFor(() =>
+    expect(document.querySelector('[role="option"][aria-selected="true"]')).not.toBeNull(),
+  );
+  return pressEnterOnSuggestion(editor, plugin(editor));
 }
 
 function startComposition(editor: Editor): void {
@@ -123,7 +113,7 @@ function endComposition(editor: Editor, data: string): void {
 }
 
 async function settle(): Promise<void> {
-  for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 }
 
 interface Surface {
@@ -160,20 +150,21 @@ const SURFACES: Surface[] = [
 
 afterEach(() => {
   cleanup();
-  vi.unstubAllGlobals();
+  listBrainEntries.mockReset();
+  __resetDocumentListInflightForTests();
 });
 
 describe.each(SURFACES)('$name with a Japanese input method', (surface) => {
   async function typeAndRead(text: string): Promise<SuggestionState | null> {
     stubCorpusFetch();
-    const { editor, container } = mountEditor(surface.extensions());
+    const { editor, unmount } = mountEditor(surface.extensions());
     try {
-      editor.commands.focus('end');
+      editor.view.focus();
       editor.commands.insertContent(text);
       await settle();
       return surface.state(editor);
     } finally {
-      teardown(editor, container);
+      teardown(editor, unmount);
     }
   }
 
@@ -218,9 +209,9 @@ describe.each(SURFACES)('$name with a Japanese input method', (surface) => {
     'a %s trigger composed by the IME opens no menu until the composition commits',
     async (_label, prefix, trigger) => {
       stubCorpusFetch();
-      const { editor, container } = mountEditor(surface.extensions());
+      const { editor, unmount } = mountEditor(surface.extensions());
       try {
-        editor.commands.focus('end');
+        editor.view.focus();
         editor.commands.insertContent(prefix);
         startComposition(editor);
         composeText(editor, trigger);
@@ -229,20 +220,20 @@ describe.each(SURFACES)('$name with a Japanese input method', (surface) => {
         expect(surface.state(editor)?.active).toBeFalsy();
 
         endComposition(editor, trigger);
-        await settle();
+        await waitFor(() => expect(surface.state(editor)?.active).toBe(true));
         expect(editor.view.composing).toBe(false);
         expect(surface.state(editor)?.active).toBe(true);
       } finally {
-        teardown(editor, container);
+        teardown(editor, unmount);
       }
     },
   );
 
   test('an open menu keeps filtering while the IME composes its query', async () => {
     stubCorpusFetch();
-    const { editor, container } = mountEditor(surface.extensions());
+    const { editor, unmount } = mountEditor(surface.extensions());
     try {
-      editor.commands.focus('end');
+      editor.view.focus();
       editor.commands.insertContent(surface.ascii);
       await settle();
       expect(surface.state(editor)?.active).toBe(true);
@@ -253,7 +244,7 @@ describe.each(SURFACES)('$name with a Japanese input method', (surface) => {
       expect(surface.state(editor)?.active).toBe(true);
       expect(surface.state(editor)?.query).toBe('れ');
     } finally {
-      teardown(editor, container);
+      teardown(editor, unmount);
     }
   });
 });
@@ -261,9 +252,9 @@ describe.each(SURFACES)('$name with a Japanese input method', (surface) => {
 describe('picking an item replaces the full-width trigger like the ASCII one', () => {
   test('composer @ mention: the mention chip replaces \uff20 and its query', async () => {
     stubCorpusFetch();
-    const { editor, container } = mountEditor(composerMentionExtensions());
+    const { editor, unmount } = mountEditor(composerMentionExtensions());
     try {
-      editor.commands.focus('end');
+      editor.view.focus();
       editor.commands.insertContent('見て\u3000\uff20alp');
       expect(
         await pressEnterOnceItemsLoad(editor, (e) => composerMentionSuggestionKey.get(e.state)),
@@ -275,16 +266,14 @@ describe('picking an item replaces the full-width trigger like the ASCII one', (
       expect(mentions).toBe(1);
       expect(editor.state.doc.textContent).toBe('見て\u3000 ');
     } finally {
-      teardown(editor, container);
+      teardown(editor, unmount);
     }
   });
 
   test('composer / command at message start: \uff0frev becomes the /review pill', async () => {
-    const { editor, container } = mountEditor(
-      composerMentionExtensions({ slashCommands: COMMANDS }),
-    );
+    const { editor, unmount } = mountEditor(composerMentionExtensions({ slashCommands: COMMANDS }));
     try {
-      editor.commands.focus('end');
+      editor.view.focus();
       editor.commands.insertContent('\uff0frev');
       expect(
         await pressEnterOnceItemsLoad(editor, (e) => composerSlashSuggestionKey.get(e.state)),
@@ -294,36 +283,34 @@ describe('picking an item replaces the full-width trigger like the ASCII one', (
       expect(lead?.attrs.name).toBe('review');
       expect(editor.state.doc.textContent).not.toContain('\uff0f');
     } finally {
-      teardown(editor, container);
+      teardown(editor, unmount);
     }
   });
 
   test('composer / command mid-message: \uff0frev completes to plain /review', async () => {
-    const { editor, container } = mountEditor(
-      composerMentionExtensions({ slashCommands: COMMANDS }),
-    );
+    const { editor, unmount } = mountEditor(composerMentionExtensions({ slashCommands: COMMANDS }));
     try {
-      editor.commands.focus('end');
+      editor.view.focus();
       editor.commands.insertContent('見て\u3000\uff0frev');
       expect(
         await pressEnterOnceItemsLoad(editor, (e) => composerSlashSuggestionKey.get(e.state)),
       ).toBe(true);
       expect(editor.state.doc.textContent).toBe('見て\u3000/review ');
     } finally {
-      teardown(editor, container);
+      teardown(editor, unmount);
     }
   });
 
   test('editor / menu: picking a heading consumes \uff0f and its query', async () => {
-    const { editor, container } = mountEditor(sharedExtensions);
+    const { editor, unmount } = mountEditor(sharedExtensions);
     try {
-      editor.commands.focus('end');
+      editor.view.focus();
       editor.commands.insertContent('\uff0fheading1');
       expect(await pressEnterOnceItemsLoad(editor, editorSlashPlugin)).toBe(true);
       expect(editor.state.doc.firstChild?.type.name).toBe('heading');
       expect(editor.state.doc.textContent).toBe('');
     } finally {
-      teardown(editor, container);
+      teardown(editor, unmount);
     }
   });
 });

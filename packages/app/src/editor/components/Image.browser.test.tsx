@@ -1,10 +1,11 @@
-/** Runs under the jsdom substrate (precedent #no-new-jsdom-tests). */
-
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
 import { type PageList, pageListDouble } from '@/components/page-list-double.test-helper';
-import { expectVisualClassTokens } from '@/test-utils/visual-contract';
+import { renderWithI18n as render } from '../../../tests/foundation/render-with-i18n.test-helper';
+import { withAppStylesheet } from '../../../tests/foundation/theme-cases.test-helper';
+
+withAppStylesheet();
 
 let currentPageList: PageList | null = null;
 vi.doMock('@/components/PageListContext', async (importOriginal) => {
@@ -22,18 +23,8 @@ beforeEach(() => {
 const { Image } = await import('./Image');
 
 describe('Image — loading-state placeholder', () => {
-  let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
-  let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
-
-  beforeEach(() => {
-    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  });
-
   afterEach(() => {
     cleanup();
-    consoleErrorSpy.mockRestore();
-    consoleWarnSpy.mockRestore();
   });
 
   test('renders a loading-state placeholder before the <img>.load event fires', () => {
@@ -49,7 +40,7 @@ describe('Image — loading-state placeholder', () => {
     const slot = screen.queryByTestId('image-slot') as HTMLElement | null;
     expect(slot).not.toBeNull();
     expect(slot?.style.width).toBe('400px');
-    expect(slot?.style.aspectRatio).toBe('400 / 300');
+    expect(slot?.getBoundingClientRect()).toMatchObject({ width: 400, height: 300 });
   });
 
   test('reserves layout space when width/height are passed as numeric strings (MDX descriptor path)', () => {
@@ -58,7 +49,7 @@ describe('Image — loading-state placeholder', () => {
     const slot = screen.queryByTestId('image-slot') as HTMLElement | null;
     expect(slot).not.toBeNull();
     expect(slot?.style.width).toBe('400px');
-    expect(slot?.style.aspectRatio).toBe('400 / 300');
+    expect(slot?.getBoundingClientRect()).toMatchObject({ width: 400, height: 300 });
   });
 
   test('falls back to aspect-[16/9] when width is a non-numeric string (e.g. "100%")', () => {
@@ -67,7 +58,9 @@ describe('Image — loading-state placeholder', () => {
     const slot = screen.queryByTestId('image-slot') as HTMLElement | null;
     expect(slot).not.toBeNull();
     expect(slot?.style.width).toBeFalsy();
-    expectVisualClassTokens(slot?.className, ['aspect-[16/9]']);
+    const bounds = screen.getByTestId('image-slot').getBoundingClientRect();
+    expect(bounds.width).toBeGreaterThan(0);
+    expect(bounds.width / bounds.height).toBeCloseTo(16 / 9, 2);
   });
 
   test('removes the placeholder after the inner <img>.load event fires', () => {
@@ -82,22 +75,16 @@ describe('Image — loading-state placeholder', () => {
     expect(screen.queryByTestId('image-loading-skeleton')).toBeNull();
   });
 
-  test('dismisses placeholder when the image is already complete at mount', () => {
-    const ImgProto = (window as Window).HTMLImageElement.prototype;
-    const prevComplete = Object.getOwnPropertyDescriptor(ImgProto, 'complete');
-    Object.defineProperty(ImgProto, 'complete', { configurable: true, get: () => true });
-
-    try {
-      render(<Image src="/assets/cat.png" alt="" width={400} height={300} />);
-
-      expect(screen.queryByTestId('image-loading-skeleton')).toBeNull();
-    } finally {
-      if (prevComplete) {
-        Object.defineProperty(ImgProto, 'complete', prevComplete);
-      } else {
-        Reflect.deleteProperty(ImgProto, 'complete');
-      }
-    }
+  test('dismisses placeholder when the image is already complete at mount', async () => {
+    const src = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+    const cached = new window.Image();
+    cached.src = src;
+    await cached.decode();
+    const { container } = render(
+      <Image src={src} alt="" loading="eager" width={400} height={300} />,
+    );
+    expect(container.querySelector('img')?.complete).toBe(true);
+    expect(screen.queryByTestId('image-loading-skeleton')).toBeNull();
   });
 
   test('broken image always renders role=img + aria-label (alt="" no longer silences)', () => {
@@ -197,19 +184,9 @@ describe('Image — loading-state placeholder', () => {
 });
 
 describe('Image — target-existence wiring', () => {
-  let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
-  let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
-
-  beforeEach(() => {
-    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  });
-
   afterEach(() => {
     cleanup();
     window.history.replaceState(null, '', '/');
-    consoleErrorSpy.mockRestore();
-    consoleWarnSpy.mockRestore();
   });
 
   function seedInventory(

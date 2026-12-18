@@ -1,27 +1,39 @@
 import { MarkdownManager, sharedExtensions, stripFrontmatter } from '@inkeep/openknowledge-core';
-import { act, cleanup, fireEvent, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { type Editor, getSchema, isMacOS } from '@tiptap/core';
-import type { Node as PmNode } from '@tiptap/pm/model';
+import { act, cleanup, screen } from '@testing-library/react';
+import { Editor, isMacOS } from '@tiptap/core';
 import {
-  type ReactNode,
-  type Ref,
+  type ComponentProps,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
+  useRef,
   useSyncExternalStore,
 } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  afterEach,
+  assert,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest';
+import { page } from 'vitest/browser';
 import * as Y from 'yjs';
+import { BrainScopeBoundary } from '@/cloud-web/BrainScopeBoundary';
 import { registerEditor, unregisterEditor } from '@/editor/active-editor';
 import { collectImageParts } from '@/editor/composer-drop.test-helper';
+import { dispatchTagClickEvent } from '@/editor/extensions/tag-click-plugin';
+import { subscribePreviewTabPromotion } from '@/editor/preview-tab-promotion';
 import { publishSelectionContext } from '@/editor/selection-context';
-import type { EditorSurface } from '@/editor/selection-stats';
 import {
   clearPendingSourceNavigationsForTest,
+  clearPendingWysiwygNavigationsForTest,
   peekPendingSourceNavigation,
 } from '@/editor/source-editor-navigation';
 import { VIEW_IN_SOURCE_EVENT, type ViewInSourceDetail } from '@/editor/view-in-source-event';
-import type { ChatLaunches } from '@/lib/acp/chat-launch';
 import { resolveLauncherSelection } from '@/lib/acp/launcher-selection';
 import {
   getDefaultRegisteredAgent,
@@ -31,13 +43,13 @@ import {
   setDetectedRegisteredAgentSuggestions,
 } from '@/lib/acp/registered-agents';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
+import { getBrainScope, switchBrainScope } from '@/lib/brain-scope';
 import { dockTerminalPlacement } from '@/lib/dock-arrangement-store';
 import { requestDockPaneMove } from '@/lib/dock-move-requests';
 import { type DockNode, isDockLeaf, moveDockPane } from '@/lib/dock-tree';
 import { __resetLocalMenuActionBusForTests } from '@/lib/local-menu-action-bus';
 import {
   __resetPaneVisibilityStoreForTests,
-  type PaneId,
   paneVisibilityStore,
 } from '@/lib/pane-visibility-store';
 import { setBrainRuntime } from '@/lib/runtime-profile';
@@ -45,29 +57,29 @@ import {
   __resetServerCapabilitiesStoreForTests,
   setAdvertisedServerCapabilities,
 } from '@/lib/server-capabilities-store';
+import { recordTerminalOpened } from '@/lib/terminal-telemetry';
 import {
   IN_APP_THREAD_ID,
   loadStickyAgent,
   saveStickyAgent,
   terminalCliId,
 } from '@/lib/unified-agent-store';
-import { render } from '@/test-utils/render-with-queries.test-helper';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
+import { withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
+import type { EditorArea, SessionPlacements } from './EditorArea';
 import { requestAskAiAboutSelection } from './handoff/ask-ai-selection-events';
 import { subscribeToPreferredSessionRequests } from './handoff/preferred-session-events';
-import type { SelectedTerminalShortcutHandoff } from './handoff/selected-terminal-shortcut';
 import {
   type ActiveTerminalInputDetail,
   subscribeToActiveTerminalInput,
 } from './handoff/terminal-input-events';
-import {
-  type AgentThreadLaunchDetail,
-  requestAgentThreadLaunch,
-} from './handoff/thread-launch-events';
+import { requestAgentThreadLaunch } from './handoff/thread-launch-events';
+import type { SessionsHost } from './SessionsHost';
 
 const TEST_DOC = 'docs/notes';
 
 function seedSelection(markdown: string): void {
-  for (const surface of ['wysiwyg', 'source'] as EditorSurface[]) {
+  for (const surface of ['wysiwyg', 'source'] as const) {
     publishSelectionContext(TEST_DOC, surface, {
       surface,
       documentPath: TEST_DOC,
@@ -83,21 +95,22 @@ function clearSelection(): void {
 }
 
 const jumpMd = new MarkdownManager({ extensions: sharedExtensions });
-const jumpSchema = getSchema(sharedExtensions);
 
-function pmPosOfBlock(doc: PmNode, index: number): number {
-  let pos = 0;
-  for (let i = 0; i < index; i++) pos += doc.child(i).nodeSize;
-  return pos + 1;
+function testDocument() {
+  const doc = new Y.Doc();
+  onTestFinished(() => doc.destroy());
+  return doc;
 }
 
-function makeJumpEditor(markdown: string, caretBlock: number): Editor {
+function makeJumpEditor(markdown: string): Editor {
   const { body } = stripFrontmatter(markdown);
-  const doc = jumpSchema.nodeFromJSON(jumpMd.parse(body));
-  return {
-    isDestroyed: false,
-    editorView: { state: { doc, selection: { from: pmPosOfBlock(doc, caretBlock) } } },
-  } as unknown as Editor;
+  const element = document.body.appendChild(document.createElement('div'));
+  onTestFinished(() => element.remove());
+  const editor = new Editor({ element, extensions: sharedExtensions, content: jumpMd.parse(body) });
+  onTestFinished(() => editor.destroy());
+  editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+  expect(editor.state.selection.$from.parent.textContent).toBe('target paragraph');
+  return editor;
 }
 
 type CapturedInput = {
@@ -123,6 +136,7 @@ function captureActiveTerminalInput(): {
       target: detail.target,
     });
   });
+  onTestFinished(stop);
   return { texts, details, stop };
 }
 
@@ -131,13 +145,13 @@ function capturePreferredSessionRequests(): { readonly count: number; stop: () =
   const unsubscribe = subscribeToPreferredSessionRequests(() => {
     state.count += 1;
   });
+  onTestFinished(unsubscribe);
   state.stop = unsubscribe;
   return state;
 }
 
-const authoredPreferredStops: Array<() => void> = [];
 function trackPreferredStop(stop: () => void): () => void {
-  authoredPreferredStops.push(stop);
+  onTestFinished(stop);
   return stop;
 }
 
@@ -166,20 +180,8 @@ function shiftJKeydownInit(): KeyboardEventInit {
   return init;
 }
 
-import * as actualLinguiMacro from '@lingui/react/macro';
-import type { WorkspaceHeaderChrome } from './EditorArea';
-
-vi.doMock('@lingui/react/macro', () => ({
-  ...actualLinguiMacro,
-  Trans: ({ children }: { children: ReactNode }) => <>{children}</>,
-  Plural: ({ value, one, other }: { value: number; one: string; other: string }) => (
-    <>{(value === 1 ? one : other).replace('#', String(value))}</>
-  ),
-  useLingui: () => ({
-    t: (strings: TemplateStringsArray, ...values: unknown[]) =>
-      strings.reduce((acc, part, index) => `${acc}${part}${values[index] ?? ''}`, ''),
-  }),
-}));
+withAppStylesheet();
+vi.mock(import('@/lib/terminal-telemetry'), { spy: true });
 
 let workspaceContentDir: string | null = '/tmp/project';
 let workspaceKnown = true;
@@ -188,82 +190,16 @@ vi.doMock('@/lib/use-brain', () => ({
 }));
 
 let activeProvider: { document: Y.Doc; on: () => void; off: () => void } | null = null;
-const activeDocumentName: string | null = TEST_DOC;
-vi.doMock('@/editor/DocumentContext', () => ({
-  useDocumentContext: () => ({
-    activePath: activeDocumentName,
-    collabUrl: 'ws://test',
+vi.doMock('@/editor/DocumentContext', () => {
+  const context = () => ({
+    activePath: TEST_DOC,
+    collabUrl: 'ws://localhost:1/collab',
     activeProvider,
-  }),
-  useOptionalDocumentContext: () => ({
-    activePath: activeDocumentName,
-    collabUrl: 'ws://test',
-    activeProvider,
-  }),
-  isBlobRunnerNewTabId: () => false,
-}));
+  });
+  return { useDocumentContext: context, useOptionalDocumentContext: context };
+});
 
-const promotePreviewTabMock = vi.fn(() => {});
-vi.doMock('@/editor/preview-tab-promotion', () => ({
-  requestPreviewTabPromotion: promotePreviewTabMock,
-}));
-
-vi.doMock('@/editor/use-editor-mode', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/editor/use-editor-mode')>()),
-  useEditorMode: () => ['wysiwyg', () => {}],
-}));
-
-vi.doMock('./EditorHeader', () => ({
-  EditorHeader: ({ children }: { children?: ReactNode }) => (
-    <div data-testid="editor-header">{children}</div>
-  ),
-}));
-
-type MockPlacements = {
-  terminal: { container: HTMLElement | null; isShowing: boolean };
-  agents: { container: HTMLElement | null; isShowing: boolean };
-  editorRegion: HTMLElement | null;
-};
-let reportedPlacements: MockPlacements | null = null;
-
-type MockPaneExtents = Record<PaneId, boolean>;
-const PANES_WITH_EXTENT: MockPaneExtents = { editor: true, agents: true, terminal: true };
-let paneExtents: MockPaneExtents = { ...PANES_WITH_EXTENT };
-let reportPaneExtentChange: (() => void) | undefined;
-
-function setPaneExtent(pane: PaneId, hasExtent: boolean): void {
-  paneExtents = { ...paneExtents, [pane]: hasExtent };
-  act(() => reportPaneExtentChange?.());
-}
-
-type MockEditorAreaHandle = {
-  panesOnScreen(): MockPaneExtents;
-};
-
-function MockPaneExtentHandle({
-  handleRef,
-  onPaneExtentChange,
-}: {
-  handleRef?: Ref<MockEditorAreaHandle>;
-  onPaneExtentChange?: () => void;
-}) {
-  reportPaneExtentChange = onPaneExtentChange;
-  useImperativeHandle(handleRef, () => ({
-    panesOnScreen: () => ({ ...paneExtents }),
-  }));
-  return null;
-}
-
-function ReportPlacements({
-  onSessionPlacements,
-}: {
-  onSessionPlacements?: (placements: MockPlacements) => void;
-}) {
-  useEffect(() => {
-    if (reportedPlacements !== null) onSessionPlacements?.(reportedPlacements);
-  }, [onSessionPlacements]);
-  return null;
-}
+let reportedPlacements: SessionPlacements | null = null;
 
 let drawnDockTrees: DockNode[] = [];
 let changeDrawnDockTree: ((update: (tree: DockNode) => DockNode) => void) | undefined;
@@ -273,26 +209,37 @@ vi.doMock('./EditorArea', () => ({
     ref,
     onPaneExtentChange,
     renderWorkspaceHeader,
+    editorMode,
     dockTree,
     onDockTreeChange,
     editorVisible,
     agentsVisible,
     onSessionPlacements,
-  }: {
-    ref?: Ref<MockEditorAreaHandle>;
-    editorVisible?: boolean;
-    agentsVisible?: boolean;
-    onPaneExtentChange?: () => void;
-    renderWorkspaceHeader?: (tabs: ReactNode, chrome: WorkspaceHeaderChrome) => ReactNode;
-    dockTree: DockNode;
-    onDockTreeChange: (update: (tree: DockNode) => DockNode) => void;
-    onSessionPlacements?: (placements: MockPlacements) => void;
-  }) => {
-    drawnDockTrees.push(dockTree);
-    changeDrawnDockTree = onDockTreeChange;
+  }: ComponentProps<typeof EditorArea>) => {
+    const agents = useRef<HTMLDivElement>(null);
+    useImperativeHandle(ref, () => ({
+      panesOnScreen: () => ({
+        editor: true,
+        terminal: true,
+        agents: agents.current !== null && agents.current.getBoundingClientRect().width > 0,
+      }),
+    }));
+    useEffect(() => {
+      if (reportedPlacements !== null) onSessionPlacements?.(reportedPlacements);
+    }, [onSessionPlacements]);
+    useEffect(() => {
+      const observer = new ResizeObserver(() => onPaneExtentChange?.());
+      if (agents.current) observer.observe(agents.current);
+      return () => observer.disconnect();
+    }, [onPaneExtentChange]);
+    useLayoutEffect(() => {
+      drawnDockTrees.push(dockTree);
+      changeDrawnDockTree = onDockTreeChange;
+    }, [dockTree, onDockTreeChange]);
     return (
       <div
         data-testid="editor-area"
+        data-mode={editorMode}
         data-terminal-placement={dockTerminalPlacement(dockTree)}
         data-editor-visible={String(editorVisible)}
         data-agents-visible={String(agentsVisible)}
@@ -302,8 +249,7 @@ vi.doMock('./EditorArea', () => ({
           trailing: null,
           sidebarSwap: false,
         })}
-        <ReportPlacements onSessionPlacements={onSessionPlacements} />
-        <MockPaneExtentHandle handleRef={ref} onPaneExtentChange={onPaneExtentChange} />
+        <div ref={agents} data-testid="agents-extent" style={{ width: 200, height: 100 }} />
       </div>
     );
   },
@@ -311,7 +257,6 @@ vi.doMock('./EditorArea', () => ({
 vi.doMock('./acp/AgentThreadClientBinder', () => ({
   AgentThreadClientBinder: () => null,
 }));
-const sessionsHostFocusRequests: (() => void)[] = [];
 let preferredHostReady: (() => void) | undefined;
 let agentsHostVisibleChange: ((visible: boolean) => void) | undefined;
 let terminalHostReady: (() => void) | undefined;
@@ -327,30 +272,9 @@ vi.doMock('./SessionsHost', () => ({
     onVisibleChange,
     launch,
     chatLaunches,
-    onRequestEditorFocus,
     onPreferredSessionHostReady,
     selectedShortcut,
-  }: {
-    surface: string;
-    onRequestEditorFocus?: () => void;
-    bridge?: unknown;
-    terminalCapable?: boolean;
-    terminalPlacement?: string;
-    onTerminalPlacementChange?: (placement: 'bottom' | 'right') => void;
-    visible?: boolean;
-    onVisibleChange?: (visible: boolean) => void;
-    onPreferredSessionHostReady?: () => void;
-    selectedShortcut?: SelectedTerminalShortcutHandoff;
-    launch?: {
-      nonce: number;
-      stagePaste?: string;
-      cli?: string | null;
-      command?: { executable: string; args: readonly string[] };
-      label?: string;
-      signInThreadId?: string;
-    } | null;
-    chatLaunches?: ChatLaunches | null;
-  }) => {
+  }: ComponentProps<typeof SessionsHost>) => {
     const threadLaunch = useSyncExternalStore(
       chatLaunches?.subscribe ?? (() => () => {}),
       chatLaunches?.waiting ?? (() => null),
@@ -363,14 +287,15 @@ vi.doMock('./SessionsHost', () => ({
         ),
       [selectedShortcut, surface],
     );
-    if (onRequestEditorFocus != null) sessionsHostFocusRequests.push(onRequestEditorFocus);
-    if (surface === 'agents-panel') {
-      preferredHostReady = onPreferredSessionHostReady;
-      agentsHostVisibleChange = onVisibleChange;
-    } else {
-      terminalHostReady = onPreferredSessionHostReady;
-      terminalHostVisibleChange = onVisibleChange;
-    }
+    useLayoutEffect(() => {
+      if (surface === 'agents-panel') {
+        preferredHostReady = onPreferredSessionHostReady;
+        agentsHostVisibleChange = onVisibleChange;
+      } else {
+        terminalHostReady = onPreferredSessionHostReady;
+        terminalHostVisibleChange = onVisibleChange;
+      }
+    }, [surface, onPreferredSessionHostReady, onVisibleChange]);
     return (
       <div
         data-testid={surface === 'agents-panel' ? 'agents-panel' : 'terminal-dock'}
@@ -382,7 +307,7 @@ vi.doMock('./SessionsHost', () => ({
         data-launch-stage={launch?.stagePaste ?? 'none'}
         data-launch-cli={launch?.cli ?? 'none'}
         data-launch-command={launch?.command ? JSON.stringify(launch.command) : 'none'}
-        data-launch-label={launch?.label ?? 'none'}
+        data-launch-label={launch?.command ? launch.label : 'none'}
         data-launch-sign-in={launch?.signInThreadId ?? 'none'}
         data-thread-launch-nonce={threadLaunch ? String(threadLaunch.nonce) : 'none'}
         data-thread-launch-agent={threadLaunch?.agent?.id ?? 'none'}
@@ -418,17 +343,19 @@ vi.doMock('./SessionsHost', () => ({
   },
 }));
 
-const terminalOpenedCalls: true[] = [];
-vi.doMock('@/lib/terminal-telemetry', () => ({
-  recordTerminalOpened: () => terminalOpenedCalls.push(true),
+vi.doMock('@/lib/link-graph-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/link-graph-client')>()),
+  listTaggedDocuments: async () => ({ items: [] }),
 }));
 
-vi.doMock('@/editor/components/TagDialog', () => ({
-  TagDialog: () => <div data-testid="tag-dialog" />,
-}));
+const { EditorPane } = await import('./EditorPane');
+const { LazySessionsHost, LazyAgentThreadClientBinder } = await import('./AgentsPanel');
+beforeAll(async () => {
+  await page.viewport(1280, 800);
+  await Promise.all([LazySessionsHost.preload(), LazyAgentThreadClientBinder.preload()]);
+});
 
 async function renderEditorPane() {
-  const { EditorPane } = await import('./EditorPane');
   const view = render(<EditorPane />);
   await act(async () => {});
   return view;
@@ -497,34 +424,41 @@ function makeOkDesktopStub(
   };
 }
 
-describe('EditorPane session-panel wiring', () => {
-  afterEach(() => {
-    for (const stop of authoredPreferredStops.splice(0)) stop();
-    cleanup();
-    __resetLocalMenuActionBusForTests();
-    setBrainRuntime(false);
-    __resetServerCapabilitiesStoreForTests();
-    localStorage.clear();
-    reloadRegisteredAgentsFromStorage();
-    setDetectedRegisteredAgentSuggestions([]);
-    delete (window as { okDesktop?: unknown }).okDesktop;
-    terminalOpenedCalls.length = 0;
-    clearSelection();
-    activeProvider = null;
-    clearPendingSourceNavigationsForTest();
-    preferredHostReady = undefined;
-    agentsHostVisibleChange = undefined;
-    terminalHostReady = undefined;
-    terminalHostVisibleChange = undefined;
-    paneExtents = { ...PANES_WITH_EXTENT };
-    workspaceContentDir = '/tmp/project';
-  });
+afterEach(() => {
+  cleanup();
+  __resetLocalMenuActionBusForTests();
+  __resetPaneVisibilityStoreForTests();
+  setBrainRuntime(false);
+  setBrowserBrainId(null);
+  __resetServerCapabilitiesStoreForTests();
+  localStorage.clear();
+  delete window.__OK_EDITOR_MODE__;
+  reloadRegisteredAgentsFromStorage();
+  setDetectedRegisteredAgentSuggestions([]);
+  Reflect.deleteProperty(window, 'okDesktop');
+  vi.mocked(recordTerminalOpened).mockClear();
+  clearSelection();
+  activeProvider = null;
+  clearPendingSourceNavigationsForTest();
+  clearPendingWysiwygNavigationsForTest();
+  preferredHostReady = undefined;
+  agentsHostVisibleChange = undefined;
+  terminalHostReady = undefined;
+  terminalHostVisibleChange = undefined;
+  workspaceContentDir = '/tmp/project';
+  workspaceKnown = true;
+  reportedPlacements = null;
+  drawnDockTrees = [];
+  changeDrawnDockTree = undefined;
+});
 
+describe('EditorPane session-panel wiring', () => {
   test('a store-backed host that serves the link graph mounts tag browsing', async () => {
     setBrainRuntime(true);
     setAdvertisedServerCapabilities({ linkGraph: true });
     await renderEditorPane();
-    expect(screen.getByTestId('tag-dialog')).toBeTruthy();
+    await act(async () => dispatchTagClickEvent('travel'));
+    expect(screen.getByRole('dialog', { name: /Documents tagged.*travel/ })).toBeTruthy();
   });
 
   test('store-backed without a link graph keeps the editor without agent launchers, session shortcuts, or tag browsing', async () => {
@@ -532,14 +466,15 @@ describe('EditorPane session-panel wiring', () => {
     setAdvertisedServerCapabilities({
       linkGraph: false,
       agentThreads: false,
-      brainCapabilities: { localFs: false, localGit: false },
+      brainCapabilities: { localFs: false },
     });
     const requests = capturePreferredSessionRequests();
     try {
       await renderEditorPane();
       expect(paneVisibilityStore.getSnapshot().agents).toBeNull();
       expect(screen.queryByTestId('agents-panel')).toBeNull();
-      expect(screen.queryByTestId('tag-dialog')).toBeNull();
+      await act(async () => dispatchTagClickEvent('travel'));
+      expect(screen.queryByRole('dialog', { name: /Documents tagged.*travel/ })).toBeNull();
       const agentShortcut = new KeyboardEvent('keydown', {
         key: 'l',
         ctrlKey: !isMacOS(),
@@ -557,6 +492,7 @@ describe('EditorPane session-panel wiring', () => {
         requestAgentThreadLaunch({
           agent: { source: 'registry', id: 'test-agent' },
           prompt: 'Test launch',
+          attachments: null,
           documentPath: TEST_DOC,
           titleHint: null,
         });
@@ -570,7 +506,8 @@ describe('EditorPane session-panel wiring', () => {
       await act(async () => {});
       expect(paneVisibilityStore.getSnapshot().agents).not.toBeNull();
       expect(screen.getByTestId('agents-panel').getAttribute('data-visible')).toBe('false');
-      expect(screen.getByTestId('tag-dialog')).toBeTruthy();
+      await act(async () => dispatchTagClickEvent('travel'));
+      expect(screen.getByRole('dialog', { name: /Documents tagged.*travel/ })).toBeTruthy();
     } finally {
       requests.stop();
     }
@@ -611,10 +548,8 @@ describe('EditorPane session-panel wiring', () => {
     expect(agents.getAttribute('data-has-bridge')).toBe('false');
     expect(agents.getAttribute('data-terminal-capable')).toBe('false');
     expect(screen.queryByTestId('terminal-dock')).toBeNull();
-    expect(screen.getByTestId('editor-header')).toBeTruthy();
-    expect(screen.getByTestId('editor-header').contains(screen.getByTestId('workspace-tabs'))).toBe(
-      true,
-    );
+
+    expect(screen.getByRole('banner').contains(screen.getByTestId('workspace-tabs'))).toBe(true);
     expect(screen.getByTestId('editor-area')).toBeTruthy();
   });
 
@@ -801,22 +736,21 @@ describe('EditorPane session-panel wiring', () => {
     (window as { okDesktop?: unknown }).okDesktop = desk.stub;
 
     const markdown = '# Title\n\nfirst paragraph\n\ntarget paragraph';
-    const ydoc = new Y.Doc();
+    const ydoc = testDocument();
     ydoc.getText('source').insert(0, markdown);
     activeProvider = { document: ydoc, on: () => {}, off: () => {} };
-    const editor = makeJumpEditor(markdown, 3);
-    registerEditor('docs/notes', editor);
+    const editor = makeJumpEditor(markdown);
+    registerEditor(TEST_DOC, editor);
+    onTestFinished(() => unregisterEditor(TEST_DOC, editor));
 
     const flips: string[] = [];
     const onFlip = (e: Event) =>
       flips.push((e as CustomEvent<ViewInSourceDetail>).detail.documentPath);
     window.addEventListener(VIEW_IN_SOURCE_EVENT, onFlip);
+    onTestFinished(() => window.removeEventListener(VIEW_IN_SOURCE_EVENT, onFlip));
 
     await renderEditorPane();
     act(() => desk.dispatchMenuAction('toggle-source'));
-
-    window.removeEventListener(VIEW_IN_SOURCE_EVENT, onFlip);
-    unregisterEditor('docs/notes', editor);
 
     expect(flips).toEqual(['docs/notes']);
     const nav = peekPendingSourceNavigation('docs/notes');
@@ -833,7 +767,7 @@ describe('EditorPane session-panel wiring', () => {
     expect(desk.viewMenuPushes).not.toContainEqual({ canViewInSource: true });
 
     cleanup();
-    const ydoc = new Y.Doc();
+    const ydoc = testDocument();
     ydoc.getText('source').insert(0, '# Title\n\nbody');
     activeProvider = { document: ydoc, on: () => {}, off: () => {} };
     const live = makeOkDesktopStub();
@@ -848,16 +782,16 @@ describe('EditorPane session-panel wiring', () => {
     (window as { okDesktop?: unknown }).okDesktop = desk.stub;
     await renderEditorPane();
 
-    expect(terminalOpenedCalls).toHaveLength(0);
+    expect(recordTerminalOpened).toHaveBeenCalledTimes(0);
 
     act(() => desk.dispatchMenuAction('toggle-terminal'));
-    expect(terminalOpenedCalls).toHaveLength(1);
+    expect(recordTerminalOpened).toHaveBeenCalledTimes(1);
 
     act(() => desk.dispatchMenuAction('toggle-terminal'));
-    expect(terminalOpenedCalls).toHaveLength(1);
+    expect(recordTerminalOpened).toHaveBeenCalledTimes(1);
 
     act(() => desk.dispatchMenuAction('toggle-terminal'));
-    expect(terminalOpenedCalls).toHaveLength(2);
+    expect(recordTerminalOpened).toHaveBeenCalledTimes(2);
   });
 
   test('desktop: a reload re-expands a dock that was open before it (retained visibility is not clobbered)', async () => {
@@ -884,16 +818,15 @@ describe('EditorPane session-panel wiring', () => {
     await renderEditorPane();
 
     expect(screen.getByTestId('terminal-dock').getAttribute('data-visible')).toBe('true');
-    expect(terminalOpenedCalls).toHaveLength(0);
+    expect(recordTerminalOpened).toHaveBeenCalledTimes(0);
   });
 
   test('a SessionsHost reveal request opens the agents panel', async () => {
-    const user = userEvent.setup();
     await renderEditorPane();
 
     expect(screen.getByTestId('agents-panel').getAttribute('data-visible')).toBe('false');
 
-    await user.click(screen.getByRole('button', { name: 'mock SessionsHost requests reveal' }));
+    await page.getByRole('button', { name: 'mock SessionsHost requests reveal' }).click();
 
     expect(screen.getByTestId('agents-panel').getAttribute('data-visible')).toBe('true');
   });
@@ -917,25 +850,22 @@ describe('EditorPane session-panel wiring', () => {
 
   test('desktop: a late project-state restore cannot override a user-owned per-install layout', async () => {
     localStorage.setItem('ok-terminal-placement-v1', 'right');
-    let resolveDockState: ((state: DockStateResult) => void) | undefined;
-    const desk = makeOkDesktopStub(() => {
-      const { promise, resolve } = Promise.withResolvers<DockStateResult>();
-      resolveDockState = resolve;
-      return promise;
-    });
+    const { promise, resolve } = Promise.withResolvers<DockStateResult>();
+    const getDockState = vi.fn(() => promise);
+    const desk = makeOkDesktopStub(getDockState);
     (window as { okDesktop?: unknown }).okDesktop = desk.stub;
-    const { EditorPane } = await import('./EditorPane');
     render(<EditorPane />);
 
     expect(screen.getByTestId('editor-area').getAttribute('data-terminal-placement')).toBe('right');
 
-    await userEvent.click(screen.getByRole('button', { name: 'Move mock Terminal bottom' }));
+    await page.getByRole('button', { name: 'Move mock Terminal bottom' }).click();
     expect(screen.getByTestId('editor-area').getAttribute('data-terminal-placement')).toBe(
       'bottom',
     );
 
     await act(async () => {
-      resolveDockState?.({
+      expect(getDockState).toHaveBeenCalledTimes(1);
+      resolve({
         terminalVisible: false,
         agentPanelVisible: false,
         placement: 'right',
@@ -950,7 +880,6 @@ describe('EditorPane session-panel wiring', () => {
   });
 
   test('desktop: the stable terminal host can move the shared layout in both directions', async () => {
-    const user = userEvent.setup();
     (window as { okDesktop?: unknown }).okDesktop = {
       config: { ptyAvailable: true, capabilities: { localFs: true } },
       onMenuAction: () => () => {},
@@ -961,13 +890,13 @@ describe('EditorPane session-panel wiring', () => {
     };
     await renderEditorPane();
 
-    await user.click(screen.getByRole('button', { name: 'Move mock Terminal right' }));
+    await page.getByRole('button', { name: 'Move mock Terminal right' }).click();
     expect(screen.getByTestId('editor-area').getAttribute('data-terminal-placement')).toBe('right');
     expect(screen.getByTestId('terminal-dock').getAttribute('data-terminal-placement')).toBe(
       'right',
     );
 
-    await user.click(screen.getByRole('button', { name: 'Move mock Terminal bottom' }));
+    await page.getByRole('button', { name: 'Move mock Terminal bottom' }).click();
     expect(screen.getByTestId('editor-area').getAttribute('data-terminal-placement')).toBe(
       'bottom',
     );
@@ -983,6 +912,7 @@ describe('EditorPane session-panel wiring', () => {
     await act(async () => {
       requestAgentThreadLaunch({
         agent: { source: 'registry', id: 'acme-agent' },
+        newChatSettings: { configOptions: {} },
         prompt: 'summarize this doc',
         documentPath: TEST_DOC,
         titleHint: null,
@@ -997,61 +927,49 @@ describe('EditorPane session-panel wiring', () => {
   });
 
   test('a narrow agent launch selects Chat while retaining its document and attachment intent', async () => {
-    const originalMatchMedia = window.matchMedia;
-    const narrowQuery = originalMatchMedia('(width < 48rem)');
-    Object.defineProperty(narrowQuery, 'matches', { configurable: true, value: true });
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: (query: string) =>
-        query === '(width < 48rem)' ? narrowQuery : originalMatchMedia(query),
+    onTestFinished(() => page.viewport(1280, 800));
+    await page.viewport(600, 800);
+    expect(window.matchMedia('(width < 48rem)').matches).toBe(true);
+    await renderEditorPane();
+    expect(screen.getByTestId('editor-area').getAttribute('data-editor-visible')).toBe('true');
+
+    await act(async () => {
+      requestAgentThreadLaunch({
+        agent: { source: 'registry', id: 'acme-agent' },
+        newChatSettings: { configOptions: {} },
+        prompt: 'describe the screenshot',
+        documentPath: TEST_DOC,
+        titleHint: 'Notes',
+        attachments: [
+          {
+            kind: 'image',
+            mimeType: 'image/png',
+            data: 'iVBORw==',
+            name: 'drop-me.png',
+            sizeBytes: 4,
+          },
+        ],
+      });
     });
 
-    try {
-      await renderEditorPane();
-      expect(screen.getByTestId('editor-area').getAttribute('data-editor-visible')).toBe('true');
-
-      await act(async () => {
-        requestAgentThreadLaunch({
-          agent: { source: 'registry', id: 'acme-agent' },
-          prompt: 'describe the screenshot',
-          documentPath: TEST_DOC,
-          titleHint: 'Notes',
-          attachments: [
-            {
-              kind: 'image',
-              mimeType: 'image/png',
-              data: 'iVBORw==',
-              name: 'drop-me.png',
-              sizeBytes: 4,
-            },
-          ],
-        });
-      });
-
-      expect(screen.getByTestId('editor-area').getAttribute('data-editor-visible')).toBe('false');
-      expect(screen.getByTestId('agents-panel').getAttribute('data-visible')).toBe('true');
-      expect(screen.getByTestId('agents-panel').getAttribute('data-thread-launch-agent')).toBe(
-        'acme-agent',
-      );
-      expect(screen.getByTestId('agents-panel').getAttribute('data-thread-launch-prompt')).toBe(
-        'describe the screenshot',
-      );
-      expect(screen.getByTestId('agents-panel').getAttribute('data-thread-launch-document')).toBe(
-        TEST_DOC,
-      );
-      expect(screen.getByTestId('agents-panel').getAttribute('data-thread-launch-title')).toBe(
-        'Notes',
-      );
-      expect(
-        screen.getByTestId('agents-panel').getAttribute('data-thread-launch-image-parts'),
-      ).toBe('1');
-      expect(paneVisibilityStore.getSnapshot().agents?.open).toBe(true);
-    } finally {
-      Object.defineProperty(window, 'matchMedia', {
-        configurable: true,
-        value: originalMatchMedia,
-      });
-    }
+    expect(screen.getByTestId('editor-area').getAttribute('data-editor-visible')).toBe('false');
+    expect(screen.getByTestId('agents-panel').getAttribute('data-visible')).toBe('true');
+    expect(screen.getByTestId('agents-panel').getAttribute('data-thread-launch-agent')).toBe(
+      'acme-agent',
+    );
+    expect(screen.getByTestId('agents-panel').getAttribute('data-thread-launch-prompt')).toBe(
+      'describe the screenshot',
+    );
+    expect(screen.getByTestId('agents-panel').getAttribute('data-thread-launch-document')).toBe(
+      TEST_DOC,
+    );
+    expect(screen.getByTestId('agents-panel').getAttribute('data-thread-launch-title')).toBe(
+      'Notes',
+    );
+    expect(screen.getByTestId('agents-panel').getAttribute('data-thread-launch-image-parts')).toBe(
+      '1',
+    );
+    expect(paneVisibilityStore.getSnapshot().agents?.open).toBe(true);
   });
 
   test('a launch request carrying an image attachment forwards it into the thread-launch intent', async () => {
@@ -1060,6 +978,7 @@ describe('EditorPane session-panel wiring', () => {
     await act(async () => {
       requestAgentThreadLaunch({
         agent: { source: 'registry', id: 'acme-agent' },
+        newChatSettings: { configOptions: {} },
         prompt: 'describe the screenshot',
         documentPath: TEST_DOC,
         titleHint: null,
@@ -1072,7 +991,7 @@ describe('EditorPane session-panel wiring', () => {
             sizeBytes: 4,
           },
         ],
-      } as AgentThreadLaunchDetail);
+      });
     });
 
     const agents = screen.getByTestId('agents-panel');
@@ -1086,6 +1005,7 @@ describe('EditorPane session-panel wiring', () => {
     await act(async () =>
       requestAgentThreadLaunch({
         agent: { source: 'registry', id: 'acme-agent' },
+        newChatSettings: { configOptions: {} },
         prompt: 'Keep my draft',
         documentPath: TEST_DOC,
         titleHint: null,
@@ -1093,7 +1013,7 @@ describe('EditorPane session-panel wiring', () => {
         onSettled,
       }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Refuse mock thread launch' }));
+    await page.getByRole('button', { name: 'Refuse mock thread launch' }).click();
     expect(onSettled).toHaveBeenCalledWith(false, 'Message too large');
   });
 
@@ -1171,7 +1091,9 @@ describe('EditorPane session-panel wiring', () => {
     if (isMacOS()) init.metaKey = true;
     else init.ctrlKey = true;
     const event = new KeyboardEvent('keydown', init);
-    window.dispatchEvent(event);
+    act(() => {
+      window.dispatchEvent(event);
+    });
 
     expect(event.defaultPrevented).toBe(false);
   });
@@ -1183,7 +1105,9 @@ describe('EditorPane session-panel wiring', () => {
     if (isMacOS()) init.metaKey = true;
     else init.ctrlKey = true;
     const event = new KeyboardEvent('keydown', init);
-    window.dispatchEvent(event);
+    act(() => {
+      window.dispatchEvent(event);
+    });
 
     expect(event.defaultPrevented).toBe(true);
   });
@@ -1198,7 +1122,9 @@ describe('EditorPane session-panel wiring', () => {
       cancelable: true,
       bubbles: true,
     });
-    window.dispatchEvent(event);
+    act(() => {
+      window.dispatchEvent(event);
+    });
 
     expect(event.defaultPrevented).toBe(false);
   });
@@ -1253,7 +1179,7 @@ describe('EditorPane session-panel wiring', () => {
     setBrainRuntime(true);
     setAdvertisedServerCapabilities({
       agentThreads: true,
-      brainCapabilities: { localFs: true, localGit: false },
+      brainCapabilities: { localFs: true },
     });
     await renderEditorPane();
     const preferred = capturePreferredSessionRequests();
@@ -1271,7 +1197,7 @@ describe('EditorPane session-panel wiring', () => {
     setBrainRuntime(true);
     setAdvertisedServerCapabilities({
       agentThreads: true,
-      brainCapabilities: { localFs: false, localGit: false },
+      brainCapabilities: { localFs: false },
     });
     await renderEditorPane();
     const preferred = capturePreferredSessionRequests();
@@ -1315,9 +1241,11 @@ describe('EditorPane session-panel wiring', () => {
     expect(keyEvent.defaultPrevented).toBe(true);
 
     let launches = 0;
-    const stop = subscribeToPreferredSessionRequests(() => {
-      launches += 1;
-    });
+    const stop = trackPreferredStop(
+      subscribeToPreferredSessionRequests(() => {
+        launches += 1;
+      }),
+    );
     act(() => preferredHostReady?.());
     stop();
 
@@ -1336,9 +1264,11 @@ describe('EditorPane session-panel wiring', () => {
     expect(second.defaultPrevented).toBe(true);
 
     let launches = 0;
-    const stop = subscribeToPreferredSessionRequests(() => {
-      launches += 1;
-    });
+    const stop = trackPreferredStop(
+      subscribeToPreferredSessionRequests(() => {
+        launches += 1;
+      }),
+    );
     act(() => preferredHostReady?.());
     expect(launches).toBe(2);
     act(() => preferredHostReady?.());
@@ -1350,15 +1280,24 @@ describe('EditorPane session-panel wiring', () => {
   test('web host: zero-width collapse keeps a cold request but explicit Hide cancels the next one', async () => {
     await renderEditorPane();
     act(() => agentsHostVisibleChange?.(true));
-    setPaneExtent('agents', false);
+    const extent = screen.getByTestId('agents-extent');
+    expect(extent.getBoundingClientRect().width).toBeGreaterThan(0);
+    expect(paneVisibilityStore.getSnapshot().agents).toEqual({ open: true, onScreen: true });
+    extent.style.width = '0px';
+    await expect
+      .poll(() => paneVisibilityStore.getSnapshot().agents)
+      .toEqual({ open: true, onScreen: false });
+    expect(extent.getBoundingClientRect().width).toBe(0);
     const first = new KeyboardEvent('keydown', shiftJKeydownInit());
     act(() => window.dispatchEvent(first));
     expect(first.defaultPrevented).toBe(true);
 
     let launches = 0;
-    const stopFirst = subscribeToPreferredSessionRequests(() => {
-      launches += 1;
-    });
+    const stopFirst = trackPreferredStop(
+      subscribeToPreferredSessionRequests(() => {
+        launches += 1;
+      }),
+    );
     act(() => preferredHostReady?.());
     expect(launches).toBe(1);
     stopFirst();
@@ -1367,9 +1306,11 @@ describe('EditorPane session-panel wiring', () => {
     act(() => window.dispatchEvent(second));
     expect(second.defaultPrevented).toBe(true);
     act(() => agentsHostVisibleChange?.(false));
-    const stopSecond = subscribeToPreferredSessionRequests(() => {
-      launches += 1;
-    });
+    const stopSecond = trackPreferredStop(
+      subscribeToPreferredSessionRequests(() => {
+        launches += 1;
+      }),
+    );
     act(() => preferredHostReady?.());
     stopSecond();
 
@@ -1382,20 +1323,23 @@ describe('EditorPane session-panel wiring', () => {
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', shiftJKeydownInit())));
 
     let launches = 0;
-    const stopFirst = subscribeToPreferredSessionRequests(() => {
-      launches += 1;
-    });
+    const stopFirst = trackPreferredStop(
+      subscribeToPreferredSessionRequests(() => {
+        launches += 1;
+      }),
+    );
     act(() => preferredHostReady?.());
     expect(launches).toBe(1);
     stopFirst();
 
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', shiftJKeydownInit())));
     workspaceContentDir = '/tmp/other-project';
-    const { EditorPane } = await import('./EditorPane');
     act(() => view.rerender(<EditorPane />));
-    const stopAfterSwitch = subscribeToPreferredSessionRequests(() => {
-      launches += 1;
-    });
+    const stopAfterSwitch = trackPreferredStop(
+      subscribeToPreferredSessionRequests(() => {
+        launches += 1;
+      }),
+    );
     act(() => preferredHostReady?.());
     expect(launches).toBe(1);
     stopAfterSwitch();
@@ -1403,9 +1347,11 @@ describe('EditorPane session-panel wiring', () => {
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', shiftJKeydownInit())));
     act(() => view.unmount());
     render(<EditorPane />);
-    const stopAfterRemount = subscribeToPreferredSessionRequests(() => {
-      launches += 1;
-    });
+    const stopAfterRemount = trackPreferredStop(
+      subscribeToPreferredSessionRequests(() => {
+        launches += 1;
+      }),
+    );
     act(() => preferredHostReady?.());
     stopAfterRemount();
 
@@ -1417,19 +1363,18 @@ describe('EditorPane session-panel wiring', () => {
     saveStickyAgent(IN_APP_THREAD_ID);
     (window as { okDesktop?: unknown }).okDesktop = makeOkDesktopStub().stub;
     const view = await renderEditorPane();
-    const { EditorPane } = await import('./EditorPane');
     expect(currentPreferredKind()).toBe('thread');
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', shiftJKeydownInit())));
 
     let launches = 0;
     const stop = trackPreferredStop(
-      Reflect.apply(subscribeToPreferredSessionRequests, undefined, [
+      subscribeToPreferredSessionRequests(
         () => {
           launches += 1;
         },
         window,
         () => currentPreferredKind() === 'cli',
-      ]) as () => void,
+      ),
     );
     expect(launches).toBe(0);
 
@@ -1457,13 +1402,13 @@ describe('EditorPane session-panel wiring', () => {
     let launches = 0;
     const subscribeTerminal = () =>
       trackPreferredStop(
-        Reflect.apply(subscribeToPreferredSessionRequests, undefined, [
+        subscribeToPreferredSessionRequests(
           () => {
             launches += 1;
           },
           window,
           () => currentPreferredKind() === 'cli',
-        ]) as () => void,
+        ),
       );
     const stopFirst = subscribeTerminal();
     act(() => terminalHostReady?.());
@@ -1479,13 +1424,25 @@ describe('EditorPane session-panel wiring', () => {
   });
 
   test('web host: a stale ready callback cannot drain requests from a new project or mount', async () => {
-    const view = await renderEditorPane();
+    const initial = getBrainScope();
+    onTestFinished(() => switchBrainScope(initial));
+    function project(brainPath: string) {
+      return (
+        <BrainScopeBoundary brainPath={brainPath} fallback={null}>
+          <EditorPane />
+        </BrainScopeBoundary>
+      );
+    }
+    const view = render(project('/team/first'));
+    expect(getBrainScope().brainPath).toBe('/team/first');
     const oldReady = preferredHostReady;
-    const { EditorPane } = await import('./EditorPane');
+    assert(oldReady);
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', shiftJKeydownInit())));
     workspaceContentDir = '/tmp/other-project';
-    act(() => view.rerender(<EditorPane />));
+    view.rerender(project('/team/second'));
+    expect(getBrainScope().brainPath).toBe('/team/second');
     const brainReady = preferredHostReady;
+    assert(brainReady);
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', shiftJKeydownInit())));
 
     let launches = 0;
@@ -1494,16 +1451,17 @@ describe('EditorPane session-panel wiring', () => {
         launches += 1;
       }),
     );
-    act(() => oldReady?.());
+    act(oldReady);
     const launchesAfterOldReady = launches;
-    act(() => brainReady?.());
+    act(brainReady);
     expect(launches).toBe(1);
     expect(launchesAfterOldReady).toBe(0);
     stop();
 
     act(() => view.unmount());
-    render(<EditorPane />);
+    render(project('/team/second'));
     const nextReady = preferredHostReady;
+    assert(nextReady);
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', shiftJKeydownInit())));
     expect(launches).toBe(1);
     const stopAfterRemount = trackPreferredStop(
@@ -1511,9 +1469,9 @@ describe('EditorPane session-panel wiring', () => {
         launches += 1;
       }),
     );
-    act(() => brainReady?.());
+    act(brainReady);
     const launchesAfterStaleReady = launches;
-    act(() => nextReady?.());
+    act(nextReady);
     stopAfterRemount();
     expect(launchesAfterStaleReady).toBe(1);
     expect(launches).toBe(2);
@@ -1522,7 +1480,6 @@ describe('EditorPane session-panel wiring', () => {
   test('web host: an unknown workspace binds its first project, then retires intent on a known-project switch', async () => {
     workspaceContentDir = null;
     const view = await renderEditorPane();
-    const { EditorPane } = await import('./EditorPane');
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', shiftJKeydownInit())));
     workspaceContentDir = '/tmp/project-a';
     act(() => view.rerender(<EditorPane />));
@@ -1582,6 +1539,7 @@ describe('EditorPane session-panel wiring', () => {
     const stop = subscribeToActiveTerminalInput(({ newTab: _newTab, ...detail }) =>
       details.push(detail),
     );
+    onTestFinished(stop);
 
     const dana = { userId: 'usr_7km2xp9qa4ls', displayName: 'Dana Scully' };
     act(() =>
@@ -1638,17 +1596,6 @@ describe('EditorPane session-panel wiring', () => {
 });
 
 describe('EditorPane pane visibility for the header', () => {
-  afterEach(() => {
-    cleanup();
-    localStorage.clear();
-    delete (window as { okDesktop?: unknown }).okDesktop;
-    terminalOpenedCalls.length = 0;
-    reportedPlacements = null;
-    paneExtents = { ...PANES_WITH_EXTENT };
-    clearSelection();
-    __resetPaneVisibilityStoreForTests();
-  });
-
   test('a hide request for a pane on screen still hides it', async () => {
     (window as { okDesktop?: unknown }).okDesktop = makeOkDesktopStub(async () => ({
       terminalVisible: true,
@@ -1681,13 +1628,13 @@ describe('EditorPane pane visibility for the header', () => {
   test('desktop: a header show records one terminal open and a header hide records none', async () => {
     (window as { okDesktop?: unknown }).okDesktop = makeOkDesktopStub().stub;
     await renderEditorPane();
-    expect(terminalOpenedCalls).toHaveLength(0);
+    expect(recordTerminalOpened).toHaveBeenCalledTimes(0);
 
     act(() => paneVisibilityStore.request('terminal', true));
-    expect(terminalOpenedCalls).toHaveLength(1);
+    expect(recordTerminalOpened).toHaveBeenCalledTimes(1);
 
     act(() => paneVisibilityStore.request('terminal', false));
-    expect(terminalOpenedCalls).toHaveLength(1);
+    expect(recordTerminalOpened).toHaveBeenCalledTimes(1);
   });
 
   test('desktop without a working shell ignores a terminal request', async () => {
@@ -1702,13 +1649,14 @@ describe('EditorPane pane visibility for the header', () => {
       terminalVisible: true,
       wideIntent: { terminalVisible: true },
     });
-    expect(terminalOpenedCalls).toHaveLength(0);
+    expect(recordTerminalOpened).toHaveBeenCalledTimes(0);
   });
 
   test('a header hide leaves focus where it was', async () => {
     const editorRegion = document.createElement('div');
     editorRegion.tabIndex = -1;
     document.body.append(editorRegion);
+    onTestFinished(() => editorRegion.remove());
     reportedPlacements = {
       terminal: { container: null, isShowing: false },
       agents: { container: document.createElement('div'), isShowing: true },
@@ -1718,32 +1666,20 @@ describe('EditorPane pane visibility for the header', () => {
     act(() => paneVisibilityStore.request('agents', true));
     const headerButton = document.createElement('button');
     document.body.append(headerButton);
+    onTestFinished(() => headerButton.remove());
     headerButton.focus();
+    expect(document.activeElement).toBe(headerButton);
 
     act(() => paneVisibilityStore.request('agents', false));
 
     expect(screen.getByTestId('agents-panel').getAttribute('data-visible')).toBe('false');
     expect(document.activeElement).toBe(headerButton);
-    headerButton.remove();
-    editorRegion.remove();
   });
 });
 
 describe('EditorPane keeps each project its own dock arrangement', () => {
   beforeEach(() => {
-    drawnDockTrees = [];
     (window as { okDesktop?: unknown }).okDesktop = makeOkDesktopStub().stub;
-  });
-
-  afterEach(() => {
-    cleanup();
-    delete (window as { okDesktop?: unknown }).okDesktop;
-    localStorage.clear();
-    workspaceContentDir = '/tmp/project';
-    workspaceKnown = true;
-    drawnDockTrees = [];
-    changeDrawnDockTree = undefined;
-    setBrowserBrainId(null);
   });
 
   const drawnPlacement = () =>
@@ -1817,12 +1753,10 @@ describe('EditorPane keeps each project its own dock arrangement', () => {
 });
 
 describe('EditorPane mode switch promotes the preview tab', () => {
-  afterEach(() => {
-    cleanup();
-    delete (window as { okDesktop?: unknown }).okDesktop;
-    promotePreviewTabMock.mockClear();
-    activeProvider = null;
-    clearPendingSourceNavigationsForTest();
+  const promoted = vi.fn<(tabId: string) => void>();
+  beforeEach(({ onTestFinished }) => {
+    promoted.mockClear();
+    onTestFinished(subscribePreviewTabPromotion(promoted));
   });
 
   function pressModeToggle() {
@@ -1841,17 +1775,18 @@ describe('EditorPane mode switch promotes the preview tab', () => {
   }
 
   test('flipping a doc between source and WYSIWYG promotes its tab', async () => {
-    activeProvider = { document: new Y.Doc(), on: () => {}, off: () => {} };
+    activeProvider = { document: testDocument(), on: () => {}, off: () => {} };
     await renderEditorPane();
 
     pressModeToggle();
 
-    expect(promotePreviewTabMock).toHaveBeenCalledWith('docs/notes');
+    expect(screen.getByTestId('editor-area').dataset.mode).toBe('source');
+    expect(promoted).toHaveBeenCalledWith('docs/notes');
   });
 
   test('a mode flip after the provider changes reads the current document', async () => {
-    const firstDocument = new Y.Doc();
-    const secondDocument = new Y.Doc();
+    const firstDocument = testDocument();
+    const secondDocument = testDocument();
     const firstSource = vi.spyOn(firstDocument, 'getText');
     const secondSource = vi.spyOn(secondDocument, 'getText');
     activeProvider = { document: firstDocument, on: () => {}, off: () => {} };
@@ -1861,16 +1796,16 @@ describe('EditorPane mode switch promotes the preview tab', () => {
     expect(firstSource).toHaveBeenCalledWith('source');
 
     activeProvider = { document: secondDocument, on: () => {}, off: () => {} };
-    const { EditorPane } = await import('./EditorPane');
     act(() => view.rerender(<EditorPane />));
     firstSource.mockClear();
     secondSource.mockClear();
     pressModeToggle();
 
+    expect(screen.getByTestId('editor-area').dataset.mode).toBe('wysiwyg');
     expect(secondSource).toHaveBeenCalledWith('source');
     expect(firstSource).not.toHaveBeenCalled();
-    expect(promotePreviewTabMock).toHaveBeenCalledTimes(2);
-    expect(promotePreviewTabMock).toHaveBeenNthCalledWith(2, 'docs/notes');
+    expect(promoted).toHaveBeenCalledTimes(2);
+    expect(promoted).toHaveBeenNthCalledWith(2, 'docs/notes');
   });
 
   test('a flip with no provider yet promotes nothing', async () => {
@@ -1879,6 +1814,7 @@ describe('EditorPane mode switch promotes the preview tab', () => {
 
     pressModeToggle();
 
-    expect(promotePreviewTabMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId('editor-area').dataset.mode).toBe('source');
+    expect(promoted).not.toHaveBeenCalled();
   });
 });

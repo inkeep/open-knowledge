@@ -1,9 +1,10 @@
-import { HocuspocusProvider } from '@hocuspocus/provider';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { type ReactNode, useState } from 'react';
+import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import * as Y from 'yjs';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { subscribeToDocPanelTabRequests } from './doc-panel-events';
 
 interface BoardData {
@@ -23,9 +24,8 @@ interface MountedProps extends Omit<BoardProps, 'initialData'> {
 
 const mountedBoards: BoardProps[] = [];
 
-vi.doMock('@excalidraw/excalidraw', async () => {
-  const actual =
-    await vi.importActual<typeof import('@excalidraw/excalidraw')>('@excalidraw/excalidraw');
+vi.mock('@excalidraw/excalidraw', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@excalidraw/excalidraw')>();
   return {
     ...actual,
     Excalidraw: (props: MountedProps) => {
@@ -112,14 +112,18 @@ afterEach(() => {
 function boardHolding(text: string): { document: Y.Doc; provider: HocuspocusProvider } {
   const document = new Y.Doc();
   document.getText('source').insert(0, text);
-  const provider = new HocuspocusProvider({
+  const websocketProvider = new HocuspocusProviderWebsocket({
     url: 'ws://127.0.0.1:1',
+    autoConnect: false,
+  });
+  const provider = new HocuspocusProvider({
+    websocketProvider,
     name: 'board.excalidraw',
     document,
-    autoConnect: false,
   });
   disposers.push(() => {
     provider.destroy();
+    websocketProvider.destroy();
     document.destroy();
   });
   return { document, provider };
@@ -145,15 +149,11 @@ function receivePeerText(document: Y.Doc, text: string): void {
   act(() => applyPeerText(document, text));
 }
 
-function openBoard(
-  provider: HocuspocusProvider,
-  wrap?: (child: ReactNode) => ReactNode,
-  canClaimFocus = true,
-): void {
+function openBoard(provider: HocuspocusProvider, canClaimFocus = true): void {
   const editor = (
     <ExcalidrawDocEditor provider={provider} canClaimFocus={canClaimFocus} announce={() => {}} />
   );
-  render(wrap ? wrap(editor) : editor);
+  render(editor);
 }
 
 describe('an Excalidraw board whose saved text does not parse', () => {
@@ -278,7 +278,7 @@ describe('an Excalidraw board whose saved text does not parse', () => {
   test('leaves focus where it is when its pane is hidden or another pane owns the focused input', () => {
     const { provider } = boardHolding(UNREADABLE_BOARD);
 
-    openBoard(provider, undefined, false);
+    openBoard(provider, false);
 
     expect(screen.getByRole('button', { name: 'Open Timeline' })).toBeTruthy();
     expect(document.activeElement).toBe(document.body);

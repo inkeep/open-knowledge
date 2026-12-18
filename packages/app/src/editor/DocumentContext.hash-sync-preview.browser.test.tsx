@@ -1,16 +1,18 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { type ReactNode, useEffect } from 'react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { registerCommentDraftFlush } from '@/comments/comment-draft-lifecycle';
 import type { ResolvedNavigationTarget } from '@/components/navigation-targets';
 import { setBrowserBrainId } from '@/lib/brain-capabilities';
+import { installSettingsApi } from '@/lib/data/settings-api.test-helper';
 import {
   __resetPaneVisibilityStoreForTests,
   type PaneVisibilityRequest,
   paneVisibilityStore,
 } from '@/lib/pane-visibility-store';
 import { setBrainRuntime } from '@/lib/runtime-profile';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import {
   docTabId,
   editorTabSessionItem,
@@ -20,11 +22,9 @@ import {
 } from './editor-tabs';
 import { localBrainScope, TEST_LOCAL_BRAIN_ID } from './stored-names.test-helper';
 
-let mockCollabUrl: string | null = null;
-
-vi.doMock('@/lib/use-collab-url', () => ({
+vi.mock('@/lib/use-collab-url', () => ({
   useCollabUrl: () => ({
-    collabUrl: mockCollabUrl,
+    collabUrl: 'ws://localhost:1/collab',
     attempts: 0,
     terminal: false,
     lastError: null,
@@ -32,6 +32,14 @@ vi.doMock('@/lib/use-collab-url', () => ({
   }),
 }));
 
+const originalUrl = window.location.href;
+beforeEach(({ onTestFinished }) => {
+  const settings = installSettingsApi();
+  onTestFinished(() => {
+    settings.uninstall();
+    vi.unstubAllGlobals();
+  });
+});
 setBrainRuntime(false);
 
 const { DocumentProvider, useDocumentContext, useDocumentTransition } = await import(
@@ -84,8 +92,6 @@ const SELECTED_SKILL_PREVIEW_TARGET: Target = {
   ...SKILL_PREVIEW_TARGET,
   path: 'references/gear.md',
 };
-
-const originalFetch = globalThis.fetch;
 
 function tabIdForTarget(target: Target): string {
   if (target.kind === 'doc') return docTabId(target.documentPath);
@@ -158,10 +164,6 @@ function TargetHarness({
   );
 }
 
-function ProviderHarness({ children }: { children: ReactNode }) {
-  return <DocumentProvider>{children}</DocumentProvider>;
-}
-
 function installSharedDeferredCommentFlush() {
   let calls = 0;
   const { promise: pendingFlush, resolve: releaseFlush } = Promise.withResolvers<void>();
@@ -199,8 +201,6 @@ async function renderTargetHarness(
   replayCapture: ReplayCapture,
   replayTarget: Target = target,
 ) {
-  mockCollabUrl = 'ws://localhost:1/collab';
-  globalThis.fetch = vi.fn(() => Promise.reject(new Error('unexpected fetch'))) as never;
   setBrowserBrainId(TEST_LOCAL_BRAIN_ID);
   writeEditorTabSession(editorTabSessionItem(localBrainScope()), {
     updatedAt: '2026-05-13T00:00:00.000Z',
@@ -208,15 +208,14 @@ async function renderTargetHarness(
     focusedPaneId: 'pane-main',
   });
   render(
-    <TargetHarness
-      target={target}
-      otherTarget={otherTarget}
-      replayCapture={replayCapture}
-      replayTarget={replayTarget}
-    />,
-    {
-      wrapper: ProviderHarness,
-    },
+    <DocumentProvider>
+      <TargetHarness
+        target={target}
+        otherTarget={otherTarget}
+        replayCapture={replayCapture}
+        replayTarget={replayTarget}
+      />
+    </DocumentProvider>,
   );
   await waitFor(() => expect(screen.getByTestId('session-loaded').textContent).toBe('true'));
   await waitFor(() => expect(replayCapture.current).not.toBeNull());
@@ -235,11 +234,9 @@ describe('hash-sync preserve-active-target boundary', () => {
   afterEach(() => {
     cleanup();
     __resetPaneVisibilityStoreForTests();
-    mockCollabUrl = null;
-    globalThis.fetch = originalFetch;
     setBrowserBrainId(null);
     window.localStorage.clear();
-    window.location.hash = '';
+    window.history.replaceState(null, '', originalUrl);
   });
 
   test.each([

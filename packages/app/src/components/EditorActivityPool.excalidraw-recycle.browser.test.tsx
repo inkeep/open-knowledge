@@ -1,15 +1,17 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
 import { pageListDouble } from '@/components/page-list-double.test-helper';
 import { __resetPageListCacheForTests } from '@/editor/page-list-cache';
+import { __resetSyncPromiseCache } from '@/editor/sync-promise';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
 interface FakePoolEntry {
   documentPath: string;
   provider: {
+    synced: true;
     document: Y.Doc;
     awareness: Awareness;
     configuration: { name: string };
@@ -41,17 +43,11 @@ vi.doMock('@/editor/DocumentContext', () => ({
   useOptionalDocumentContext: () => ({ poolEntries, serverRestartRecovery: { kind: 'idle' } }),
 }));
 vi.doMock('./PageListContext', () => ({
+  useOptionalPageList: () => null,
   usePageList: () => pageListDouble(),
 }));
-vi.doMock('./DocumentBoundary', () => ({
-  DocumentBoundary: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-}));
-vi.doMock('./DocumentErrorBoundary', () => ({
-  DocumentErrorBoundary: ({ children }: { children: ReactNode }) => <>{children}</>,
-}));
-vi.doMock('@excalidraw/excalidraw', async () => {
-  const actual =
-    await vi.importActual<typeof import('@excalidraw/excalidraw')>('@excalidraw/excalidraw');
+vi.mock('@excalidraw/excalidraw', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@excalidraw/excalidraw')>();
   return {
     ...actual,
     Excalidraw: (props: BoardProps) => (
@@ -86,6 +82,7 @@ function makeEntry(text: string, poolEventId: string): FakePoolEntry {
   return {
     documentPath: BOARD,
     provider: {
+      synced: true,
       document,
       awareness: new Awareness(document),
       configuration: { name: BOARD },
@@ -119,40 +116,34 @@ function drawnElementIds(): string | null {
   return screen.queryByTestId('excalidraw-canvas')?.getAttribute('data-elements') ?? null;
 }
 
+beforeEach(() => {
+  __resetPageListCacheForTests();
+  __resetRenameSnapshotStore();
+  poolEntries.length = 0;
+});
+
+afterEach(() => {
+  cleanup();
+  __resetCacheForTests();
+  __resetSyncPromiseCache();
+  __resetRenameSnapshotStore();
+  __resetPageListCacheForTests();
+  for (const entry of [...poolEntries, ...retired.splice(0)]) {
+    entry.provider.awareness.destroy();
+    entry.provider.document.destroy();
+  }
+  poolEntries.length = 0;
+  vi.restoreAllMocks();
+});
+
 describe('an Excalidraw board whose pool entry is recycled under the same name', () => {
-  beforeEach(() => {
-    globalThis.fetch = (() =>
-      Promise.resolve(
-        new Response('{"conflicts":[]}', {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-      )) as typeof fetch;
-    __resetPageListCacheForTests();
-    __resetRenameSnapshotStore();
-    poolEntries.length = 0;
-  });
-
-  afterEach(() => {
-    cleanup();
-    __resetCacheForTests();
-    __resetRenameSnapshotStore();
-    __resetPageListCacheForTests();
-    for (const entry of [...poolEntries, ...retired.splice(0)]) {
-      entry.provider.awareness.destroy();
-      entry.provider.document.destroy();
-    }
-    poolEntries.length = 0;
-    vi.restoreAllMocks();
-  });
-
   test('shows the notice when the new provider holds text that does not parse', async () => {
     poolEntries.push(makeEntry(boardText('first'), 'pool-1'));
-    const { rerender } = render(pool());
+    const { rerender } = await act(async () => render(pool()));
     await waitFor(() => expect(drawnElementIds()).toBe('first'));
 
     replaceEntry(makeEntry(UNREADABLE_BOARD, 'pool-2'));
-    rerender(pool());
+    await act(async () => rerender(pool()));
 
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: "This board can't be read" })).toBeTruthy(),
@@ -162,47 +153,22 @@ describe('an Excalidraw board whose pool entry is recycled under the same name',
 
   test("draws the new provider's board", async () => {
     poolEntries.push(makeEntry(boardText('first'), 'pool-1'));
-    const { rerender } = render(pool());
+    const { rerender } = await act(async () => render(pool()));
     await waitFor(() => expect(drawnElementIds()).toBe('first'));
 
     replaceEntry(makeEntry(boardText('second'), 'pool-2'));
-    rerender(pool());
+    await act(async () => rerender(pool()));
 
     await waitFor(() => expect(drawnElementIds()).toBe('second'));
   });
 });
 
 describe('an unreadable board in the pool', () => {
-  beforeEach(() => {
-    globalThis.fetch = (() =>
-      Promise.resolve(
-        new Response('{"conflicts":[]}', {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        }),
-      )) as typeof fetch;
-    __resetPageListCacheForTests();
-    __resetRenameSnapshotStore();
-    poolEntries.length = 0;
-  });
-
-  afterEach(() => {
-    cleanup();
-    __resetCacheForTests();
-    __resetRenameSnapshotStore();
-    __resetPageListCacheForTests();
-    for (const entry of poolEntries) {
-      entry.provider.awareness.destroy();
-      entry.provider.document.destroy();
-    }
-    poolEntries.length = 0;
-    document.body.replaceChildren();
-  });
-
   function focusElsewhere(): HTMLElement {
     const elsewhere = document.createElement('button');
     elsewhere.textContent = 'another pane';
     document.body.append(elsewhere);
+    onTestFinished(() => elsewhere.remove());
     elsewhere.focus();
     return elsewhere;
   }
@@ -211,7 +177,7 @@ describe('an unreadable board in the pool', () => {
     const elsewhere = focusElsewhere();
     poolEntries.push(makeEntry(UNREADABLE_BOARD, 'pool-1'));
 
-    render(pool('notes/other'));
+    await act(async () => render(pool('notes/other')));
 
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: "This board can't be read" })).toBeTruthy(),
@@ -223,7 +189,7 @@ describe('an unreadable board in the pool', () => {
     const elsewhere = focusElsewhere();
     poolEntries.push(makeEntry(UNREADABLE_BOARD, 'pool-1'));
 
-    render(pool());
+    await act(async () => render(pool()));
 
     const heading = await screen.findByRole('heading', { name: "This board can't be read" });
     const notice = heading.closest('[role="region"]');

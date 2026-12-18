@@ -1,8 +1,9 @@
 import { ARRIVING_ASSET_LINK_GRACE_MS } from '@inkeep/openknowledge-core';
-import { act, cleanup, render, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
 import { listingOf } from '@/lib/brain-listing.test-helper';
+import { renderWithI18n as render } from '../../../tests/foundation/render-with-i18n.test-helper';
 
 const listingRequests: ((listed: readonly string[], texts: readonly string[]) => void)[] = [];
 
@@ -16,7 +17,9 @@ const listBrainEntries = vi.fn(
 );
 vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
 
-const { PageListProvider } = await import('@/components/PageListContext');
+const { loadBrainListing } = await import('@/lib/brain-listing-loader');
+await loadBrainListing();
+const { PageListProvider, PUSH_REFRESH_COALESCE_MS } = await import('@/components/PageListContext');
 const { __resetDocumentListInflightForTests, fetchDocumentListShared } = await import(
   '@/lib/documents-fetch'
 );
@@ -36,7 +39,7 @@ const FRESH_TEXT = 'fresh.csv';
 
 function textDocumentRow(documentPath: string) {
   return {
-    kind: 'document',
+    kind: 'document' as const,
     documentPath,
     docExt: '',
     title: documentPath,
@@ -47,7 +50,7 @@ function textDocumentRow(documentPath: string) {
 
 function assetRow(path: string) {
   return {
-    kind: 'asset',
+    kind: 'asset' as const,
     documentPath: path,
     path,
     docExt: '.png',
@@ -61,11 +64,9 @@ function assetRow(path: string) {
 }
 
 async function flush(): Promise<void> {
-  for (let round = 0; round < 6; round++) {
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-  }
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
 }
 
 async function elapse(ms: number): Promise<void> {
@@ -92,7 +93,8 @@ function Page({ link }: { link: boolean }) {
 async function openPage(link: boolean, listed: readonly string[] = []) {
   const view = render(<Page link={link} />);
   await flush();
-  while (listingRequests.length > 0) await answerListing(listed);
+  expect(listingRequests).toHaveLength(1);
+  await answerListing(listed);
   return view;
 }
 
@@ -137,7 +139,7 @@ describe('in a cloud project, an asset link that arrives in a page change before
     await linkArrives(view);
     expect(shown()).toBe('uploading');
 
-    await elapse(300);
+    await elapse(PUSH_REFRESH_COALESCE_MS);
     expect(listingRequests).toHaveLength(1);
     await answerListing([]);
     expect(shown()).toBe('uploading');
@@ -155,7 +157,7 @@ describe('in a cloud project, an asset link that arrives in a page change before
     await linkArrives(view);
     expect(shown()).toBe('uploading');
 
-    await elapse(300);
+    await elapse(PUSH_REFRESH_COALESCE_MS);
     await answerListing([FRESH]);
     expect(shown()).toBe('image');
 
@@ -174,12 +176,12 @@ describe('in a cloud project, an asset link that arrives in a page change before
   test('a listing already in flight when the link arrives does not start the grace', async () => {
     const view = await openPage(false);
     act(() => emitDocumentsChanged(['files']));
-    await elapse(300);
+    await elapse(PUSH_REFRESH_COALESCE_MS);
     expect(listingRequests).toHaveLength(1);
 
     await linkArrives(view);
     await answerListing([]);
-    await elapse(ARRIVING_ASSET_LINK_GRACE_MS + 300);
+    await elapse(ARRIVING_ASSET_LINK_GRACE_MS + PUSH_REFRESH_COALESCE_MS);
     expect(shown()).toBe('uploading');
 
     expect(listingRequests).toHaveLength(1);
@@ -195,7 +197,7 @@ describe('in a cloud project, an asset link that arrives in a page change before
     expect(listingRequests).toHaveLength(1);
 
     await linkArrives(view);
-    await elapse(300);
+    await elapse(PUSH_REFRESH_COALESCE_MS);
     expect(listingRequests).toHaveLength(2);
     await answerListing([]);
     await sidebarListing;
@@ -232,14 +234,15 @@ describe('in a cloud project, a file link to a text document that arrives before
   test('shows the file as soon as a listing fetched after the change holds the document', async () => {
     const view = render(<FilePage link={false} />);
     await flush();
-    while (listingRequests.length > 0) await answerListing([]);
+    expect(listingRequests).toHaveLength(1);
+    await answerListing([]);
 
     act(() => noteArrivedAssetLinks([FRESH_TEXT]));
     view.rerender(<FilePage link />);
     await flush();
     expect(fileShown()).toBe('uploading');
 
-    await elapse(300);
+    await elapse(PUSH_REFRESH_COALESCE_MS);
     await answerListing([], [FRESH_TEXT]);
     expect(fileShown()).toBe('file');
   });
@@ -257,12 +260,13 @@ describe('in a cloud project, the sidebar row kept for an upload this window saw
   test('stays until a listing fetched after the settle has answered, plus the grace', async () => {
     const rows = renderHook(() => useSettledAssetRows(), { wrapper: PageListProvider });
     await flush();
-    while (listingRequests.length > 0) await answerListing([]);
+    expect(listingRequests).toHaveLength(1);
+    await answerListing([]);
 
     act(() => noteSettledAssetUploads([FRESH], FRESH));
     expect([...rows.result.current]).toEqual([FRESH]);
 
-    await elapse(300);
+    await elapse(PUSH_REFRESH_COALESCE_MS);
     expect(listingRequests).toHaveLength(1);
     await answerListing([FRESH]);
     await elapse(ARRIVING_ASSET_LINK_GRACE_MS - 1);
@@ -280,7 +284,7 @@ describe('an asset link that arrives in a page change in a project without a clo
     await linkArrives(view);
 
     expect(shown()).toBe('not-found');
-    await elapse(300);
+    await elapse(PUSH_REFRESH_COALESCE_MS);
     expect(listingRequests).toHaveLength(0);
   });
 });
@@ -290,7 +294,7 @@ describe('an asset link already in the page when it first renders', () => {
     await openPage(true);
 
     expect(shown()).toBe('not-found');
-    await elapse(300);
+    await elapse(PUSH_REFRESH_COALESCE_MS);
     expect(listingRequests).toHaveLength(0);
   });
 

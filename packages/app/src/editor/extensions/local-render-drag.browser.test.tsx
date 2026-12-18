@@ -4,7 +4,7 @@ import type {
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { sharedExtensions as coreExtensions } from '@inkeep/openknowledge-core/extensions/shared';
 import { MarkdownManager } from '@inkeep/openknowledge-core/markdown';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import { Extension, type JSONContent } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
@@ -19,6 +19,7 @@ import {
   installDesktopCloudHost,
   LOCAL_RENDER_PREFIX,
 } from '@/lib/desktop-cloud-host.test-helper';
+import { renderWithI18n as render } from '../../../tests/foundation/render-with-i18n.test-helper';
 
 const listing = pageListDouble();
 
@@ -55,52 +56,21 @@ afterEach(() => {
   listing.assetPaths = new Set();
   listing.filePaths = new Set();
   vi.restoreAllMocks();
-  document.body.innerHTML = '';
 });
 
-class TransferStandIn {
-  readonly #items = new Map<string, string>();
-  readonly files = { length: 0 } as unknown as FileList;
-  effectAllowed = 'uninitialized';
-
-  constructor(seed: Readonly<Record<string, string>> = {}) {
-    for (const [type, value] of Object.entries(seed)) this.#items.set(type, value);
-  }
-
-  get types(): readonly string[] {
-    return [...this.#items.keys()];
-  }
-
-  getData(type: string): string {
-    return this.#items.get(type) ?? '';
-  }
-
-  setData(type: string, value: string): void {
-    this.#items.set(type, value);
-  }
-
-  clearData(type?: string): void {
-    if (type === undefined) this.#items.clear();
-    else this.#items.delete(type);
-  }
-
-  setDragImage(): void {}
-
-  everything(): string {
-    return [...this.#items.entries()].map(([type, value]) => `${type}: ${value}`).join('\n');
-  }
+function chromiumImageDrag(img: HTMLImageElement): DataTransfer {
+  const transfer = new DataTransfer();
+  transfer.setData('text/uri-list', img.src);
+  transfer.setData('text/html', img.outerHTML);
+  return transfer;
 }
 
-function chromiumImageDrag(img: HTMLImageElement): TransferStandIn {
-  return new TransferStandIn({ 'text/uri-list': img.src, 'text/html': img.outerHTML });
+function dragContents(transfer: DataTransfer) {
+  return transfer.types.map((type) => transfer.getData(type)).join('\n');
 }
 
-function dragEvent(type: string, transfer: TransferStandIn): Event {
-  return Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
-    dataTransfer: transfer,
-    clientX: 0,
-    clientY: 0,
-  });
+function dragEvent(type: string, dataTransfer: DataTransfer) {
+  return new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer });
 }
 
 const uploadDecoration = Extension.create({
@@ -156,7 +126,7 @@ function stagedFile(): CloudLocalRenderFile {
 }
 
 function stagingOffline(): DesktopCloudHost {
-  const installed = installDesktopCloudHost({ bound: false });
+  const installed = installDesktopCloudHost({ bound: false, cloudServer: location.origin });
   installed.renderLocally({ prefix: LOCAL_RENDER_PREFIX, files: [stagedFile()] });
   installed.seed([WAITING]);
   installed.answer({ ok: true, path: STAGED, deduped: false });
@@ -224,23 +194,28 @@ function documentOf(editor: Editor): string {
   return `${JSON.stringify(editor.getJSON())}\n${markdown.serialize(editor.getJSON())}`;
 }
 
-function dropAtEndOfTarget(editor: Editor, transfer: TransferStandIn): void {
-  let target = -1;
-  editor.state.doc.forEach((node, offset) => {
-    if (node.textContent === 'Target') target = offset + node.nodeSize - 1;
-  });
-  if (target < 0) throw new Error('the target paragraph is missing');
-  vi.spyOn(editor.view, 'posAtCoords').mockReturnValue({ pos: target, inside: -1, affinity: 1 });
+function dropAtEndOfTarget(editor: Editor, transfer: DataTransfer): void {
   const paragraph = [...editor.view.dom.querySelectorAll('p')].find(
     (element) => element.textContent === 'Target',
   );
   if (paragraph === undefined) throw new Error('the target paragraph is not rendered');
   act(() => {
-    paragraph.dispatchEvent(dragEvent('drop', transfer));
+    const { left, top, bottom } = editor.view.coordsAtPos(
+      TextSelection.atEnd(editor.state.doc).head,
+    );
+    paragraph.dispatchEvent(
+      new DragEvent('drop', {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: transfer,
+        clientX: left,
+        clientY: (top + bottom) / 2,
+      }),
+    );
   });
 }
 
-function dragWithin(editor: Editor, img: HTMLImageElement): TransferStandIn {
+function dragWithin(editor: Editor, img: HTMLImageElement): DataTransfer {
   const transfer = chromiumImageDrag(img);
   act(() => {
     img.dispatchEvent(dragEvent('dragstart', transfer));
@@ -270,7 +245,7 @@ describe('dragging a staged image within its page', () => {
     stagingOffline();
     const { editor, img } = await pastedStagedImage();
     const transfer = chromiumImageDrag(img);
-    expect(transfer.everything()).toMatch(SCHEME);
+    expect(dragContents(transfer)).toMatch(SCHEME);
 
     act(() => {
       img.dispatchEvent(dragEvent('dragstart', transfer));
@@ -278,7 +253,7 @@ describe('dragging a staged image within its page', () => {
 
     expect(transfer.types).toEqual([]);
     dropAtEndOfTarget(editor, transfer);
-    expect(transfer.everything()).not.toMatch(SCHEME);
+    expect(dragContents(transfer)).not.toMatch(SCHEME);
     expect(documentOf(editor)).not.toMatch(SCHEME);
   });
 
@@ -352,7 +327,7 @@ describe('dragging a staged image within its page', () => {
         deduped: false,
       }),
     );
-    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    await act(async () => {});
 
     expect(imageSources(editor.state.doc)).toEqual([`/${STAGED}`]);
   });

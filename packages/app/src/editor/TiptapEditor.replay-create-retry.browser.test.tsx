@@ -1,12 +1,13 @@
-// @vitest-environment jsdom
-
 import type { HocuspocusProvider } from '@hocuspocus/provider';
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup } from '@testing-library/react';
 import { Editor } from '@tiptap/core';
 import { StrictMode, Suspense, useEffect, useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
+import { expectPageListDoublesToConform } from '@/components/page-list-contract.test-helper';
+import { pageListDouble } from '@/components/page-list-double.test-helper';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 import { sharedExtensions } from './extensions/shared';
 import {
   beginExplicitRenameFocus,
@@ -22,16 +23,24 @@ import {
 
 const DOC_NAME = 'replay-create-retry-doc';
 
-let editorEntry: {
+interface MountedEditor {
   editor: Editor;
   ydoc: Y.Doc;
   ytext: Y.Text;
   provider: HocuspocusProvider;
-} | null = null;
+}
+let editorEntry: MountedEditor | null = null;
 
 let viewReady = false;
 
-vi.doMock('./DocumentContext', () => ({
+vi.mock('@/components/PageListContext', () => ({
+  usePageList: () => pageListDouble(),
+  useOptionalPageList: () => null,
+}));
+expectPageListDoublesToConform('usePageList', 'useOptionalPageList');
+
+vi.mock('./DocumentContext', () => ({
+  useOptionalDocumentContext: () => null,
   useDocumentContext: () => ({
     principal: null,
     activePath: DOC_NAME,
@@ -39,30 +48,14 @@ vi.doMock('./DocumentContext', () => ({
     openTarget: () => {},
   }),
 }));
-vi.doMock('../presence/identity', () => ({
-  useIdentity: () => ({ name: 'Tester', color: '#336699' }),
+let mounted: Promise<MountedEditor>;
+vi.mock('./mount-promise', () => ({
+  mountTiptapEditorPromise: () => mounted,
 }));
-vi.doMock('./mount-promise', () => ({
-  mountTiptapEditorPromise: () => Promise.resolve(editorEntry),
-}));
-vi.doMock('./editor-cache', () => ({
-  claimTiptapEditor: () => {},
-  releaseTiptapEditor: () => {},
-  peekRenameSnapshot: () => null,
-  clearRenameSnapshot: () => {},
-  visibleEditorScrollContainer: () => null,
-}));
-vi.doMock('./bubble-menu/BubbleMenuBar', () => ({ BubbleMenuBar: () => <div /> }));
-vi.doMock('./table-controls/TableCellHandles', () => ({ TableCellHandles: () => <div /> }));
-vi.doMock('@/components/editor/SelectionAnnouncer', () => ({
-  SelectionAnnouncer: () => <div />,
-}));
-vi.doMock('./interaction-layer', () => ({ InteractionLayerView: () => <div /> }));
-vi.doMock('./EditorContent', () => ({ EditorContent: () => <div data-testid="editor-content" /> }));
-vi.doMock('./utils/get-editor-view', () => ({
-  getEditorView: (editor: Editor) =>
-    viewReady ? (editor as unknown as { editorView?: unknown }).editorView : undefined,
-}));
+vi.mock(import('./utils/get-editor-view'), async (importOriginal) => {
+  const { getEditorView } = await importOriginal();
+  return { getEditorView: (editor: Editor) => (viewReady ? getEditorView(editor) : undefined) };
+});
 
 const { TiptapEditor } = await import('./TiptapEditor');
 
@@ -104,11 +97,14 @@ describe('TiptapEditor source-to-WYSIWYG replay create retry', () => {
       },
     });
     editorEntry = { editor, ydoc, ytext, provider: makeProvider(ydoc) };
+    mounted = Promise.resolve(editorEntry);
   });
 
   afterEach(() => {
     cleanup();
     editorEntry?.editor.destroy();
+    editorEntry?.provider.awareness?.destroy();
+    editorEntry?.ydoc.destroy();
     editorEntry = null;
     clearPendingWysiwygNavigationsForTest();
     clearRenameFocusIdentity();
@@ -149,8 +145,6 @@ describe('TiptapEditor source-to-WYSIWYG replay create retry', () => {
   });
 
   test('focuses the visible destination before a parent layout effect sends the first key', async () => {
-    portalTarget.remove();
-    portalTarget = host;
     viewReady = true;
     publishRenameFocusIdentity({ documentPath: DOC_NAME, mode: 'wysiwyg' });
     beginExplicitRenameFocus(DOC_NAME);
@@ -190,15 +184,13 @@ describe('TiptapEditor source-to-WYSIWYG replay create retry', () => {
           </Suspense>,
         );
       });
-      expect(keyTarget).toBe(editorEntry?.editor.editorView?.dom);
+      expect(keyTarget).toBe(editorEntry?.editor.view.dom);
     } finally {
       document.removeEventListener('keydown', onKeyDown, true);
     }
   });
 
   test('keeps the focused portal attached through a StrictMode layout-effect replay', async () => {
-    portalTarget.remove();
-    portalTarget = host;
     viewReady = true;
     publishRenameFocusIdentity({ documentPath: DOC_NAME, mode: 'wysiwyg' });
     beginExplicitRenameFocus(DOC_NAME);
@@ -219,7 +211,7 @@ describe('TiptapEditor source-to-WYSIWYG replay create retry', () => {
       );
     });
 
-    expect(editorEntry?.editor.editorView?.dom.isConnected).toBe(true);
-    expect(document.activeElement).toBe(editorEntry?.editor.editorView?.dom);
+    expect(editorEntry?.editor.view.dom.isConnected).toBe(true);
+    expect(document.activeElement).toBe(editorEntry?.editor.view.dom);
   });
 });

@@ -1,14 +1,11 @@
 import { DOCUMENT_OPEN_BYTE_LIMIT } from '@inkeep/openknowledge-core';
-import { i18n } from '@lingui/core';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { BrainListing, BrainListingQuery } from '@/lib/brain-listing';
 import { listingOf } from '@/lib/brain-listing.test-helper';
+import { i18n } from '@/lib/i18n';
 import { assetRoutePath } from '@/test-utils/brain-api-fetch.test-helper';
-
-vi.doMock('@/lib/config-provider', () => ({
-  useConfigContext: () => ({ merged: null, projectLocalSynced: true, projectLocalBinding: null }),
-}));
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
 const listBrainEntries =
   vi.fn<(query: BrainListingQuery, signal?: AbortSignal) => Promise<BrainListing>>();
@@ -17,9 +14,9 @@ vi.doMock('@/lib/brain-listing', () => ({ listBrainEntries }));
 const { LargeFileView } = await import('./LargeFileEditorState.tsx');
 const { DocumentErrorBoundary } = await import('./DocumentErrorBoundary.tsx');
 const { SyncPageSizeError } = await import('@/editor/document-refusals');
-const { PageListProvider } = await import('./PageListContext.tsx');
+const { PageListProvider, PUSH_REFRESH_COALESCE_MS } = await import('./PageListContext.tsx');
 const { __resetDocumentListInflightForTests } = await import('@/lib/documents-fetch');
-const { getPageListCache } = await import('@/editor/page-list-cache');
+const { getPageListCache, pageListListedRefreshAttempt } = await import('@/editor/page-list-cache');
 const { setBrowserBrainId } = await import('@/lib/brain-capabilities');
 const { emitDocumentsChanged } = await import('@/lib/documents-events');
 const { ReadOnlyEditLimitNote } = await import('./ReadOnlyEditLimitNote.tsx');
@@ -330,10 +327,22 @@ describe('a page the server refused to load for editing', () => {
         'grown.md is over the 512 KiB limit for editing',
       ),
     );
-    emitDocumentsChanged(['files']);
-    await waitFor(() => expect(listBrainEntries).toHaveBeenCalledTimes(2));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(onRecycle).toHaveBeenCalledTimes(1);
+    const before = pageListListedRefreshAttempt();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await act(async () => {
+        emitDocumentsChanged(['files']);
+        await vi.advanceTimersByTimeAsync(PUSH_REFRESH_COALESCE_MS);
+      });
+      expect(pageListListedRefreshAttempt()).toBeGreaterThan(before);
+      expect(listBrainEntries).toHaveBeenCalledTimes(2);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      expect(onRecycle).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('on a local project a page listed over 1 MiB is refused with that limit, and its body is never read', async () => {

@@ -1,6 +1,6 @@
 import * as excalidraw from '@excalidraw/excalidraw';
-import { HocuspocusProvider } from '@hocuspocus/provider';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { HocuspocusProvider, HocuspocusProviderWebsocket } from '@hocuspocus/provider';
+import { act, cleanup, screen } from '@testing-library/react';
 import { findNodeAtLocation, type Node, parseTree } from 'jsonc-parser';
 import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -11,6 +11,7 @@ import {
   excalidrawRawDeltaEqual,
   planExcalidrawSourceUpdate,
 } from '@/lib/excalidraw-source.ts';
+import { renderWithI18n as render } from '../../tests/foundation/render-with-i18n.test-helper';
 
 type Scene = ReturnType<typeof excalidraw.restoreElements>;
 type AppState = ReturnType<typeof excalidraw.restoreAppState>;
@@ -28,14 +29,17 @@ interface BoardProps {
   readonly onExcalidrawAPI?: (api: unknown) => void;
 }
 
+const firstIndex = 'a0' as Scene[number]['index'];
+const secondIndex = 'a1' as Scene[number]['index'];
+const thirdIndex = 'a2' as Scene[number]['index'];
+
 let activeElements: Scene = [];
 let activeAppState: AppState = excalidraw.restoreAppState({}, null);
 let activeFiles: Files = {};
 const mountedBoards: BoardProps[] = [];
 
-vi.doMock('@excalidraw/excalidraw', async () => {
-  const actual =
-    await vi.importActual<typeof import('@excalidraw/excalidraw')>('@excalidraw/excalidraw');
+vi.mock('@excalidraw/excalidraw', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@excalidraw/excalidraw')>();
   return {
     ...actual,
     Excalidraw: (props: BoardProps) => {
@@ -49,10 +53,9 @@ vi.doMock('@excalidraw/excalidraw', async () => {
       mountedBoards.push(props);
       useEffect(() => {
         props.onExcalidrawAPI?.({
-          addFiles(files: readonly unknown[]) {
+          addFiles(files: readonly Files[string][]) {
             for (const file of files) {
-              const typedFile = file as { id: string };
-              activeFiles[typedFile.id] = typedFile as never;
+              activeFiles[file.id] = file;
             }
           },
           getAppState() {
@@ -155,14 +158,18 @@ function sparseBoard(): string {
 function boardHolding(text: string): { document: Y.Doc; provider: HocuspocusProvider } {
   const document = new Y.Doc();
   document.getText('source').insert(0, text);
-  const provider = new HocuspocusProvider({
+  const websocketProvider = new HocuspocusProviderWebsocket({
     url: 'ws://127.0.0.1:1',
+    autoConnect: false,
+  });
+  const provider = new HocuspocusProvider({
+    websocketProvider,
     name: 'board.excalidraw',
     document,
-    autoConnect: false,
   });
   disposers.push(() => {
     provider.destroy();
+    websocketProvider.destroy();
     document.destroy();
   });
   return { document, provider };
@@ -188,7 +195,9 @@ function receivePeerText(document: Y.Doc, text: string): void {
 
 function elementNodes(source: string): readonly Node[] {
   const hasBom = source.startsWith('\ufeff');
-  const node = findNodeAtLocation(parseTree(hasBom ? source.slice(1) : source), ['elements']);
+  const tree = parseTree(hasBom ? source.slice(1) : source);
+  expect.assert(tree);
+  const node = findNodeAtLocation(tree, ['elements']);
   expect(node?.type).toBe('array');
   return (node?.children ?? []).map((child) => ({
     ...child,
@@ -273,7 +282,8 @@ describe('Excalidraw source byte fidelity', () => {
       rawStringPosition,
       document,
     );
-    expect(ytext.toString().slice(movedRawString?.index, movedRawString?.index + 11)).toBe(
+    expect.assert(movedRawString);
+    expect(ytext.toString().slice(movedRawString.index, movedRawString.index + 11)).toBe(
       '"rawString"',
     );
 
@@ -285,7 +295,8 @@ describe('Excalidraw source byte fidelity', () => {
       rawStringPosition,
       document,
     );
-    expect(ytext.toString().slice(redoneRawString?.index, redoneRawString?.index + 11)).toBe(
+    expect.assert(redoneRawString);
+    expect(ytext.toString().slice(redoneRawString.index, redoneRawString.index + 11)).toBe(
       '"rawString"',
     );
   });
@@ -305,8 +316,8 @@ describe('Excalidraw source byte fidelity', () => {
     )}${movedAlphaRaw}${source.slice(betaNode.offset + betaNode.length)}`;
 
     emitChange([
-      { ...activeElements[1], index: 'a0' },
-      { ...activeElements[0], index: 'a1' },
+      { ...activeElements[1], index: firstIndex },
+      { ...activeElements[0], index: secondIndex },
     ]);
 
     expect(document.getText('source').toString()).toBe(expected);
@@ -341,7 +352,7 @@ describe('Excalidraw source byte fidelity', () => {
       );
       const id = `gamma-${type}`;
       const [added] = excalidraw.convertToExcalidrawElements(
-        [{ type, id, x: 70, y: 20, width: 100, height: 50, index: 'a2' }],
+        [{ type, id, x: 70, y: 20, width: 100, height: 50, index: thirdIndex }],
         { regenerateIds: false },
       );
 
@@ -366,7 +377,7 @@ describe('Excalidraw source byte fidelity', () => {
     openBoard(provider);
     const beforeCanonical = serializeScene(excalidraw, activeElements, activeAppState, activeFiles);
     const [added] = excalidraw.convertToExcalidrawElements(
-      [{ type: 'rectangle', id: 'gamma', x: 70, y: 20, width: 100, height: 50, index: 'a2' }],
+      [{ type: 'rectangle', id: 'gamma', x: 70, y: 20, width: 100, height: 50, index: thirdIndex }],
       { regenerateIds: false },
     );
     const nextCanonical = serializeScene(
@@ -428,8 +439,8 @@ describe('Excalidraw source byte fidelity', () => {
     openBoard(provider);
 
     emitChange([
-      { ...activeElements[1], index: 'a0' },
-      { ...activeElements[0], index: 'a1' },
+      { ...activeElements[1], index: firstIndex },
+      { ...activeElements[0], index: secondIndex },
     ]);
 
     const saved = document.getText('source').toString();
@@ -499,7 +510,7 @@ describe('Excalidraw source byte fidelity', () => {
     const existingSlices = elementNodes(source).map((node) =>
       source.slice(node.offset, node.offset + node.length),
     );
-    const added = { ...activeElements[0], id: 'gamma', x: 70, index: 'a2' };
+    const added = { ...activeElements[0], id: 'gamma', x: 70, index: thirdIndex };
 
     emitChange([...activeElements, added]);
 
@@ -523,7 +534,7 @@ describe('Excalidraw source byte fidelity', () => {
           ...rectangle('image', 50, 303, 3003),
           type: 'image',
           fileId: 'file-1',
-          index: 'a2',
+          index: thirdIndex,
           status: 'saved',
           scale: [1, 1],
           crop: null,
@@ -540,6 +551,7 @@ describe('Excalidraw source byte fidelity', () => {
         lastRetrieved: 1,
       },
     } as unknown as Files;
+    expect.assert(image.type === 'image');
     expect(image.fileId).toBe('file-1');
     expect(
       JSON.parse(excalidraw.serializeAsJSON([...rectangles, image], activeAppState, files, 'local'))
@@ -638,7 +650,7 @@ describe('Excalidraw source byte fidelity', () => {
           ...rectangle('image', 50, 303, 3003),
           type: 'image',
           fileId: 'file-1',
-          index: 'a1',
+          index: secondIndex,
           status: 'saved',
           scale: [1, 1],
           crop: null,
@@ -691,7 +703,7 @@ describe('Excalidraw source byte fidelity', () => {
         ...activeAppState,
         scrollX: activeAppState.scrollX + 100,
         scrollY: activeAppState.scrollY + 100,
-        zoom: { value: activeAppState.zoom.value + 0.25 },
+        zoom: { value: (activeAppState.zoom.value + 0.25) as AppState['zoom']['value'] },
       },
       activeFiles,
     );
@@ -704,8 +716,8 @@ describe('Excalidraw source byte fidelity', () => {
     const source = styledBoard().replace('"id": "beta"', '"id": "alpha"');
     const { document, provider } = boardHolding(source);
     openBoard(provider);
-    const first = excalidraw.newElementWith(activeElements[0], { index: 'a1' });
-    const second = excalidraw.newElementWith(activeElements[1], { index: 'a0' });
+    const first = excalidraw.newElementWith(activeElements[0], { index: secondIndex });
+    const second = excalidraw.newElementWith(activeElements[1], { index: firstIndex });
 
     emitChange([second, first]);
 
@@ -727,8 +739,8 @@ describe('Excalidraw source byte fidelity', () => {
     const source = styledBoard().replace('"id": "beta"', '"id": "alpha"');
     const { document, provider } = boardHolding(source);
     openBoard(provider);
-    const first = excalidraw.newElementWith(activeElements[0], { index: 'a1' });
-    const second = excalidraw.newElementWith(activeElements[1], { index: 'a0' });
+    const first = excalidraw.newElementWith(activeElements[0], { index: secondIndex });
+    const second = excalidraw.newElementWith(activeElements[1], { index: firstIndex });
 
     emitChange([second, first]);
 
@@ -745,8 +757,8 @@ describe('Excalidraw source byte fidelity', () => {
     const source = styledBoard().replace('\t\t\t"id": "beta",\n', '');
     const { document, provider } = boardHolding(source);
     openBoard(provider);
-    const first = excalidraw.newElementWith(activeElements[0], { index: 'a1' });
-    const second = excalidraw.newElementWith(activeElements[1], { index: 'a0' });
+    const first = excalidraw.newElementWith(activeElements[0], { index: secondIndex });
+    const second = excalidraw.newElementWith(activeElements[1], { index: firstIndex });
 
     emitChange([second, first]);
 
