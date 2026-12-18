@@ -19,6 +19,7 @@ async function servedSkillBundle(
   catalog: SkillCatalog,
   folder: string,
   storedText?: (path: DocumentPath) => Promise<string | undefined>,
+  companionPaths?: ReadonlySet<string>,
 ): Promise<StoredSkillBundle | undefined> {
   const bundle = await catalog.readServedSkill(folder);
   const skillMd = bundle?.files.find((file) => file.path === `${folder}/SKILL.md`);
@@ -29,10 +30,13 @@ async function servedSkillBundle(
   const files: { relPath: string; content: string | null; bytes?: Uint8Array }[] =
     await Promise.all(
       bundle.files
-        .filter((file) => file !== skillMd)
+        .filter(
+          (file) => file !== skillMd && (!companionPaths || companionPaths.has(relPath(file.path))),
+        )
         .map(async (file) => ({ relPath: relPath(file.path), content: await text(file) })),
     );
   for (const asset of bundle.assets ?? []) {
+    if (companionPaths && !companionPaths.has(relPath(asset.path))) continue;
     const bytes = await catalog.readServedSkillBytes?.(asset.path);
     if (bytes === undefined) return undefined;
     files.push({ relPath: relPath(asset.path), content: null, bytes });
@@ -52,11 +56,20 @@ export async function servedSkillContentHash(
   return (await servedSkillBundle(catalog, folder))?.contentHash;
 }
 
-export function storedSkillBundle(store: StudioSkillReads, folder: string) {
-  return servedSkillBundle(store.catalog, folder, async (path) => {
-    const head = await store.readStoredHead(path);
-    return head.ok ? head.content : undefined;
-  });
+export function storedSkillBundle(
+  store: StudioSkillReads,
+  folder: string,
+  companionPaths?: ReadonlySet<string>,
+) {
+  return servedSkillBundle(
+    store.catalog,
+    folder,
+    async (path) => {
+      const head = await store.readStoredHead(path);
+      return head.ok ? head.content : undefined;
+    },
+    companionPaths,
+  );
 }
 
 export async function storedSkillContentHash(store: StudioSkillReads, folder: string) {

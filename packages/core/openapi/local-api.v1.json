@@ -4106,7 +4106,7 @@
           },
           "updated": {
             "type": "boolean",
-            "description": "Whether the source had changed and the skill was updated."
+            "description": "Whether this request updated the selected skill’s files."
           },
           "source": {
             "type": "string",
@@ -5443,6 +5443,34 @@
         "allowEmptyValue": true,
         "allowReserved": true
       },
+      "Host": {
+        "in": "query",
+        "name": "host",
+        "schema": {
+          "description": "Host ID from `hosts` or `forks`, such as `agents` or `claude`. Omit it for the listed copy. Missing copies return `404`. With `If-Match: *`, PUT on a missing copy and PATCH on a copy that disappears mid-write return `412`.",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "claude",
+                "cursor",
+                "codex",
+                "copilot",
+                "opencode",
+                "pi",
+                "antigravity",
+                "lm-studio"
+              ]
+            },
+            {
+              "type": "string",
+              "const": "agents"
+            }
+          ]
+        },
+        "allowEmptyValue": true,
+        "allowReserved": true
+      },
       "IfMatch": {
         "in": "header",
         "name": "If-Match",
@@ -5889,6 +5917,43 @@
                 }
               ]
             }
+          }
+        }
+      },
+      "ConcurrentOperation": {
+        "description": "Conflict",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ConcurrentOperation"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["CONCURRENT_OPERATION"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
           }
         }
       },
@@ -12079,11 +12144,14 @@
       "get": {
         "operationId": "local_device_skills_get",
         "summary": "Get a Global skill",
-        "description": "Returns one Global skill: the same record `local_device_skills_list` lists for it. With `includeContent`, it also carries the text of its files, `SKILL.md` first and as it is stored; a file that is not text has a null `text`. Global skills live in the home folder’s AI tool folders, such as `~/.agents/skills`, for every brain on this computer; each `path` is relative to home.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Returns one Global skill with its other copies in `forks`. With `includeContent`, it also carries the text of its files, `SKILL.md` first and as it is stored. A file that is not text has a null `text`. Global skills live in the home folder’s AI tool folders, such as `~/.agents/skills`, for every brain on this computer; each `path` is relative to home.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
             "$ref": "#/components/parameters/SkillName"
+          },
+          {
+            "$ref": "#/components/parameters/Host"
           },
           {
             "$ref": "#/components/parameters/IncludeContent"
@@ -12148,7 +12216,7 @@
       "put": {
         "operationId": "local_device_skills_replace",
         "summary": "Create or replace a Global skill",
-        "description": "Writes the skill's SKILL.md frontmatter, and its body when sent, creating the skill in `~/.agents/skills` if needed. An omitted `body` keeps the current one. A new skill answers `201`. To add or remove values of a list property such as `tags`, use `local_device_skills_update`. It writes the copy `local_device_skills_list` shows for the name, usually in `~/.agents/skills`, and the links to it, never another copy of that name.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Writes the skill’s SKILL.md frontmatter and its body when sent. Without `host`, a missing skill is created in `~/.agents/skills` and answers `201`. To change list values such as `tags`, use `local_device_skills_update`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -12245,6 +12313,28 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "host": {
+                    "description": "Host ID from `hosts` or `forks`, such as `agents` or `claude`. Omit it for the listed copy. Missing copies return `404`. With `If-Match: *`, PUT on a missing copy and PATCH on a copy that disappears mid-write return `412`.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "claude",
+                          "cursor",
+                          "codex",
+                          "copilot",
+                          "opencode",
+                          "pi",
+                          "antigravity",
+                          "lm-studio"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "const": "agents"
+                      }
+                    ]
+                  },
                   "frontmatter": {
                     "type": "object",
                     "properties": {
@@ -12297,7 +12387,7 @@
       "patch": {
         "operationId": "local_device_skills_update",
         "summary": "Change list values of a Global skill",
-        "description": "Adds values to and removes values from list properties of the skill's SKILL.md, such as `tags`. A skill that does not exist answers `404`; `local_device_skills_replace` creates one. It writes the copy `local_device_skills_list` shows for the name, usually in `~/.agents/skills`, and the links to it, never another copy of that name.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Adds values to and removes values from list properties of the skill’s SKILL.md, such as `tags`. A missing skill answers `404`. Use `local_device_skills_replace` to create one.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -12343,6 +12433,28 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "host": {
+                    "description": "Host ID from `hosts` or `forks`, such as `agents` or `claude`. Omit it for the listed copy. Missing copies return `404`. With `If-Match: *`, PUT on a missing copy and PATCH on a copy that disappears mid-write return `412`.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "claude",
+                          "cursor",
+                          "codex",
+                          "copilot",
+                          "opencode",
+                          "pi",
+                          "antigravity",
+                          "lm-studio"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "const": "agents"
+                      }
+                    ]
+                  },
                   "listChanges": {
                     "type": "object",
                     "propertyNames": {
@@ -12440,7 +12552,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "Skill details before deletion, or `null` if the delete removed nothing or that read did not list it. With several copies, `path` can name a copy that was kept."
+                      "description": "The selected copy before deletion, or `null` if nothing was deleted or the copy could not be listed."
                     },
                     "warnings": {
                       "minItems": 1,
@@ -12561,7 +12673,44 @@
             "$ref": "#/components/responses/SkillsNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/DocumentAlreadyExists"
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentAlreadyExists"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["CONCURRENT_OPERATION", "DOCUMENT_ALREADY_EXISTS"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12586,6 +12735,28 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "host": {
+                    "description": "Host ID from `hosts` or `forks`, such as `agents` or `claude`. Omit it for the listed copy. Missing copies return `404`. With `If-Match: *`, PUT on a missing copy and PATCH on a copy that disappears mid-write return `412`.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "claude",
+                          "cursor",
+                          "codex",
+                          "copilot",
+                          "opencode",
+                          "pi",
+                          "antigravity",
+                          "lm-studio"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "const": "agents"
+                      }
+                    ]
+                  },
                   "toName": {
                     "type": "string",
                     "minLength": 1,
@@ -12653,6 +12824,9 @@
                 "schema": {
                   "anyOf": [
                     {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
                       "$ref": "#/components/schemas/DocumentAlreadyExists"
                     },
                     {
@@ -12684,7 +12858,11 @@
                             "required": ["code"],
                             "properties": {
                               "code": {
-                                "enum": ["DOCUMENT_ALREADY_EXISTS", "IDEMPOTENCY_KEY_REUSED"]
+                                "enum": [
+                                  "CONCURRENT_OPERATION",
+                                  "DOCUMENT_ALREADY_EXISTS",
+                                  "IDEMPOTENCY_KEY_REUSED"
+                                ]
                               }
                             }
                           }
@@ -12694,6 +12872,11 @@
                     }
                   ]
                 }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
               }
             }
           },
@@ -12723,6 +12906,28 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "host": {
+                    "description": "Host ID from `hosts` or `forks`, such as `agents` or `claude`. Omit it for the listed copy. Missing copies return `404`. With `If-Match: *`, PUT on a missing copy and PATCH on a copy that disappears mid-write return `412`.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "claude",
+                          "cursor",
+                          "codex",
+                          "copilot",
+                          "opencode",
+                          "pi",
+                          "antigravity",
+                          "lm-studio"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "const": "agents"
+                      }
+                    ]
+                  },
                   "toName": {
                     "type": "string",
                     "minLength": 1,
@@ -13258,7 +13463,7 @@
       "post": {
         "operationId": "local_device_skills_reimport",
         "summary": "Update an imported Global skill from its source",
-        "description": "Fetches the skill again from the source recorded at its import and, when the source changed, replaces the skill folder with it: local edits are overwritten and files removed from the source are deleted. `local_device_skills_upstream_get` says whether the source changed without writing anything. A skill with no recorded source answers `400`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Replaces the chosen folder from the source recorded for the skill name. This overwrites edits and removes all files absent from the source, including local additions. Preview with `local_device_skills_upstream_get`. A skill with no recorded source answers `400`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -13288,6 +13493,9 @@
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
           },
+          "409": {
+            "$ref": "#/components/responses/ConcurrentOperation"
+          },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
           },
@@ -13302,6 +13510,40 @@
           },
           "5XX": {
             "$ref": "#/components/responses/UnlistedStatus"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "host": {
+                    "description": "Host ID from `hosts` or `forks`, such as `agents` or `claude`. Omit it for the listed copy. Missing copies return `404`. With `If-Match: *`, PUT on a missing copy and PATCH on a copy that disappears mid-write return `412`.",
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "claude",
+                          "cursor",
+                          "codex",
+                          "copilot",
+                          "opencode",
+                          "pi",
+                          "antigravity",
+                          "lm-studio"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "const": "agents"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
           }
         },
         "security": [
@@ -13328,11 +13570,14 @@
       "get": {
         "operationId": "local_device_skills_upstream_get",
         "summary": "Check an imported Global skill against its source",
-        "description": "Fetches the skill from the source recorded at its import and says whether it differs from the Global skill. Nothing is written; `local_device_skills_reimport` applies the update. A skill with no recorded source answers `400`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Checks the chosen copy against the source recorded for the skill name without writing anything. Use `local_device_skills_reimport` to apply the update. A skill with no recorded source answers `400`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
             "$ref": "#/components/parameters/ImportedSkillName"
+          },
+          {
+            "$ref": "#/components/parameters/Host"
           },
           {
             "$ref": "#/components/parameters/IfMatch"
@@ -13377,6 +13622,9 @@
           },
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConcurrentOperation"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"

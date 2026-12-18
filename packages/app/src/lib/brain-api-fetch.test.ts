@@ -1990,6 +1990,17 @@ describe('brain API operations', () => {
       brains.documents.delete.mockReset();
     });
 
+    it('reads a selected skill folder with its files', async () => {
+      brains.skills.get.mockResolvedValue(
+        brainSkill('demo', { path: '.claude/skills/demo/SKILL.md', files: [] }),
+      );
+      await callBrainSkills('get', { query: { name: 'demo', folderId: FOLDER_ID } });
+      expect(brains.skills.get).toHaveBeenCalledWith(
+        { brainId: 'p1', name: 'demo', folderId: FOLDER_ID, includeContent: true },
+        {},
+      );
+    });
+
     it('refuses to delete a differing copy, with no delete sent', async () => {
       brains.skills.get.mockResolvedValue(forked);
 

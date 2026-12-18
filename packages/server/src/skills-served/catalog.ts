@@ -139,7 +139,7 @@ export interface SkillCatalog {
   listServedSkills(filter?: { readonly name: string }): Promise<readonly ServedSkill[]>;
   listServedSkillsWithRevision(): Promise<RevisionedSkillListing>;
   revision(): Promise<string | undefined>;
-  readServedSkill(folderPath: string): Promise<ServedSkillBundle | undefined>;
+  readServedSkill(folderPath: string, signal?: AbortSignal): Promise<ServedSkillBundle | undefined>;
   readServedSkillFile(path: string): Promise<ServedSkillFileRead | undefined>;
   skillLinks?(): SkillLinkState;
 }
@@ -503,6 +503,7 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
     folder: SkillFolder,
     documents: ReadonlyMap<string, CatalogSnapshotEntry>,
     stats: ReadonlyMap<DocumentPath, StoredHeadStat>,
+    signal?: AbortSignal,
   ): Promise<{
     readonly read: ReadSkill;
     readonly texts?: ReadonlyMap<string, string>;
@@ -515,6 +516,7 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
     let allAtHead = true;
     const fresh = await readSkill(
       async (path) => {
+        signal?.throwIfAborted();
         const { text, atHead } = await textOf(fs, path, documents, stats);
         allAtHead &&= atHead;
         return text;
@@ -642,14 +644,15 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
     async listServedSkillsWithContent({ names, folderPath, signal, maxBytes }) {
       signal?.throwIfAborted();
       const { readerAt, documents, folders } = open();
-      const { read, stats, allAtFingerprint } = await readCanonical(
+      const {
+        read: selected,
+        stats,
+        allAtFingerprint,
+      } = await readCanonical(
         readerAt,
         documents,
-        folders,
+        folderPath === undefined ? folders : folders.filter((folder) => folder.path === folderPath),
         names,
-      );
-      const selected = read.filter(
-        (entry) => folderPath === undefined || entry.skill.path === folderPath,
       );
       const declared = selected.reduce(
         (total, entry) => total + entry.skill.files.reduce((sum, file) => sum + file.size, 0),
@@ -714,20 +717,29 @@ export function createSkillCatalog(store: SkillCatalogStore): SkillCatalog {
       const { documents, folders } = open();
       return revisionOf(folders, documents, (await headVersions(folders, documents)) ?? unstated);
     },
-    async readServedSkill(folderPath) {
+    async readServedSkill(folderPath, signal) {
+      signal?.throwIfAborted();
       const { readerAt, documents, folders } = open();
       const folder = folders.find((candidate) => candidate.path === folderPath);
       if (!folder) return undefined;
       const stated = await headVersions([folder], documents);
       const fs = readerAt(stated);
       const stats = stated ?? unstated;
-      const { read, texts: fresh } = await readUnlessUnchanged(fs, folder, documents, stats);
+      const { read, texts: fresh } = await readUnlessUnchanged(
+        fs,
+        folder,
+        documents,
+        stats,
+        signal,
+      );
       const files: { path: DocumentPath; text: string }[] = [];
-      for (const path of folder.files)
+      for (const path of folder.files) {
+        signal?.throwIfAborted();
         files.push({
           path,
           text: fresh?.get(path) ?? (await textOf(fs, path, documents, stats)).text,
         });
+      }
       return {
         skill: read.skill,
         files,

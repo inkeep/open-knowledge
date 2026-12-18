@@ -6731,6 +6731,9 @@
           "--op": {
             "type": "string"
           },
+          "--op.folderId": {
+            "type": "string"
+          },
           "--op.name": {
             "type": "string"
           },
@@ -59102,6 +59105,9 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "folderId": {
+                    "type": "string"
+                  },
                   "kind": {
                     "const": "get_upstream",
                     "type": "string"
@@ -83407,14 +83413,14 @@
     "cli skill_registry get": "10cea0c322bb5507",
     "cli skill_registry list": "ff571742f35572d1",
     "cli skill_registry search": "5655cf8b229a10fe",
-    "cli skills": "42336b6025450895",
-    "cli skills get_upstream": "5692e4fce00a24bd",
+    "cli skills": "62e73b5b607bcc72",
+    "cli skills get_upstream": "a08569c48a27e684",
     "cli skills import": "6a2bf4c70184a6fa",
     "cli skills installed": "c4b15bb83330fd41",
     "cli skills list": "0f3b3ae4463d0201",
-    "cli skills reimport": "f7178f8cf95c9fa7",
-    "cli skills revert": "5607f544fb484021",
-    "cli skills update": "165ee5895e4ba378",
+    "cli skills reimport": "b81ac10eeba1ea38",
+    "cli skills revert": "2ba33498438a2a61",
+    "cli skills update": "d7ca4b23abc10b48",
     "cli start-at-login": "bd65b3a0806004dd",
     "cli start-at-login app": "16a062166d679f5a",
     "cli start-at-login background": "558a4aec0ca889bb",
@@ -83467,7 +83473,7 @@
     "mcp shared_with_me": "86aba0a29b500391",
     "mcp single-brain brains": "bf33b7b6942b536a",
     "mcp skill_registry": "c51c98f7ad01c6fb",
-    "mcp skills": "d01889a14ce865f0",
+    "mcp skills": "dd29d2449cc21c40",
     "mcp trash": "e975aa5729404600",
     "mcp upload": "1d50a1c5f5a61529",
     "mcp versions": "da1cdf1543cb22ca",
@@ -83863,11 +83869,11 @@
       "output": "ff1c93044581829e"
     },
     "cli skills": {
-      "input": "99a01a459ce59aa4",
+      "input": "3c6776ff5f5e2325",
       "output": "49b647f17b567b11"
     },
     "cli skills get_upstream": {
-      "input": "4b1c5b082323ab48",
+      "input": "f80f72aa57411db0",
       "output": "49b647f17b567b11"
     },
     "cli skills import": {

@@ -65,8 +65,10 @@ const CONTENT_LIST_MAX_MIB = SKILL_CONTENT_LIST_MAX_BYTES / (1024 * 1024);
 const WHERE =
   'Global skills live in the home folder’s AI tool folders, such as `~/.agents/skills`, for every brain on this computer; each `path` is relative to home.';
 
-const WRITE_RULE =
-  'It writes the copy `local_device_skills_list` shows for the name, usually in `~/.agents/skills`, and the links to it, never another copy of that name.';
+const host = SkillHostIdArgSchema.optional().meta({
+  description:
+    'Host ID from `hosts` or `forks`, such as `agents` or `claude`. Omit it for the listed copy. Missing copies return `404`. With `If-Match: *`, PUT on a missing copy and PATCH on a copy that disappears mid-write return `412`.',
+});
 
 const errors = { NOT_FOUND: notFoundError } as const;
 
@@ -74,10 +76,9 @@ const sourceErrors = { ...errors, ...causes('URL_NOT_ALLOWED', 'REGISTRY_UNREACH
 
 const takenErrors = { ...errors, ...causes('DOCUMENT_ALREADY_EXISTS') } as const;
 
-const agentsMoveErrors = {
-  ...takenErrors,
-  ...causes('CONCURRENT_OPERATION', 'SKILL_FOLDER_LINKED'),
-} as const;
+const copyChangeErrors = { ...takenErrors, ...causes('CONCURRENT_OPERATION') } as const;
+
+const agentsMoveErrors = { ...copyChangeErrors, ...causes('SKILL_FOLDER_LINKED') } as const;
 
 const read = { permission: localEndpoint(), stability: 'stable', effect: 'read' } as const;
 
@@ -121,13 +122,13 @@ const getLocalDeviceSkill = procedure(
     path: skillPath,
     operationId: 'local_device_skills_get',
     summary: 'Get a Global skill',
-    description: `Returns one Global skill: the same record \`local_device_skills_list\` lists for it. With \`includeContent\`, it also carries the text of its files, \`SKILL.md\` first and as it is stored; a file that is not text has a null \`text\`. ${WHERE}`,
+    description: `Returns one Global skill with its other copies in \`forks\`. With \`includeContent\`, it also carries the text of its files, \`SKILL.md\` first and as it is stored. A file that is not text has a null \`text\`. ${WHERE}`,
     tags,
   },
   read,
 )
   .errors(errors)
-  .input(z.strictObject({ name, includeContent }))
+  .input(z.strictObject({ name, host, includeContent }))
   .output(BrainSkillSchema);
 
 const putLocalDeviceSkill = procedure(
@@ -136,7 +137,8 @@ const putLocalDeviceSkill = procedure(
     path: skillPath,
     operationId: 'local_device_skills_replace',
     summary: 'Create or replace a Global skill',
-    description: `Writes the skill's SKILL.md frontmatter, and its body when sent, creating the skill in \`~/.agents/skills\` if needed. An omitted \`body\` keeps the current one. A new skill answers \`201\`. To add or remove values of a list property such as \`tags\`, use \`local_device_skills_update\`. ${WRITE_RULE}`,
+    description:
+      'Writes the skill’s SKILL.md frontmatter and its body when sent. Without `host`, a missing skill is created in `~/.agents/skills` and answers `201`. To change list values such as `tags`, use `local_device_skills_update`.',
     tags,
     successResponses: {
       200: { description: 'The replacement skill.' },
@@ -149,6 +151,7 @@ const putLocalDeviceSkill = procedure(
   .input(
     z.strictObject({
       name: writableName,
+      host,
       frontmatter: BrainSkillFrontmatterInputSchema,
       body: SkillPutRequestSchema.shape.body,
     }),
@@ -161,7 +164,8 @@ const patchLocalDeviceSkill = procedure(
     path: skillPath,
     operationId: 'local_device_skills_update',
     summary: 'Change list values of a Global skill',
-    description: `Adds values to and removes values from list properties of the skill's SKILL.md, such as \`tags\`. A skill that does not exist answers \`404\`; \`local_device_skills_replace\` creates one. ${WRITE_RULE}`,
+    description:
+      'Adds values to and removes values from list properties of the skill’s SKILL.md, such as `tags`. A missing skill answers `404`. Use `local_device_skills_replace` to create one.',
     tags,
   },
   { permission: localEndpoint(), stability: 'stable', effect: 'update', idempotent: true },
@@ -169,7 +173,7 @@ const patchLocalDeviceSkill = procedure(
   .errors(errors)
   .input(
     z
-      .strictObject({ name: writableName, listChanges: skillListChangesField })
+      .strictObject({ name: writableName, host, listChanges: skillListChangesField })
       .superRefine(refuseTextListChanges('local_device_skills_replace')),
   )
   .output(SkillWriteSuccessSchema);
@@ -215,10 +219,11 @@ const renameLocalDeviceSkill = procedure(
   },
   { permission: localEndpoint(), stability: 'stable', effect: 'action', idempotent: false },
 )
-  .errors(takenErrors)
+  .errors(copyChangeErrors)
   .input(
     z.strictObject({
       name,
+      host,
       toName: WritableSkillNameSchema.meta({
         description: `New skill name: ${WRITABLE_NAME_RULE}.`,
       }),
@@ -239,10 +244,11 @@ const duplicateLocalDeviceSkill = procedure(
   },
   { permission: localEndpoint(), stability: 'stable', effect: 'create' },
 )
-  .errors({ ...takenErrors, ...keyedChangeErrors, ...causes('BRAIN_BUSY') })
+  .errors({ ...copyChangeErrors, ...keyedChangeErrors, ...causes('BRAIN_BUSY') })
   .input(
     z.strictObject({
       name,
+      host,
       toName: WritableSkillNameSchema.meta({
         description: `Name of the copy: ${WRITABLE_NAME_RULE}.`,
       }),
@@ -317,7 +323,7 @@ const reimportLocalDeviceSkill = procedure(
     operationId: 'local_device_skills_reimport',
     summary: 'Update an imported Global skill from its source',
     description:
-      'Fetches the skill again from the source recorded at its import and, when the source changed, replaces the skill folder with it: local edits are overwritten and files removed from the source are deleted. `local_device_skills_upstream_get` says whether the source changed without writing anything. A skill with no recorded source answers `400`.',
+      'Replaces the chosen folder from the source recorded for the skill name. This overwrites edits and removes all files absent from the source, including local additions. Preview with `local_device_skills_upstream_get`. A skill with no recorded source answers `400`.',
     tags,
   },
   {
@@ -328,8 +334,8 @@ const reimportLocalDeviceSkill = procedure(
     reachesOutside: ['skills.sh', 'github'],
   },
 )
-  .errors(sourceErrors)
-  .input(z.strictObject({ name: importedSkillName }))
+  .errors({ ...sourceErrors, ...causes('CONCURRENT_OPERATION') })
+  .input(z.strictObject({ name: importedSkillName, host }))
   .output(SkillReimportSuccessSchema);
 
 const getLocalDeviceSkillUpstream = procedure(
@@ -339,13 +345,13 @@ const getLocalDeviceSkillUpstream = procedure(
     operationId: 'local_device_skills_upstream_get',
     summary: 'Check an imported Global skill against its source',
     description:
-      'Fetches the skill from the source recorded at its import and says whether it differs from the Global skill. Nothing is written; `local_device_skills_reimport` applies the update. A skill with no recorded source answers `400`.',
+      'Checks the chosen copy against the source recorded for the skill name without writing anything. Use `local_device_skills_reimport` to apply the update. A skill with no recorded source answers `400`.',
     tags,
   },
   { ...read, reachesOutside: ['skills.sh', 'github'] },
 )
-  .errors(sourceErrors)
-  .input(z.strictObject({ name: importedSkillName }))
+  .errors({ ...sourceErrors, ...causes('CONCURRENT_OPERATION') })
+  .input(z.strictObject({ name: importedSkillName, host }))
   .output(SkillUpstreamSchema);
 
 const listLocalDeviceDetectedSkills = procedure(

@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
+import { callDeviceSkills } from './brain-api-fetch';
 import { machineSkillsHidden } from './device-skills';
 import { hideDeviceSkills, serveDeviceSkills } from './device-skills.test-helper';
 import { serveDeviceSkillsFrom } from './device-skills-home.test-helper';
@@ -16,6 +17,7 @@ import {
   listSkills,
   moveSkill,
   renameSkillFile,
+  saveSkill,
   uploadSkill,
 } from './skills-api';
 
@@ -106,6 +108,39 @@ describe('machine skills routing', () => {
       'DELETE /v1/local/device/skills/jots',
     ]);
     expect(requested).toEqual([]);
+  });
+
+  test('reading, editing, copying and renaming a Global skill use the selected host', async () => {
+    setBrainRuntime(true);
+    const home = homeWithNotesSkill();
+    const folder = join(home, '.claude/skills/notes');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'SKILL.md'), `${SKILL}Claude copy.\n`);
+    serveDeviceSkillsFrom(home);
+
+    const copy = { scope: 'global', name: 'notes', host: 'claude' } as const;
+    const read = await callDeviceSkills('get', { query: copy });
+    expect(await read.json()).toMatchObject({ skill: { body: '# Notes\nClaude copy.\n' } });
+    const saved = await saveSkill({
+      ...copy,
+      frontmatter: { name: 'notes', description: 'Notes.' },
+      body: 'Updated fork.\n',
+    });
+    expect(saved).toMatchObject({ ok: true, path: '.claude/skills/notes/SKILL.md' });
+    expect(await duplicateSkill({ ...copy, existingNames: new Set(['notes']) })).toMatchObject({
+      ok: true,
+      name: 'notes-copy',
+    });
+    expect(readFileSync(join(home, '.agents/skills/notes-copy/SKILL.md'), 'utf8')).toContain(
+      'Updated fork.',
+    );
+    expect(
+      await moveSkill({ scope: 'global', host: 'claude', fromName: 'notes', toName: 'jots' }),
+    ).toMatchObject({
+      ok: true,
+      to: '.claude/skills/jots',
+    });
+    expect(readFileSync(join(home, '.agents/skills/notes/SKILL.md'), 'utf8')).toBe(SKILL);
   });
 
   test('deleting the shown copy of a Global skill whose copies differ removes only that copy', async () => {

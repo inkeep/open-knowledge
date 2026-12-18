@@ -14,6 +14,7 @@ import {
 import type { ServedSkill } from '../skills-served/catalog.ts';
 import { createSkillCatalog, type SkillCatalog } from '../skills-served/catalog.ts';
 import { skillLinkRefusal, skillStoreRefusal } from '../skills-served/skill-store-refusals.ts';
+import { storedSkillProvenanceHost } from '../skills-served/stored-skill-provenance.ts';
 import { type LocalSkillHost, studioSkillStores } from '../skills-served/studio-store.ts';
 import type { BrainCapacityReader } from '../storage/brain-capacity.ts';
 import { AgentWriteRefusedError } from '../storage/providers.ts';
@@ -607,6 +608,7 @@ function readOnlyApi() {
 
 function apiOverCatalog(catalog: SkillCatalog, flush: () => void = () => {}) {
   return createBrainSkillsPublicApi({
+    namespace: pathIds,
     websiteTransport: { fetch: globalThis.fetch },
     projectId: 'local',
     catalog,
@@ -970,9 +972,59 @@ describe('skill contract over /v1', () => {
     });
   });
 
+  test('a folder ID selects the files and metadata of that fork and lists the other copy', async () => {
+    const read = await answered(
+      forkedApi().skills,
+      'skills/writer?folderId=.claude/skills/writer&includeContent=true',
+    );
+    expect(read).toMatchObject({
+      path: '.claude/skills/writer/SKILL.md',
+      description: 'Writes, the Claude way.',
+      origin: null,
+      hosts: ['claude'],
+      forks: [{ host: 'agents', path: '.agents/skills/writer/SKILL.md' }],
+      files: [
+        { path: 'SKILL.md', text: FORKED_FILES['.claude/skills/writer/SKILL.md'] },
+        { path: 'references/guide.md', text: '# Guide\n' },
+        { path: 'assets/logo.png', text: null },
+      ],
+    });
+  });
+
+  test('a folder ID selects its own assets even when both copies have the same Markdown', async () => {
+    const text = FORKED_FILES['.agents/skills/writer/SKILL.md'];
+    const api = forkedApi({
+      '.agents/skills/writer/SKILL.md': text,
+      '.claude/skills/writer/SKILL.md': text,
+    });
+    const route = 'skills/writer?folderId=.claude/skills/writer';
+    const selected = await answered(api.skills, route);
+    expect(selected).toMatchObject({
+      path: '.claude/skills/writer/SKILL.md',
+      forks: [],
+      filePaths: ['assets/logo.png'],
+      origin: null,
+    });
+    expect(await answered(api.skills, `${route}&includeContent=true`)).toEqual({
+      ...selected,
+      files: [
+        { path: 'SKILL.md', text },
+        { path: 'assets/logo.png', text: null },
+      ],
+    });
+    expect(await answered(api.skills, 'skills/writer')).toMatchObject({
+      filePaths: [],
+      origin: { source: 'acme/skills' },
+    });
+  });
+
   test('no skills route takes a host', async () => {
     const api = forkedApi();
     expect((await call(api.skills, 'GET', 'skills/writer?host=claude'))?.status).toBe(400);
+  });
+
+  test('a missing skill with an invalid name still answers 400', async () => {
+    expect((await call(forkedApi().skills, 'GET', 'skills/Bad_Name'))?.status).toBe(400);
   });
 
   test('a read expands only the preferred copy', async () => {
@@ -1110,6 +1162,7 @@ describe('a skill write the page size limit refuses', () => {
 
 function twoCopyRig({ forked = false } = {}) {
   const folders = new Map([
+    ['.agents/skills/other', 'fold-other'],
     ['.agents/skills/writer', 'fold-agents'],
     ['.claude/skills/writer', 'fold-claude'],
   ]);
@@ -1175,9 +1228,29 @@ function twoCopyRig({ forked = false } = {}) {
       ];
       return { kind: 'ran', run: { exitCode: 0 } } as ExecCallOutcome;
     },
-    readStoredHead: vi.fn(),
+    readStoredHead: async () => ({ ok: false, reason: 'not-found' }),
+    skillProvenance: storedSkillProvenanceHost({
+      records: {
+        read: async () => ({
+          writer: {
+            source: 'acme/skills',
+            skill: 'writer',
+            contentHash: 'previous',
+            importedAt: '2026-10-01T00:00:00.000Z',
+          },
+        }),
+        change: vi.fn(),
+      },
+    }),
   });
   const { skills } = createBrainSkillsPublicApi({
+    fetch: async () =>
+      Response.json({
+        files: [
+          { path: 'SKILL.md', contents: '---\nname: writer\ndescription: Writes.\n---\nNew.\n' },
+        ],
+        hash: 'new',
+      }),
     websiteTransport: { fetch: globalThis.fetch },
     projectId: 'local',
     catalog: application.skills,
@@ -1191,6 +1264,35 @@ function twoCopyRig({ forked = false } = {}) {
   });
   return { skills, deleted, edited, commands };
 }
+
+describe('skill reads by folder ID', () => {
+  test('the upstream preview compares the selected fork without writing', async () => {
+    const { skills, commands, edited } = twoCopyRig({ forked: true });
+    expect(await answered(skills, 'skills/writer/upstream?folderId=fold-claude')).toMatchObject({
+      updateAvailable: true,
+      localBody: 'From .claude/skills/writer.\n',
+      upstreamBody: 'New.\n',
+    });
+    expect(commands).toEqual([]);
+    expect(edited).toEqual([]);
+  });
+
+  test.each(['skills/writer', 'skills/writer/upstream'])(
+    '%s refuses a missing folder without falling back',
+    async (route) => {
+      const { skills } = twoCopyRig({ forked: true });
+      expect((await call(skills, 'GET', `${route}?folderId=fold-gone`))?.status).toBe(404);
+    },
+  );
+
+  test.each(['skills/writer', 'skills/writer/upstream'])(
+    '%s refuses a folder belonging to another skill',
+    async (route) => {
+      const { skills } = twoCopyRig({ forked: true });
+      expect((await call(skills, 'GET', `${route}?folderId=fold-other`))?.status).toBe(404);
+    },
+  );
+});
 
 describe('skill edits by folder ID', () => {
   const tags = { listChanges: { tags: { add: ['docs'] } } };
@@ -1208,6 +1310,10 @@ describe('skill edits by folder ID', () => {
       folderId: 'fold-claude',
     });
     expect(patched?.status).toBe(200);
+    expect(await patched?.json()).toMatchObject({
+      path: '.claude/skills/writer/SKILL.md',
+      forks: [{ host: 'agents' }],
+    });
     expect(edited).toEqual(['.claude/skills/writer/SKILL.md']);
   });
 
@@ -1323,7 +1429,10 @@ describe('skill delete by folder ID', () => {
     const { skills, deleted } = twoCopyRig();
     const removed = await call(skills, 'DELETE', 'skills/writer?folderId=fold-claude');
     expect(removed?.status).toBe(200);
-    expect(await removed?.json()).toMatchObject({ existed: true });
+    expect(await removed?.json()).toMatchObject({
+      existed: true,
+      skill: { path: '.claude/skills/writer/SKILL.md' },
+    });
     expect(deleted).toEqual(['.claude/skills/writer']);
     expect(await (await call(skills, 'GET', 'skills/writer'))?.json()).toMatchObject({
       path: '.agents/skills/writer/SKILL.md',

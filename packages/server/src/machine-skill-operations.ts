@@ -61,7 +61,11 @@ import {
   SKILL_MOVE_COLLISION_DETAIL,
 } from './skill-move-occupant.ts';
 import { readSkillMoveRetention } from './skill-move-retained-store.ts';
-import { clearSkillPlacements, removeSkillPlacement } from './skill-placements.ts';
+import {
+  clearSkillPlacements,
+  forgetSkillCopyPlacements,
+  removeSkillPlacement,
+} from './skill-placements.ts';
 import {
   listSkillBundledFilePaths,
   projectInPlaceSkill,
@@ -310,7 +314,7 @@ function folderLinked(
   };
 }
 
-function changedWhileMoving(title: string): MachineSkillRefusal {
+function concurrentOperation(title: string): MachineSkillRefusal {
   return { ok: false, status: 409, urn: 'urn:openknowledge:error:concurrent-operation', title };
 }
 
@@ -390,6 +394,7 @@ type MachineSkillRename =
       readonly ok: true;
       readonly from: string;
       readonly to: string;
+      readonly preferred: boolean;
       readonly localHash: string | undefined;
       readonly bookkeepingFailures: readonly MachineSkillRenameFailure[];
       readonly contentEditError?: MachineSkillRenameContentError;
@@ -455,8 +460,52 @@ function rewriteRenamedSkillMd(
     : { stage: 'invalid', detail: written.error.code, message: written.error.message };
 }
 
+export interface MachineSkillSelection {
+  readonly host?: string;
+  readonly row: InPlaceSkill;
+  readonly preferred: boolean;
+}
+
+export function machineSkillForHost(
+  home: string,
+  group: InPlaceSkill,
+  host: string,
+): InPlaceSkill | undefined {
+  if (!group.hosts.includes(host)) return undefined;
+  if (group.copyDirs.length === 0 && group.linkedHosts.length === 0) return group;
+  const roots = knownSkillRootsFor(home, 'global');
+  const directory = (id: string) => {
+    const root = roots.find((entry) => entry.editor === id)?.root;
+    if (root === undefined) return undefined;
+    const dir = `${root}/${group.name}`;
+    if (!group.linkedHosts.includes(id)) return dir;
+    try {
+      const target = skillFolderWithin(realpathSync(home), realpathSync(join(home, dir)));
+      if (escapesRoot(target)) return undefined;
+      return target === group.dir || group.copyDirs.includes(target) ? target : dir;
+    } catch (error) {
+      const code = errnoCode(error);
+      if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+      throw error;
+    }
+  };
+  const dir = directory(host);
+  if (dir === undefined) return undefined;
+  const hosts = group.hosts.filter((id) => id === host || directory(id) === dir);
+  return {
+    ...group,
+    dir,
+    hosts,
+    linkedHosts: group.linkedHosts.filter((id) => hosts.includes(id)),
+    copyDirs: [],
+    conflictHosts: [...group.conflictHosts, ...group.hosts.filter((id) => !hosts.includes(id))],
+  };
+}
+
 export interface MachineSkillOperations {
   scan(): InPlaceSkill[];
+  select(name: string, host?: string): MachineSkillSelection | undefined;
+  selectionFailure(target: MachineSkillSelection): MachineSkillRefusal | undefined;
   find(name: string, host?: string): InPlaceSkill | undefined;
   findDir(name: string, host?: string): string | null;
   readSkill(name: string, host?: string): Promise<MachineSkillRead>;
@@ -465,6 +514,7 @@ export interface MachineSkillOperations {
   importInline(
     body: SkillInlineImportRequest,
     files: NonNullable<SkillInlineImportRequest['files']>,
+    target?: MachineSkillSelection,
   ): Promise<MachineSkillImport>;
   deleteSkill(
     name: string,
@@ -474,11 +524,12 @@ export interface MachineSkillOperations {
   ): Promise<MachineSkillDelete>;
   agentsFolderRefusal(): MachineSkillRefusal | undefined;
   moveToAgents(name: string, host?: string): Promise<MachineSkillMove>;
-  duplicateSkill(name: string, toName: string): Promise<MachineSkillDuplicate>;
+  duplicateSkill(name: string, toName: string, host?: string): Promise<MachineSkillDuplicate>;
   renameSkill(
     fromName: string,
     toName: string,
     edits: MachineSkillRenameEdits,
+    host?: string,
   ): Promise<MachineSkillRename>;
   renameSkillFile(name: string, from: string, to: string): Promise<MachineSkillFileRename>;
 }
@@ -487,9 +538,27 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
   const log = getLogger('machine-skills');
   const { home, changing, synced } = shared;
   const scan = () => scanGlobalInPlaceSkills(home);
+  const select = (name: string, host?: string): MachineSkillSelection | undefined => {
+    const rows = scanGlobalInPlaceSkillsNamed(home, name);
+    const group = host === undefined ? rows[0] : rows.find((skill) => skill.hosts.includes(host));
+    if (!group) return undefined;
+    const row = host === undefined ? group : machineSkillForHost(home, group, host);
+    return row === undefined ? undefined : { host, row, preferred: row.dir === rows[0]?.dir };
+  };
+  const selectionFailure = ({ host, row, preferred }: MachineSkillSelection) => {
+    const current = select(row.name, host);
+    if (!current) return missing('Skill not found.');
+    if (
+      current.row.dir !== row.dir ||
+      current.preferred !== preferred ||
+      current.row.contentHash !== row.contentHash
+    )
+      return concurrentOperation('The selected skill changed. Read it again before retrying.');
+    return undefined;
+  };
   const find = (name: string, host?: string) =>
     scanGlobalInPlaceSkillsNamed(home, name).find(
-      (s) => host === undefined || s.hosts.includes(host),
+      (row) => host === undefined || row.hosts.includes(host),
     );
   const findDir = (name: string, host?: string): string | null => {
     const row = find(name, host);
@@ -544,6 +613,7 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
   const importInline = async (
     body: SkillInlineImportRequest,
     files: NonNullable<SkillInlineImportRequest['files']>,
+    target?: MachineSkillSelection,
   ): Promise<MachineSkillImport> => {
     const name = body.skill ?? '';
     if (!isValidAgentSkillName(name) || isReservedSkillName(name)) {
@@ -571,7 +641,7 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
     if (!validity.servable) {
       return invalidCode('Invalid skill bundle.', validity.reason);
     }
-    const existing = find(name);
+    const existing = target?.row ?? find(name);
     if (existing && body.replace !== true) {
       return occupied(`A skill named ${name} already exists.`);
     }
@@ -599,7 +669,9 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
         tracedMkdirSync(dirname(abs), { recursive: true });
         tracedWriteFileSync(abs, contents);
       }
-      await changing(async () => {
+      const refused = await changing(async () => {
+        const failure = target && selectionFailure(target);
+        if (failure) return failure;
         tracedMkdirSync(root, { recursive: true });
         let oldMoved = false;
         let placed = false;
@@ -610,12 +682,16 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
           }
           tracedRenameSync(tmp, dest);
           placed = true;
-          await recordSkillInstall(home, name, {
-            scope: 'global',
-            hosts: [...(find(name)?.hosts ?? [])],
-            scripts: existsSync(join(dest, 'scripts')),
-            installedAt: new Date().toISOString(),
-          });
+          if (target === undefined || target.preferred) {
+            await recordSkillInstall(home, name, {
+              scope: 'global',
+              hosts: [...(find(name)?.hosts ?? [])],
+              scripts: existsSync(join(dest, 'scripts')),
+              installedAt: new Date().toISOString(),
+            });
+          } else {
+            await forgetSkillCopyPlacements(home, name, [target.row.dir]);
+          }
           if (oldMoved) tracedRmSync(backup, { recursive: true, force: true });
         } catch (error) {
           if (placed) tracedRmSync(dest, { recursive: true, force: true });
@@ -623,7 +699,9 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
           throw error;
         }
         synced.wroteSkill(dest);
+        return undefined;
       });
+      if (refused) return refused;
     } finally {
       tracedRmSync(tmp, { recursive: true, force: true });
     }
@@ -638,7 +716,7 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
         provenance: {
           source: body.source,
           ref: null,
-          contentHash: find(name)?.contentHash ?? '',
+          contentHash: find(name, target?.host)?.contentHash ?? '',
           publisher: null,
         },
         warnings: [],
@@ -882,7 +960,7 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
           staged.push({ copy, aside });
           if (parseSkillDir(aside)?.contentHash !== row.contentHash) {
             cause = new Error(`${dir} changed while the skill was moving.`);
-            refusal = changedWhileMoving(
+            refusal = concurrentOperation(
               `A copy of "${row.name}" changed while it was moving, so nothing was moved. Try again.`,
             );
             break;
@@ -1020,14 +1098,19 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
     ].find(existsPathEntry);
   };
 
-  const duplicateSkill = async (name: string, toName: string): Promise<MachineSkillDuplicate> => {
+  const duplicateSkill = async (
+    name: string,
+    toName: string,
+    host?: string,
+  ): Promise<MachineSkillDuplicate> => {
     if (!wellFormedSkillName(name) || !wellFormedSkillName(toName) || isReservedSkillName(toName))
       return invalid('Invalid skill name.');
     const unusable = globalNameRefusal(toName);
     if (unusable) return unusable;
-    const row = find(name);
-    const sourceDir = row === undefined ? null : resolve(home, row.dir);
-    if (sourceDir === null || !existsSync(join(sourceDir, 'SKILL.md')))
+    const selected = select(name, host);
+    if (!selected) return { ...missing('Skill not found.'), detail: 'SOURCE_NOT_FOUND' };
+    const sourceDir = resolve(home, selected.row.dir);
+    if (!existsSync(join(sourceDir, 'SKILL.md')))
       return { ...missing('Skill not found.'), detail: 'SOURCE_NOT_FOUND' };
     if (!isAdmittedMachineSkillPath(home, sourceDir, name))
       return invalid('Invalid skill file path.');
@@ -1050,6 +1133,8 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
     let copied = false;
     try {
       return await changing((): MachineSkillDuplicate => {
+        const stale = host === undefined ? undefined : selectionFailure(selected);
+        if (stale) return stale.status === 404 ? { ...stale, detail: 'SOURCE_NOT_FOUND' } : stale;
         tracedMkdirSync(targetRoot, { recursive: true });
         copyStarted = true;
         copyManagedSkillDir({ source: sourceDir, destination: targetDir, dereference: true });
@@ -1097,6 +1182,7 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
     fromName: string,
     toName: string,
     edits: MachineSkillRenameEdits,
+    host?: string,
   ): Promise<MachineSkillRename> => {
     if (
       !wellFormedSkillName(fromName) ||
@@ -1106,8 +1192,9 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
       return invalid('Invalid skill name.');
     const unusable = globalNameRefusal(toName);
     if (unusable) return unusable;
-    const row = find(fromName);
-    if (row === undefined) return missing('Skill not found.');
+    const selected = select(fromName, host);
+    if (selected === undefined) return missing('Skill not found.');
+    const { row, preferred } = selected;
     const fromAbs = resolve(home, row.dir);
     if (!isAdmittedMachineSkillPath(home, fromAbs, fromName))
       return invalid('Invalid skill file path.');
@@ -1154,9 +1241,10 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
       );
     }
     const roots = skillProjectionRoots('global');
-    const priorInstall = readInstalledSkills(home).skills[fromName];
-    const priorHosts = [...new Set([...(priorInstall?.hosts ?? []), ...row.hosts])].filter(
-      (host): host is SkillHostId => isSkillInstallTarget(host),
+    const priorInstall = preferred ? readInstalledSkills(home).skills[fromName] : undefined;
+    const recordedHosts = host === undefined ? (priorInstall?.hosts ?? []) : [];
+    const priorHosts = [...new Set([...recordedHosts, ...row.hosts])].filter(
+      (id): id is SkillHostId => isSkillInstallTarget(id) && !row.conflictHosts.includes(id),
     );
     const linked = new Set(row.linkedHosts);
     const canonicalRootRel = dirname(row.dir);
@@ -1166,6 +1254,8 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
     const forgets = [row.dir, ...row.copyDirs].map((dir) => synced.forgetting(resolve(home, dir)));
     const bookkeepingFailures: MachineSkillRenameFailure[] = [];
     return changing(async (): Promise<MachineSkillRename> => {
+      const failure = host === undefined ? undefined : selectionFailure(selected);
+      if (failure) return failure;
       const moved = await applySkillMove({
         skillsRoot,
         fromName,
@@ -1208,7 +1298,7 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
       }
 
       const contentEditError = rewriteRenamedSkillMd(home, skillsRoot, toName, edits);
-      if (contentEditError === null) {
+      if (contentEditError === null && (host === undefined || row.conflictHosts.length === 0)) {
         try {
           rewriteSkillRefsAcrossScope({ base: home, scope: 'global', fromName, toName });
         } catch (err) {
@@ -1277,8 +1367,10 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
           bookkeepingFailures.push({ records, error });
         }
       };
-      await bookkeep('install records', () => removeSkillInstall(home, fromName));
-      await bookkeep('skill placement records', () => clearSkillPlacements(home, fromName));
+      if (preferred) {
+        await bookkeep('install records', () => removeSkillInstall(home, fromName));
+        await bookkeep('skill placement records', () => clearSkillPlacements(home, fromName));
+      }
       if (projected.length > 0) {
         await bookkeep('install records', () =>
           recordSkillInstall(home, toName, {
@@ -1295,6 +1387,7 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
         ok: true,
         from: skillFolderWithin(home, fromAbs),
         to: skillFolderWithin(home, toAbs),
+        preferred,
         localHash,
         bookkeepingFailures,
         ...(contentEditError === null ? {} : { contentEditError }),
@@ -1355,6 +1448,8 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
 
   return {
     scan,
+    select,
+    selectionFailure,
     find,
     findDir,
     readSkill,

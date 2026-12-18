@@ -116,7 +116,11 @@ import {
   UNNAMED_SOURCE_SKILL,
 } from './local-skill-sources.ts';
 import { skillLinkRefusal, skillStoreRefusal } from './skill-store-refusals.ts';
-import { bundleHash, storedSkillContentHash } from './stored-skill-provenance.ts';
+import {
+  bundleHash,
+  storedSkillBundle,
+  storedSkillContentHash,
+} from './stored-skill-provenance.ts';
 import type { BrainSkillImportRequest, SkillInlineImportRequest } from './studio-api-contract.ts';
 import { acquireStudioSkill, skillSourceProblem } from './studio-marketplace.ts';
 import type { RecordedSkillSource, StudioSkillProvenance } from './studio-provenance.ts';
@@ -126,6 +130,7 @@ import {
   hostOf,
   inStudioOrder,
   type SkillQuery,
+  selectStudioSkill,
   skillFileKind,
   wellFormedSkillName,
 } from './studio-reads.ts';
@@ -3067,6 +3072,26 @@ function updateBaselineWarning(
   return `${name} was updated, but its updated version was not recorded because ${refusal.cause}, ${fallback}. ${next}`;
 }
 
+function assertForkUpdatePaths(store: StudioSkillStore, folder: string, skill: MarketplaceSkill) {
+  const paths = store.paths().filter((path) => path.startsWith(`${folder}/`));
+  const folders = new Set(store.folderPaths?.());
+  for (const file of skill.files) {
+    const target = `${folder}/${file.path}`;
+    if (
+      folders.has(target) ||
+      paths.some(
+        (path) =>
+          path.startsWith(`${target}/`) || (target.startsWith(`${path}/`) && !folders.has(path)),
+      )
+    )
+      throw operationProblem(
+        409,
+        'document-already-exists',
+        `Updating ${target} would replace a local file or folder. Move it and try again.`,
+      );
+  }
+}
+
 async function refreshStudioSkill(
   store: StudioSkillStore,
   refresh: {
@@ -3121,6 +3146,7 @@ async function refreshFromUpstream(
   update: {
     readonly name: string;
     readonly installed: ServedSkill;
+    readonly preferred: boolean;
     readonly entry: SkillLockEntry;
     readonly upstream: SourceSkill;
     readonly ref: string | undefined;
@@ -3128,15 +3154,37 @@ async function refreshFromUpstream(
     readonly summary?: string;
   },
 ): Promise<SkillReimportSuccess> {
-  const { name, installed, entry, upstream } = update;
-  const source = sourceWithoutCredentials(entry.source);
-  const local = await store.provenance.storedSkill(installed.path);
-  const { upToDate, removedUpstream } = planReimportDiff({
-    upstreamHash: upstream.contentHash,
-    upstreamFiles: upstream.files.map((file) => file.path),
-    entry,
-    local: local ?? null,
+  const { name, entry, upstream } = update;
+  const current = await selectStudioSkill(store.catalog, {
+    name,
+    scope: 'project',
+    folder: update.installed.path,
   });
+  if (!current || current.preferred !== update.preferred) throw destinationChanged();
+  const installed = current.skill;
+  const source = sourceWithoutCredentials(entry.source);
+  const upstreamFiles = upstream.files.map((file) => file.path);
+  const fork = current.preferred ? undefined : upstreamBundle(store, name, upstream);
+  const local = fork
+    ? await storedSkillBundle(store, installed.path, new Set(upstreamFiles))
+    : await store.provenance.storedSkill(installed.path);
+  if (fork) {
+    if (!local)
+      throw operationProblem(
+        503,
+        'storage-error',
+        `Could not read all files in ${installed.path}. Check the files and try again.`,
+      );
+    assertForkUpdatePaths(store, installed.path, fork.skill);
+  }
+  const { upToDate, removedUpstream } = fork
+    ? { upToDate: local?.contentHash === bundleHash(fork.skill.files), removedUpstream: [] }
+    : planReimportDiff({
+        upstreamHash: upstream.contentHash,
+        upstreamFiles,
+        entry,
+        local: local ?? null,
+      });
   if (upToDate) return { name, updated: false, source };
   if (update.dryRun === true) {
     const gitTracked = await store.provenance.gitTracked(installed.path);
@@ -3149,13 +3197,25 @@ async function refreshFromUpstream(
       ...(gitTracked === undefined ? {} : { gitTracked }),
     };
   }
-  const composed = upstreamBundle(store, name, upstream);
+  const composed = fork ?? upstreamBundle(store, name, upstream);
   await refreshStudioSkill(store, {
     installed,
     skill: composed.skill,
     removed: removedUpstream,
     summary: update.summary ?? `skill-reimport: ${source} -> ${installed.path}`,
   });
+  const warnings = codedStudioWarnings(
+    composed.warnings,
+    composed.warningCodes,
+    'skill_body_too_long',
+  );
+  if (fork)
+    return {
+      name,
+      updated: true,
+      source,
+      ...replyWarnings([...warnings, ...composed.frontmatterWarnings]),
+    };
   const baseline = await takeBaseline(store, {
     name,
     folder: installed.path,
@@ -3167,7 +3227,7 @@ async function refreshFromUpstream(
     entry,
     {
       contentHash: upstream.contentHash,
-      files: upstream.files.map((file) => file.path),
+      files: upstreamFiles,
       ...(update.ref === undefined ? {} : { ref: update.ref }),
       ...(upstream.folder === undefined ? {} : { folder: upstream.folder }),
       ...(baseline !== undefined && 'baselineRef' in baseline
@@ -3181,7 +3241,7 @@ async function refreshFromUpstream(
     updated: true,
     source,
     ...replyWarnings([
-      ...codedStudioWarnings(composed.warnings, composed.warningCodes, 'skill_body_too_long'),
+      ...warnings,
       ...(baseline !== undefined && 'refused' in baseline
         ? [
             {
@@ -3205,17 +3265,13 @@ export async function reimportStudioSkill(
 ): Promise<SkillReimportSuccess> {
   brainScope(request.scope);
   updatableName(request.name, store.local);
-  const [installed] =
-    request.folder === undefined
-      ? await skillsNamed(store.catalog, request.name)
-      : [
-          await findSkill(store.catalog, {
-            name: request.name,
-            scope: 'project',
-            folder: request.folder,
-          }),
-        ];
-  if (installed === undefined) throw skillNotInstalled();
+  const selected = await selectStudioSkill(store.catalog, {
+    name: request.name,
+    scope: 'project',
+    folder: request.folder,
+  });
+  if (!selected) throw skillNotInstalled();
+  const { skill: installed, preferred } = selected;
   if (!recordsProvenance(store)) throw skillNotImported();
   const recorded = await store.provenance.recordedSource(request.name, installed.path);
   if (recorded === null) throw skillNotImported();
@@ -3231,6 +3287,7 @@ export async function reimportStudioSkill(
   return refreshFromUpstream(store, {
     name: request.name,
     installed,
+    preferred,
     entry,
     upstream: upstream.skill,
     ref: acquired.ref,
@@ -3350,6 +3407,7 @@ export async function reimportStudioSkillsBulk(
         const updated = await refreshFromUpstream(store, {
           name,
           installed,
+          preferred: true,
           entry,
           upstream: upstream.skill,
           ref: acquired.ref,

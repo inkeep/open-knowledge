@@ -12337,7 +12337,7 @@
             "type": "string"
           },
           "folderId": {
-            "description": "ID of the folder of the copy to change, as `brains_folders_lookup` returns it. Without it, the change goes to the copy `brains_skills_get` shows.",
+            "description": "Folder ID of the copy to use. Look up its path without `/SKILL.md` with `brains_folders_lookup`. Omit it for the listed copy. A folder without this skill answers `404`.",
             "type": "string"
           }
         },
@@ -12478,7 +12478,7 @@
           },
           "updated": {
             "type": "boolean",
-            "description": "Whether the source had changed and the skill was updated."
+            "description": "Whether this request updated the selected skill’s files."
           },
           "source": {
             "type": "string",
@@ -21317,7 +21317,7 @@
           "type": "string"
         }
       },
-      "FolderId": {
+      "FoldersFolderId": {
         "in": "path",
         "required": true,
         "name": "folderId",
@@ -21620,6 +21620,16 @@
           "maxLength": 64,
           "description": "Name of the folder that contains `SKILL.md`."
         }
+      },
+      "SkillsGetFolderId": {
+        "in": "query",
+        "name": "folderId",
+        "schema": {
+          "description": "Folder ID of the copy to use. Look up its path without `/SKILL.md` with `brains_folders_lookup`. Omit it for the listed copy. A folder without this skill answers `404`.",
+          "type": "string"
+        },
+        "allowEmptyValue": true,
+        "allowReserved": true
       },
       "SymlinkId": {
         "in": "path",
@@ -50441,7 +50451,7 @@
             "$ref": "#/components/parameters/BrainId"
           },
           {
-            "$ref": "#/components/parameters/FolderId"
+            "$ref": "#/components/parameters/FoldersFolderId"
           },
           {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
@@ -50547,7 +50557,7 @@
             "$ref": "#/components/parameters/BrainId"
           },
           {
-            "$ref": "#/components/parameters/FolderId"
+            "$ref": "#/components/parameters/FoldersFolderId"
           },
           {
             "$ref": "#/components/parameters/Permanent"
@@ -51201,7 +51211,7 @@
             "$ref": "#/components/parameters/BrainId"
           },
           {
-            "$ref": "#/components/parameters/FolderId"
+            "$ref": "#/components/parameters/FoldersFolderId"
           },
           {
             "in": "query",
@@ -51354,7 +51364,7 @@
             "$ref": "#/components/parameters/BrainId"
           },
           {
-            "$ref": "#/components/parameters/FolderId"
+            "$ref": "#/components/parameters/FoldersFolderId"
           },
           {
             "in": "query",
@@ -51955,6 +51965,9 @@
             "$ref": "#/components/parameters/SkillName"
           },
           {
+            "$ref": "#/components/parameters/SkillsGetFolderId"
+          },
+          {
             "in": "query",
             "name": "includeContent",
             "schema": {
@@ -52425,7 +52438,7 @@
                     "type": "string"
                   },
                   "folderId": {
-                    "description": "ID of the folder of the copy to change, as `brains_folders_lookup` returns it. Without it, the change goes to the copy `brains_skills_get` shows.",
+                    "description": "Folder ID of the copy to use. Look up its path without `/SKILL.md` with `brains_folders_lookup`. Omit it for the listed copy. A folder without this skill answers `404`.",
                     "type": "string"
                   }
                 },
@@ -52672,7 +52685,7 @@
                     "type": "string"
                   },
                   "folderId": {
-                    "description": "ID of the folder of the copy to change, as `brains_folders_lookup` returns it. Without it, the change goes to the copy `brains_skills_get` shows.",
+                    "description": "Folder ID of the copy to use. Look up its path without `/SKILL.md` with `brains_folders_lookup`. Omit it for the listed copy. A folder without this skill answers `404`.",
                     "type": "string"
                   }
                 },
@@ -52781,7 +52794,7 @@
                           "type": "null"
                         }
                       ],
-                      "description": "Skill details before deletion, or `null` if the delete removed nothing or that read did not list it. With several copies, `path` can name a copy that was kept."
+                      "description": "The selected copy before deletion, or `null` if nothing was deleted or the copy could not be listed."
                     },
                     "trashEntry": {
                       "anyOf": [
@@ -53257,7 +53270,7 @@
                     "description": "New skill name: lowercase letters and digits, with single hyphens between them."
                   },
                   "folderId": {
-                    "description": "ID of the folder of the copy to change, as `brains_folders_lookup` returns it. Without it, the change goes to the copy `brains_skills_get` shows.",
+                    "description": "Folder ID of the copy to use. Look up its path without `/SKILL.md` with `brains_folders_lookup`. Omit it for the listed copy. A folder without this skill answers `404`.",
                     "type": "string"
                   }
                 },
@@ -54535,7 +54548,7 @@
       "post": {
         "operationId": "brains_skills_reimport",
         "summary": "Update an imported skill from its source",
-        "description": "Replaces the installed skill if its source changed. This overwrites local edits and deletes files removed upstream. Check `brains_skills_upstream_get` to preview changes. Changes the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Updates the listed copy when its source changes, overwriting edits and deleting files removed upstream. For a different copy selected by `folderId`, only files present upstream are overwritten or added. A file and folder at the same path block that update with `409`. Preview with `brains_skills_upstream_get`.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -54764,6 +54777,9 @@
             "$ref": "#/components/parameters/ImportedSkillName"
           },
           {
+            "$ref": "#/components/parameters/SkillsGetFolderId"
+          },
+          {
             "$ref": "#/components/parameters/OpenknowledgeConnectionType"
           },
           {
@@ -54823,7 +54839,86 @@
             "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictResponse"
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/BrainCreationFailed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainReopening"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrainSettingUp"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DocumentAlreadyExists"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "enum": ["PRINCIPAL_MISMATCH"],
+                              "x-enumDescriptions": {
+                                "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
+                    },
+                    {
+                      "$ref": "#/components/schemas/WorkspaceReadOnly"
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": [
+                                  "BRAIN_CREATION_FAILED",
+                                  "BRAIN_REOPENING",
+                                  "BRAIN_SETTING_UP",
+                                  "CONCURRENT_OPERATION",
+                                  "DOCUMENT_ALREADY_EXISTS",
+                                  "PRINCIPAL_MISMATCH",
+                                  "WORKSPACE_READ_ONLY"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "openknowledge-auth-error": {
+                "$ref": "#/components/headers/OpenknowledgeAuthError"
+              },
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            }
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"

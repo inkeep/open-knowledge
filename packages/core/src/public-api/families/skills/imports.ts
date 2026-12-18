@@ -163,7 +163,7 @@ const importedSkillChangeInput = z.strictObject({
 const SkillReimportedSchema = BrainSkillMetadataSchema.extend({
   updated: z
     .boolean()
-    .meta({ description: 'Whether the source had changed and the skill was updated.' }),
+    .meta({ description: 'Whether this request updated the selected skill’s files.' }),
   source: z.string().min(1).meta({ description: 'The source recorded at import.' }),
 }).meta({
   id: 'SkillReimported',
@@ -184,7 +184,7 @@ export const reimportSkill = procedure(
     operationId: 'brains_skills_reimport',
     summary: 'Update an imported skill from its source',
     description:
-      'Replaces the installed skill if its source changed. This overwrites local edits and deletes files removed upstream. Check `brains_skills_upstream_get` to preview changes. Changes the copy `brains_skills_get` shows, unless `folderId` names another.',
+      'Updates the listed copy when its source changes, overwriting edits and deleting files removed upstream. For a different copy selected by `folderId`, only files present upstream are overwritten or added. A file and folder at the same path block that update with `409`. Preview with `brains_skills_upstream_get`.',
   },
   {
     credentials: 'api-client',
@@ -240,8 +240,11 @@ export const getSkillUpstream = procedure(
     reachesOutside: ['skills.sh', 'github'],
   },
 )
-  .errors({ ...readErrors, ...causes('REGISTRY_UNREACHABLE') })
-  .input(z.strictObject({ ...importedSkillRef }))
+  .errors({
+    ...readErrors,
+    ...causes('REGISTRY_UNREACHABLE', 'CONCURRENT_OPERATION', 'DOCUMENT_ALREADY_EXISTS'),
+  })
+  .input(z.strictObject({ ...importedSkillRef, folderId: skillCopyField }))
   .output(SkillUpstreamSchema);
 
 const SkillRevertedSchema = BrainSkillMetadataSchema.extend({

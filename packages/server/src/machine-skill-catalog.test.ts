@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test } from 'vitest';
 import { createMachineSkillCatalog } from './machine-skill-catalog.ts';
+import { skillCopyFixture, skillHash } from './skill-copy-fixture.test-helper.ts';
+import { forgetSkillCopyPlacements, recordSkillPlacement } from './skill-placements.ts';
 
 const homes: string[] = [];
 afterEach(() => {
@@ -10,6 +12,30 @@ afterEach(() => {
 });
 
 const skillMd = (note: string) => `---\nname: synced\ndescription: ${note}.\n---\n# ${note}\n`;
+
+test('a second mutation cannot sync a restored fork before its placement is detached', async () => {
+  const home = skillCopyFixture();
+  const first = createMachineSkillCatalog(home);
+  const second = createMachineSkillCatalog(home);
+  const path = '.claude/skills/synced';
+  const source = join(home, '.agents/skills/synced');
+  const copy = join(home, path);
+  const file = join(copy, 'SKILL.md');
+  mkdirSync(source, { recursive: true });
+  mkdirSync(copy, { recursive: true });
+  writeFileSync(join(source, 'SKILL.md'), skillMd('Preferred'));
+  writeFileSync(file, skillMd('Upstream'));
+  await recordSkillPlacement(home, 'synced', { path, mode: 'copy', hash: skillHash(copy) });
+  writeFileSync(file, skillMd('Local edit'));
+
+  let observed: Promise<string> | undefined;
+  await first.changing(async () => {
+    writeFileSync(file, skillMd('Upstream'));
+    observed = second.changing(() => readFileSync(file, 'utf8'));
+    await forgetSkillCopyPlacements(home, 'synced', [path]);
+  });
+  expect(await observed).toBe(skillMd('Upstream'));
+});
 
 test('a same-size edit inside one timestamp tick still reaches a recorded copy', async () => {
   const home = mkdtempSync(join(tmpdir(), 'ok-machine-catalog-'));

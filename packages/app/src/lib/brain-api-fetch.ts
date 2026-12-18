@@ -1168,7 +1168,7 @@ const BRAIN_SKILL_OPERATIONS = {
     storedSkillContent(
       await readBrainSkill(
         api.skills,
-        ref(id, { ...queried(query, ['name']), includeContent: true }),
+        ref(id, { ...queried(query, ['name', 'folderId']), includeContent: true }),
         options,
       ),
     ),
@@ -1352,22 +1352,25 @@ const DEVICE_SKILL_OPERATIONS = {
   },
   get: async (skills, query, _body, options) =>
     storedSkillContent(
-      await skills.get(sent({ ...queried(query, ['name']), includeContent: true }), options),
+      await skills.get(
+        sent({ ...queried(query, ['name', 'host']), includeContent: true }),
+        options,
+      ),
       'global',
     ),
   update: async (skills, _q, body, options) => {
-    const { name, frontmatter, listChanges } = fields(body);
+    const { name, host, frontmatter, listChanges } = fields(body);
     if (frontmatter === undefined) {
-      const patched = await skills.update(sent({ name, listChanges }), options);
+      const patched = await skills.update(sent({ name, host, listChanges }), options);
       return storedSkillPut(patched);
     }
     return storedSkillPut(
-      await skills.replace(sent({ name, frontmatter, body: fields(body).body }), options),
+      await skills.replace(sent({ name, host, frontmatter, body: fields(body).body }), options),
     );
   },
   move: async (skills, _q, body, options) => {
     const { path, warnings } = await skills.rename(
-      sent({ name: body.fromName, toName: body.toName }),
+      sent({ name: body.fromName, host: body.host, toName: body.toName }),
       options,
     );
     return {
@@ -1438,7 +1441,7 @@ const DEVICE_SKILL_OPERATIONS = {
   },
   duplicate: async (skills, _q, body, options) => {
     const { name } = await skills.duplicate(
-      sent({ name: body.name, toName: body.toName }),
+      sent({ name: body.name, host: body.host, toName: body.toName }),
       options,
     );
     return { name };
