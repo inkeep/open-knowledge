@@ -69,6 +69,23 @@ describe('readAssetReferenceCandidates', () => {
     expect(found.get(storedDocumentPath('encoded.md'))).toBe('![x](../img/my%20logo.png)');
   });
 
+  test('finds pages that link a moved file by any spelling the editor or Markdown writes for its name', async () => {
+    const corpus = corpusOf([
+      head('editor.md', '<img src="/docs/page.assets/R%26D plan.png" />'),
+      head('spaces.md', '![x](page.assets/R&D%20plan.png)'),
+      head('percent.md', '<img src="/docs/page.assets/50%25 off.png" />'),
+      head('hash.md', '<img src="/docs/page.assets/Take %232.png" />'),
+      head('unrelated.md', 'no links'),
+    ]);
+    const found = await readAssetReferenceCandidates(corpus.documentCorpusReadService, [
+      'docs/page.assets/R&D plan.png',
+      'docs/page.assets/50% off.png',
+      'docs/page.assets/Take #2.png',
+    ]);
+    if (found === undefined) throw new Error('read under the cap was past it');
+    expect([...found.keys()].sort()).toEqual(['editor.md', 'hash.md', 'percent.md', 'spaces.md']);
+  });
+
   test('no moved asset reads nothing', async () => {
     const corpus = corpusOf([head('a', '![x](/img/logo.png)')]);
     expect(await readAssetReferenceCandidates(corpus.documentCorpusReadService, [])).toEqual(

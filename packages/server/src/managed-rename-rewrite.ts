@@ -71,6 +71,7 @@ import {
   tagEndScanner,
 } from './rename-reference-sites.ts';
 import { foldCatalogName } from './storage/asset-naming-policy.ts';
+import { doubleQuotedYamlScalar, singleQuotedYamlScalar } from './yaml-scalar-quoting.ts';
 
 export type { RenameRewriteResult } from './rename-reference-sites.ts';
 
@@ -932,10 +933,10 @@ function rewriteCoverValue(value: string, moves: AssetMoveLookup): CoverRewrite 
 }
 
 function coverScalarRenderings(type: Scalar.Type | undefined, value: string): readonly string[] {
-  const doubleQuoted = JSON.stringify(value);
+  const doubleQuoted = doubleQuotedYamlScalar(value);
   if (type === Scalar.PLAIN) return [value, doubleQuoted];
   if (type === Scalar.QUOTE_DOUBLE) return [doubleQuoted];
-  if (type === Scalar.QUOTE_SINGLE) return [`'${value.replaceAll("'", "''")}'`, doubleQuoted];
+  if (type === Scalar.QUOTE_SINGLE) return [singleQuotedYamlScalar(value), doubleQuoted];
   return [];
 }
 

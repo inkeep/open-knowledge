@@ -27,10 +27,11 @@ import {
   type DocumentCorpusReadService,
   LinkCandidatesOverCapError,
 } from './storage/document-corpus-read-service.ts';
-import type {
-  AgentWriteAttribution,
-  CommittedPageRewrite,
-  DocRegistry,
+import {
+  type AgentWriteAttribution,
+  type CommittedPageRewrite,
+  type DocRegistry,
+  mentionMatcher,
 } from './storage/providers.ts';
 import { catalogTextDocumentNames, storeFolderGraphTargets } from './write-advisory-links.ts';
 
@@ -138,7 +139,7 @@ export async function collectAssetReferenceRewrites(
 ): Promise<PendingRewrite[]> {
   if (renamedAssets.length === 0) return [];
   const fromPaths = renamedAssets.map(({ fromPath }) => fromPath);
-  const needles = assetReferenceNeedles(fromPaths);
+  const mentions = mentionMatcher(assetReferenceNeedles(fromPaths));
   const mention = await mentionAssetReferences(application.documentCorpusReadService, fromPaths, {
     cap,
   });
@@ -156,7 +157,7 @@ export async function collectAssetReferenceRewrites(
     const name = documentPathOfRoom(roomName);
     if (name === undefined || isLinkSourceExcludedDoc(name)) continue;
     const live = document.getText('source').toString();
-    if (needles.some((needle) => live.includes(needle))) candidates.set(name, live);
+    if (mentions(live)) candidates.set(name, live);
     else candidates.delete(name);
   }
   const edit = renameEdit(renamedAssets, fileTargetsOf(application.docRegistry));

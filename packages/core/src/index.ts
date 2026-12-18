@@ -2486,6 +2486,7 @@ export {
   decodeHrefPath,
   encodeHrefPath,
   encodeHrefPathSegment,
+  encodeMediaSrcPathSegment,
   type ResolvedInternalHref,
   resolveInternalHrefPath,
 } from './utils/resolve-internal-href.ts';

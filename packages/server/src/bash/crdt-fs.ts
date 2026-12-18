@@ -64,7 +64,7 @@ import type {
   MkdirOptions,
   RmOptions,
 } from 'just-bash/browser';
-import { assetReferenceNeedles, mentionAssetReferences } from '../asset-reference-candidates.ts';
+import { assetNameSpellings, mentionAssetReferences } from '../asset-reference-candidates.ts';
 import type {
   createAssetMoveRewriteContext,
   rewriteAssetLinksForMoves,
@@ -2221,7 +2221,7 @@ export class CrdtFileSystem implements IFileSystem {
     const overBudget = () => this.refuse('exec-budget-exceeded', 'rename', firstMoved);
     const pastDeadline = () =>
       this.refuse('exec-budget-exceeded', 'rename', firstMoved, MOVE_DEADLINE_LIMIT);
-    if (assetReferenceNeedles(searched).length > ASSET_LINK_SEARCH_LIMIT) throw overBudget();
+    if (assetNameSpellings(searched).length > ASSET_LINK_SEARCH_LIMIT) throw overBudget();
     const mention = await this.readStore('rename', firstMoved, () =>
       mentionAssetReferences(this.deps.corpus, new Set([...searched, ...moves.keys()]), {
         cap: this.deps.linkCandidateCap,

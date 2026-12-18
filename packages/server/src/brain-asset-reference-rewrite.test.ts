@@ -246,6 +246,34 @@ describe('collectAssetReferenceRewrites', () => {
     ]);
   });
 
+  test.each([
+    [
+      'R&D "plan".png',
+      'cover: "/docs/page.assets/R&D \\"plan\\".png"',
+      'cover: "/docs/page.assets/renamed.png"',
+    ],
+    [
+      "Bob's.png",
+      "cover: '/docs/page.assets/Bob''s.png'",
+      "cover: '/docs/page.assets/renamed.png'",
+    ],
+  ])(
+    'moving %s rewrites a stored page whose only reference is the quoted cover %s',
+    async (name, cover, moved) => {
+      const fromPath = `docs/page.assets/${name}`;
+      const pending = await collectAssetReferenceRewrites(
+        {
+          ...storedCorpusOf([head('docs/page.md', `---\n${cover}\n---\n# Trip\n`)]),
+          docRegistry: assetCatalog([fromPath]),
+        },
+        [{ fromPath, toPath: 'docs/page.assets/renamed.png' }],
+      );
+      expect(pending.map((entry) => [entry.documentPath, entry.markdown])).toEqual([
+        ['docs/page.md', `---\n${moved}\n---\n# Trip\n`],
+      ]);
+    },
+  );
+
   test('a body link and a cover in one document are both rewritten', async () => {
     const pending = await collectAssetReferenceRewrites(
       corpusOf([head('notes/trip.md', '---\nbanner: "notes/beach.png"\n---\n![x](beach.png)\n')]),
@@ -282,6 +310,78 @@ describe('collectAssetReferenceRewrites', () => {
     );
     expect(pending.map((entry) => [entry.documentPath, entry.rewrites])).toEqual([
       ['photos/page.md', 1],
+    ]);
+  });
+
+  test.each([
+    [
+      'R&D plan.png',
+      '<img src="/docs/page.assets/R%26D plan.png" />',
+      '<img src="/docs/page.assets/renamed.png" />',
+    ],
+    [
+      '50% off.png',
+      '<img src="/docs/page.assets/50%25 off.png" />',
+      '<img src="/docs/page.assets/renamed.png" />',
+    ],
+    [
+      'Take #2.png',
+      '<img src="/docs/page.assets/Take %232.png" />',
+      '<img src="/docs/page.assets/renamed.png" />',
+    ],
+    [
+      'Noël & co.png',
+      '<img src="/docs/page.assets/Noël %26 co.png" />',
+      '<img src="/docs/page.assets/renamed.png" />',
+    ],
+    ['R&D plan.png', '![x](page.assets/R&D%20plan.png)', '![x](page.assets/renamed.png)'],
+    ['café menu.png', '![x](page.assets/café%20menu.png)', '![x](page.assets/renamed.png)'],
+    ['Noël & co.png', '![x](page.assets/No%C3%ABl%20&%20co.png)', '![x](page.assets/renamed.png)'],
+    ['café (1).png', '![x](page.assets/caf%C3%A9%20(1).png)', '![x](page.assets/renamed.png)'],
+    ['R&D (1).png', '![x](page.assets/R%26D%20(1).png)', '![x](page.assets/renamed.png)'],
+  ])('moving %s rewrites a stored page whose only link is %s', async (name, link, moved) => {
+    const fromPath = `docs/page.assets/${name}`;
+    const pending = await collectAssetReferenceRewrites(
+      {
+        ...storedCorpusOf([head('docs/page.md', `${link}\n`)]),
+        docRegistry: assetCatalog([fromPath]),
+      },
+      [{ fromPath, toPath: 'docs/page.assets/renamed.png' }],
+    );
+    expect(pending.map((entry) => [entry.documentPath, entry.markdown])).toEqual([
+      ['docs/page.md', `${moved}\n`],
+    ]);
+  });
+
+  test('moving a file rewrites an open page that links it the way the editor writes its name', async () => {
+    const fromPath = 'docs/page.assets/R&D plan.png';
+    const pending = await collectAssetReferenceRewrites(
+      {
+        ...storedCorpusOf([], {
+          'docs/page.md': '<img src="/docs/page.assets/R%26D plan.png" />\n',
+        }),
+        docRegistry: assetCatalog([fromPath]),
+      },
+      [{ fromPath, toPath: 'docs/page.assets/renamed.png' }],
+    );
+    expect(pending.map((entry) => [entry.documentPath, entry.markdown])).toEqual([
+      ['docs/page.md', '<img src="/docs/page.assets/renamed.png" />\n'],
+    ]);
+  });
+
+  test('moving a file rewrites an open page that links it with lowercase percent escapes', async () => {
+    const fromPath = 'docs/page.assets/Noël & co.png';
+    const pending = await collectAssetReferenceRewrites(
+      {
+        ...storedCorpusOf([], {
+          'docs/page.md': '![x](page.assets/No%c3%abl%20&%20co.png)\n',
+        }),
+        docRegistry: assetCatalog([fromPath]),
+      },
+      [{ fromPath, toPath: 'docs/page.assets/renamed.png' }],
+    );
+    expect(pending.map((entry) => [entry.documentPath, entry.markdown])).toEqual([
+      ['docs/page.md', '![x](page.assets/renamed.png)\n'],
     ]);
   });
 
