@@ -102,7 +102,16 @@ function OverEditLimitText({
 }) {
   const fileSize = formatLocalizedFileSize(byteLength);
   const editLimit = formatLocalizedFileSize(DOCUMENT_OPEN_BYTE_LIMIT);
-  return (
+  const syncedFolder = useSyncedFolderActive();
+  return assetClickHandsOffToOs({ syncedFolder }) ? (
+    <span>
+      <Trans>
+        Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it to
+        a folder outside your synced folder, make it smaller, delete this stored file, then upload
+        the smaller UTF-8 file with the same name to edit it here.
+      </Trans>
+    </span>
+  ) : (
     <span>
       <Trans>
         Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it,
@@ -266,7 +275,12 @@ export function AssetPreview({ assetPath, mediaKind, notText }: AssetPreviewProp
         <StoredTextFileNote assetPath={assetPath} reason={reason} />
       )}
       <div className="min-h-0 flex-1">
-        <AssetPreviewBody assetPath={assetPath} mediaKind={mediaKind} notText={notText} />
+        <AssetPreviewBody
+          assetPath={assetPath}
+          mediaKind={mediaKind}
+          notText={notText}
+          offersFileActions={reason?.kind === 'too-large'}
+        />
       </div>
     </FileViewerRegion>
   );
@@ -417,7 +431,16 @@ function AssetPreviewFrame({ children }: { children: ReactNode }) {
   return <div className="flex h-full min-h-0 flex-col bg-background">{children}</div>;
 }
 
-export function AssetPreviewBody({ assetPath, mediaKind, notText }: AssetPreviewProps) {
+interface AssetPreviewBodyProps extends AssetPreviewProps {
+  offersFileActions?: boolean;
+}
+
+export function AssetPreviewBody({
+  assetPath,
+  mediaKind,
+  notText,
+  offersFileActions = false,
+}: AssetPreviewBodyProps) {
   const { t } = useLingui();
   const [forceText, setForceText] = useState(false);
   const listedClass = useListedAssetClass(assetPath);
@@ -462,6 +485,30 @@ export function AssetPreviewBody({ assetPath, mediaKind, notText }: AssetPreview
   });
   const offersDownload = !assetClickHandsOffToOs({ syncedFolder });
 
+  const openFile = () => {
+    void dispatchAssetClick({
+      ...click,
+      title: fileName,
+      forceOsDelegation: false,
+    });
+  };
+  const download = () => triggerDownload(attachmentHref(src), fileName, assetPath);
+
+  const fileActions = (
+    <>
+      {openFileDownloads ? null : (
+        <Button variant="outline-mono" size="sm" onClick={openFile}>
+          <Trans>Open file</Trans>
+        </Button>
+      )}
+      {offersDownload ? (
+        <Button variant="outline-mono" size="sm" onClick={download}>
+          <Trans>Download</Trans>
+        </Button>
+      ) : null}
+    </>
+  );
+
   const fileCard = (offersText: boolean, onRetry?: () => void) => (
     <div className="flex max-w-sm flex-col items-center gap-8 text-center">
       <div className="flex flex-col items-center gap-1">
@@ -479,33 +526,18 @@ export function AssetPreviewBody({ assetPath, mediaKind, notText }: AssetPreview
           </Button>
         ) : null}
         {offersText ? <ViewAsTextButton onClick={() => setForceText(true)} /> : null}
-        {openFileDownloads ? null : (
-          <Button
-            variant="outline-mono"
-            size="sm"
-            onClick={() => {
-              void dispatchAssetClick({
-                ...click,
-                title: fileName,
-                forceOsDelegation: false,
-              });
-            }}
-          >
-            <Trans>Open file</Trans>
-          </Button>
-        )}
-        {offersDownload ? (
-          <Button
-            variant="outline-mono"
-            size="sm"
-            onClick={() => triggerDownload(attachmentHref(src), fileName, assetPath)}
-          >
-            <Trans>Download</Trans>
-          </Button>
-        ) : null}
+        {fileActions}
       </div>
     </div>
   );
+
+  const fileActionBar = offersFileActions ? (
+    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b bg-background px-3 py-1.5">
+      <Button variant="outline-mono" size="sm" onClick={download}>
+        <Trans>Download</Trans>
+      </Button>
+    </div>
+  ) : undefined;
 
   if (view.kind === 'pdf') {
     if (link?.failed)
@@ -544,6 +576,7 @@ export function AssetPreviewBody({ assetPath, mediaKind, notText }: AssetPreview
         assetVersion={textVersion}
         fileName={fileName}
         extension={rawExtension.toLowerCase()}
+        toolbar={fileActionBar}
         unreadable={(refusal) => (
           <UnreadableAsTextView
             refusal={refusal}
@@ -566,6 +599,7 @@ export function AssetPreviewBody({ assetPath, mediaKind, notText }: AssetPreview
         assetVersion={textVersion}
         fileName={fileName}
         extension={rawExtension.toLowerCase()}
+        toolbar={fileActionBar}
       />
     );
   }

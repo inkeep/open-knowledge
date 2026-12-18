@@ -35,6 +35,7 @@ type TextViewerProps = ViewerTextSource &
   TextViewerEditing & {
     fileName: string;
     extension: string;
+    toolbar?: ReactNode;
     unreadable?: (refusal: AssetTextRefusal) => ReactNode;
   };
 
@@ -43,6 +44,7 @@ export function TextViewer({
   extension,
   onChange,
   initialDraft,
+  toolbar,
   unreadable,
   ...source
 }: TextViewerProps) {
@@ -165,6 +167,7 @@ export function TextViewer({
       data-text-viewer-state={editorMounted ? 'loaded' : 'loading'}
       data-text-viewer-extension={extension}
     >
+      {toolbar}
       <div ref={containerRef} className="min-h-0 flex-1 overflow-auto" />
     </FileViewerRegion>
   );

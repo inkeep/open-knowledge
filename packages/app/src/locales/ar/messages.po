@@ -11594,6 +11594,9 @@ msgstr "للقراءة فقط إلى أن يشترك أحد المالكين م�
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "للقراءة فقط: تعذّر تحويل {fileName} إلى مستند. أعد تحميل الدماغ، ثم أبلغ عن المشكلة إذا ظل للقراءة فقط."
 
+msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it to a folder outside your synced folder, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
+msgstr "للقراءة فقط: حجم {fileName} هو {fileSize}، ويتجاوز حد التحرير البالغ {editLimit}. نزّله إلى مجلد خارج مجلدك المتزامن، وصغّر حجمه، واحذف هذا الملف المخزّن، ثم ارفع ملف UTF-8 الأصغر بالاسم نفسه لتحريره هنا."
+
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "للقراءة فقط: حجم {fileName} هو {fileSize}، ويتجاوز حد التحرير البالغ {editLimit}. نزّله، وصغّر حجمه، واحذف هذا الملف المخزّن، ثم ارفع ملف UTF-8 الأصغر بالاسم نفسه لتحريره هنا."
 

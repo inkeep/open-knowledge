@@ -11594,6 +11594,9 @@ msgstr "Tylko do odczytu, dopóki właściciel nie wykupi subskrypcji w Rozlicze
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "Tylko do odczytu: nie udało się przekonwertować pliku {fileName} na dokument. Odśwież mózg, a jeśli plik nadal będzie tylko do odczytu, zgłoś problem."
 
+msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it to a folder outside your synced folder, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
+msgstr "Tylko do odczytu: plik {fileName} ma rozmiar {fileSize}, przekraczający limit edycji {editLimit}. Pobierz go do folderu poza synchronizowanym folderem, zmniejsz, usuń ten zapisany plik, a następnie prześlij mniejszy plik UTF-8 pod tą samą nazwą, aby edytować go tutaj."
+
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "Tylko do odczytu: plik {fileName} ma rozmiar {fileSize}, przekraczający limit edycji {editLimit}. Pobierz go, zmniejsz, usuń ten zapisany plik, a następnie prześlij mniejszy plik UTF-8 pod tą samą nazwą, aby edytować go tutaj."
 

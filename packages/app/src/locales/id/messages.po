@@ -11594,6 +11594,9 @@ msgstr "Hanya-baca sampai pemilik berlangganan di Penagihan."
 msgid "Read-only: {fileName} couldn't be converted to a document. Reload the brain, then report the problem if it stays read-only."
 msgstr "Hanya baca: {fileName} tidak dapat dikonversi menjadi dokumen. Muat ulang otak, lalu laporkan masalah jika tetap hanya baca."
 
+msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it to a folder outside your synced folder, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
+msgstr "Hanya baca: ukuran {fileName} adalah {fileSize}, melebihi batas pengeditan {editLimit}. Unduh file tersebut ke folder di luar folder yang disinkronkan dan perkecil, hapus file tersimpan ini, lalu unggah file UTF-8 yang lebih kecil dengan nama yang sama untuk mengeditnya di sini."
+
 msgid "Read-only: {fileName} is {fileSize}, over the {editLimit} limit for editing. Download it, make it smaller, delete this stored file, then upload the smaller UTF-8 file with the same name to edit it here."
 msgstr "Hanya baca: ukuran {fileName} adalah {fileSize}, melebihi batas pengeditan {editLimit}. Unduh dan perkecil file tersebut, hapus file tersimpan ini, lalu unggah file UTF-8 yang lebih kecil dengan nama yang sama untuk mengeditnya di sini."
 
