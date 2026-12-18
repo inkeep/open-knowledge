@@ -1245,7 +1245,7 @@ export function createPublicApiPolicyHandler<T extends Context>(
               )
                 throw ifMatchFailed();
               if (
-                operationId === 'skillRegistry_get' &&
+                info.meta?.streamPreviewJson === true &&
                 settled.status === 200 &&
                 isPublicApiAnswerObject(settled.body) &&
                 Array.isArray(settled.body.files)
