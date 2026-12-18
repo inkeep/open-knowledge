@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { problemTypeField } from '../public-api/errors/problem-type-field.ts';
+import { errorWithProblemTypeOnly } from '../public-api/errors/type-field.ts';
 import {
   fileChangeIdempotencyKey,
   keyedChangeErrors,
@@ -562,7 +563,7 @@ const moveLocalDeviceSkillScope = procedure(
   },
 )
   .errors({
-    NOT_FOUND: { data: NotFoundResourceSchema.optional() },
+    NOT_FOUND: errorWithProblemTypeOnly(NotFoundResourceSchema),
     ...operationTooLarge,
     ...causes(
       'DOCUMENT_ALREADY_EXISTS',
