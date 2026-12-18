@@ -391,6 +391,7 @@ export type {
   FinalSegment,
   LinkResolution,
   LinkStore,
+  LinkTree,
   MAX_LINK_HOPS,
   resolveLinkPath,
 } from '@inkeep/openknowledge-core/link-resolution';

@@ -109,45 +109,43 @@ export class SqlLinkTargetCatalog implements LinkTargetCatalog {
   readonly followLinks = (path: string): string | undefined => {
     this.linked ??= this.tx.query(ANY_LINK_SQL, [this.brainId]).rowCount > 0;
     if (!this.linked) return undefined;
-    const resolution = resolveLinkPath(
-      { linkTarget: (candidate) => this.linkTarget(candidate), exists: () => true },
+    const resolution = resolveLinkPath<string>(
+      {
+        root: ROOT_PARENT_SENTINEL,
+        lookupChild: (parent, name) => {
+          const link = this.tx.query<{ target: string }>(CHILD_LINK_SQL, [
+            this.brainId,
+            parent,
+            foldAssetName(name),
+          ]).rows[0];
+          if (link !== undefined) return link;
+          const node = this.childFolder(parent, name);
+          return node === undefined ? undefined : { node };
+        },
+        targetExists: () => true,
+      },
       path,
     );
     return resolution.kind === 'resolved' && resolution.viaLink ? resolution.path : undefined;
   };
 
-  private linkTarget(path: string): string | undefined {
-    const segments = path.split('/');
-    const leaf = segments.pop();
-    const parent = leaf === undefined ? undefined : this.folderIdAt(segments);
-    if (leaf === undefined || parent === undefined) return undefined;
-    return this.tx.query<{ target: string }>(CHILD_LINK_SQL, [
+  private childFolder(parent: string, name: string): string | undefined {
+    return this.tx.query<{ folder_id: string }>(CHILD_FOLDER_SQL, [
       this.brainId,
       parent,
-      foldAssetName(leaf),
-    ]).rows[0]?.target;
-  }
-
-  private folderIdAt(segments: readonly string[]): string | undefined {
-    let parent = ROOT_PARENT_SENTINEL;
-    for (const segment of segments) {
-      const folder = this.tx.query<{ folder_id: string }>(CHILD_FOLDER_SQL, [
-        this.brainId,
-        parent,
-        leafKey('folder', segment),
-      ]).rows[0];
-      if (folder === undefined) return undefined;
-      parent = folder.folder_id;
-    }
-    return parent;
+      leafKey('folder', name),
+    ]).rows[0]?.folder_id;
   }
 
   private fileExists(contentRootRelativePath: string): boolean {
     const segments = contentRootRelativePath.split('/');
     const leaf = segments.pop();
     if (leaf === undefined) return false;
-    const parent = this.folderIdAt(segments);
-    if (parent === undefined) return false;
+    let parent: string | undefined = ROOT_PARENT_SENTINEL;
+    for (const segment of segments) {
+      parent = this.childFolder(parent, segment);
+      if (parent === undefined) return false;
+    }
     return (
       this.tx.query(CHILD_ASSET_SQL, [this.brainId, parent, leafKey('file', leaf)]).rowCount > 0
     );

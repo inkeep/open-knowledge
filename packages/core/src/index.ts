@@ -1089,6 +1089,7 @@ export {
   type FinalSegment,
   type LinkResolution,
   type LinkStore,
+  type LinkTree,
   MAX_LINK_HOPS,
   resolveLinkPath,
 } from './link-resolution.ts';
