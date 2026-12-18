@@ -30,6 +30,7 @@ describe('llms.txt index', () => {
 
   test('points v0 users to the GitHub docs and raw Markdown before the page list', () => {
     const [preamble] = build().split('## Docs');
+    expect(preamble).not.toContain('currently served on the stable download channel');
     expect(preamble).toContain('https://github.com/inkeep/openknowledge/tree/v0/docs/content');
     expect(preamble).toContain(
       'https://raw.githubusercontent.com/inkeep/openknowledge/v0/docs/content/',
