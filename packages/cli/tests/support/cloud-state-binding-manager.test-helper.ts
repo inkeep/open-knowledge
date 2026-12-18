@@ -81,6 +81,8 @@ export async function runBindingManagerCreator(home: string) {
         close() {},
         refreshFailed: () => false,
         rejected() {},
+        brainDeleted() {},
+        onBrainDeleted: () => () => {},
       },
       appConnection: () => undefined,
       publish() {},

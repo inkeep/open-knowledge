@@ -183,7 +183,13 @@ function cloud(home: string, accountOrigin: string) {
   };
 }
 
-function fixture(workerAvailable = true, accountOrigin = origin) {
+function fixture(
+  workerAvailable = true,
+  accountOrigin = origin,
+  secondLinks: readonly { folder: string; owner: string }[] = [
+    { folder: 'Second', owner: principal },
+  ],
+) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'ok-folder-name-')));
   let host: HostSync | undefined;
   onTestFinished(async () => {
@@ -203,12 +209,16 @@ function fixture(workerAvailable = true, accountOrigin = origin) {
   const first = join(home, 'First');
   const second = join(home, 'Second');
   const registry = createHostRegistry(paths, () => {});
-  for (const [folder, brainUrl] of [
-    [first, firstUrl],
-    [second, secondUrl],
-  ] as const) {
+  for (const { folder, brainUrl, owner } of [
+    { folder: first, brainUrl: firstUrl, owner: principal },
+    ...secondLinks.map((link) => ({
+      folder: join(home, link.folder),
+      brainUrl: secondUrl,
+      owner: link.owner,
+    })),
+  ]) {
     mkdirSync(folder);
-    registry.bind({ projectUrl: brainUrl, folder, principalId: principal });
+    registry.bind({ projectUrl: brainUrl, folder, principalId: owner });
   }
   const sync = startHostSync({
     paths,
@@ -226,6 +236,8 @@ function fixture(workerAvailable = true, accountOrigin = origin) {
       rejected: () => {},
       close: () => {},
       refreshFailed: () => false,
+      brainDeleted: () => {},
+      onBrainDeleted: () => () => {},
     },
   });
   host = sync;
@@ -389,6 +401,26 @@ async function expectBothStillOn(f: ReturnType<typeof fixture>) {
       body: { folder, sync: 'on', retired: [] },
     });
 }
+
+test('off reports a folder another account linked as still linked', async () => {
+  const f = fixture(true, origin, [{ folder: 'Second', owner: 'another-principal' }]);
+  expect(await f.cli(['off'], secondUrl)).toMatchObject({
+    code: 65,
+    body: { error: { code: 'already-bound', message: expect.stringContaining(f.second) } },
+  });
+  await expectBothStillOn(f);
+});
+
+test("off succeeds once the signed-in account's folder is released, though another account still links the brain", async () => {
+  const f = fixture(true, origin, [
+    { folder: 'Theirs', owner: 'another-principal' },
+    { folder: 'Second', owner: principal },
+  ]);
+  expect(await f.cli(['off'], secondUrl)).toMatchObject({
+    code: 0,
+    body: { brainUrl: secondUrl, sync: 'off', retired: [{ folder: f.second }] },
+  });
+});
 
 test('off refuses an unresolved name even when discovery and cwd suggest a folder', async () => {
   const f = fixture();

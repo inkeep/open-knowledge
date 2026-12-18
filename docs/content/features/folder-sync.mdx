@@ -209,6 +209,12 @@ Other people keep their local files. If you originally moved this brain to the c
 
 If sync can't stop, deletion fails. If deletion fails or the app can't confirm it, the folder stays in place. Check whether sync restarted and [restart it if needed](./cloud-brains.mdx#when-folder-sync-cant-start).
 
+### When a brain is deleted somewhere else
+
+If a cloud brain you sync is deleted in a browser, on another computer or by someone else, folder sync turns off for its folder on this computer. OpenKnowledge notices while it is running, or the next time it starts, and then stops checking for that brain. The folder and everything in it stay where they are, including changes that never reached the cloud, and your other folders keep syncing. You can sync the folder with a different cloud brain afterwards; if the folder has files in it, pick a brain that is still empty.
+
+OpenKnowledge confirms a deletion only to people who could open the brain at that moment. If you lost access before that, or the brain was deleted some time ago and you could open it only as a member of its workspace, your folder can stay linked. To use it with another brain, run [`openknowledge folder-sync off`](../reference/cloud-cli.mdx#folder-sync) in that folder first.
+
 ## From the command line
 
 Run `openknowledge folder-sync status` to see pauses and files waiting to sync. See [folder sync commands](../reference/cloud-cli.mdx#folder-sync) to review changes.

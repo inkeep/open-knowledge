@@ -6,7 +6,9 @@ import {
   classifyPublicApiError,
   cloudBrainApiAddress,
   createPublicApiClient,
+  isPublicApiAnswerObject,
   isPublicApiRouteNotFound,
+  type PublicApiErrorClassification,
 } from '@inkeep/openknowledge-core/public-api';
 import type { CloudCredential } from '@inkeep/openknowledge-daemon/bindings';
 import { tokenSubject } from '../../brain/token-subject.ts';
@@ -30,6 +32,8 @@ export interface HostBrainCredentials {
   ensure(brainUrl: string, trigger?: 'automatic' | 'manual'): Promise<void>;
   refreshFailed(brainUrl: string): boolean;
   rejected(brainUrl: string): void;
+  brainDeleted(brainUrl: string): void;
+  onBrainDeleted(listener: (brainUrl: string) => void): () => void;
   close(): void;
 }
 
@@ -48,6 +52,15 @@ interface Entry {
   signIns: number;
 }
 
+function confirmsDeletion(failure: PublicApiErrorClassification): boolean {
+  return (
+    failure.defined &&
+    failure.code === 'NOT_FOUND' &&
+    isPublicApiAnswerObject(failure.data) &&
+    typeof failure.data.deletedAt === 'string'
+  );
+}
+
 export function createHostBrainCredentials(
   options: HostBrainCredentialsOptions,
 ): HostBrainCredentials {
@@ -56,6 +69,7 @@ export function createHostBrainCredentials(
   const log = options.log ?? (() => undefined);
   const entries = new Map<string, Entry>();
   const listeners = new Set<(state: CloudAuthState) => void>();
+  const deletionListeners = new Set<(brainUrl: string) => void>();
   let closed = false;
 
   const emit = (
@@ -132,14 +146,33 @@ export function createHostBrainCredentials(
     applyTimer(brainUrl, entry, timer);
   };
 
+  const entryFor = (brainUrl: string): Entry => {
+    const held = entries.get(brainUrl);
+    if (held) return held;
+    const created: Entry = { state: BRAIN_CREDENTIAL_UNREAD, signIns: 0 };
+    entries.set(brainUrl, created);
+    return created;
+  };
+
+  const deleted = (entry: Entry) => entry.state.refresh.kind === 'deleted';
+
+  const brainDeleted = (brainUrl: string) => {
+    if (closed) return;
+    const entry = entryFor(brainUrl);
+    if (deleted(entry)) return;
+    apply(brainUrl, entry, { kind: 'deleted' });
+    for (const listener of deletionListeners) listener(brainUrl);
+  };
+
   const stillCurrent = (brainUrl: string, entry: Entry, signIns: number) =>
-    !closed && entries.get(brainUrl) === entry && entry.signIns === signIns;
+    !closed && !deleted(entry) && entries.get(brainUrl) === entry && entry.signIns === signIns;
 
   const refresh = async (brainUrl: string, entry: Entry) => {
     const parts = parseCloudBrainUrl(brainUrl);
     if (!parts) return;
     const signIns = entry.signIns;
     const superseded = () => !stillCurrent(brainUrl, entry, signIns);
+    if (superseded()) return;
     let token: AccountToken | null = null;
     try {
       token = accountTokenOrThrow(
@@ -163,8 +196,12 @@ export function createHostBrainCredentials(
         principal,
       });
     } catch (error) {
-      if (superseded()) return;
       const failure = classifyPublicApiError(error);
+      if (confirmsDeletion(failure)) {
+        brainDeleted(brainUrl);
+        return;
+      }
+      if (superseded()) return;
       const reason =
         error instanceof CloudAuthError && error.code === 'sign-in-required'
           ? 'sign-in-required'
@@ -190,16 +227,11 @@ export function createHostBrainCredentials(
     trigger: 'automatic' | 'manual' | 'timer' = 'automatic',
   ): Promise<void> => {
     if (closed) return Promise.resolve();
-    let entry = entries.get(brainUrl);
-    if (!entry) {
-      entry = { state: BRAIN_CREDENTIAL_UNREAD, signIns: 0 };
-      entries.set(brainUrl, entry);
-    }
+    const entry = entryFor(brainUrl);
     if (!entry.pending) {
       if (trigger === 'automatic' && entry.state.refresh.kind === 'not-found')
         return Promise.resolve();
-      const active = entry;
-      track(active, () => refresh(brainUrl, active));
+      track(entry, () => refresh(brainUrl, entry));
     }
     return settled(entry);
   };
@@ -283,15 +315,21 @@ export function createHostBrainCredentials(
     },
     rejected: (brainUrl) => {
       const entry = entries.get(brainUrl);
-      if (closed || !entry) return;
+      if (closed || !entry || deleted(entry)) return;
       log(`project credential was rejected for ${brainUrl}; fetching a new one`);
       reset(brainUrl, entry, true, 'refreshing');
+    },
+    brainDeleted,
+    onBrainDeleted: (listener) => {
+      deletionListeners.add(listener);
+      return () => deletionListeners.delete(listener);
     },
     close: () => {
       closed = true;
       unsubscribeAccount?.();
       for (const entry of entries.values()) if (entry.timer) clearTimeout(entry.timer);
       listeners.clear();
+      deletionListeners.clear();
     },
   };
 }

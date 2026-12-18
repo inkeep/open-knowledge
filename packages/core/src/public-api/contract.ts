@@ -241,6 +241,7 @@ import {
   BrainMemberRoleSchema,
   BrainMemberSchema,
   BrainMembersAddedSchema,
+  BrainNotFoundSchema,
   BrainPageSchema,
   BrainSchema,
   booleanQuery,
@@ -1106,7 +1107,7 @@ export const getBrain = procedure(
     },
   },
 )
-  .errors({ NOT_FOUND: {} })
+  .errors({ NOT_FOUND: { data: BrainNotFoundSchema.optional() } })
   .input(z.strictObject({ brainId: BrainApiIdSchema, includeUsage: BrainReadIncludeUsageSchema }))
   .output(BrainSchema);
 

@@ -37,6 +37,7 @@ export function brainOwnership(options: BrainIdOptions, notFoundData?: unknown) 
 
 export function brainAccess<TContext extends Context>(
   allows: (projectId: string, context: TContext) => Promise<boolean>,
+  notFoundData?: (projectId: string, context: TContext) => Promise<unknown>,
 ) {
   const access = os
     .$context<TContext>()
@@ -44,8 +45,12 @@ export function brainAccess<TContext extends Context>(
     .middleware(async ({ context, next, errors, procedure }, input: unknown) => {
       if (!isBrainRoute(procedure)) return next();
       const requested = requestedBrainId(input, procedure);
-      if (requested === undefined || !(await allows(requested, context)))
-        throw errors.NOT_FOUND({ message: BRAIN_NOT_FOUND_MESSAGE });
+      if (requested === undefined) throw errors.NOT_FOUND({ message: BRAIN_NOT_FOUND_MESSAGE });
+      if (!(await allows(requested, context)))
+        throw errors.NOT_FOUND({
+          message: BRAIN_NOT_FOUND_MESSAGE,
+          data: await notFoundData?.(requested, context),
+        });
       return next();
     });
   ownershipChecks.add(access);

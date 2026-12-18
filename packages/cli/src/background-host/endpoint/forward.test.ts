@@ -95,10 +95,15 @@ afterEach(async () => {
 async function pageThroughTheEndpoint(
   account = accountWith(),
   deleteBrain?: DeleteThisComputersBrain,
+  onBrainDeleted?: (brainUrl: string) => void,
 ): Promise<PageSession> {
   endpointCloud = localEndpointCloud(
     { trustedOrigin: cloud.origin, frontDoor: account },
-    { appVersion: APP_VERSION, now: () => clock },
+    {
+      appVersion: APP_VERSION,
+      now: () => clock,
+      ...(onBrainDeleted && { onBrainDeleted }),
+    },
   );
   endpoint = await startLocalEndpoint({
     event: (fields) => events.push(fields),
@@ -968,5 +973,48 @@ describe('a forward in flight when Simulate Offline turns on', () => {
     expect(cloud.calls.map(({ target }) => target).sort()).toEqual(
       ['/v1/me?phase=sent', '/v1/me?phase=answering', partTarget].sort(),
     );
+  });
+});
+
+describe('a brain a window deletes', () => {
+  const brainId = 'brn_01m9vht5hheccsq2g7kt50t2eb';
+  const brainPath = `/v1/brains/${brainId}`;
+
+  test.each([
+    { method: 'DELETE', path: brainPath, status: 200, deleted: true },
+    { method: 'DELETE', path: brainPath, status: 404, deleted: false },
+    { method: 'DELETE', path: brainPath, status: 412, deleted: false },
+    { method: 'DELETE', path: brainPath, status: 503, deleted: false },
+    { method: 'GET', path: brainPath, status: 200, deleted: false },
+    { method: 'PATCH', path: brainPath, status: 200, deleted: false },
+    { method: 'DELETE', path: `${brainPath}/members/usr_other`, status: 200, deleted: false },
+    { method: 'DELETE', path: '/v1/workspaces/wsp_acme', status: 200, deleted: false },
+  ])(
+    '$method $path answered $status reports the brain deleted: $deleted, and the window gets the same answer',
+    async ({ method, path, status, deleted }) => {
+      const body = JSON.stringify({ brainId });
+      cloud.answerApi(answerJson(status, body, { 'x-request-id': 'req-1' }));
+      const reported: string[] = [];
+      const page = await pageThroughTheEndpoint(accountWith(), undefined, (brainUrl) =>
+        reported.push(brainUrl),
+      );
+      const answer = await page.request({ method, path });
+      expect(cloud.calls.map((call) => `${call.method} ${call.target}`)).toEqual([
+        `${method} ${path}`,
+      ]);
+      expect(answer).toMatchObject({ status, body, headers: { 'x-request-id': 'req-1' } });
+      expect(reported).toEqual(deleted ? [`${cloud.origin}/brains/${brainId}`] : []);
+    },
+  );
+
+  test('a delete Cloud drops without a status reports nothing', async () => {
+    cloud.answerApi((_call, reply) => reply.cut());
+    const reported: string[] = [];
+    const page = await pageThroughTheEndpoint(accountWith(), undefined, (brainUrl) =>
+      reported.push(brainUrl),
+    );
+    const answer = await page.request({ method: 'DELETE', path: brainPath });
+    expect(ownState(answer).state).toBe('outcome_unknown');
+    expect(reported).toEqual([]);
   });
 });

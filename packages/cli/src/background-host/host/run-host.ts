@@ -1025,6 +1025,7 @@ export async function runBackgroundHost(
         product,
         log,
         onListed: refreshDiscoverySkill,
+        onBrainDeleted: (brainUrl) => credentials?.brainDeleted(brainUrl),
         holdUpload: () => holds.take('upload'),
         syncedFolder(brainUrl, principal): SyncedFolder | undefined {
           const target = sync?.manager.forBrainDeletion(brainUrl, principal);
@@ -1489,6 +1490,7 @@ export async function runBackgroundHost(
     localEndpointCloud(cloudAuth, {
       event: endpointLog.event,
       simulatedOffline: existsSync(join(paths.dataDir, SIMULATED_OFFLINE_MARKER)),
+      onBrainDeleted: (brainUrl) => credentials?.brainDeleted(brainUrl),
     });
   let sendSettings: (() => void) | undefined;
   const thisComputersSettings =
