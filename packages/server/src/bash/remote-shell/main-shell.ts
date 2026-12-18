@@ -196,6 +196,7 @@ export function createRemoteShell(
         return settledHead(name);
       },
     };
+    const since = connection?.views.mark();
     const request: RemoteShellRequest = {
       protocol: REMOTE_SHELL_PROTOCOL,
       invocationId,
@@ -277,7 +278,8 @@ export function createRemoteShell(
         );
       throw new RemoteShellBusyError(reply.reason);
     }
-    if (connection !== undefined) connection.views.remember(connection.id, reply.run.reads);
+    if (connection !== undefined && reply.run.refusal === undefined)
+      connection.views.remember(connection.id, reply.run.reads, since);
     const { held } = reply;
     const followUp: RemoteFollowUp | undefined = held && {
       release: () => held.release(),

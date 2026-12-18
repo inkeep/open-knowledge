@@ -87,7 +87,7 @@ export function registeredExec(
   assetLinks?: ExecAssetLinks,
   fileOps?: Partial<ExecCallDeps['commit']['fileOps']>,
   commit?: Partial<ExecCallDeps['commit']>,
-  deps: Pick<BrainExecDeps, 'brainUrl' | 'abortSignal'> = {},
+  deps: Partial<Pick<BrainExecDeps, 'brainUrl' | 'abortSignal' | 'caller'>> = {},
 ): ExecRegistration {
   return registeredBrainTool(register, {
     exec: testExecDeps(store, runExecCommit, assetLinks, fileOps, commit),

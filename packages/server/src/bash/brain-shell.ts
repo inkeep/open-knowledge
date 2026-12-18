@@ -767,6 +767,7 @@ export type BrainCommandResult = BrainCommandOutput & {
 export async function runBrainCommand(input: BrainCommandInput): Promise<BrainCommandResult> {
   const refusals = new RefusalLog();
   const { connection, base, readBudget, expectedHeads } = input;
+  const since = connection?.views.mark();
   const searchClock = input.searchClock ?? new SearchClock();
   const stop = new AbortController();
   const project = new CrdtFileSystem({
@@ -862,7 +863,7 @@ export async function runBrainCommand(input: BrainCommandInput): Promise<BrainCo
         listed,
       };
     }
-    connection?.views.remember(connection.id, output.reads);
+    connection?.views.remember(connection.id, output.reads, since);
     return {
       ...output,
       refusal: undefined,
