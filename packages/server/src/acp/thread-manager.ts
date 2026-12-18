@@ -5,8 +5,10 @@
  */
 
 import { createHash } from 'node:crypto';
+import { realpathSync } from 'node:fs';
 import { readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
+import { setImmediate as afterQueuedUpdates } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import {
   methods as acpMethods,
@@ -27,6 +29,7 @@ import {
   type SetSessionConfigOptionResponse,
   type StopReason,
   type ToolCallUpdate,
+  type ToolKind,
   type WriteTextFileResponse,
 } from '@agentclientprotocol/sdk';
 import {
@@ -125,6 +128,7 @@ import { BRAIN_MCP_PATH } from '../mcp/brain/shared/contract.ts';
 import type { WriteAdmission } from '../mutation-gate.ts';
 import { publishAgentFlash } from '../storage/agent-write-flash.ts';
 import { RUNTIME_VERSION } from '../version-constants.ts';
+import type { AgentFileClaims } from './agent-file-claims.ts';
 import {
   type AgentSession,
   type HandshakeDeadline,
@@ -281,6 +285,7 @@ const DEFAULT_UNWATCHED_TURN_CANCEL_MS = 10 * 60 * 1000;
 const DEFAULT_UNWATCHED_TURN_KILL_MS = 20 * 60 * 1000;
 const DEFAULT_STEER_STALL_MS = 10_000;
 const DEFAULT_TURN_STALL_MS = 3 * 60 * 1000;
+const DEFAULT_RESUMED_TURN_QUIET_MS = 5_000;
 const DEFAULT_AUTHENTICATE_TIMEOUT_MS = 5 * 60 * 1000;
 const DEFAULT_HANDSHAKE_TIMEOUT_MS = 90 * 1000;
 const DEFAULT_RETRY_REPLY_WITHIN_MS = THREAD_REOPEN_OP_TIMEOUT_MS - 10_000;
@@ -500,6 +505,9 @@ interface ThreadRecord {
   unansweredSteers: Map<TurnRequestId, () => void>;
   returnedSteers: Map<string, ReturnedSteer>;
   stallTimer: ReturnType<typeof setTimeout> | null;
+  resumedTurn: TurnRequestId | null;
+  resumedQuietTimer: ReturnType<typeof setTimeout> | null;
+  openToolCalls: Map<string, ToolKind | null>;
   agentActivityAt: number;
   unwatchedSince: number | null;
   pendingBroadcast: ThreadEvent[];
@@ -655,6 +663,8 @@ interface AcpThreadManagerCommonOptions {
   unwatchedTurnCancelMs?: number;
   unwatchedTurnKillMs?: number;
   turnStallMs?: number;
+  resumedTurnQuietMs?: number;
+  agentFileClaims?: AgentFileClaims;
   permissionTimeoutMs?: number;
 }
 
@@ -915,6 +925,9 @@ export class AcpThreadManager {
   private readonly unwatchedTurnCancelMs: number;
   private readonly unwatchedTurnKillMs: number;
   private readonly turnStallMs: number;
+  private readonly resumedTurnQuietMs: number;
+  private contentRealDir: string | undefined;
+  private readonly promptedAgents = new WeakSet<AgentSession>();
   private readonly permissionTimeoutMs: number;
   private readonly persistence: ThreadPersistenceStore;
   private readonly launches: LaunchPreparation;
@@ -1024,6 +1037,7 @@ export class AcpThreadManager {
     this.unwatchedTurnCancelMs = opts.unwatchedTurnCancelMs ?? DEFAULT_UNWATCHED_TURN_CANCEL_MS;
     this.unwatchedTurnKillMs = opts.unwatchedTurnKillMs ?? DEFAULT_UNWATCHED_TURN_KILL_MS;
     this.turnStallMs = opts.turnStallMs ?? DEFAULT_TURN_STALL_MS;
+    this.resumedTurnQuietMs = opts.resumedTurnQuietMs ?? DEFAULT_RESUMED_TURN_QUIET_MS;
     this.permissionTimeoutMs = opts.permissionTimeoutMs ?? ACP_PERMISSION_TIMEOUT_MS;
     const [primaryDir, legacyDir = null] = acpThreadStoreRoots(opts.globalDir, opts.localDir);
     this.persistence = new ThreadPersistenceStore({
@@ -1509,6 +1523,9 @@ export class AcpThreadManager {
         unansweredSteers: new Map(),
         returnedSteers: new Map(),
         stallTimer: null,
+        resumedTurn: null,
+        resumedQuietTimer: null,
+        openToolCalls: new Map(),
         agentActivityAt: now,
         unwatchedSince: now,
         pendingBroadcast: [],
@@ -3771,6 +3788,8 @@ export class AcpThreadManager {
     if (next.kind === 'steering') this.armSteerTimer(t);
     else this.armSteerBackstop(t);
     if (next.kind === 'running' && from.kind !== 'running') this.armStallTimer(t);
+    if (next.kind === 'idle') this.settleToolCalls(t);
+    else if (t.resumedTurn !== null) this.armResumedQuiet(t);
     if (next.kind !== from.kind) {
       const now = Date.now();
       reportAcpTransition(this.opts.log, 'turn', {
@@ -3859,12 +3878,138 @@ export class AcpThreadManager {
       this.armStallTimer(t, this.turnStallMs - silentMs);
       return;
     }
+    if (t.resumedTurn !== null) {
+      this.opts.log.warn(
+        { threadId: t.info.threadId, agentId: t.info.agent.id, silentMs },
+        '[acp-threads] resumed work stalled; ending its turn',
+      );
+      this.endResumedTurn(t);
+      if (t.turn.kind !== 'running') return;
+    }
     this.stepTurn(t, { kind: 'silent', since: t.agentActivityAt });
     this.opts.log.warn(
       { threadId: t.info.threadId, agentId: t.info.agent.id, silentMs },
       '[acp-threads] turn stalled: no agent activity',
     );
     this.emitInfo(t);
+  }
+
+  private openResumedTurn(t: ThreadRecord): void {
+    const startedAt = Date.now();
+    t.agentActivityAt = startedAt;
+    const request = this.nextTurnRequest();
+    t.resumedTurn = request;
+    this.stepTurn(t, { kind: 'started', at: startedAt, request });
+    this.appendEvent(t, { kind: 'turn_started', ts: startedAt });
+    this.transition(t, 'turn-started');
+    this.opts.log.info(
+      { threadId: t.info.threadId, agentId: t.info.agent.id },
+      '[acp-threads] resumed work started a turn',
+    );
+  }
+
+  private armResumedQuiet(t: ThreadRecord): void {
+    if (t.resumedQuietTimer !== null) clearTimeout(t.resumedQuietTimer);
+    const timer = setTimeout(() => this.checkResumedQuiet(t), this.resumedTurnQuietMs);
+    timer.unref?.();
+    t.resumedQuietTimer = timer;
+  }
+
+  private checkResumedQuiet(t: ThreadRecord): void {
+    t.resumedQuietTimer = null;
+    if (t.closed || t.resumedTurn === null) return;
+    const working = t.turn.kind === 'running' || t.turn.kind === 'stalled';
+    if (working && (t.openToolCalls.size > 0 || t.pendingPermissions.size > 0)) {
+      this.armResumedQuiet(t);
+      return;
+    }
+    if (working || turnCancelRequested(t.turn)) this.endResumedTurn(t);
+  }
+
+  private endResumedTurn(t: ThreadRecord): void {
+    const request = t.resumedTurn;
+    const agent = t.agent;
+    if (request === null || agent === null) return;
+    t.resumedTurn = null;
+    const reported = t.turn.kind === 'idle' ? null : t.turn.stop;
+    const stop: TurnStop | null = turnCancelRequested(t.turn)
+      ? { kind: 'stopped', stopReason: 'cancelled' }
+      : reported === null
+        ? { kind: 'stopped', stopReason: 'end_turn' }
+        : null;
+    this.settleTurnRequest(t, agent, request, stop);
+  }
+
+  private settleToolCalls(t: ThreadRecord): void {
+    t.resumedTurn = null;
+    if (t.resumedQuietTimer !== null) clearTimeout(t.resumedQuietTimer);
+    t.resumedQuietTimer = null;
+    const session = toBroadcasterKey(t.agentSessionId);
+    for (const toolCallId of t.openToolCalls.keys()) {
+      this.opts.agentFileClaims?.release(session, toolCallId);
+    }
+    t.openToolCalls.clear();
+  }
+
+  private trackToolCall(t: ThreadRecord, update: ReportedToolCall): void {
+    const id = update.toolCallId;
+    const reported = t.openToolCalls.get(id);
+    const status = update.status ?? (update.sessionUpdate === 'tool_call' ? 'pending' : undefined);
+    const kind = update.kind ?? reported ?? null;
+    this.claimToolCallPaths(t, id, kind, update);
+    const open =
+      t.turn.kind !== 'idle' &&
+      status !== 'completed' &&
+      status !== 'failed' &&
+      (status !== undefined || reported !== undefined);
+    if (open) {
+      t.openToolCalls.set(id, kind);
+      return;
+    }
+    t.openToolCalls.delete(id);
+    this.opts.agentFileClaims?.release(toBroadcasterKey(t.agentSessionId), id);
+  }
+
+  private claimToolCallPaths(
+    t: ThreadRecord,
+    toolCallId: string,
+    kind: ToolKind | null,
+    update: ReportedToolCall,
+  ): void {
+    const claims = this.opts.agentFileClaims;
+    const owner = this.opts.presenceOwner;
+    if (claims === undefined || owner === undefined) return;
+    const paths = [
+      ...(kind !== null && WRITING_TOOL_KINDS.has(kind)
+        ? (update.locations ?? []).map((location) => location.path)
+        : []),
+      ...(update.content ?? []).flatMap((item) => (item.type === 'diff' ? [item.path] : [])),
+    ];
+    if (paths.length === 0) return;
+    const key = toBroadcasterKey(t.agentSessionId);
+    const credit = {
+      principal: key,
+      session: key,
+      writer: acpWriter(owner, { threadId: t.info.threadId, agentId: t.info.agent.id }),
+    };
+    for (const path of paths) {
+      const rel = this.contentRelPath(t, path);
+      if (rel === null) continue;
+      claims.claim(rel, toolCallId, credit);
+      const documentPath = documentPathOf(rel, this.opts.isExcludedPath);
+      if (documentPath !== null) this.setPresence(t, documentPath);
+    }
+  }
+
+  private contentRelPath(t: ThreadRecord, path: string): string | null {
+    const abs = resolve(t.cwd, path);
+    this.contentRealDir ??= realpathSync(this.opts.contentDir);
+    for (const root of [this.opts.contentDir, this.contentRealDir]) {
+      const rel = relative(root, abs);
+      if (rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+        return rel.split(sep).join('/');
+    }
+    return null;
   }
 
   private touchTurnActivity(t: ThreadRecord): void {
@@ -4015,6 +4160,7 @@ export class AcpThreadManager {
     }
     const sessionId = t.sessionId;
     const agent = t.agent;
+    this.promptedAgents.add(agent);
     const { content, attachments } = message;
     if (opts.echo) {
       this.echoUserMessage(t, content, attachments, message.shownAs, message.resendOfSeq);
@@ -4169,6 +4315,7 @@ export class AcpThreadManager {
     sent: Promise<PromptResponse>,
   ): void {
     sent
+      .finally(() => afterQueuedUpdates())
       .then(
         (response) =>
           this.settleTurnRequest(t, agent, request, {
@@ -4578,6 +4725,7 @@ export class AcpThreadManager {
   }
 
   private restoreRunningAfterPermission(t: ThreadRecord): void {
+    if (t.resumedTurn !== null) this.armResumedQuiet(t);
     if (t.pendingPermissions.size === 0 && t.turn.kind !== 'idle') {
       this.transition(t, 'permission-settled');
     }
@@ -4777,10 +4925,22 @@ export class AcpThreadManager {
   }
 
   private handleSessionUpdate(record: ThreadRecord, notification: SessionNotification): void {
-    this.touchTurnActivity(record);
     const update: SessionUpdate = notification.update;
+    if (!record.suppressUpdates && AGENT_WORK_UPDATES.has(update.sessionUpdate)) {
+      if (
+        record.turn.kind === 'idle' &&
+        record.info.status === 'ready' &&
+        !isThreadClosed(record) &&
+        record.agent !== null &&
+        this.promptedAgents.has(record.agent)
+      )
+        this.openResumedTurn(record);
+      else if (record.resumedTurn !== null) this.armResumedQuiet(record);
+    }
+    this.touchTurnActivity(record);
     if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
       rememberReportedToolCall(record, update);
+      if (!record.suppressUpdates) this.trackToolCall(record, update);
     }
     if (
       (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
@@ -5159,6 +5319,10 @@ export class AcpThreadManager {
       this.keepReturnedSteersInTranscript(t);
       t.info.queue = undefined;
       this.stepTurn(t, { kind: 'agent-lost' });
+      if (t.resumedTurn !== null) {
+        this.logTurnCancelled(t);
+        this.endAbandonedTurn(t);
+      }
     }
     this.firstMessages.statusChanged(t, status);
     t.info.status = status;
@@ -5471,14 +5635,19 @@ export async function confineToContentDir(
   isExcludedPath: (relPosix: string) => boolean,
 ): Promise<{ abs: string; rel: string; documentPath: DocumentPath | null }> {
   const { abs, rel: relPosix } = await confinePathToContentDir(contentDir, requestedPath);
+  return { abs, rel: relPosix, documentPath: documentPathOf(relPosix, isExcludedPath) };
+}
+
+function documentPathOf(
+  relPosix: string,
+  isExcludedPath: (relPosix: string) => boolean,
+): DocumentPath | null {
   const namesDocument =
     isSupportedDocFile(relPosix) ||
     isMermaidDoc(relPosix) ||
     isExcalidrawDoc(relPosix) ||
     isEditableTextDoc(relPosix);
-  const documentPath =
-    namesDocument && !isExcludedPath(relPosix) ? storedDocumentPath(relPosix) : null;
-  return { abs, rel: relPosix, documentPath };
+  return namesDocument && !isExcludedPath(relPosix) ? storedDocumentPath(relPosix) : null;
 }
 
 export async function confinePathToContentDir(
@@ -5598,6 +5767,9 @@ function rehydratedRecord(meta: PersistedThreadMeta, globalDir: string | null): 
     unansweredSteers: new Map(),
     returnedSteers: new Map(),
     stallTimer: null,
+    resumedTurn: null,
+    resumedQuietTimer: null,
+    openToolCalls: new Map(),
     agentActivityAt: Date.now(),
     unwatchedSince: null,
     pendingBroadcast: [],
@@ -5976,6 +6148,18 @@ function authMachineDetail(err: unknown, t: ThreadRecord): string | undefined {
 function resumableFromCapabilities(init: InitializeResponse): boolean {
   return savedSessionMethod(init) !== null;
 }
+
+const AGENT_WORK_UPDATES: ReadonlySet<SessionUpdate['sessionUpdate']> = new Set([
+  'agent_message_chunk',
+  'agent_thought_chunk',
+  'tool_call',
+  'tool_call_update',
+  'plan',
+]);
+
+const WRITING_TOOL_KINDS: ReadonlySet<ToolKind> = new Set(['edit', 'delete', 'move']);
+
+type ReportedToolCall = Extract<SessionUpdate, { sessionUpdate: 'tool_call' | 'tool_call_update' }>;
 
 const REPORTED_TOOL_CALL_LIMIT = 256;
 

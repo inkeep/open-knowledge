@@ -16,7 +16,7 @@ Timeline entries include:
 
 - **Agent and human edits** with contributor names and any summaries they provided
 - **Renames**, each as its own entry from the old path to the new one (local brains only)
-- **Outside change** entries for content OpenKnowledge took in without knowing who wrote it. The pages a folder's first import creates, and a file changed on disk while OpenKnowledge has the brain open, whether by you, a Git operation or another program, are credited to you as folder sync changes.
+- **Outside change** entries for content OpenKnowledge took in without knowing who wrote it. The pages a folder's first import creates, and a file changed on disk while OpenKnowledge has the brain open, whether by you, a Git operation or another program, are credited to you as folder sync changes. A file an agent in an OpenKnowledge chat changes with its edit, move or delete tools is credited to that agent instead.
 - **Recovered content** entries OpenKnowledge saves itself. They hold a version it could not merge into the document, such as the pre-change version when an external file change arrives with no acknowledged base.
 - **Before an outside change was merged** entries, two per collision, when an outside edit and yours change the same paragraph or property: one holds your version (**Version in OpenKnowledge**), the other the outside version (**Outside version**), as they were before both were kept.
 - **Not merged** entries when an outside edit cannot be merged safely, or changed a Mermaid, Excalidraw or plain-text file, which OpenKnowledge cannot merge. The entry holds the version that was set aside, labelled **Outside version** or **Version in OpenKnowledge**.

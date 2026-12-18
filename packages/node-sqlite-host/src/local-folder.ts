@@ -38,6 +38,7 @@ import {
   refreshBrainSummary,
 } from '@inkeep/openknowledge-local-brain';
 import {
+  AgentFileClaims,
   type AssetStore,
   acquireServerAuthority,
   assertServerContentPath,
@@ -181,6 +182,7 @@ export interface LocalFolderBrain extends RunningNodeBrain {
   readonly lockDir: string;
   readonly localPrincipal: Principal;
   readonly localBrain: LocalBrainRuntime;
+  readonly agentFileClaims: AgentFileClaims;
   readonly documentNotices?: StoreDocumentNotices;
   readonly brainOpen?: BrainOpenGate;
   readonly opening?: Promise<void>;
@@ -421,9 +423,11 @@ async function openLocalFolderBrain(
     removedDocs.discard();
     options.onFolderGone?.(gone);
   };
+  const agentFileClaims = new AgentFileClaims();
   try {
     localBrain = await openLocalBrainRuntime({
       initialName: options.initialName,
+      attributeChange: (relPath) => agentFileClaims.creditFor(relPath),
       folder: contentDir,
       projectDir: brainDir,
       stateRoot,
@@ -1107,6 +1111,7 @@ async function openLocalFolderBrain(
     lockDir,
     localPrincipal: principal,
     localBrain: local,
+    agentFileClaims,
     switchBranch: (expected) => local.switchBranch(expected),
     ...(documentNotices === undefined ? {} : { documentNotices }),
     ...(brainOpen === undefined ? {} : { brainOpen }),

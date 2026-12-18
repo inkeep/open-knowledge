@@ -159,6 +159,8 @@ function makeManager(
     unwatchedTurnCancelMs?: number;
     unwatchedTurnKillMs?: number;
     turnStallMs?: number;
+    resumedTurnQuietMs?: number;
+    agentFileClaims?: AcpThreadManagerOptions['agentFileClaims'];
     permissionTimeoutMs?: number;
     isIgnoredPath?: (relPosix: string) => boolean;
     isExcludedPath?: (relPosix: string) => boolean;
@@ -7851,6 +7853,578 @@ describe('AcpThreadManager prompt queueing', () => {
     expect(
       warn.mock.calls.filter((call) => call[1] === '[acp-threads] turn stalled: no agent activity'),
     ).toHaveLength(2);
+
+    await manager.closeThread(info.threadId);
+  }, 40_000);
+});
+
+describe('agent work that resumes after its turn ended', () => {
+  type Collected = Array<{ seq: number; event: ThreadEvent }>;
+  const QUIET_MS = 30_000;
+  const STALL_MS = 600_000;
+  const collect = (into: Collected) => (frame: ThreadServerFrame) => {
+    if (frame.op === 'event') into.push({ seq: frame.seq, event: frame.event });
+    if (frame.op === 'events') {
+      for (const [i, event] of frame.events.entries()) {
+        into.push({ seq: frame.fromSeq + i, event });
+      }
+    }
+  };
+  const agentText = (events: Collected): string =>
+    events
+      .map((e) => e.event)
+      .filter((e) => e.kind === 'session_update')
+      .map((e) => {
+        const update = (e as { update?: { sessionUpdate?: string; content?: { text?: string } } })
+          .update;
+        return update?.sessionUpdate === 'agent_message_chunk' ? (update.content?.text ?? '') : '';
+      })
+      .join('');
+  const kinds = (events: Collected): string[] =>
+    events
+      .map((e) => e.event.kind)
+      .filter((kind) => kind === 'turn_started' || kind === 'turn_ended');
+  const stopReasons = (events: Collected): string[] =>
+    events
+      .map((e) => e.event)
+      .filter((e): e is Extract<ThreadEvent, { kind: 'turn_ended' }> => e.kind === 'turn_ended')
+      .map((e) => e.stopReason);
+  const userMessages = (events: Collected): string[] =>
+    events
+      .map((e) => e.event)
+      .filter((e): e is Extract<ThreadEvent, { kind: 'user_message' }> => e.kind === 'user_message')
+      .map((e) => e.content);
+  const savedInfo = (localDir: string, threadId: string): ThreadInfo =>
+    (
+      JSON.parse(readFileSync(join(localDir, 'threads', `${threadId}.meta.json`), 'utf8')) as {
+        info: ThreadInfo;
+      }
+    ).info;
+
+  function writeBackgroundAgent(localDir: string): void {
+    const at = (name: string) => JSON.stringify(join(localDir, name));
+    writeRequestingAgentEntry(
+      localDir,
+      'background-agent',
+      `
+  const text = (msg.params.prompt ?? []).map((b) => b.text ?? '').join('');
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'ran:' + text + ';' } });
+  if (text.includes('FAIL')) write({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'prompt failed' } });
+  else if (text.includes('LIMIT')) write({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'max_tokens' } });
+  else if (!text.includes('HOLD')) finish();
+  if (!text.includes('BACKGROUND') && !text.includes('HOUSEKEEPING')) return;
+  const fs = await import('node:fs');
+  const reach = async (path) => {
+    while (!fs.existsSync(path)) {
+      if (cancelled) return false;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return true;
+  };
+  while (!fs.existsSync(${at('resume')})) await new Promise((r) => setTimeout(r, 20));
+  if (text.includes('HOUSEKEEPING')) {
+    notify({ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'later', description: 'later' }] });
+    return;
+  }
+  if (text.includes('PERMIT')) {
+    notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'resumed;' } });
+    await request('session/request_permission', {
+      toolCall: { toolCallId: 'p-1', title: 'Upload', kind: 'execute', status: 'pending' },
+      options: [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }],
+    });
+    fs.writeFileSync(${at('answered')}, 'yes');
+    return;
+  }
+  notify({ sessionUpdate: 'tool_call', toolCallId: 'bg-1', title: 'Check the upload', kind: 'execute', status: 'in_progress' });
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'resumed;' } });
+  if (text.includes('EXIT')) {
+    while (!fs.existsSync(${at('exit')})) await new Promise((r) => setTimeout(r, 20));
+    process.exit(0);
+  }
+  if (!(await reach(${at('complete')}))) {
+    notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'interrupted;' } });
+    return;
+  }
+  notify({ sessionUpdate: 'tool_call_update', toolCallId: 'bg-1', status: 'completed' });
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'done;' } });
+`,
+    );
+  }
+
+  async function resumedThread(extra?: Parameters<typeof makeManager>[2]) {
+    const contentDir = tmp();
+    const localDir = tmp();
+    writeBackgroundAgent(localDir);
+    const manager = makeManager(contentDir, localDir, {
+      turnStallMs: STALL_MS,
+      resumedTurnQuietMs: QUIET_MS,
+      ...extra,
+    });
+    await manager.init();
+    const info = await manager.createThread({
+      agent: { source: 'custom', id: 'background-agent' },
+    });
+    const events: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(events));
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const threadId = info.threadId;
+    const status = () => manager.getInfo(threadId)?.status;
+    const resume = async () => {
+      writeFileSync(join(localDir, 'resume'), 'go');
+      await waitUntil(() => agentText(events).includes('resumed;'), 10_000, 'resumed work');
+    };
+    return { manager, localDir, threadId, events, status, resume };
+  }
+
+  test('resumed work after the turn ended shows as running and is saved', async () => {
+    const { manager, localDir, threadId, events, status, resume } = await resumedThread();
+    manager.sendPrompt(threadId, 'BACKGROUND');
+    await waitUntil(() => stopReasons(events).length === 1, 10_000, 'first turn ended');
+    await waitUntil(() => status() === 'ready', 10_000, 'ready after the first turn');
+
+    await resume();
+
+    expect(kinds(events)).toEqual(['turn_started', 'turn_ended', 'turn_started']);
+    expect(status()).toBe('running');
+    expect(internals(manager).turnActive(threadId)).toBe(true);
+    await internals(manager).persisted(threadId);
+    const saved = savedInfo(localDir, threadId);
+    expect(saved.status).toBe('running');
+    const resumedAt = events.findLast((e) => e.event.kind === 'turn_started')?.seq ?? -1;
+    expect(saved.lastSeq).toBeGreaterThanOrEqual(resumedAt);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('a message sent during resumed work queues and is sent once the work goes quiet', async () => {
+    const { manager, localDir, threadId, events, status, resume } = await resumedThread();
+    manager.sendPrompt(threadId, 'BACKGROUND');
+    await waitUntil(
+      () => status() === 'ready' && stopReasons(events).length === 1,
+      10_000,
+      'ready',
+    );
+    await resume();
+
+    manager.sendPrompt(threadId, 'are you done?');
+    expect(manager.getInfo(threadId)?.queue?.map((m) => m.content)).toEqual(['are you done?']);
+    expect(userMessages(events)).toEqual(['BACKGROUND']);
+
+    writeFileSync(join(localDir, 'complete'), 'go');
+    await waitUntil(() => agentText(events).includes('done;'), 10_000, 'work completed');
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+    await waitUntil(() => stopReasons(events).length === 3, 10_000, 'queued prompt answered');
+    await waitUntil(() => status() === 'ready', 10_000, 'ready again');
+
+    expect(stopReasons(events)).toEqual(['end_turn', 'end_turn', 'end_turn']);
+    expect(userMessages(events)).toEqual(['BACKGROUND', 'are you done?']);
+    expect(agentText(events)).toContain('ran:are you done?;');
+    await internals(manager).persisted(threadId);
+    const saved = savedInfo(localDir, threadId);
+    expect(saved.status).toBe('ready');
+    expect(saved.lastSeq).toBe(manager.getInfo(threadId)?.lastSeq);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('an open tool call keeps resumed work running past the quiet window', async () => {
+    const { manager, localDir, threadId, events, status, resume } = await resumedThread();
+    manager.sendPrompt(threadId, 'BACKGROUND');
+    await waitUntil(
+      () => status() === 'ready' && stopReasons(events).length === 1,
+      10_000,
+      'ready',
+    );
+    await resume();
+
+    await vi.advanceTimersByTimeAsync(QUIET_MS * 2);
+    expect(status()).toBe('running');
+    expect(stopReasons(events)).toEqual(['end_turn']);
+
+    writeFileSync(join(localDir, 'complete'), 'go');
+    await waitUntil(() => agentText(events).includes('done;'), 10_000, 'work completed');
+    expect(status()).toBe('running');
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+    await waitUntil(() => stopReasons(events).length === 2, 10_000, 'resumed work ended');
+
+    expect(stopReasons(events)).toEqual(['end_turn', 'end_turn']);
+    expect(status()).toBe('ready');
+    expect(internals(manager).turnActive(threadId)).toBe(false);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('resumed work whose tool call never closes ends once it stalls', async () => {
+    const { manager, threadId, events, status, resume } = await resumedThread();
+    manager.sendPrompt(threadId, 'BACKGROUND');
+    await waitUntil(
+      () => status() === 'ready' && stopReasons(events).length === 1,
+      10_000,
+      'ready',
+    );
+    await resume();
+
+    await vi.advanceTimersByTimeAsync(STALL_MS);
+    await waitUntil(() => stopReasons(events).length === 2, 10_000, 'stalled work ended');
+
+    expect(status()).toBe('ready');
+    expect(internals(manager).turnActive(threadId)).toBe(false);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('Stop interrupts resumed work with no prompt open and ends the turn itself', async () => {
+    const { manager, threadId, events, status, resume } = await resumedThread();
+    manager.sendPrompt(threadId, 'BACKGROUND');
+    await waitUntil(
+      () => status() === 'ready' && stopReasons(events).length === 1,
+      10_000,
+      'ready',
+    );
+    await resume();
+
+    manager.cancel(threadId);
+    await waitUntil(() => agentText(events).includes('interrupted;'), 10_000, 'agent interrupted');
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+    await waitUntil(() => stopReasons(events).length === 2, 10_000, 'stopped work ended');
+
+    expect(stopReasons(events)).toEqual(['end_turn', 'cancelled']);
+    expect(status()).toBe('ready');
+    expect(internals(manager).turnActive(threadId)).toBe(false);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('an agent that exits during resumed work ends the turn without reopening the thread', async () => {
+    const { manager, localDir, threadId, events, status, resume } = await resumedThread();
+    manager.sendPrompt(threadId, 'BACKGROUND EXIT');
+    await waitUntil(
+      () => status() === 'ready' && stopReasons(events).length === 1,
+      10_000,
+      'ready',
+    );
+    await resume();
+
+    writeFileSync(join(localDir, 'exit'), 'go');
+    await waitUntil(() => status() === 'exited', 10_000, 'agent exited');
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+
+    expect(internals(manager).turnActive(threadId)).toBe(false);
+    expect(status()).toBe('exited');
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('an agent that exits after Stop during resumed work stays exited', async () => {
+    const { manager, localDir, threadId, events, status, resume } = await resumedThread();
+    manager.sendPrompt(threadId, 'BACKGROUND EXIT');
+    await waitUntil(
+      () => status() === 'ready' && stopReasons(events).length === 1,
+      10_000,
+      'ready',
+    );
+    await resume();
+
+    manager.cancel(threadId);
+    writeFileSync(join(localDir, 'exit'), 'go');
+    await waitUntil(() => status() === 'exited', 10_000, 'agent exited');
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+
+    expect(status()).toBe('exited');
+    expect(internals(manager).turnActive(threadId)).toBe(false);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('work an agent sends after its prompt failed does not hide the failure', async () => {
+    const { manager, localDir, threadId, events, status } = await resumedThread();
+    manager.sendPrompt(threadId, 'BACKGROUND FAIL');
+    await waitUntil(() => stopReasons(events).length === 1, 10_000, 'failed turn ended');
+    await waitUntil(() => status() !== 'running', 10_000, 'prompt failure shown');
+    const failed = status();
+    expect(failed).not.toBe('ready');
+
+    writeFileSync(join(localDir, 'resume'), 'go');
+    await waitUntil(() => agentText(events).includes('resumed;'), 10_000, 'late work');
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+
+    expect(kinds(events)).toEqual(['turn_started', 'turn_ended']);
+    expect(status()).toBe(failed);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('resumed work that waited on a permission ends once it goes quiet after the answer', async () => {
+    const { manager, localDir, threadId, events, status } = await resumedThread();
+    manager.sendPrompt(threadId, 'BACKGROUND PERMIT');
+    await waitUntil(
+      () => status() === 'ready' && stopReasons(events).length === 1,
+      10_000,
+      'ready',
+    );
+    writeFileSync(join(localDir, 'resume'), 'go');
+    await waitUntil(
+      () => events.some((e) => e.event.kind === 'permission_request'),
+      10_000,
+      'permission asked',
+    );
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+    expect(status()).not.toBe('ready');
+
+    const asked = events.find((e) => e.event.kind === 'permission_request')?.event;
+    if (asked?.kind !== 'permission_request') throw new Error('unreachable');
+    manager.respondPermission(threadId, asked.requestId, { kind: 'selected', optionId: 'allow' });
+    await waitUntil(() => existsSync(join(localDir, 'answered')), 10_000, 'answer received');
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+    await waitUntil(() => stopReasons(events).length === 2, 10_000, 'resumed work ended');
+
+    expect(status()).toBe('ready');
+    expect(internals(manager).turnActive(threadId)).toBe(false);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('answering a permission during resumed work restarts the quiet window', async () => {
+    const { manager, localDir, threadId, events, status } = await resumedThread();
+    manager.sendPrompt(threadId, 'BACKGROUND PERMIT');
+    await waitUntil(
+      () => status() === 'ready' && stopReasons(events).length === 1,
+      10_000,
+      'ready',
+    );
+    writeFileSync(join(localDir, 'resume'), 'go');
+    await waitUntil(
+      () => events.some((e) => e.event.kind === 'permission_request'),
+      10_000,
+      'permission asked',
+    );
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+    await vi.advanceTimersByTimeAsync(QUIET_MS - 5_000);
+
+    const asked = events.find((e) => e.event.kind === 'permission_request')?.event;
+    if (asked?.kind !== 'permission_request') throw new Error('unreachable');
+    manager.respondPermission(threadId, asked.requestId, { kind: 'selected', optionId: 'allow' });
+    await waitUntil(() => existsSync(join(localDir, 'answered')), 10_000, 'answer received');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(internals(manager).turnActive(threadId)).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+    await waitUntil(() => stopReasons(events).length === 2, 10_000, 'resumed work ended');
+    expect(status()).toBe('ready');
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  const steeredResumedThread = () =>
+    resumedThread({
+      agentCapabilities: (agentId) =>
+        agentId === 'background-agent' ? { steering: 'concurrent-prompt' } : {},
+    });
+
+  test('a stop reason a steered prompt returns during resumed work is the one the turn records', async () => {
+    const { manager, localDir, threadId, events, status, resume } = await steeredResumedThread();
+    manager.sendPrompt(threadId, 'BACKGROUND');
+    await waitUntil(
+      () => status() === 'ready' && stopReasons(events).length === 1,
+      10_000,
+      'ready',
+    );
+    await resume();
+
+    manager.steerPrompt(threadId, 'LIMIT');
+    await waitUntil(() => agentText(events).includes('ran:LIMIT;'), 10_000, 'steer answered');
+    await waitUntil(
+      () => internals(manager).openTurnRequests(threadId) === 1,
+      10_000,
+      'steer settled',
+    );
+    writeFileSync(join(localDir, 'complete'), 'go');
+    await waitUntil(() => agentText(events).includes('done;'), 10_000, 'work completed');
+    await vi.advanceTimersByTimeAsync(QUIET_MS);
+    await waitUntil(() => stopReasons(events).length === 2, 10_000, 'resumed work ended');
+
+    expect(stopReasons(events)).toEqual(['end_turn', 'max_tokens']);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('a steered prompt left unanswered during resumed work is marked stalled', async () => {
+    const { manager, threadId, events, status, resume } = await steeredResumedThread();
+    manager.sendPrompt(threadId, 'BACKGROUND');
+    await waitUntil(
+      () => status() === 'ready' && stopReasons(events).length === 1,
+      10_000,
+      'ready',
+    );
+    await resume();
+
+    manager.steerPrompt(threadId, 'HOLD');
+    await waitUntil(() => agentText(events).includes('ran:HOLD;'), 10_000, 'steer received');
+    expect(internals(manager).openTurnRequests(threadId)).toBe(2);
+    await vi.advanceTimersByTimeAsync(STALL_MS);
+
+    expect(internals(manager).turnActive(threadId)).toBe(true);
+    expect(manager.getInfo(threadId)?.stalledSince).toBeDefined();
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  test('housekeeping updates after the turn ended do not start a turn', async () => {
+    const { manager, localDir, threadId, events, status } = await resumedThread();
+    manager.sendPrompt(threadId, 'HOUSEKEEPING');
+    await waitUntil(
+      () => status() === 'ready' && stopReasons(events).length === 1,
+      10_000,
+      'ready',
+    );
+
+    writeFileSync(join(localDir, 'resume'), 'go');
+    await waitUntil(
+      () => manager.getInfo(threadId)?.availableCommands?.some((c) => c.name === 'later') === true,
+      10_000,
+      'commands updated',
+    );
+
+    expect(kinds(events)).toEqual(['turn_started', 'turn_ended']);
+    expect(status()).toBe('ready');
+    expect(internals(manager).turnActive(threadId)).toBe(false);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+});
+
+describe('agent edit claims', () => {
+  type Collected = Array<{ seq: number; event: ThreadEvent }>;
+  const collect = (into: Collected) => (frame: ThreadServerFrame) => {
+    if (frame.op === 'event') into.push({ seq: frame.seq, event: frame.event });
+    if (frame.op === 'events') {
+      for (const [i, event] of frame.events.entries()) {
+        into.push({ seq: frame.fromSeq + i, event });
+      }
+    }
+  };
+  const agentText = (events: Collected): string =>
+    events
+      .map((e) => e.event)
+      .filter((e) => e.kind === 'session_update')
+      .map((e) => {
+        const update = (e as { update?: { sessionUpdate?: string; content?: { text?: string } } })
+          .update;
+        return update?.sessionUpdate === 'agent_message_chunk' ? (update.content?.text ?? '') : '';
+      })
+      .join('');
+
+  test('a file an edit tool call names is credited to the agent until shortly after the call completes', async () => {
+    const { AgentFileClaims, AGENT_FILE_CLAIM_GRACE_MS } = await import('./agent-file-claims.ts');
+    const contentDir = tmp();
+    const localDir = tmp();
+    const at = (name: string) => JSON.stringify(join(localDir, name));
+    writeRequestingAgentEntry(
+      localDir,
+      'edit-agent',
+      `
+  const fs = await import('node:fs');
+  notify({ sessionUpdate: 'tool_call', toolCallId: 'read-1', title: 'Read other.md', kind: 'read', status: 'completed', locations: [{ path: ${JSON.stringify(join(contentDir, 'other.md'))} }] });
+  notify({ sessionUpdate: 'tool_call', toolCallId: 'edit-1', title: 'Edit', kind: 'edit', status: 'pending' });
+  notify({ sessionUpdate: 'tool_call_update', toolCallId: 'edit-1', locations: [{ path: ${JSON.stringify(join(contentDir, 'notes', 'note.md'))} }] });
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'editing;' } });
+  while (!fs.existsSync(${at('complete')})) await new Promise((r) => setTimeout(r, 20));
+  notify({ sessionUpdate: 'tool_call_update', toolCallId: 'edit-1', status: 'completed' });
+  notify({ sessionUpdate: 'tool_call_update', toolCallId: 'edit-1', content: [{ type: 'diff', path: ${JSON.stringify(join(contentDir, 'notes', 'note.md'))}, oldText: 'a', newText: 'b' }, { type: 'diff', path: ${JSON.stringify(join(contentDir, 'notes', 'late.md'))}, oldText: 'a', newText: 'b' }] });
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'edited;' } });
+  while (!fs.existsSync(${at('finish')})) await new Promise((r) => setTimeout(r, 20));
+  finish();
+`,
+    );
+    const claims = new AgentFileClaims();
+    const manager = makeManager(contentDir, localDir, {
+      presenceOwner: 'person-1',
+      agentFileClaims: claims,
+    });
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'edit-agent' } });
+    const events: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(events));
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+
+    manager.sendPrompt(info.threadId, 'edit the note');
+    await waitUntil(() => agentText(events).includes('editing;'), 10_000, 'edit reported');
+
+    const credit = claims.creditFor('notes/note.md');
+    expect(credit?.writer).toMatchObject({
+      principalId: 'person-1',
+      connectionType: 'desktop_acp_mcp',
+      sessionId: info.threadId,
+      sessionName: 'edit-agent',
+    });
+    expect(credit?.session).toBe(toBroadcasterKey(threadAgentSessionId(info.threadId)));
+    expect(claims.creditFor('other.md')).toBeUndefined();
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    writeFileSync(join(localDir, 'complete'), 'go');
+    await waitUntil(() => agentText(events).includes('edited;'), 10_000, 'edit completed');
+    expect(claims.creditFor('notes/note.md')).toEqual(credit);
+    expect(claims.creditFor('notes/late.md')).toEqual(credit);
+    vi.setSystemTime(Date.now() + AGENT_FILE_CLAIM_GRACE_MS + 1);
+    expect(claims.creditFor('notes/note.md')).toBeUndefined();
+    expect(claims.creditFor('notes/late.md')).toBeUndefined();
+
+    writeFileSync(join(localDir, 'finish'), 'go');
+    await manager.closeThread(info.threadId);
+  }, 40_000);
+  test('an edit an agent reports with no turn open is credited only briefly', async () => {
+    const { AgentFileClaims, AGENT_FILE_CLAIM_GRACE_MS } = await import('./agent-file-claims.ts');
+    const contentDir = tmp();
+    const localDir = tmp();
+    const at = (name: string) => JSON.stringify(join(localDir, name));
+    writeRequestingAgentEntry(
+      localDir,
+      'late-edit-agent',
+      `
+  const fs = await import('node:fs');
+  write({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'prompt failed' } });
+  while (!fs.existsSync(${at('resume')})) await new Promise((r) => setTimeout(r, 20));
+  notify({ sessionUpdate: 'tool_call', toolCallId: 'late-1', title: 'Edit', kind: 'edit', status: 'in_progress', locations: [{ path: ${JSON.stringify(join(contentDir, 'late.md'))} }] });
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'late;' } });
+`,
+    );
+    const claims = new AgentFileClaims();
+    const manager = makeManager(contentDir, localDir, {
+      presenceOwner: 'person-1',
+      agentFileClaims: claims,
+    });
+    const info = await manager.createThread({ agent: { source: 'custom', id: 'late-edit-agent' } });
+    const events: Collected = [];
+    await manager.subscribe(info.threadId, 0, collect(events));
+    await waitUntil(() => manager.getInfo(info.threadId)?.status === 'ready', 15_000, 'ready');
+    manager.sendPrompt(info.threadId, 'edit late');
+    await waitUntil(
+      () => events.some((e) => e.event.kind === 'turn_ended'),
+      10_000,
+      'failed turn ended',
+    );
+    await waitUntil(
+      () => manager.getInfo(info.threadId)?.status !== 'running',
+      10_000,
+      'prompt failure shown',
+    );
+
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    writeFileSync(join(localDir, 'resume'), 'go');
+    await waitUntil(() => agentText(events).includes('late;'), 10_000, 'late edit reported');
+    expect(internals(manager).turnActive(info.threadId)).toBe(false);
+    expect(claims.creditFor('late.md')).toBeDefined();
+    vi.setSystemTime(Date.now() + AGENT_FILE_CLAIM_GRACE_MS + 1);
+    expect(claims.creditFor('late.md')).toBeUndefined();
 
     await manager.closeThread(info.threadId);
   }, 40_000);

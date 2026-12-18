@@ -36,7 +36,11 @@ import { type LocalBrainComments, openLocalBrainComments } from './comments.ts';
 import { diskIntakeWriter } from './disk-intake-writer.ts';
 import { documentPathOfFile, lexicalDocClass } from './document-class.ts';
 import { type LocalEraseHooks, LocalEraseRunner } from './erase-runner.ts';
-import { type BaselinePredicate, embedResolverFor } from './file-intake.ts';
+import {
+  type AttributeDiskChange,
+  type BaselinePredicate,
+  embedResolverFor,
+} from './file-intake.ts';
 import {
   LocalFileSync,
   type LocalFileSyncPass,
@@ -84,6 +88,7 @@ export type LocalBrainRuntimeOptions = OpenLocalBrainOptions & {
   readonly diskLinkFs?: LocalProjectorOptions['diskLinkFs'];
   readonly verifyNameClashes?: LocalProjectorOptions['verifyNameClashes'];
   readonly holdIntake?: (relPath: string) => boolean;
+  readonly attributeChange?: AttributeDiskChange;
   readonly holdDocument?: (docId: string) => boolean;
   readonly holdUnreadableDocuments?: boolean;
   readonly observeResidentPublish?: (
@@ -331,6 +336,9 @@ export async function openLocalBrainRuntime(
         ? {}
         : { settleDocument: storage.collaborationPersistence.settleDocument }),
       ...(options.holdIntake === undefined ? {} : { holdIntake: options.holdIntake }),
+      ...(options.attributeChange === undefined
+        ? {}
+        : { attributeChange: options.attributeChange }),
       ...(options.holdDocument === undefined ? {} : { holdDocument: options.holdDocument }),
       ...(options.holdUnreadableDocuments === undefined
         ? {}

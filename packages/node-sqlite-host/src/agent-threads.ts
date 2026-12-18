@@ -3,6 +3,7 @@ import {
   type AcpRegistry,
   AcpThreadManager,
   type AcpThreadManagerOptions,
+  type AgentFileClaims,
   acpWriter,
   buildOpenKnowledgeMcpStdioCommand,
   collectServerHostSnapshot,
@@ -38,6 +39,7 @@ interface FolderAgentThreadBrain {
   readonly lockDir: string;
   readonly localPrincipal: Pick<LocalFolderBrain['localPrincipal'], 'id'>;
   readonly brainOpen?: WriteAdmission;
+  readonly agentFileClaims?: AgentFileClaims;
   readonly runtime: Pick<
     LocalFolderBrain['runtime'],
     'application' | 'agentPresence' | 'resolveEmbed'
@@ -71,6 +73,7 @@ export function createFolderAgentThreads(
     sessionManager: application.sessionManager,
     agentPresenceBroadcaster: runtime.agentPresence,
     presenceOwner: localPrincipal.id,
+    ...(brain.agentFileClaims === undefined ? {} : { agentFileClaims: brain.agentFileClaims }),
     resolveEmbed: runtime.resolveEmbed,
     isExcludedPath: (rel) => filter.isExcluded(rel),
     isIgnoredPath: (rel) => filter.isPathIgnored(rel),

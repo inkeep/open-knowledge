@@ -6,6 +6,7 @@ export {
   GitDirAccessError,
   MalformedGitPointerError,
 } from '@inkeep/openknowledge-core/shadow-repo-layout';
+export { AgentFileClaims } from './acp/agent-file-claims.ts';
 export {
   type AgentHostServer,
   type AgentHostServerOptions,
