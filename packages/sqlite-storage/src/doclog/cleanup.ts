@@ -4,6 +4,7 @@ import { type DocId, getLogger } from '@inkeep/openknowledge-server/storage-core
 import type { ArchivePrefixDelete } from '../archive/archive.ts';
 import { docObjectPrefixesForDeletion } from '../archive/object-codec.ts';
 import type { BrainDb, BrainTransaction } from '../db/contract.ts';
+import { sqlPathUnderIfRooted } from '../registry/catalog/folder-path.ts';
 import { sqlDeleteHead } from '../registry/heads/head-statements.ts';
 import { eraseDueAt } from './cleanup-purged.ts';
 import { docHasCleanupJob } from './cleanup-restore.ts';
@@ -260,19 +261,16 @@ function eraseBatch(tx: BrainTransaction, ctx: CleanupContext): EraseBatch {
   };
 }
 
-const DOC_NAME = `WITH RECURSIVE up(folder_id, path, depth) AS (
-    SELECT d.parent_folder_id, d.name, 0 FROM docs d WHERE d.doc_id = ?
-    UNION ALL
-    SELECT f.parent_folder_id, f.name || '/' || up.path, up.depth + 1
-      FROM folders f JOIN up ON f.folder_id = up.folder_id
-     WHERE up.depth < 1024
-  ) SELECT path FROM up WHERE folder_id IS NULL`;
-
 export function removedPageEntryName(
   tx: BrainTransaction,
   docId: string,
 ): DocumentPath | undefined {
-  const name = tx.query<{ path: string }>(DOC_NAME, [docId]).rows[0]?.path;
+  const doc = tx.query<{ brain_id: string; parent_folder_id: string | null; name: string }>(
+    'SELECT brain_id, parent_folder_id, name FROM docs WHERE doc_id = ?',
+    [docId],
+  ).rows[0];
+  if (doc === undefined) return undefined;
+  const name = sqlPathUnderIfRooted(tx, doc.brain_id, doc.parent_folder_id, doc.name);
   if (name === undefined) return undefined;
   const sharedName = tx.query(
     `SELECT 1 FROM docs other JOIN docs erased ON erased.doc_id = ?

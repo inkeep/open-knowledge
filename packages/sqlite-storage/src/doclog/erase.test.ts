@@ -258,6 +258,24 @@ describe('erasing a page deleted for good', () => {
     ).toBe(0);
   });
 
+  test('a page 1030 folders deep loses its removed-pages entry when erased', async () => {
+    await open();
+    const name = storedDocumentPath(`first/${'f/'.repeat(1028)}last/plan.md`);
+    const doc = await page(name, 1);
+    await journal(name);
+    await deleteNow(name, true);
+
+    await passUntilIdle();
+
+    expect(await rowsNaming(doc.docId)).toEqual({});
+    expect(
+      await count(
+        'SELECT COUNT(*) AS n FROM removed_docs_journal WHERE brain_id = $1 AND doc_name = $2',
+        [fixture.brainId, name],
+      ),
+    ).toBe(0);
+  });
+
   test('sends nothing to the archive', async () => {
     await open();
     await page(storedDocumentPath('plan.md'), 3);
@@ -2123,6 +2141,33 @@ describe('the record an erase keeps of each item', () => {
     ]);
   });
 
+  test('a page 1030 folders deep, deleted for good with its folder, keeps the member who deleted the folder', async () => {
+    await open();
+    const name = storedDocumentPath(`trip/${'f/'.repeat(1028)}last/plan.md`);
+    const plan = await page(name, 1, ann);
+    now = T0 + 1_000;
+    const deleted = await fixture.registry.delete({
+      scope: 'subtree',
+      path: 'trip',
+      attribution: sweeper,
+    });
+    if (!deleted.ok || deleted.trashEntryId === undefined)
+      throw new Error('the folder did not go to the trash');
+    now = T0 + 2_000;
+    expect(
+      await fixture.registry.deleteTrashEntryForGood({ entryId: deleted.trashEntryId }),
+    ).toMatchObject({ ok: true, state: 'deleted' });
+
+    await passUntilIdle();
+
+    expect(
+      await run<{ path: string | null; deleted_by: string | null }>(
+        'SELECT path, deleted_by FROM erased_items WHERE item_id = $1',
+        [plan.docId],
+      ),
+    ).toEqual([{ path: name, deleted_by: BO }]);
+  });
+
   test('an attachment removed by emptying the trash keeps a record of who uploaded and deleted it, while its versions and file go', async () => {
     await open();
     const map = await upload('pics', 'map.png', CY);
@@ -2179,7 +2224,7 @@ describe('the record an erase keeps of each item', () => {
     await fixture.registry.delete({
       scope: 'doc',
       path: storedDocumentPath('trip/early.md'),
-      attribution: bo,
+      attribution: cy,
     });
     now = T0 + 2_000;
     await fixture.registry.delete({
@@ -2211,7 +2256,7 @@ describe('the record an erase keeps of each item', () => {
         path: 'trip/early.md',
         created_by: ANN,
         created_at: created.early,
-        deleted_by: BO,
+        deleted_by: CY,
         deleted_at: T0 + 1_000,
         erased_at: T0 + 2_000,
       },

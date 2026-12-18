@@ -39,6 +39,7 @@ import type { RebuildGuard } from '../../persistence/rebuild-guard.ts';
 import { readStoredHeadInTransaction } from '../../persistence/stored-head-read.ts';
 import { type AssetRecordRef, assetStoredLeafOf } from '../asset-records.ts';
 import type { AssetRowInput, FolderRowInput } from '../namespace-replica.ts';
+import { sqlFolderPathIfRooted, sqlPathUnderIfRooted } from './folder-path.ts';
 import { docFileSuffix } from './names.ts';
 
 export interface CatalogObserver {
@@ -60,22 +61,10 @@ export interface CatalogContext {
   readonly observer?: CatalogObserver;
 }
 
-function pathUpFrom(
-  table: 'assets' | 'folders' | 'symlinks',
-  idColumn: 'asset_id' | 'folder_id' | 'symlink_id',
-): string {
-  return `WITH RECURSIVE up(folder_id, path, depth) AS (
-    SELECT parent_folder_id, name, 0 FROM ${table} WHERE ${idColumn} = $1 AND brain_id = $2
-    UNION ALL
-    SELECT f.parent_folder_id, f.name || '/' || up.path, up.depth + 1
-      FROM folders f JOIN up ON f.folder_id = up.folder_id
-     WHERE up.depth < 1024
-  ) SELECT path FROM up WHERE folder_id IS NULL`;
-}
-
-const ASSET_PATH_SQL = pathUpFrom('assets', 'asset_id');
-const FOLDER_PATH_SQL = pathUpFrom('folders', 'folder_id');
-const SYMLINK_PATH_SQL = pathUpFrom('symlinks', 'symlink_id');
+const ASSET_PATH_SQL =
+  'SELECT parent_folder_id, name FROM assets WHERE asset_id = $1 AND brain_id = $2';
+const SYMLINK_PATH_SQL =
+  'SELECT parent_folder_id, name FROM symlinks WHERE symlink_id = $1 AND brain_id = $2';
 
 function symlinkPaths(ctx: CatalogContext, conn: BrainTransaction, symlinkId: string): string[] {
   return ctx.observer?.linksCataloged ? catalogPath(ctx, conn, SYMLINK_PATH_SQL, symlinkId) : [];
@@ -110,7 +99,10 @@ function catalogPath(
   sql: string,
   id: string,
 ): string[] {
-  const path = conn.query<{ path: string }>(sql, [id, ctx.brainId]).rows[0]?.path;
+  const row = conn.query<{ parent_folder_id: string | null; name: string }>(sql, [id, ctx.brainId])
+    .rows[0];
+  if (!row) return [];
+  const path = sqlPathUnderIfRooted(conn, ctx.brainId, row.parent_folder_id, row.name);
   return path === undefined ? [] : [path];
 }
 
@@ -120,7 +112,7 @@ function assetPaths(ctx: CatalogContext, conn: BrainTransaction, assetId: string
 
 function filePathsUnder(ctx: CatalogContext, conn: BrainTransaction, folderId: string): string[] {
   if (!ctx.observer?.filesCataloged) return [];
-  const [folder] = catalogPath(ctx, conn, FOLDER_PATH_SQL, folderId);
+  const folder = sqlFolderPathIfRooted(conn, ctx.brainId, folderId);
   if (folder === undefined) return [];
   return sqlLiveAssetsUnder(ctx, conn, folderId).map((asset) => `${folder}/${asset.relPath}`);
 }

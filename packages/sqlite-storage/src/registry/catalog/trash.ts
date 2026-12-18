@@ -3,6 +3,7 @@ import { foldCatalogName } from '@inkeep/openknowledge-server/storage-runtime';
 import type { BrainTransaction } from '../../db/open.ts';
 import { storedLogHeadSql } from '../../doclog/log-state.ts';
 import { namespaceSortMetadata } from '../../namespace/sort-key.ts';
+import { sqlFolderPathIfRooted } from './folder-path.ts';
 import { type CatalogContext, sqlEndTrashEntriesUnder, TOMBSTONED_SUBTREE } from './statements.ts';
 
 export type TrashRowKind = 'doc' | 'folder' | 'asset';
@@ -37,33 +38,6 @@ const ENTRY_KIND: Record<TrashRowKind, TrashEntry['kind']> = {
   folder: 'folder',
   asset: 'asset',
 };
-
-const FOLDER_PATH = `WITH RECURSIVE up(folder_id, path, depth) AS (
-  SELECT parent_folder_id, name, 0 FROM folders WHERE folder_id = $1 AND brain_id = $2
-  UNION ALL
-  SELECT f.parent_folder_id, f.name || '/' || up.path, up.depth + 1
-    FROM folders f JOIN up ON f.folder_id = up.folder_id
-   WHERE up.depth < 1024
-) SELECT path FROM up WHERE folder_id IS NULL`;
-
-export function sqlFolderPathIfRooted(
-  conn: BrainTransaction,
-  brainId: string,
-  folderId: string,
-): string | undefined {
-  return conn.query<{ path: string }>(FOLDER_PATH, [folderId, brainId]).rows[0]?.path;
-}
-
-export function sqlPathUnderIfRooted(
-  conn: BrainTransaction,
-  brainId: string,
-  parentFolderId: string | null,
-  leaf: string,
-): string | undefined {
-  if (parentFolderId === null) return leaf;
-  const folder = sqlFolderPathIfRooted(conn, brainId, parentFolderId);
-  return folder === undefined ? undefined : `${folder}/${leaf}`;
-}
 
 export function sqlFolderPath(
   ctx: CatalogContext,
@@ -368,12 +342,12 @@ export function sqlLiveFilePathsUnder(
 ): string[] {
   return conn
     .query<{ folder: string; name: string }>(
-      `WITH RECURSIVE sub(folder_id, path, depth) AS (
-         SELECT $1, $2, 0
+      `WITH RECURSIVE sub(folder_id, path) AS (
+         SELECT $1, $2
          UNION ALL
-         SELECT f.folder_id, sub.path || '/' || f.name, sub.depth + 1
+         SELECT f.folder_id, sub.path || '/' || f.name
            FROM folders f JOIN sub ON f.parent_folder_id = sub.folder_id
-          WHERE f.brain_id = $3 AND f.deleted_at IS NULL AND sub.depth < 1024
+          WHERE f.brain_id = $3 AND f.deleted_at IS NULL
        )
        SELECT sub.path AS folder, d.name
          FROM docs d JOIN sub ON d.parent_folder_id = sub.folder_id
@@ -385,48 +359,6 @@ export function sqlLiveFilePathsUnder(
       [folder.folderId, folder.path, ctx.brainId],
     )
     .rows.map((row) => `${row.folder}/${row.name}`);
-}
-
-export interface DeletedAncestor {
-  readonly folderId: string;
-  readonly parentFolderId: string | null;
-  readonly name: string;
-  readonly deletedAt: number;
-}
-
-export function sqlDeletedAncestors(
-  ctx: CatalogContext,
-  conn: BrainTransaction,
-  parentFolderId: string | null,
-): { readonly liveAncestorId: string | null; readonly deleted: readonly DeletedAncestor[] } {
-  if (parentFolderId === null) return { liveAncestorId: null, deleted: [] };
-  const chain = conn.query<{
-    folder_id: string;
-    parent_folder_id: string | null;
-    name: string;
-    deleted_at: number | null;
-  }>(
-    `WITH RECURSIVE chain(folder_id, parent_folder_id, name, deleted_at, depth) AS (
-       SELECT folder_id, parent_folder_id, name, deleted_at, 0
-         FROM folders WHERE folder_id = $1 AND brain_id = $2
-       UNION ALL
-       SELECT f.folder_id, f.parent_folder_id, f.name, f.deleted_at, c.depth + 1
-         FROM folders f JOIN chain c ON f.folder_id = c.parent_folder_id
-        WHERE c.deleted_at IS NOT NULL AND c.depth < 1024
-     ) SELECT folder_id, parent_folder_id, name, deleted_at FROM chain ORDER BY depth`,
-    [parentFolderId, ctx.brainId],
-  ).rows;
-  const live = chain.find((row) => row.deleted_at === null);
-  const deleted = chain
-    .filter((row): row is typeof row & { deleted_at: number } => row.deleted_at !== null)
-    .map((row) => ({
-      folderId: row.folder_id,
-      parentFolderId: row.parent_folder_id,
-      name: row.name,
-      deletedAt: row.deleted_at,
-    }))
-    .reverse();
-  return { liveAncestorId: live?.folder_id ?? null, deleted };
 }
 
 export type TrashEntryForDelete =

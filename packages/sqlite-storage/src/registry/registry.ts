@@ -157,6 +157,7 @@ import {
   readAssetVersionEntryByEtag,
   writtenAssetVersionSource,
 } from './catalog/asset-versions.ts';
+import { type DeletedAncestor, sqlDeletedAncestors } from './catalog/folder-path.ts';
 import {
   commentLinkRenames,
   docFileSuffix,
@@ -203,9 +204,7 @@ import {
 } from './catalog/statements.ts';
 import { traceSymlinkMutation } from './catalog/symlink-telemetry.ts';
 import {
-  type DeletedAncestor,
   parseTrashEntryId,
-  sqlDeletedAncestors,
   sqlDeleteTrashEntryForGood,
   sqlEmptyTrash,
   sqlListTrashEntries,

@@ -23,6 +23,8 @@ import { assetEtagOf } from '../asset-records.ts';
 import type {
   FolderRowInput,
   NamespaceReplica,
+  ReplicaAssetNode,
+  ReplicaDocNode,
   ReplicaFolderNode,
   ReplicaSymlinkNode,
   ReplicaUploadNode,
@@ -68,6 +70,21 @@ const TWIN = Symbol('normalization twin');
 
 interface FolderTwin {
   readonly twinOf: string;
+}
+
+interface PlannedFolder {
+  readonly folderId: string;
+  readonly parentFolderId: string | null;
+  readonly name: string;
+  readonly path: string;
+}
+
+interface Siblings {
+  claimedAssets?: Map<string, string>;
+  files?: (ReplicaAssetNode | ReplicaUploadNode)[];
+  pages?: Map<DocId, string>;
+  nodes?: (ReplicaDocNode | ReplicaFolderNode)[];
+  folders?: Map<string, PlannedFolder>;
 }
 
 function isTwin(planned: string | null | FolderTwin): planned is FolderTwin {
@@ -171,15 +188,27 @@ export function planExecCatalog(
     `${parentFolderId ?? ''}\u0000${nameFold}`;
   const foldSlot = (parentFolderId: string | null, name: string) =>
     assetSlot(parentFolderId, foldCatalogName(name));
-  const plannedFolders = new Map<
-    string,
-    {
-      readonly folderId: string;
-      readonly parentFolderId: string | null;
-      readonly name: string;
-      readonly path: string;
+  const portableSlot = (parent: string | null, name: string) =>
+    assetSlot(parent, portableNameKey(name));
+  const siblings = new Map<string, Siblings>();
+  const siblingsFor = (parent: string | null, name: string): Siblings => {
+    const key = portableSlot(parent, name);
+    let group = siblings.get(key);
+    if (!group) {
+      group = {};
+      siblings.set(key, group);
     }
-  >();
+    return group;
+  };
+  const plannedFolders = new Map<string, PlannedFolder>();
+  const claimFolder = (folder: PlannedFolder) => {
+    const { parentFolderId, name } = folder;
+    const slot = foldSlot(parentFolderId, name);
+    plannedFolders.set(slot, folder);
+    const group = siblingsFor(parentFolderId, name);
+    group.folders ??= new Map();
+    group.folders.set(slot, folder);
+  };
   const relocated = new Set<string>();
   const childFolder = (
     parentFolderId: string | null,
@@ -228,8 +257,9 @@ export function planExecCatalog(
     if (path === '') return null;
     let parentFolderId: string | null = null;
     const missingFolders: FolderRowInput[] = [];
-    const segments = path.split('/');
-    for (const [depth, segment] of segments.entries()) {
+    let end = -1;
+    for (const segment of path.split('/')) {
+      end += segment.length + 1;
       const existing: string | typeof TWIN | undefined =
         missingFolders.length === 0 ? childFolder(parentFolderId, segment, spelling) : undefined;
       if (existing === TWIN) return { twinOf: twinPath(parentFolderId, segment) };
@@ -243,11 +273,11 @@ export function planExecCatalog(
       }
       const folderId = generateResourceId('folder');
       missingFolders.push({ folderId, parentFolderId, name: segment, createdAt: ctx.now() });
-      plannedFolders.set(foldSlot(parentFolderId, segment), {
+      claimFolder({
         folderId,
         parentFolderId,
         name: segment,
-        path: segments.slice(0, depth + 1).join('/'),
+        path: path.slice(0, end),
       });
       parentFolderId = folderId;
     }
@@ -284,15 +314,21 @@ export function planExecCatalog(
   };
   const departed = new Set<DocId>();
   const plannedDocs = new Map<string, { readonly id: DocId; readonly leaf: string }>();
-  const plannedSlotOf = new Map<DocId, string>();
   const plannedPageFolds = new Map<
     DocId,
-    { readonly parentFolderId: string | null; readonly name: DocumentPath; readonly file: string }
+    {
+      readonly parentFolderId: string | null;
+      readonly name: DocumentPath;
+      readonly file: string;
+      readonly slot: string;
+      readonly claims: Map<DocId, string>;
+    }
   >();
   const releaseSlot = (id: DocId) => {
-    const held = plannedSlotOf.get(id);
-    if (held !== undefined) plannedDocs.delete(held);
-    plannedSlotOf.delete(id);
+    const page = plannedPageFolds.get(id);
+    if (!page) return;
+    plannedDocs.delete(page.slot);
+    page.claims.delete(id);
     plannedPageFolds.delete(id);
   };
   const stemSlot = (parentFolderId: string | null, leaf: string) =>
@@ -302,8 +338,10 @@ export function planExecCatalog(
     const slot = stemSlot(parentFolderId, leaf);
     releaseSlot(id);
     plannedDocs.set(slot, { id, leaf });
-    plannedSlotOf.set(id, slot);
-    plannedPageFolds.set(id, { parentFolderId, name, file: leaf });
+    const group = siblingsFor(parentFolderId, leaf);
+    group.pages ??= new Map();
+    group.pages.set(id, leaf);
+    plannedPageFolds.set(id, { parentFolderId, name, file: leaf, slot, claims: group.pages });
   };
   const stemOccupant = (parentFolderId: string | null, leaf: string, self?: DocId) => {
     const planned = plannedDocs.get(stemSlot(parentFolderId, leaf));
@@ -403,10 +441,17 @@ export function planExecCatalog(
     if (folder) deletedFolderIds.add(folder.folderId);
   }
   const assetClaims = new Map<string, string | null>();
-  const claimedSpellings = new Map<string, string>();
-  const claimAsset = (slot: string, assetId: string, spelling: string) => {
+  const claimAsset = (
+    parent: string | null,
+    nameFold: string,
+    assetId: string,
+    spelling: string,
+  ) => {
+    const slot = assetSlot(parent, nameFold);
     assetClaims.set(slot, assetId);
-    claimedSpellings.set(slot, spelling);
+    const group = siblingsFor(parent, spelling);
+    group.claimedAssets ??= new Map();
+    group.claimedAssets.set(slot, spelling);
   };
   const vacatedUploads = new Set<string>();
   const assetIn = (parentFolderId: string | null, nameFold: string): string | undefined => {
@@ -419,33 +464,53 @@ export function planExecCatalog(
     vacatedUploads.has(assetSlot(parentFolderId, nameFold))
       ? undefined
       : replica.uploadByFold(parentFolderId, nameFold);
-  const foldersIn = (parentFolderId: string | null) => [
-    ...replica
-      .foldersIn(parentFolderId)
-      .filter((node) => !relocated.has(node.folderId) && !deletedFolderIds.has(node.folderId)),
-    ...[...plannedFolders.values()].filter((node) => node.parentFolderId === parentFolderId),
-  ];
+  const indexedParents = new Set<string | null>();
+  const indexParent = (parent: string | null) => {
+    if (indexedParents.has(parent)) return;
+    indexedParents.add(parent);
+    if (parent !== null && !replica.folderById(parent)) return;
+    for (const file of [...replica.assetsIn(parent), ...replica.uploadsIn(parent)]) {
+      const group = siblingsFor(parent, file.name);
+      group.files ??= [];
+      group.files.push(file);
+    }
+    for (const node of [...replica.docsIn(parent), ...replica.foldersIn(parent)]) {
+      const group = siblingsFor(parent, node.name);
+      group.nodes ??= [];
+      group.nodes.push(node);
+    }
+  };
   function* siblingSpellings(
-    parentFolderId: string | null,
+    group: Siblings,
     except: string | undefined,
     kinds: 'any' | 'files',
   ): Generator<string> {
-    const prefix = assetSlot(parentFolderId, '');
-    for (const [slot, spelling] of claimedSpellings) {
+    for (const [slot, spelling] of group.claimedAssets ?? []) {
       const claimed = assetClaims.get(slot) ?? null;
-      if (slot.startsWith(prefix) && claimed !== null && claimed !== except) yield spelling;
+      if (claimed !== null && claimed !== except) yield spelling;
     }
-    for (const asset of replica.assetsIn(parentFolderId))
-      if (asset.assetId !== except && !assetClaims.has(assetSlot(parentFolderId, asset.nameFold)))
-        yield asset.name;
-    for (const upload of replica.uploadsIn(parentFolderId))
-      if (!vacatedUploads.has(assetSlot(parentFolderId, upload.nameFold))) yield upload.name;
+    for (const file of group.files ?? []) {
+      const slot = assetSlot(file.parentFolderId, file.nameFold);
+      if (
+        file.kind === 'upload'
+          ? !vacatedUploads.has(slot)
+          : file.assetId !== except && !assetClaims.has(slot)
+      )
+        yield file.name;
+    }
     if (kinds === 'files') return;
-    for (const [id, claimed] of plannedPageFolds)
-      if (id !== except && claimed.parentFolderId === parentFolderId) yield claimed.file;
-    for (const node of replica.docsIn(parentFolderId))
-      if (node.id !== except && !departed.has(node.id)) yield node.name;
-    for (const node of foldersIn(parentFolderId)) if (node.folderId !== except) yield node.name;
+    for (const [id, file] of group.pages ?? []) if (id !== except) yield file;
+    for (const node of group.nodes ?? []) {
+      if (node.kind === 'doc') {
+        if (node.id !== except && !departed.has(node.id)) yield node.name;
+      } else if (
+        node.folderId !== except &&
+        !relocated.has(node.folderId) &&
+        !deletedFolderIds.has(node.folderId)
+      )
+        yield node.name;
+    }
+    for (const node of group.folders?.values() ?? []) if (node.folderId !== except) yield node.name;
   }
   const siblingAt = (
     parentFolderId: string | null,
@@ -453,11 +518,14 @@ export function planExecCatalog(
     except?: string,
     kinds: 'any' | 'files' = 'any',
   ): { readonly exact: boolean; readonly spelling: string } | undefined => {
-    const key = portableNameKey(name);
+    const key = portableSlot(parentFolderId, name);
+    indexParent(parentFolderId);
+    const group = siblings.get(key);
+    if (!group || (kinds === 'files' && !group.files && !group.claimedAssets)) return undefined;
     let clash: string | undefined;
-    for (const spelling of siblingSpellings(parentFolderId, except, kinds)) {
+    for (const spelling of siblingSpellings(group, except, kinds)) {
       if (spelling === name) return { exact: true, spelling };
-      if (clash === undefined && portableNameKey(spelling) === key) clash = spelling;
+      clash ??= spelling;
     }
     return clash === undefined ? undefined : { exact: false, spelling: clash };
   };
@@ -493,11 +561,11 @@ export function planExecCatalog(
       .find((node) => !relocated.has(node.folderId));
     return occupant === undefined ? pathIn(parentFolderId, segment) : replica.pathOf(occupant);
   };
-  const folderMoves: {
+  const movesByDepth: {
     readonly source: ReplicaFolderNode;
     readonly from: string;
     readonly to: string;
-  }[] = [];
+  }[][] = [];
   for (const rename of request.renamedFolders ?? []) {
     if (invalidDestination(rename.to, 'folder'))
       return { ok: false, reason: 'invalid-name', subject: rename.to };
@@ -507,9 +575,11 @@ export function planExecCatalog(
     if (!source || relocated.has(source.folderId))
       return { ok: false, reason: 'not-found', subject: rename.from };
     relocated.add(source.folderId);
-    folderMoves.push({ source, ...rename });
+    const depth = rename.to.split('/').length;
+    movesByDepth[depth] ??= [];
+    movesByDepth[depth].push({ source, ...rename });
   }
-  folderMoves.sort((a, b) => a.to.split('/').length - b.to.split('/').length);
+  const folderMoves = movesByDepth.flat();
   const parked = new Set<string>();
   const park = (folder: ReplicaFolderNode) => {
     if (parked.has(folder.folderId)) return;
@@ -536,7 +606,7 @@ export function planExecCatalog(
     const parentFolderId = planFolders(parentPath);
     if (isTwin(parentFolderId)) return clashed(to, parentFolderId.twinOf);
     const { folderId } = source;
-    plannedFolders.set(foldSlot(parentFolderId, leaf), {
+    claimFolder({
       folderId,
       parentFolderId,
       name: leaf,
@@ -779,7 +849,7 @@ export function planExecCatalog(
     if (textDocumentNameRefusal(rename.to, sourceAsset?.ext))
       return refusedAsset('rename', 'page-extension', rename.to);
     renamedAssetIds.add(assetId);
-    claimAsset(assetSlot(parentFolderId, nameFold), assetId, target.leaf);
+    claimAsset(parentFolderId, nameFold, assetId, target.leaf);
     const destination = { parentFolderId, name: target.leaf, nameFold, updatedAt: ctx.now() };
     steps.push((conn) => {
       sqlRenameAsset(ctx, conn, { assetId, ...destination, timestamp: destination.updatedAt });
@@ -936,7 +1006,7 @@ export function planExecCatalog(
 
     const timestamp = ctx.now();
     const assetId = generateResourceId('asset');
-    claimAsset(assetSlot(parentFolderId, nameFold), assetId, leaf);
+    claimAsset(parentFolderId, nameFold, assetId, leaf);
     const row = {
       assetId,
       parentFolderId,
@@ -1006,7 +1076,7 @@ export function planExecCatalog(
 
     const timestamp = ctx.now();
     const assetId = generateResourceId('asset');
-    claimAsset(assetSlot(parentFolderId, nameFold), assetId, leaf);
+    claimAsset(parentFolderId, nameFold, assetId, leaf);
     const row = {
       assetId,
       parentFolderId,

@@ -215,3 +215,28 @@ test('permanent deletes and entries past their lifetime are not in the trash', a
 
   expect((await registry.listTrash()).map((entry) => entry.path)).toEqual(['fresh.md']);
 });
+
+test.each(['list', 'empty'])('can %s trash with a page 1030 folders deep', async (action) => {
+  const path = storedDocumentPath(`first/${'f/'.repeat(1028)}last/notes.md`);
+  await page(path);
+  await remove({ scope: 'doc', path });
+
+  if (action === 'list') {
+    expect((await registry.listTrash()).map((entry) => entry.path)).toEqual([path]);
+  } else {
+    expect(await registry.emptyTrash({})).toEqual({ removed: 1 });
+    expect(await registry.listTrash()).toEqual([]);
+  }
+});
+
+test('a stored parent cycle has no trash path to the root', async () => {
+  const path = storedDocumentPath('a/b/notes.md');
+  await page(path);
+  await remove({ scope: 'doc', path });
+  expect((await registry.listTrash()).map((entry) => entry.path)).toEqual([path]);
+  await db.query(`UPDATE folders SET parent_folder_id =
+    (SELECT folder_id FROM folders WHERE name = 'b') WHERE name = 'a'`);
+
+  await expect(registry.listTrash()).rejects.toThrow('Folder has no path to the brain root');
+  await expect(registry.emptyTrash({})).rejects.toThrow('Folder has no path to the brain root');
+});
