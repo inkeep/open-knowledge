@@ -11,6 +11,7 @@ import {
   publicApiContract,
   publicApiDeprecation,
 } from '@inkeep/openknowledge-core/public-api';
+import { RegistrySkillListingSchema } from '@inkeep/openknowledge-core/skills-catalog/schema';
 import { openapi } from '@orpc/openapi';
 import { os as bareOs, type Context, call, implement, ORPCError } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -2170,6 +2171,123 @@ describe('procedure deadlines', () => {
     expect(pending.settled).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(await readEnvelope(pending.response)).toEqual(GATEWAY_TIMEOUT);
+  });
+});
+
+describe('skill registry preview responses', () => {
+  const contract = implement({ skillRegistry: { get: publicApiContract.skillRegistry.get } });
+  const card = { title: 'Writer', description: null, image: null, listingUrl: null };
+  const url = 'https://example.test/v1/skill-registry/skill?source=acme/tools/writer';
+
+  test('streams the validated JSON in bounded UTF-8 chunks with the original response headers', async () => {
+    const text = `${'a'.repeat(10_921)}📚漢字\n"\\\ud800${'\u0001'.repeat(70_000)}`;
+    const listing = {
+      ...card,
+      description: '書'.repeat(70_000),
+      files: [
+        { path: 'SKILL.md', text, extra: 'not in the file schema' },
+        { path: 'café.txt', text: `${'a'.repeat(65_535)}🌱` },
+        { path: 'empty', text: '' },
+        { path: 'binary', text: null },
+      ],
+      extra: { values: [true, 0, null, text] },
+    };
+    const handler = createPublicApiPolicyHandler({
+      skillRegistry: { get: contract.skillRegistry.get.handler(() => listing) },
+    });
+    const response = await handler.handle(
+      new Request(`${url}&includeContent=true`, { headers: { 'if-match': '*' } }),
+      {},
+      { headers: { 'x-request-id': 'preview' } },
+    );
+    expect(response?.status).toBe(200);
+    if (!response?.body) throw new Error('Missing preview body');
+    expect(response.headers.get('content-type')).toBe('application/json');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-request-id')).toBe('preview');
+    expect(response.headers.has('standard-server')).toBe(false);
+    expect(response.headers.has('etag')).toBe(false);
+    const chunks: Uint8Array[] = [];
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    for await (const chunk of response.body) {
+      decoder.decode(chunk);
+      chunks.push(chunk);
+    }
+    expect(Math.max(...chunks.map((chunk) => chunk.byteLength))).toBeLessThanOrEqual(65_536);
+    const expected = JSON.stringify(RegistrySkillListingSchema.parse(listing));
+    expect(Buffer.concat(chunks).equals(Buffer.from(expected))).toBe(true);
+  });
+
+  test('cancelling a preview stops serialization before the last file', async ({
+    onTestFinished,
+  }) => {
+    const tail = 'last file of a cancelled preview';
+    const listing = {
+      ...card,
+      files: [
+        { path: 'SKILL.md', text: 'x'.repeat(200_000) },
+        { path: 'last.md', text: tail },
+      ],
+    };
+    const handler = createPublicApiPolicyHandler({
+      skillRegistry: { get: contract.skillRegistry.get.handler(() => listing) },
+    });
+    const encoded = vi.spyOn(JSON, 'stringify');
+    onTestFinished(() => encoded.mockRestore());
+    const request = () => handler.handle(new Request(`${url}&includeContent=true`), {});
+    const reader = (await request())?.body?.getReader();
+    if (!reader) throw new Error('Missing preview body');
+    expect((await reader.read()).value?.byteLength).toBeGreaterThan(0);
+    await reader.cancel();
+    expect((await reader.read()).done).toBe(true);
+    expect(encoded.mock.calls.some(([value]) => value === tail)).toBe(false);
+    expect(await (await request())?.json()).toEqual(listing);
+    expect(encoded.mock.calls.some(([value]) => value === tail)).toBe(true);
+  });
+
+  test('aborting the request after the first chunk ends the preview stream', async () => {
+    const listing = {
+      ...card,
+      files: [
+        { path: 'SKILL.md', text: 'x'.repeat(200_000) },
+        { path: 'last.md', text: 'tail' },
+      ],
+    };
+    const handler = createPublicApiPolicyHandler({
+      skillRegistry: { get: contract.skillRegistry.get.handler(() => listing) },
+    });
+    const client = new AbortController();
+    const response = await handler.handle(
+      new Request(`${url}&includeContent=true`, { signal: client.signal }),
+      {},
+    );
+    const reader = response?.body?.getReader();
+    if (!reader) throw new Error('Missing preview body');
+    expect((await reader.read()).value?.byteLength).toBeGreaterThan(0);
+    client.abort();
+    await expect(reader.read()).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  test('answers complete card-only reads and refuses a specific If-Match on untagged previews', async () => {
+    const largeCard = { ...card, title: 'a'.repeat(100_000) };
+    const handler = createPublicApiPolicyHandler({
+      skillRegistry: {
+        get: contract.skillRegistry.get.handler(({ input }) =>
+          input.includeContent
+            ? { ...largeCard, files: [{ path: 'SKILL.md', text: 'x' }] }
+            : largeCard,
+        ),
+      },
+    });
+    const listed = await handler.handle(new Request(url), {});
+    expect(listed?.status).toBe(200);
+    expect(await listed?.json()).toEqual(largeCard);
+    const mismatch = await handler.handle(
+      new Request(`${url}&includeContent=true`, { headers: { 'if-match': '"old"' } }),
+      {},
+    );
+    expect(mismatch?.status).toBe(412);
+    expect(await mismatch?.json()).toMatchObject({ code: 'PRECONDITION_FAILED' });
   });
 });
 

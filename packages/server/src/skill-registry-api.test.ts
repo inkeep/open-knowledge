@@ -1,5 +1,5 @@
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
-import { describe, expect, onTestFinished, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { createSkillRegistryApi } from './skill-registry-api.ts';
 import { skillRegistryPagesContract } from './skill-registry-pages.test-helper.ts';
 
@@ -49,6 +49,45 @@ describe('local v1 skill registry', () => {
     expect(response.status).toBe(503);
     expect(response.headers.get('retry-after')).not.toBeNull();
     expect(await response.json()).toMatchObject({ code: 'REGISTRY_UNREACHABLE' });
+  });
+
+  test.each([
+    ['/search?query=trips', 1],
+    ['?limit=5', 1],
+    ['/skill?source=acme/tools/writer', 1],
+    ['/skill?source=acme/tools/writer&includeContent=true', 2],
+    ['/discover?source=acme/tools', 1],
+  ])('cancels the active upstream reads for %s', async (path, count) => {
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    onTestFinished(() => release.resolve());
+    const signals: AbortSignal[] = [];
+    const { app } = fixture({
+      skillSearchGitHubFallback: true,
+      fetch: async (_input, init) => {
+        if (!init?.signal) throw new Error('Missing fetch deadline');
+        signals.push(init.signal);
+        if (signals.length === count) started.resolve();
+        await release.promise;
+        init.signal.throwIfAborted();
+        return new Response(null, { status: 503 });
+      },
+    });
+    const client = new AbortController();
+    const pending = app.request(`/v1/skill-registry${path}`, {
+      headers: { [CONNECTION_TYPE_HEADER]: 'cli' },
+      signal: client.signal,
+    });
+    await started.promise;
+    client.abort();
+    const response = await pending;
+    const reasons = signals.map((signal) => signal.reason);
+    release.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(response.status).toBe(499);
+    expect(await response.json()).toMatchObject({ code: 'CLIENT_CLOSED_REQUEST' });
+    expect(signals).toHaveLength(count);
+    expect(reasons).toEqual(Array.from({ length: count }, () => client.signal.reason));
   });
 
   test('pages the leaderboard most installs first, counting it on request', async () => {
@@ -143,14 +182,16 @@ const upstreamRoutes: Record<string, () => Response | Promise<Response>> = {
   'https://www.skills.sh/acme/locked': () => new Response('', { status: 403 }),
 };
 
-function upstream(overrides: Record<string, () => Response | Promise<Response>> = {}) {
+function upstream(
+  overrides: Record<string, (signal?: AbortSignal | null) => Response | Promise<Response>> = {},
+) {
   const routes = { ...upstreamRoutes, ...overrides };
   const fetched: string[] = [];
   const { app } = fixture({
-    fetch: async (input) => {
+    fetch: async (input, init) => {
       const url = String(input instanceof Request ? input.url : input);
       fetched.push(url);
-      return routes[url]?.() ?? new Response('', { status: 404 });
+      return routes[url]?.(init?.signal) ?? new Response('', { status: 404 });
     },
   });
   return {
@@ -303,11 +344,166 @@ describe('local v1 skill registry get and discover', () => {
     });
   });
 
-  test('a get with includeContent answers 503 when the listing cannot be read', async () => {
-    const { answer } = upstream({ [writerListing]: () => new Response('', { status: 503 }) });
+  test.each([503, 429])(
+    'a listing HTTP %i keeps the preview files and only fails the card-only request',
+    async (status) => {
+      const { answer } = upstream({ [writerListing]: () => new Response(null, { status }) });
+      const path = `/v1/skill-registry/skill?source=${encodeURIComponent(writerListing)}`;
+      expect(await answer(path)).toMatchObject({
+        status: 503,
+        body: { code: 'REGISTRY_UNREACHABLE' },
+      });
+      expect(await answer(`${path}&includeContent=true`)).toEqual({
+        status: 200,
+        body: {
+          title: 'writer',
+          description: null,
+          image: null,
+          listingUrl: null,
+          files: writerFiles,
+        },
+      });
+    },
+  );
+
+  test.each([
+    ['network error', () => Promise.reject(new TypeError('fetch failed'))],
+    ['timeout', () => Promise.reject(new DOMException('deadline', 'TimeoutError'))],
+    [
+      'read error',
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new TypeError('connection lost'));
+            },
+          }),
+        ),
+    ],
+    [
+      'excessive declared size',
+      () => new Response('x', { headers: { 'content-length': '4194305' } }),
+    ],
+  ])('a listing %s leaves the downloaded preview available', async (_, listing) => {
+    const { answer } = upstream({ [writerListing]: listing });
+    const path = '/v1/skill-registry/skill?source=acme/tools&name=writer';
+    expect(await answer(path)).toMatchObject({
+      status: 503,
+      body: { code: 'REGISTRY_UNREACHABLE' },
+    });
+    expect(await answer(`${path}&includeContent=true`)).toEqual({
+      status: 200,
+      body: {
+        title: 'writer',
+        description: null,
+        image: null,
+        listingUrl: null,
+        files: writerFiles,
+      },
+    });
+  });
+
+  test('a listing that outlives its own deadline leaves the downloaded preview available', async () => {
+    const deadlines = new Map<number, AbortController>();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
+      const controller = new AbortController();
+      deadlines.set(milliseconds, controller);
+      return controller.signal;
+    });
+    onTestFinished(() => timeout.mockRestore());
+    const listing = Promise.withResolvers<AbortSignal | null | undefined>();
+    const { answer } = upstream({
+      [writerListing]: (signal) => {
+        listing.resolve(signal);
+        return new Promise<Response>((_, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      },
+    });
+    const preview = answer(
+      '/v1/skill-registry/skill?source=acme/tools&name=writer&includeContent=true',
+    );
+    const listingSignal = await listing.promise;
+    const listingDeadline = deadlines.get(8_000);
+    expect(listingDeadline).toBeDefined();
+    expect(listingSignal?.aborted).toBe(false);
+    listingDeadline?.abort(new DOMException('The deadline expired', 'TimeoutError'));
+    expect(await preview).toEqual({
+      status: 200,
+      body: {
+        title: 'writer',
+        description: null,
+        image: null,
+        listingUrl: null,
+        files: writerFiles,
+      },
+    });
+  });
+
+  test('bounds undeclared listing and leaderboard pages and keeps acquired files on overflow', async () => {
+    const card = '/v1/skill-registry/skill?source=acme/tools&name=writer';
+    const pageBytes = 4 * 1024 * 1024;
+    const chunk = new Uint8Array(64 * 1024).fill(32);
+    let cancelled = 0;
+    const oversized = () => {
+      let sent = 0;
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            if (sent >= pageBytes * 2) return controller.close();
+            controller.enqueue(chunk);
+            sent += chunk.byteLength;
+          },
+          cancel() {
+            cancelled++;
+          },
+        }),
+      );
+    };
+    const { answer } = upstream({
+      [writerListing]: oversized,
+      'https://www.skills.sh/': oversized,
+    });
+    for (const path of [card, '/v1/skill-registry'])
+      expect(await answer(path)).toMatchObject({
+        status: 503,
+        body: { code: 'REGISTRY_UNREACHABLE' },
+      });
+    expect(await answer(`${card}&includeContent=true`)).toEqual({
+      status: 200,
+      body: {
+        title: 'writer',
+        description: null,
+        image: null,
+        listingUrl: null,
+        files: writerFiles,
+      },
+    });
+    expect(cancelled).toBe(3);
+    const atLimit = upstream({
+      [writerListing]: () =>
+        new Response('<meta property="og:title" content="Full">'.padEnd(pageBytes)),
+    });
+    expect(await atLimit.answer(card)).toMatchObject({ status: 200, body: { title: 'Full' } });
+  });
+
+  test('a preview closes an unused listing body when the registry is unavailable', async () => {
+    let closed = false;
+    const { answer } = upstream({
+      [writerListing]: () =>
+        new Response(
+          new ReadableStream({
+            cancel() {
+              closed = true;
+            },
+          }),
+          { status: 503 },
+        ),
+    });
     expect(
-      await answer('/v1/skill-registry/skill?source=acme/tools&name=writer&includeContent=true'),
-    ).toMatchObject({ status: 503, body: { code: 'REGISTRY_UNREACHABLE' } });
+      await answer('/v1/skill-registry/skill?source=acme/tools/writer&includeContent=true'),
+    ).toMatchObject({ status: 200, body: { listingUrl: null, files: writerFiles } });
+    expect(closed).toBe(true);
   });
 
   test('a get with includeContent reads the card while the files are still coming, and a missing skill answers 404 over a listing outage', async () => {
@@ -334,13 +530,24 @@ describe('local v1 skill registry get and discover', () => {
   test('a get with includeContent answers a missing skill without waiting for a listing read that has not answered', async () => {
     const listing = Promise.withResolvers<Response>();
     onTestFinished(() => listing.resolve(new Response('', { status: 503 })));
+    let stopped: unknown;
     const { answer } = upstream({
-      'https://www.skills.sh/acme/tools/ghost': () => listing.promise,
+      'https://www.skills.sh/acme/tools/ghost': async (signal) => {
+        if (!signal) throw new Error('Expected a listing signal');
+        signal.addEventListener('abort', () => listing.reject(signal.reason), { once: true });
+        try {
+          return await listing.promise;
+        } finally {
+          await new Promise((resolve) => setImmediate(resolve));
+          stopped = signal.aborted ? signal.reason : undefined;
+        }
+      },
       'https://skills.sh/api/download/acme/tools/ghost': () => new Response('', { status: 404 }),
     });
     expect(
       await answer('/v1/skill-registry/skill?source=acme/tools&name=ghost&includeContent=true'),
     ).toMatchObject({ status: 404, body: { code: 'NOT_FOUND' } });
+    expect(stopped).toMatchObject({ name: 'AbortError' });
   });
 
   test('a get that names no skill, or names a source the registry cannot read, answers 400 before fetching', async () => {

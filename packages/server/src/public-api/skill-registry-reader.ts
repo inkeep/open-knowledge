@@ -6,9 +6,13 @@ import {
   keyedListPage,
   readKeyedListCursor,
 } from '../bounded-list-cursor.ts';
-import { operationProblem } from '../brain-operation-error.ts';
+import { BrainOperationError, operationProblem } from '../brain-operation-error.ts';
 import type { SkillFetchTransports } from '../skills-marketplace/acquire.ts';
-import { assertPublicHost, discoverMarketplaceCatalog } from '../skills-marketplace/acquire.ts';
+import {
+  assertPublicHost,
+  discoverMarketplaceCatalog,
+  readWithListing,
+} from '../skills-marketplace/acquire.ts';
 import {
   marketplaceSkillDetail,
   popularMarketplaceSkills,
@@ -67,22 +71,43 @@ function registryPage(
   );
 }
 
+function registryOperation<T>(
+  errors: OperationErrors,
+  signal: AbortSignal | undefined,
+  read: () => Promise<T>,
+) {
+  return runOperation(errors, async () => {
+    signal?.throwIfAborted();
+    const answer = await read().catch((error: unknown) => {
+      if (error instanceof BrainOperationError) signal?.throwIfAborted();
+      throw error;
+    });
+    signal?.throwIfAborted();
+    return answer;
+  });
+}
+
 export function createSkillRegistryReader(
   transports: SkillFetchTransports,
   options: { readonly skillSearchGitHubFallback?: boolean } = {},
 ) {
   const fetchImpl = transports.registry;
   return {
-    search: (input: { readonly query: string; readonly limit: number }, errors: OperationErrors) =>
-      runOperation(errors, async () => {
+    search: (
+      input: { readonly query: string; readonly limit: number },
+      errors: OperationErrors,
+      signal?: AbortSignal,
+    ) =>
+      registryOperation(errors, signal, async () => {
         const found = await (options.skillSearchGitHubFallback === true
           ? searchMarketplaceSkillsWithGitHubFallback(
               fetchImpl,
               input.query,
               input.limit,
               'registry-unreachable',
+              signal,
             )
-          : searchMarketplaceSkills(fetchImpl, input.query, input.limit));
+          : searchMarketplaceSkills(fetchImpl, input.query, input.limit, signal));
         return {
           items: found.items.map(({ name, source, description, installs }) => ({
             name,
@@ -100,10 +125,11 @@ export function createSkillRegistryReader(
         readonly includeTotalCount?: boolean;
       },
       errors: OperationErrors & PublicApiErrorFactories<'PRECONDITION_FAILED'>,
+      signal?: AbortSignal,
     ) =>
-      runOperation(errors, async () => {
+      registryOperation(errors, signal, async () => {
         const cursor = registryCursor(input);
-        const listed = await popularMarketplaceSkills(fetchImpl);
+        const listed = await popularMarketplaceSkills(fetchImpl, signal);
         if (listed.items.length === 0) throw registryUnreachable('skills.sh answered no listings.');
         const page = registryPage(listed.items, cursor, input.limit, errors);
         return {
@@ -124,19 +150,20 @@ export function createSkillRegistryReader(
         readonly includeContent?: boolean;
       },
       errors: OperationErrors,
+      signal?: AbortSignal,
     ) =>
-      runOperation(errors, async () => {
+      registryOperation(errors, signal, async () => {
         const { listing, filesFrom } = registryListing(input.source, input.name);
-        const listed = marketplaceSkillDetail(fetchImpl, listing);
-        listed.catch(() => undefined);
-        const fetched =
-          input.includeContent === true
-            ? await previewMarketplaceSkill(transports, filesFrom)
-            : undefined;
-        const card = cardOf(await listed);
-        if (fetched === undefined) return card;
+        if (input.includeContent !== true)
+          return cardOf(await marketplaceSkillDetail(fetchImpl, listing, { signal }));
+        const { content: fetched, listing: detail } = await readWithListing({
+          signal,
+          read: () => previewMarketplaceSkill({ ...transports, signal }, filesFrom),
+          listing: (listingSignal) =>
+            marketplaceSkillDetail(fetchImpl, listing, { bestEffort: true, signal: listingSignal }),
+        });
         return {
-          ...card,
+          ...cardOf(detail),
           files: [
             { path: 'SKILL.md', text: fetched.skillMd },
             ...fetched.files.map(({ relPath, content }) => ({
@@ -146,10 +173,13 @@ export function createSkillRegistryReader(
           ],
         };
       }),
-    discover: (input: { readonly source: string }, errors: OperationErrors) =>
-      runOperation(errors, async () => {
+    discover: (input: { readonly source: string }, errors: OperationErrors, signal?: AbortSignal) =>
+      registryOperation(errors, signal, async () => {
         try {
-          const { source, skills } = await discoverMarketplaceCatalog(input.source, transports);
+          const { source, skills } = await discoverMarketplaceCatalog(input.source, {
+            ...transports,
+            signal,
+          });
           return {
             items: skills.map(({ name, description, installs }) => ({
               name,
