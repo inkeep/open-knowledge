@@ -122,7 +122,11 @@ export const localServerContract = withErrorTypes({
 
 export type LocalEndpointContract = {
   account: { get: typeof getLocalAccount };
-  brains: { list: typeof listLocalBrains };
+  brains: {
+    list: typeof listLocalBrains;
+    get: typeof getLocalBrain;
+    delete: typeof deleteLocalBrain;
+  };
   cloudRelease: { get: typeof getLocalCloudRelease };
   cloudSlideSource: { get: typeof getLocalCloudSlideSource };
   device: {
@@ -151,7 +155,7 @@ export type LocalEndpointContract = {
   };
 };
 
-export const localEndpointContract: LocalEndpointContract = withErrorTypes({
+export const localEndpointContract = withErrorTypes<LocalEndpointContract>({
   account: { get: getLocalAccount },
   brains: { list: listLocalBrains, get: getLocalBrain, delete: deleteLocalBrain },
   cloudRelease: { get: getLocalCloudRelease },

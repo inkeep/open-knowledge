@@ -7,6 +7,7 @@ import {
   listPublicApiProcedures,
   publicApiContract,
 } from '@inkeep/openknowledge-core/public-api';
+import { fetchWebsiteSkill } from '@inkeep/openknowledge-core/server';
 import { BRAIN_SETTINGS, createSettingsService } from '@inkeep/openknowledge-core/settings';
 import { trace } from '@opentelemetry/api';
 import {
@@ -16,6 +17,7 @@ import {
 } from '@opentelemetry/sdk-trace-base';
 import { Hono } from 'hono';
 import { describe, expect, test, vi } from 'vitest';
+import { memoryStore } from '../bash/crdt-fs.test-helper.ts';
 import { localPinResolver } from '../identity/principal-resolver.ts';
 import { listenOnLoopback } from '../loopback-rig-test-helpers.ts';
 import { createBrainBootstrapPublicApi } from '../public-api/bootstrap.ts';
@@ -39,9 +41,11 @@ import { createBrainNamespacePublicApi } from '../public-api/namespace.ts';
 import { createLocalOpenedBrainsApi } from '../public-api/opened-brains.ts';
 import { createBrainSearchPublicApi } from '../public-api/search.ts';
 import { memorySettingsStore } from '../public-api/settings-store-contract.test-helper.ts';
+import { createBrainSkillsPublicApi } from '../public-api/skills.ts';
 import { createBrainTrashPublicApi } from '../public-api/trash.ts';
 import { withoutLocalCallSemantics } from '../public-api/without-local-call-semantics.ts';
 import { createSkillRegistryApi } from '../skill-registry-api.ts';
+import { createSkillCatalog } from '../skills-served/catalog.ts';
 import { rawRequest } from '../synthetic-http.test-helper.ts';
 import { createPublicApiNodeHandler } from './public-api-node.ts';
 
@@ -231,6 +235,11 @@ describe('createPublicApiNodeHandler route labels', () => {
   };
 
   function servedLocally(dir: string, log: unknown) {
+    const { corpus, ledger, registry } = memoryStore({});
+    const catalog = createSkillCatalog({ corpus, ledger, registry });
+    const unexpectedWrite = (): never => {
+      throw new Error('The route sweep must not write skills');
+    };
     const linkGraph = createBrainLinkGraphPublicApi({
       ...project,
       links: undefined,
@@ -304,6 +313,29 @@ describe('createPublicApiNodeHandler route labels', () => {
             }),
           }),
           search: createBrainSearchPublicApi({ ...project, search: undefined }),
+          ...createBrainSkillsPublicApi({
+            ...project,
+            websiteTransport: { fetch: fetchWebsiteSkill },
+            catalog,
+            namespace: { fileById: async () => undefined, fileAtPath: async () => undefined },
+            stores: () => ({
+              catalog,
+              paths: () => [],
+              documentPaths: () => [],
+              readStoredHead: ledger.readStoredHead,
+              historyEntries: async () => 0,
+              run: unexpectedWrite,
+              exclusive: (write) => write(),
+              documents: {
+                renameFolder: unexpectedWrite,
+                renameFile: unexpectedWrite,
+                deleteFolder: unexpectedWrite,
+                deleteFile: unexpectedWrite,
+                patchFrontmatter: unexpectedWrite,
+                replaceMarkdown: unexpectedWrite,
+              },
+            }),
+          }),
           brain: createLocalBrainPublicApi({
             ...project,
             brain: {

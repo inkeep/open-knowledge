@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
+import { errorWithProblemTypeOnly } from '../public-api/errors/type-field.ts';
 import { BadRequestDetailsSchema } from '../public-api/input-validation-issues.ts';
 import { NotFoundResourceSchema } from '../public-api/schemas.ts';
 import { ResourceIdSchemas } from '../resource-ids.ts';
@@ -52,7 +53,7 @@ export const getLocalCloudSlideSource = procedure(
   .errors({
     BAD_REQUEST: { data: BadRequestDetailsSchema.optional() },
     ...causes('SLIDE_SOURCE_REFUSED'),
-    NOT_FOUND: { data: NotFoundResourceSchema.optional() },
+    NOT_FOUND: errorWithProblemTypeOnly(NotFoundResourceSchema),
     INTERNAL_SERVER_ERROR: {},
     GATEWAY_TIMEOUT: {},
   })

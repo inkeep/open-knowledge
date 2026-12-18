@@ -5,7 +5,7 @@ import {
   SkillMoveRequestSchema,
   SkillPutRequestSchema,
 } from '@inkeep/openknowledge-core';
-import { publicApiContract, replyWarnings } from '@inkeep/openknowledge-core/public-api';
+import { replyWarnings } from '@inkeep/openknowledge-core/public-api';
 import { implement } from '@orpc/server';
 import type { RawWriterId } from '../agent-id.ts';
 import {
@@ -44,6 +44,7 @@ import { type BrainFamilyOptions, brainFamily } from './family.ts';
 import { answeringCreatedOrExisting, ifMatchFailed, requiresExistingTarget } from './handler.ts';
 import { createKeyedChanges, type KeyedChanges } from './keyed-changes.ts';
 import { runKeyedOperation } from './keyed-operation.ts';
+import { localV1Routes } from './local-v1-routes.ts';
 import {
   agentAttribution,
   creatorWriterId,
@@ -69,8 +70,6 @@ export interface BrainSkillsPublicApiOptions extends BrainFamilyOptions {
 const scope = 'project' as const;
 
 type StoreContext = WriterContext;
-
-const servedSkills = { brains: { skills: publicApiContract.brains.skills } };
 
 export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions) {
   const family = brainFamily(options, { resource: 'brain' });
@@ -224,7 +223,7 @@ export function createBrainSkillsPublicApi(options: BrainSkillsPublicApiOptions)
   const writtenSkill = (name: string, folder?: string) =>
     afterCommit(() => readSkill(name, folder));
 
-  const skillsApi = implement(servedSkills)
+  const skillsApi = implement(localV1Routes.skills.contract)
     .$context<BrainRequestContext>()
     .use(family.authorized)
     .use(family.owned)

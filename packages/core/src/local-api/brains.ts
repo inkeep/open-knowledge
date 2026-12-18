@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { booleanQuery } from '../public-api/boolean-query.ts';
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
+import { errorWithProblemTypeOnly } from '../public-api/errors/type-field.ts';
 import { BadRequestDetailsSchema } from '../public-api/input-validation-issues.ts';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from '../public-api/list-count.ts';
 import { responseEnum } from '../public-api/response-enum.ts';
@@ -187,7 +188,7 @@ export const getLocalBrain = procedure(
   { permission: localEndpoint(), stability: 'stable', effect: 'read' },
 )
   .errors({
-    NOT_FOUND: { data: NotFoundResourceSchema.optional() },
+    NOT_FOUND: errorWithProblemTypeOnly(NotFoundResourceSchema),
     INTERNAL_SERVER_ERROR: {},
   })
   .input(LocalBrainPathSchema)
@@ -257,7 +258,7 @@ export const deleteLocalBrain = procedure(
 )
   .errors({
     BAD_REQUEST: { data: BadRequestDetailsSchema.optional() },
-    NOT_FOUND: { data: NotFoundResourceSchema.optional() },
+    NOT_FOUND: errorWithProblemTypeOnly(NotFoundResourceSchema),
     ...causes(...LOCAL_BRAIN_DELETE_CONFLICT_CODES, 'BRAIN_NOT_DELETED', 'WRITE_OUTCOME_UNKNOWN'),
   })
   .input(LocalBrainDeleteInputSchema)

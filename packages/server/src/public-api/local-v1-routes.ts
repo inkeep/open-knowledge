@@ -47,6 +47,7 @@ export interface LocalV1Routes {
   readonly bootstrap: SliceOf<{ brains: { bootstrap: BrainsContract['bootstrap'] } }>;
   readonly server: SliceOf<{ brains: { server: BrainsContract['server'] } }>;
   readonly search: SliceOf<{ brains: { search: BrainsContract['search'] } }>;
+  readonly skills: SliceOf<{ brains: { skills: BrainsContract['skills'] } }>;
   readonly documents: SliceOf<{
     brains: {
       documents: typeof localDocuments;
@@ -141,6 +142,10 @@ export const localV1Routes: LocalV1Routes = {
     contract: { brains: { search: publicApiContract.brains.search } },
     servedWhen: 'always',
   },
+  skills: {
+    contract: { brains: { skills: publicApiContract.brains.skills } },
+    servedWhen: 'always',
+  },
   documents: {
     contract: {
       brains: {
@@ -231,7 +236,6 @@ export const LOCAL_V1_NOT_SERVED = {
   'brains.documents.access':
     'File sharing requires Cloud identity and authorization; Cloud brains serve these procedures',
   'brains.assetLinks': `The folder server keeps no asset-link index; ${BRAIN_HOSTS} these procedures`,
-  'brains.skills': `The folder server does not serve skills over /v1; ${BRAIN_HOSTS} these procedures`,
   'brains.assets.versions':
     'The folder server keeps no file versions; Cloud brains serve these procedures',
   'brains.uploads.list':

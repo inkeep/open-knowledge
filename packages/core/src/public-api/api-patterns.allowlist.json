@@ -21,7 +21,7 @@
   },
   "local path:/v1/local/device/brains/{brainKey}": {
     "rules": ["path-id-has-get"],
-    "reason": "A brain this computer keeps has its settings under `{brainKey}`, and no `GET` reads that brain by its key; `local_brains_list` lists them. Listed when this rule was added."
+    "reason": "`{brainKey}` identifies the device settings for a local folder brain or a Cloud brain. The device serves `GET` at `{brainKey}/settings` and has no brain resource at `{brainKey}` itself."
   },
   "local record[\"accountId\"][\"LocalSignedInAccount\"]": {
     "rules": ["record-has-id"],
@@ -29,7 +29,7 @@
   },
   "local repeated[\"schema\"][\"local_server_diagnostics_replace\"][\"requestBody/content/application~1json/schema\"]": {
     "rules": ["shared-components"],
-    "reason": "The request body and the reply of `local_server_diagnostics_replace` both hold only `record`. They read the same now that replies are published open (2026-12-14), but they are two contract schemas and one can gain a field the other does not."
+    "reason": "`local_server_diagnostics_replace` uses one schema for the request body and the reply. OpenAPI repeats it inline. A shared component would name a single `record` flag used only by this operation."
   },
   "local value[\"\\u002a\"][\"local_device_skills_files_replace\"][\"requestBody/content/application~1json/schema/properties/ifNoneMatch\"]": {
     "rules": ["enum-value-snake-case"],
