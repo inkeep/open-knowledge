@@ -291,6 +291,7 @@ export const ERROR_NAMES = {
   'membership-pending': 'A permission change the request depends on is still being applied.',
   'membership-unavailable': "The caller's brain membership could not be confirmed.",
   'method-not-allowed': 'The route does not accept this HTTP method.',
+  'name-change-limit': 'The account reached its limit on profile updates; try again later.',
   'name-collision': 'Another file or folder already has that name.',
   'name-taken': 'Another item already has that name.',
   'name-too-long': 'The name is too long.',

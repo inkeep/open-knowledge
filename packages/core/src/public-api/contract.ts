@@ -419,7 +419,7 @@ const updateMe = procedure(
   )
   .errors({
     BAD_REQUEST: { data: InputValidationIssuesSchema.optional() },
-    ...causes('NAME_TOO_LONG'),
+    ...causes('NAME_TOO_LONG', 'NAME_CHANGE_LIMIT'),
   })
   .output(MeSchema);
 
