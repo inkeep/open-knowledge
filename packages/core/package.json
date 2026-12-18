@@ -523,6 +523,12 @@
       "types": "./dist/cloud-brain-url.d.mts",
       "default": "./dist/cloud-brain-url.mjs"
     },
+    "./browser-trace": {
+      "@inkeep/source": "./src/browser-trace.ts",
+      "development": "./src/browser-trace.ts",
+      "types": "./dist/browser-trace.d.mts",
+      "default": "./dist/browser-trace.mjs"
+    },
     "./cloud-page-route": {
       "@inkeep/source": "./src/cloud-page-route.ts",
       "development": "./src/cloud-page-route.ts",

@@ -1,5 +1,5 @@
 import * as Sentry from '@sentry/react';
-import { afterAll, beforeAll, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { firstContent, pageListReady } from '@/lib/perf/startup-marks';
 import { sentErrors, sentTransactions } from './sentry-envelopes.test-helper';
@@ -27,6 +27,8 @@ interface WireEvent {
 }
 
 beforeAll(() => {
+  vi.stubEnv('DEV', true);
+  vi.stubEnv('VITE_TELEMETRY_DEBUG', 'true');
   vi.stubEnv('VITE_SENTRY_DSN', 'https://public@sentry.test/1');
   vi.stubEnv('VITE_SENTRY_TRACES_SAMPLE_RATE', '1');
 });
@@ -46,6 +48,8 @@ function captureThrown(run: () => unknown): void {
 }
 
 test('a page load and later errors on a document route reach Sentry with no route, page name, clicked element or document text', async () => {
+  const preview = vi.spyOn(console, 'dir').mockImplementation(() => {});
+  onTestFinished(() => preview.mockRestore());
   history.replaceState(null, '', `/${DOCUMENT_ROUTE}`);
   (await import('./sentry')).setSentrySignedIn(true);
   await expect
@@ -74,7 +78,15 @@ test('a page load and later errors on a document route reach Sentry with no rout
   await expect.poll(() => sentErrors(sent.envelopes).length, { timeout: 4_000 }).toBe(4);
 
   const wire = JSON.stringify(sent.envelopes);
-  for (const secret of SECRETS) expect(wire, secret).not.toContain(secret);
+  expect(preview).toHaveBeenCalledWith({ sentry: expect.objectContaining({ transaction: '/' }) });
+  expect(preview).toHaveBeenCalledWith({
+    sentry: expect.objectContaining({ message: '[redacted]' }),
+  });
+  const previews = JSON.stringify(preview.mock.calls);
+  for (const secret of SECRETS) {
+    expect(wire, secret).not.toContain(secret);
+    expect(previews, secret).not.toContain(secret);
+  }
 
   const [pageLoad] = sentTransactions(sent.envelopes);
   const pageLoadWire = JSON.stringify(pageLoad);

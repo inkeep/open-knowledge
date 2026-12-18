@@ -153,6 +153,14 @@ export {
   type ToleranceTelemetryHook,
   toBridgeInvariantLog,
 } from './bridge/index.ts';
+export {
+  BROWSER_TRACE_ATTRIBUTES,
+  BROWSER_TRACE_TOKEN,
+  type BrowserTraceAttributeKind,
+  browserTraceAttribute,
+  browserTraceEventName,
+  browserTraceSpanName,
+} from './browser-trace.ts';
 export type {
   BugReportAvailability,
   BugReportConsent,

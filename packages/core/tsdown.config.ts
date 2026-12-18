@@ -128,6 +128,7 @@ const entry = {
   'comments-anchor-search': 'src/comments/anchor-search.ts',
   'cloud-request-headers': 'src/cloud-request-headers.ts',
   'cloud-brain-url': 'src/cloud-brain-url.ts',
+  'browser-trace': 'src/browser-trace.ts',
   'cloud-page-route': 'src/cloud-page-route.ts',
   'cloud-desktop-link': 'src/cloud-desktop-link.ts',
   'sync-tone': 'src/sync-tone.ts',
