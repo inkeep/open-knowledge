@@ -7305,8 +7305,8 @@ msgstr "안녕하세요, 여러분!"
 msgid "Help"
 msgstr "도움말"
 
-msgid "Help me migrate from my earlier OpenKnowledge. Follow the upgrade guide: {MIGRATION_GUIDE_URL}"
-msgstr "이전 OpenKnowledge에서 옮겨 오도록 도와줘. 업그레이드 가이드를 따라 줘: {MIGRATION_GUIDE_URL}"
+msgid "Help me migrate from my earlier OpenKnowledge. Read the whole upgrade guide, which is Markdown: {guide} Run the migration with the `{cli}` command, not an OpenKnowledge MCP server. Do every step you can yourself. Ask me only to approve your plan, to sign in, to run a step only the app can do, or before deleting, uploading or overwriting anything the plan didn't cover."
+msgstr "이전 OpenKnowledge에서 옮겨 오도록 도와줘. Markdown으로 된 업그레이드 가이드 전체를 읽어 줘: {guide} 마이그레이션은 OpenKnowledge MCP 서버가 아니라 `{cli}` 명령으로 실행해 줘. 직접 할 수 있는 단계는 모두 직접 해 줘. 나에게는 계획 승인, 로그인, 앱에서만 할 수 있는 단계 실행, 그리고 계획에 없던 것을 삭제하거나 업로드하거나 덮어쓰기 전에만 물어봐 줘."
 
 msgid "Help me understand the conflict in {filePath}. Explain what I should compare in the OpenKnowledge Conflict view; I will choose and apply the resolution there."
 msgstr "{filePath}의 충돌을 이해할 수 있도록 도와주세요. OpenKnowledge 충돌 보기에서 무엇을 비교해야 하는지 설명해 주세요. 해결 방법은 제가 그곳에서 선택하고 적용하겠습니다."

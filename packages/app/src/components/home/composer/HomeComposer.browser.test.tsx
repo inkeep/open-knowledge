@@ -44,7 +44,7 @@ import { peekHomeAsk, rememberHomeAsk } from '@/lib/home-ask';
 import { saveStickyAgent } from '@/lib/unified-agent-store';
 
 const MIGRATION_PROMPT =
-  'Help me migrate from my earlier OpenKnowledge. Follow the upgrade guide: https://openknowledge.com/docs/migrate/v0-to-v1';
+  "Help me migrate from my earlier OpenKnowledge. Read the whole upgrade guide, which is Markdown: https://openknowledge.com/docs/migrate/v0-to-v1.md Run the migration with the `openknowledge-cloud` command, not an OpenKnowledge MCP server. Do every step you can yourself. Ask me only to approve your plan, to sign in, to run a step only the app can do, or before deleting, uploading or overwriting anything the plan didn't cover.";
 
 const BRAINS: readonly HomeComposerBrain[] = [
   { id: 'alpha', name: 'field-notes', path: '/acme/field-notes/' },
@@ -106,7 +106,7 @@ function installDesktop({
   window.okDesktop = {
     platform: 'darwin',
     windowKind: 'main',
-    cliCommandName: 'open-knowledge-cloud',
+    cliCommandName: 'openknowledge-cloud',
     config: { mcpLauncher, ptyAvailable: terminalRuns },
     agents: { endpoint: () => new Promise(() => {}) },
     shell: { detectProtocol: async (scheme: string) => ({ installed: scheme === installedApp }) },

@@ -7305,8 +7305,8 @@ msgstr "你好，世界！"
 msgid "Help"
 msgstr "帮助"
 
-msgid "Help me migrate from my earlier OpenKnowledge. Follow the upgrade guide: {MIGRATION_GUIDE_URL}"
-msgstr "帮我从早期版本的 OpenKnowledge 迁移。请按照升级指南操作：{MIGRATION_GUIDE_URL}"
+msgid "Help me migrate from my earlier OpenKnowledge. Read the whole upgrade guide, which is Markdown: {guide} Run the migration with the `{cli}` command, not an OpenKnowledge MCP server. Do every step you can yourself. Ask me only to approve your plan, to sign in, to run a step only the app can do, or before deleting, uploading or overwriting anything the plan didn't cover."
+msgstr "帮我从早期版本的 OpenKnowledge 迁移。请完整阅读 Markdown 格式的升级指南：{guide} 请用 `{cli}` 命令完成迁移，不要用 OpenKnowledge 的 MCP 服务器。你能自己完成的步骤都由你来做。只在需要我批准计划、登录、执行只有应用才能完成的步骤，或要删除、上传或覆盖计划中没有涵盖的内容之前问我。"
 
 msgid "Help me understand the conflict in {filePath}. Explain what I should compare in the OpenKnowledge Conflict view; I will choose and apply the resolution there."
 msgstr "帮我理解 {filePath} 中的冲突。说明我应该在 OpenKnowledge 的冲突视图中比较哪些内容；我会在那里选择并应用解决方案。"

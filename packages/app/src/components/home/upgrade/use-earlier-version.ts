@@ -3,6 +3,7 @@ import { useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { localItem } from '@/lib/browser-storage/web-storage';
+import { okCliCommandName } from '@/lib/channel-cli-copy';
 import { DEVICE_ROOT } from '@/lib/data/query-roots';
 import { MIGRATION_GUIDE_URL } from './EarlierVersionNotice';
 
@@ -49,7 +50,9 @@ export function useHasEarlierVersionContent(): boolean {
 
 export function useMigrationPrompt(): string {
   const { t } = useLingui();
-  return t`Help me migrate from my earlier OpenKnowledge. Follow the upgrade guide: ${MIGRATION_GUIDE_URL}`;
+  const guide = `${MIGRATION_GUIDE_URL}.md`;
+  const cli = okCliCommandName();
+  return t`Help me migrate from my earlier OpenKnowledge. Read the whole upgrade guide, which is Markdown: ${guide} Run the migration with the \`${cli}\` command, not an OpenKnowledge MCP server. Do every step you can yourself. Ask me only to approve your plan, to sign in, to run a step only the app can do, or before deleting, uploading or overwriting anything the plan didn't cover.`;
 }
 
 export function useEarlierVersion(): {

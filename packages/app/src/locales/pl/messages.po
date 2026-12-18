@@ -7305,8 +7305,8 @@ msgstr "Witaj, świecie!"
 msgid "Help"
 msgstr "Pomoc"
 
-msgid "Help me migrate from my earlier OpenKnowledge. Follow the upgrade guide: {MIGRATION_GUIDE_URL}"
-msgstr "Pomóż mi przenieść się z wcześniejszej wersji OpenKnowledge. Postępuj zgodnie z przewodnikiem aktualizacji: {MIGRATION_GUIDE_URL}"
+msgid "Help me migrate from my earlier OpenKnowledge. Read the whole upgrade guide, which is Markdown: {guide} Run the migration with the `{cli}` command, not an OpenKnowledge MCP server. Do every step you can yourself. Ask me only to approve your plan, to sign in, to run a step only the app can do, or before deleting, uploading or overwriting anything the plan didn't cover."
+msgstr "Pomóż mi przenieść się z wcześniejszej wersji OpenKnowledge. Przeczytaj cały przewodnik aktualizacji w formacie Markdown: {guide} Przeprowadź migrację poleceniem `{cli}`, a nie serwerem MCP OpenKnowledge. Wykonaj samodzielnie każdy krok, który możesz. Pytaj mnie tylko o zatwierdzenie planu, o zalogowanie się, o wykonanie kroku, który może zrobić tylko aplikacja, albo przed usunięciem, przesłaniem lub nadpisaniem czegokolwiek, czego nie ma w planie."
 
 msgid "Help me understand the conflict in {filePath}. Explain what I should compare in the OpenKnowledge Conflict view; I will choose and apply the resolution there."
 msgstr "Pomóż mi zrozumieć konflikt w {filePath}. Wyjaśnij, co powinienem porównać w widoku konfliktów OpenKnowledge; tam wybiorę i zastosuję rozwiązanie."
