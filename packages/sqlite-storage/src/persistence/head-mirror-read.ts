@@ -21,7 +21,7 @@ import { jsonArrayBatches } from '../db/json-batches.ts';
 import type { BrainDb } from '../db/open.ts';
 import { storedLogHeadSql } from '../doclog/log-state.ts';
 import { readRecentlyWrittenDocIds } from '../doclog/recent-writes.ts';
-import { searchAdmitted } from '../search-projection.ts';
+import { headAdmitted } from '../search-projection.ts';
 import type { DocLineageResolver } from './capture.ts';
 import { deriveStoredHead } from './head-mirror.ts';
 import { STALE_HEAD_MIRRORS_SQL, yieldToEventLoop } from './head-mirror-sweep.ts';
@@ -94,7 +94,7 @@ function* pendingSearchHeads(tx: BrainTransaction, registry: PathResolver): Gene
   for (const row of rows) {
     if (row.seq === null) continue;
     if (row.mirror_epoch === row.epoch && (row.mirror_seq ?? 0) >= row.seq) continue;
-    if (!searchAdmitted(tx, row.doc_id, row.epoch)) continue;
+    if (!headAdmitted(tx, row.doc_id, row.epoch)) continue;
     const name = registry.pathForId(parseDocId(row.doc_id));
     yield { docId: row.doc_id, name, epoch: row.epoch, seq: row.seq };
   }

@@ -19,6 +19,7 @@ import { UpdateAppender } from '../persistence/append.ts';
 import { assetEtagOf } from '../registry/asset-records.ts';
 import { HeadMirrorProjection } from '../search-projection.ts';
 import { writeRewrittenPageLinks } from './rename-window.ts';
+import { rewritePageLinks } from './writer.ts';
 
 const attribution = { actor: 'agent-links', session: 'link-tables-test', summary: undefined };
 
@@ -61,13 +62,13 @@ beforeEach(async ({ onTestFinished }) => {
   appender = new UpdateAppender({ db, fence: { assertFenceTokenSync: () => undefined } });
 });
 
-async function openStorage() {
+async function openStorage(persistedSearch = true) {
   const opened = await createBrainStorageProviders({
     archive: ARCHIVE_OFF,
     db,
     brainId,
     holderId: randomUUID(),
-    persistedSearch: true,
+    persistedSearch,
     heartbeatIntervalMs: false,
     headMirrorTrailingMs: 1,
   });
@@ -463,6 +464,51 @@ test('skill pages get catalog rows and no link rows of their own', async () => {
     { name: 'notes/target.md', indexed: 1, links: '[]' },
   ]);
   expect(await rows('SELECT * FROM lg_edge')).toEqual([]);
+});
+
+test('rewriting a skill page from its stored head writes no link rows for it', async () => {
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const skill = await createPage(
+    storedDocumentPath('.claude/skills/helper/SKILL.md'),
+    '# Helper\n\nSee [[notes/target]].\n',
+  );
+  await mirror();
+  expect(await rows(`SELECT doc_id FROM doc_md_heads WHERE doc_id = '${skill}'`)).toEqual([
+    { doc_id: skill },
+  ]);
+
+  await db.transaction((tx) => rewritePageLinks(tx, skill, clock));
+
+  expect(await rows('SELECT name, indexed, links FROM lg_doc ORDER BY name')).toEqual([
+    { name: '.claude/skills/helper/SKILL.md', indexed: 0, links: '[]' },
+    { name: 'notes/target.md', indexed: 1, links: '[]' },
+  ]);
+  expect(await rows('SELECT * FROM lg_edge')).toEqual([]);
+});
+
+test('on a folder host a skill page keeps its link rows through the queued mirror and a rewrite from its stored head', async () => {
+  await closeStorage();
+  storage = await openStorage(false);
+  await createPage(storedDocumentPath('notes/target.md'), '# Target\n');
+  const skill = await createPage(
+    storedDocumentPath('.claude/skills/helper/SKILL.md'),
+    '# Helper\n\nSee [[notes/target]].\n',
+  );
+  await storage.collaborationPersistence.drain?.(5000);
+  await mirror();
+  const skillEdges = () =>
+    rows(
+      'SELECT s.name, e.target FROM lg_edge e JOIN lg_doc s ON s.id = e.source_id ORDER BY s.name',
+    );
+  expect(await skillEdges()).toEqual([
+    { name: '.claude/skills/helper/SKILL.md', target: 'notes/target.md' },
+  ]);
+
+  await db.transaction((tx) => rewritePageLinks(tx, skill, clock));
+
+  expect(await skillEdges()).toEqual([
+    { name: '.claude/skills/helper/SKILL.md', target: 'notes/target.md' },
+  ]);
 });
 
 test('a rename rewrite writes link rows for the rewritten pages the mirror maintains and none for a skill page', async () => {

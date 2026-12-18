@@ -311,4 +311,11 @@ export const migrations: readonly BrainMigration[] = [
     hash: '7f4d5cca6c1a8d98546e3ed014bb38a4ee36ef2d6ff6062abf4695ca0dad923e',
     folderMillis: 1797412131111,
   },
+  {
+    sql: [
+      "INSERT INTO `search_jobs` (`doc_id`, `epoch`, `through_seq`, `generation`, `available_at`, `deadline`, `attempts`)\nSELECT d.`doc_id`, d.`current_epoch`, s.`head_seq`, lower(hex(randomblob(16))), 0, 0, 0\n  FROM `docs` d\n  JOIN `doc_log_state` s ON s.`doc_id` = d.`doc_id` AND s.`epoch` = d.`current_epoch`\n WHERE d.`deleted_at` IS NULL\n   AND s.`head_seq` > 0\n   AND d.`name` GLOB 'SKILL.*'\n   AND lower(substr(d.`name`, 7)) IN ('md', 'mdx')\n   AND NOT EXISTS (SELECT 1 FROM `doc_md_heads` m WHERE m.`doc_id` = d.`doc_id`)\nON CONFLICT (`doc_id`) DO NOTHING;\n",
+    ],
+    hash: '95146bc52bf154114de99b1670497117c37789611c16c25d739bcaa28e065794',
+    folderMillis: 1797546592706,
+  },
 ];

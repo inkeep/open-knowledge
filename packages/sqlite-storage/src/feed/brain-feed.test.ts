@@ -523,7 +523,7 @@ test('a disabled feed stays disabled across an import suspend and seal', async (
   expect(await headPos()).toBe(0);
 });
 
-test('a document moved back to an admitted path is queued to rebuild its mirror', async () => {
+test('a document moved into a skill path keeps its head and is queued to rebuild its links when moved back', async () => {
   await setup(true);
   const doc = await createSeeded(storedDocumentPath('notes/a.md'), 'alpha body');
   if (!doc) throw new Error('create failed');
@@ -537,7 +537,7 @@ test('a document moved back to an admitted path is queued to rebuild its mirror'
     attribution,
   });
   expect(hidden).toMatchObject({ ok: true });
-  expect((await db.query('SELECT seq FROM doc_md_heads')).rows).toEqual([]);
+  expect((await db.query('SELECT seq FROM doc_md_heads')).rows).toEqual([{ seq: 1 }]);
   await runProjection();
   await db.query('DELETE FROM search_jobs');
 
@@ -563,6 +563,36 @@ test('a document moved back to an admitted path is queued to rebuild its mirror'
     ).ok,
   ).toBe(true);
   expect((await db.query('SELECT doc_id FROM search_jobs')).rows).toEqual([]);
+});
+
+test('a skill restored from the trash without a mirrored head gets its head and size back', async () => {
+  await setup(true);
+  const skill = await createSeeded(
+    storedDocumentPath('.claude/skills/helper/SKILL.md'),
+    'helper steps',
+  );
+  if (!skill) throw new Error('create failed');
+  await runProjection();
+
+  const deleted = await storage.docRegistry.delete({
+    scope: 'subtree',
+    path: '.claude/skills/helper',
+    attribution,
+  });
+  if (!deleted.ok || deleted.tombstone === undefined) throw new Error('the skill delete failed');
+  await db.query('DELETE FROM doc_md_heads WHERE doc_id = ?', [skill]);
+  await db.query('DELETE FROM search_jobs');
+
+  const restored = await storage.docRegistry.restoreDeleted?.({
+    tombstone: deleted.tombstone,
+    attribution,
+  });
+  expect(restored?.ok).toBe(true);
+  await runProjection();
+
+  expect(
+    (await db.query('SELECT total_bytes FROM doc_md_heads WHERE doc_id = ?', [skill])).rows,
+  ).toEqual([{ total_bytes: Buffer.byteLength('helper steps') }]);
 });
 
 const FOLDER_NAMES = ['alpha', 'beta', 'gamma'];

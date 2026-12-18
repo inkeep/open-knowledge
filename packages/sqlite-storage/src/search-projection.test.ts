@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import type { BrainDb, BrainTransaction } from './db/contract.ts';
 import { applyLocalBrainMigrations } from './db/migrate.ts';
+import { migrations } from './db/migrations.generated.ts';
 import { type NodeBrainDb, openNodeSqliteDb } from './db/open.ts';
 import { UpdateAppender } from './persistence/append.ts';
 import * as payloads from './persistence/payloads.ts';
@@ -319,7 +320,7 @@ test('an edit keeps an unfinished attempt and a finished projection clears it', 
   ]);
 });
 
-test('an edit to a document search never admits indexes nothing and replays no history', async () => {
+test('an edit to a skill entry mirrors its head and size but indexes nothing for search or links', async () => {
   const folderIn = async (parent: string | null, name: string): Promise<string> => {
     const folder = randomUUID();
     await db.query(
@@ -369,15 +370,21 @@ test('an edit to a document search never admits indexes nothing and replays no h
   const projection = new SearchProjection(counting, BRAIN);
 
   await runDueJobs(projection);
-  expect(replays).toBe(1);
+  expect(replays).toBe(2);
   replays = 0;
   await write(skillMd, 'skillneedle edited steps');
   await runDueJobs(projection);
 
-  expect(replays).toBe(0);
+  expect(replays).toBe(1);
   expect(await job(skillMd)).toBeUndefined();
   expect(
-    (await db.query('SELECT doc_id FROM doc_md_heads WHERE doc_id=?', [skillMd])).rowCount,
+    (await db.query('SELECT total_bytes FROM doc_md_heads WHERE doc_id=?', [skillMd])).rows,
+  ).toEqual([{ total_bytes: Buffer.byteLength('skillneedle edited steps') }]);
+  expect(
+    (await db.query('SELECT doc_id FROM search_documents WHERE doc_id=?', [skillMd])).rowCount,
+  ).toBe(0);
+  expect(
+    (await db.query('SELECT 1 FROM lg_doc WHERE doc_id=? AND indexed=1', [skillMd])).rowCount,
   ).toBe(0);
   expect((await search('pageneedle')).items.map((hit) => hit.path)).toEqual(['notes/Plan.md']);
   expect((await search('skillneedle')).items).toEqual([]);
@@ -1175,4 +1182,26 @@ test('queueing many heads at once leaves each job as queueing them one at a time
   expect(oneAtATime).toHaveLength(5);
   expect(new Set(oneAtATime.map((job) => job.through_seq))).toEqual(new Set([5, 9]));
   expect(oneAtATime.every((job) => job.regenerated === 1)).toBe(true);
+});
+
+test('the skill head backfill migration queues each live skill entry that has no head, and the projection mirrors its size', async () => {
+  const skillMd = await createSkillDoc();
+  const mirrored = await createDoc('Mirrored', 'mirroredneedle body');
+  await runDueJobs();
+  await db.query('DELETE FROM doc_md_heads WHERE doc_id=?', [skillMd]);
+  const backfill = migrations.find((migration) =>
+    migration.sql.some((statement) => statement.includes('lower(hex(randomblob(16)))')),
+  );
+  if (backfill === undefined) throw new Error('the skill head backfill migration is missing');
+
+  await db.transaction((tx) => {
+    for (const statement of backfill.sql) tx.query(statement);
+  });
+
+  expect(await job(skillMd)).toMatchObject({ attempts: 0 });
+  expect(await job(mirrored)).toBeUndefined();
+  await runDueJobs();
+  expect(
+    (await db.query('SELECT total_bytes FROM doc_md_heads WHERE doc_id=?', [skillMd])).rows,
+  ).toEqual([{ total_bytes: Buffer.byteLength('skillneedle steps') }]);
 });

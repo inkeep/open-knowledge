@@ -181,10 +181,10 @@ function mirroredMarkdown(tx: BrainTransaction, docId: string, now: number): str
     return readMarkdownHead(tx, docId)?.mdText;
   } catch (error) {
     if (!(error instanceof StoredMarkdownManifestError)) throw error;
-    const replaying = replayStoredHead(tx, docId, now);
+    const replay = replayStoredHead(tx, docId, now);
     log.warn(
-      { docId, replaying, err: dbErrorFields(error) },
-      'link tables backfill discarded a stored head that failed manifest validation and waits for the mirror to replay it',
+      { docId, replay, err: dbErrorFields(error) },
+      'link tables backfill discarded a stored head that failed manifest validation',
     );
     return undefined;
   }

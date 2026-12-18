@@ -43,6 +43,13 @@
       "when": 1797412131111,
       "tag": "0005_stored_key_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797546592706,
+      "tag": "0006_skill_head_backfill",
+      "breakpoints": true
     }
   ]
 }
