@@ -19,6 +19,7 @@ import { readLogHead } from '@inkeep/openknowledge-sqlite-storage/doclog/log-sta
 import { replayDocStateInTransaction } from '@inkeep/openknowledge-sqlite-storage/persistence/replay';
 import * as Y from 'yjs';
 import { documentPathOfFile, importedDocClassForFile } from './document-class.ts';
+import type { AttributeDiskChange } from './file-intake.ts';
 import {
   type BaselinePredicate,
   embedResolverFor,
@@ -44,6 +45,7 @@ export interface LocalNamespaceBinding {
   readonly bindingEpoch: number;
   readonly projectId: string;
   readonly writer?: WriterActor;
+  readonly attributeChange?: AttributeDiskChange;
 }
 
 function workspace(binding: LocalNamespaceBinding): string {
@@ -99,7 +101,10 @@ function liveLogHead(
     : { epoch: doc.current_epoch, seq: readLogHead(tx, docId, doc.current_epoch) };
 }
 
-function request(binding: LocalNamespaceBinding): ExecCatalogRequest {
+function request(binding: LocalNamespaceBinding, ...relPaths: string[]): ExecCatalogRequest {
+  const credit = relPaths
+    .map((relPath) => binding.attributeChange?.(relPath))
+    .find((found) => found !== undefined);
   return {
     observedOnDisk: true,
     deletedDocs: [],
@@ -108,12 +113,20 @@ function request(binding: LocalNamespaceBinding): ExecCatalogRequest {
     createdFolders: [],
     createdDocs: [],
     createdAssets: [],
-    attribution: {
-      actor: 'file-system',
-      session: `filesync:${binding.bindingId}`,
-      summary: undefined,
-      ...(binding.writer === undefined ? {} : { writer: binding.writer }),
-    },
+    attribution:
+      credit === undefined
+        ? {
+            actor: 'file-system',
+            session: `filesync:${binding.bindingId}`,
+            summary: undefined,
+            ...(binding.writer === undefined ? {} : { writer: binding.writer }),
+          }
+        : {
+            actor: credit.principal,
+            session: credit.session,
+            summary: undefined,
+            writer: credit.writer,
+          },
   };
 }
 
@@ -282,6 +295,8 @@ export async function createLocalFile(
   const path = documentPathOfFile(file.relPath);
   const docClass = importedDocClassForFile(file.relPath, file.bytes.length);
   if (docClass === undefined) throw new Error('Local file creation refuses a non-document file');
+  const catalogRequest = request(binding, file.relPath);
+  const { attribution } = catalogRequest;
   return storage.docRegistry.runExecCommit(
     async (plan) => {
       if (!plan.ok) return false;
@@ -302,9 +317,9 @@ export async function createLocalFile(
           docId: lineage.id,
           epoch: lineage.epoch,
           bytes: update,
-          principal: 'file-system',
-          session: `filesync:${binding.bindingId}`,
-          ...(binding.writer === undefined ? {} : { writer: binding.writer }),
+          principal: attribution.actor,
+          session: attribution.session,
+          ...(attribution.writer === undefined ? {} : { writer: attribution.writer }),
           brainId: binding.projectId,
           actorTimestamp: Date.now(),
         });
@@ -341,7 +356,7 @@ export async function createLocalFile(
       return true;
     },
     {
-      ...request(binding),
+      ...catalogRequest,
       createdDocs: [path],
     },
   );
@@ -689,7 +704,7 @@ export async function deleteLocalFile(
       if (outcome !== 'kept' && outcome !== false) plan.settle();
       return outcome;
     },
-    { ...request(binding), deletes: removal.deletes, deletedDocs: [path] },
+    { ...request(binding, mapping.rel_path), deletes: removal.deletes, deletedDocs: [path] },
   );
 }
 
@@ -868,7 +883,7 @@ export async function renameLocalFile(
       return outcome;
     },
     {
-      ...request(binding),
+      ...request(binding, file.relPath, mapping.rel_path),
       renamedDocs: [{ from, to: documentPathOfFile(file.relPath) }],
     },
   );

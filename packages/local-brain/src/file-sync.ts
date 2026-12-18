@@ -81,6 +81,7 @@ import { forgetDisplacedVersions } from './displaced-versions.ts';
 import { documentPathOfFile, importedDocClassForFile, inImportScope } from './document-class.ts';
 import { eventLoopTurnDue, nextEventLoopTurn, yieldIfEventLoopStarved } from './event-loop-turn.ts';
 import {
+  type AttributeDiskChange,
   type BaselinePredicate,
   type LocalEmbeds,
   type LocalFileDecision,
@@ -181,6 +182,7 @@ export interface LocalFileSyncOptions {
     };
   readonly bindingId: string;
   readonly writer?: WriterActor;
+  readonly attributeChange?: AttributeDiskChange;
   readonly projector: Pick<
     LocalProjector,
     'drain' | 'recoverOwnedPublications' | 'admitPublicationDestination' | 'close' | 'heldMove'
@@ -675,6 +677,11 @@ export class LocalFileSync {
   #writerField(): { readonly writer?: WriterActor } {
     const { writer } = this.#options;
     return writer === undefined ? {} : { writer };
+  }
+
+  #creditField(): { readonly attributeChange?: AttributeDiskChange } {
+    const { attributeChange } = this.#options;
+    return attributeChange === undefined ? {} : { attributeChange };
   }
   readonly #unchanged = new Map<string, UnchangedLocalFile>();
   readonly #signedStats = new WeakMap<
@@ -1543,6 +1550,7 @@ export class LocalFileSync {
                 generation: binding.generation,
                 bindingEpoch: binding.binding_epoch,
                 ...this.#writerField(),
+                ...this.#creditField(),
               },
               id,
               doc.current_epoch,
@@ -1867,6 +1875,7 @@ export class LocalFileSync {
             generation: binding.generation,
             bindingEpoch: binding.binding_epoch,
             ...this.#writerField(),
+            ...this.#creditField(),
           },
           id,
           doc.current_epoch,
@@ -2765,6 +2774,7 @@ export class LocalFileSync {
       bindingEpoch: binding.binding_epoch,
       projectId: binding.brain_id,
       ...this.#writerField(),
+      ...this.#creditField(),
     };
     const seen = new Set<string>();
     const namespaceChanges: string[] = [];
@@ -3224,6 +3234,7 @@ export class LocalFileSync {
               generation: binding.generation,
               bindingEpoch: binding.binding_epoch,
               ...this.#writerField(),
+              ...this.#creditField(),
             },
             docId,
             doc.current_epoch,

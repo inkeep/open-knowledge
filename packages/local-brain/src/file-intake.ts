@@ -31,13 +31,23 @@ export interface LocalFileProposal {
   readonly expectedHead: { readonly epoch: string; readonly seq: number };
   readonly keepNewer?: { readonly exempt: () => boolean };
   readonly writer?: WriterActor;
+  readonly attributeChange?: AttributeDiskChange;
 }
+
+export interface DiskChangeCredit {
+  readonly principal: string;
+  readonly session: string;
+  readonly writer: WriterActor;
+}
+
+export type AttributeDiskChange = (relPath: string) => DiskChangeCredit | undefined;
 
 export interface LocalFileBinding {
   readonly bindingId: string;
   readonly generation: string;
   readonly bindingEpoch: number;
   readonly writer?: WriterActor;
+  readonly attributeChange?: AttributeDiskChange;
 }
 
 export interface LocalFileRead {
@@ -68,6 +78,7 @@ export function localFileProposal(
     expectedHead: { epoch, seq: readLogHead(tx, docId, epoch) },
     keepNewer,
     ...(binding.writer === undefined ? {} : { writer: binding.writer }),
+    ...(binding.attributeChange === undefined ? {} : { attributeChange: binding.attributeChange }),
   };
 }
 
@@ -222,9 +233,11 @@ export function reconcileLocalFile(
                     embedResolverFor(embeds, proposal.relPath),
                   )
                 : stageTextOnlyContentInto(canonical, result.newContent),
-            principal: 'file-system',
-            session: `filesync:${proposal.bindingId}`,
-            ...(proposal.writer === undefined ? {} : { writer: proposal.writer }),
+            ...(proposal.attributeChange?.(proposal.relPath) ?? {
+              principal: 'file-system',
+              session: `filesync:${proposal.bindingId}`,
+              ...(proposal.writer === undefined ? {} : { writer: proposal.writer }),
+            }),
             brainId: binding.brain_id,
             actorTimestamp: Date.now(),
           });
