@@ -40,7 +40,7 @@ export function FrimousseEmojiPicker({ onSelect }: { onSelect: (emoji: string) =
         placeholder={t`Search emoji`}
         autoFocus
       />
-      <EmojiPicker.Viewport className="relative flex-1 overscroll-contain outline-none">
+      <EmojiPicker.Viewport className="subtle-scrollbar relative flex-1 overscroll-contain outline-none">
         <EmojiPicker.Loading className="absolute inset-0 flex items-center justify-center text-muted-foreground text-sm">
           <Trans>Loading</Trans>
         </EmojiPicker.Loading>

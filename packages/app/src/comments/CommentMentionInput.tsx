@@ -1,3 +1,4 @@
+import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
 import type { CommentMention, CommentThread } from '@inkeep/openknowledge-core/comments-api';
 import { Trans, useLingui } from '@lingui/react/macro';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -11,6 +12,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -90,6 +92,8 @@ function inputHandle(editor: Editor | null): CommentMentionInputHandle {
 type CommentMentionInputLayout =
   | { variant?: 'standalone' | 'bare'; actions?: never }
   | { variant: 'reply'; actions: ReactNode };
+
+const MENTION_POPUP_GAP_PX = 4;
 
 interface MentionQuery {
   readonly start: number;
@@ -291,6 +295,8 @@ export function CommentMentionInput({
   const scope = currentMentionScope();
   const [files, setFiles] = useState<readonly PageItem[] | null>(null);
   const [query, setQuery] = useState<MentionQuery | null>(null);
+  const [popup, setPopup] = useState<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [privateHint, setPrivateHint] = useState(false);
   const [selected, setSelected] = useState(0);
   const portalSlotRef = useRef<HTMLDivElement | null>(null);
@@ -453,6 +459,42 @@ export function CommentMentionInput({
 
   useImperativeHandle(inputRef, () => inputHandle(editor), [editor]);
 
+  const anchorStart = query?.start;
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!editor || !popup || !root || anchorStart === undefined) return;
+    const { view } = editor;
+    const { node } = view.domAtPos(anchorStart);
+    const reference = {
+      getBoundingClientRect: () => {
+        try {
+          const at = view.coordsAtPos(anchorStart);
+          return new DOMRect(at.left, at.top, at.right - at.left, at.bottom - at.top);
+        } catch {
+          return new DOMRect();
+        }
+      },
+      contextElement: node instanceof Element ? node : (node.parentElement ?? view.dom),
+    };
+    const update = () => {
+      void computePosition(reference, popup, {
+        placement: 'bottom-start',
+        strategy: 'absolute',
+        middleware: [offset(MENTION_POPUP_GAP_PX), flip(), shift({ boundary: root })],
+      }).then(({ x, y }) => {
+        if (!popup.isConnected) return;
+        popup.style.left = `${x}px`;
+        popup.style.top = `${y}px`;
+      });
+    };
+    return autoUpdate(reference, popup, update);
+  }, [editor, popup, anchorStart]);
+
+  useEffect(() => {
+    if (query === null) return;
+    popup?.querySelectorAll('[role="option"]').item(selected)?.scrollIntoView({ block: 'nearest' });
+  }, [popup, query, selected]);
+
   useEffect(() => {
     if (!editor) return;
     const incoming = { body: value, mentions };
@@ -607,8 +649,9 @@ export function CommentMentionInput({
       {portalTarget && createPortal(<EditorContent editor={editor} />, portalTarget)}
       {query !== null && (matches.length > 0 || peopleNotice) && (
         <div
+          ref={setPopup}
           data-comment-mention-popup=""
-          className="absolute top-full z-[70] mt-1 w-full rounded-md border bg-popover p-1 shadow-md"
+          className="absolute z-[70] w-72 max-w-full rounded-md border bg-popover p-1 shadow-md"
         >
           {peopleNotice && (
             <div className="flex items-center justify-between gap-2 px-2 py-1">
@@ -634,7 +677,7 @@ export function CommentMentionInput({
               id={listId}
               role="listbox"
               aria-label={ariaLabel}
-              className="max-h-52 overflow-auto"
+              className="subtle-scrollbar max-h-52 overflow-auto overscroll-contain"
               onKeyDown={closeSuggestionsOnEscape}
             >
               {matches.map((suggestion, index) => (
@@ -713,7 +756,14 @@ export function CommentMentionInput({
 
   return (
     <div // oxlint-disable-line jsx-a11y/no-static-element-interactions -- pointer clicks only delegate focus to the comment's editable; keyboard users focus it directly with Tab.
+      ref={rootRef}
       data-comment-composer=""
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        if (!(next instanceof Node) || popup?.contains(next) || editor?.view.dom.contains(next))
+          return;
+        setQuery(null);
+      }}
       onMouseDown={(event) => {
         const target = event.target instanceof Element ? event.target : null;
         if (target?.closest('[data-comment-mention-popup]')) {

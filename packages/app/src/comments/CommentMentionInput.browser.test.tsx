@@ -38,12 +38,17 @@ vi.mock('@/components/emoji-picker', async () => {
   };
 });
 
+const defaultMentionPages = [
+  { documentPath: 'notes/plan.md', title: 'Plan', kind: 'page' },
+  { documentPath: 'notes', title: 'Notes', kind: 'folder' },
+] as const;
+const mentionPages = vi.hoisted(() => ({
+  current: null as readonly { documentPath: string; title: string; kind: string }[] | null,
+}));
+
 vi.mock('../editor/mentions/mention-discovery', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../editor/mentions/mention-discovery')>()),
-  loadMentionPages: async () => [
-    { documentPath: 'notes/plan.md', title: 'Plan', kind: 'page' },
-    { documentPath: 'notes', title: 'Notes', kind: 'folder' },
-  ],
+  loadMentionPages: async () => mentionPages.current ?? defaultMentionPages,
 }));
 
 afterEach(() => {
@@ -259,7 +264,7 @@ test('pressing the mention list outside its options keeps the mention being type
   await userEvent.keyboard('Hi @');
   await waitFor(() => expect(field.textContent).toBe('Hi @end'));
   const option = await screen.findByRole('option', { name: 'Mention Plan (notes/plan.md)' });
-  const list = option.closest<HTMLElement>('.bg-popover');
+  const list = option.closest<HTMLElement>('[data-comment-mention-popup]');
   if (list === null) throw new Error('the mention option is not in its list');
 
   await page.elementLocator(list).click({ position: { x: 2, y: 2 } });
@@ -279,6 +284,201 @@ test('typing @ in a Cloud comment whose audience this build does not know offers
   expect(await screen.findByRole('option', { name: 'Mention Plan (notes/plan.md)' })).toBeTruthy();
   expect(screen.getAllByRole('option')).toHaveLength(1);
   expect(screen.queryByRole('status')).toBeNull();
+});
+
+test('the mention list opens just under the @ being typed, not under the whole field', async () => {
+  const cloudPage = markPageAsCloudWeb();
+  onTestFinished(() => cloudPage.remove());
+  renderWithI18n(
+    <div className="w-[36rem]">
+      <UnsharedComment initialBody={'First line\n\nSecond line'} />
+    </div>,
+  );
+  const field = screen.getByRole('textbox', { name: 'Unshared comment' });
+  await waitFor(() => expect(field.contains(document.activeElement)).toBe(true));
+  await document.fonts.ready;
+  await userEvent.keyboard('{ArrowUp}{End} @');
+
+  const list = (await screen.findByRole('listbox')).closest<HTMLElement>(
+    '[data-comment-mention-popup]',
+  );
+  if (list === null) throw new Error('the mention list has no popup');
+  const at = document.createRange();
+  const firstLine = field.querySelector('p')?.firstChild;
+  if (!firstLine) throw new Error('the first line has no text');
+  at.setStart(firstLine, 'First line '.length);
+  at.setEnd(firstLine, 'First line @'.length);
+  const atBox = at.getBoundingClientRect();
+  const listBox = list.getBoundingClientRect();
+  const fieldBox = field.getBoundingClientRect();
+
+  expect(listBox.top).toBeGreaterThanOrEqual(atBox.bottom);
+  expect(listBox.top - atBox.bottom).toBeLessThan(12);
+  expect(listBox.top).toBeLessThan(fieldBox.bottom);
+  expect(Math.abs(listBox.left - atBox.left)).toBeLessThan(2);
+});
+
+test('in a right-to-left page the mention list opens under the @ and extends the way the text runs', async () => {
+  const cloudPage = markPageAsCloudWeb();
+  onTestFinished(() => cloudPage.remove());
+  renderWithI18n(
+    <div dir="rtl" className="w-[36rem]">
+      <UnsharedComment initialBody={'سطر أول\n\nسطر ثان'} />
+    </div>,
+  );
+  const field = screen.getByRole('textbox', { name: 'Unshared comment' });
+  await waitFor(() => expect(field.contains(document.activeElement)).toBe(true));
+  await document.fonts.ready;
+  await userEvent.keyboard('{ArrowUp}{End} @');
+
+  const list = (await screen.findByRole('listbox')).closest<HTMLElement>(
+    '[data-comment-mention-popup]',
+  );
+  if (list === null) throw new Error('the mention list has no popup');
+  const at = document.createRange();
+  const firstLine = field.querySelector('p')?.firstChild;
+  if (!firstLine) throw new Error('the first line has no text');
+  at.setStart(firstLine, 'سطر أول '.length);
+  at.setEnd(firstLine, 'سطر أول @'.length);
+  const atBox = at.getBoundingClientRect();
+  const listBox = list.getBoundingClientRect();
+
+  expect(listBox.top).toBeGreaterThanOrEqual(atBox.bottom);
+  expect(listBox.top - atBox.bottom).toBeLessThan(12);
+  expect(Math.abs(listBox.right - atBox.right)).toBeLessThan(2);
+});
+
+test('the mention list stays under the @ when the comment field scrolls', async () => {
+  const cloudPage = markPageAsCloudWeb();
+  onTestFinished(() => cloudPage.remove());
+  const lines = Array.from({ length: 14 }, (_, index) => `Line ${index + 1}`);
+  renderWithI18n(
+    <div className="w-[36rem]">
+      <UnsharedComment initialBody={lines.join('\n\n')} />
+    </div>,
+  );
+  const field = screen.getByRole('textbox', { name: 'Unshared comment' });
+  await waitFor(() => expect(field.contains(document.activeElement)).toBe(true));
+  await document.fonts.ready;
+  await userEvent.keyboard('{End} @');
+  const list = (await screen.findByRole('listbox')).closest<HTMLElement>(
+    '[data-comment-mention-popup]',
+  );
+  if (list === null) throw new Error('the mention list has no popup');
+  const lastLine = field.querySelectorAll('p')[lines.length - 1]?.firstChild;
+  if (!lastLine) throw new Error('the last line has no text');
+  const atBox = () => {
+    const at = document.createRange();
+    at.setStart(lastLine, `${lines.at(-1)} `.length);
+    at.setEnd(lastLine, `${lines.at(-1)} @`.length);
+    return at.getBoundingClientRect();
+  };
+  expect(field.scrollTop).toBeGreaterThan(0);
+  const before = atBox().bottom;
+
+  field.scrollTop -= 30;
+  await waitFor(() => expect(atBox().bottom - before).toBeGreaterThan(20));
+
+  await waitFor(() => {
+    const gap = list.getBoundingClientRect().top - atBox().bottom;
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(12);
+  });
+});
+
+test('near the right edge of a narrow composer the mention list slides back to stay inside it', async () => {
+  const cloudPage = markPageAsCloudWeb();
+  onTestFinished(() => cloudPage.remove());
+  renderWithI18n(
+    <div className="w-80" data-testid="narrow-composer">
+      <UnsharedComment initialBody="What does the onboarding flow describe" />
+    </div>,
+  );
+  const field = screen.getByRole('textbox', { name: 'Unshared comment' });
+  await waitFor(() => expect(field.contains(document.activeElement)).toBe(true));
+  await document.fonts.ready;
+  await userEvent.keyboard('{End} @');
+
+  const list = (await screen.findByRole('listbox')).closest<HTMLElement>(
+    '[data-comment-mention-popup]',
+  );
+  if (list === null) throw new Error('the mention list has no popup');
+  const composer = screen.getByTestId('narrow-composer').getBoundingClientRect();
+  const line = field.querySelector('p')?.firstChild;
+  if (!line?.textContent) throw new Error('the comment has no text');
+  const at = document.createRange();
+  at.setStart(line, line.textContent.length - 1);
+  at.setEnd(line, line.textContent.length);
+  const atBox = at.getBoundingClientRect();
+  expect(atBox.left + list.offsetWidth).toBeGreaterThan(composer.right);
+
+  await waitFor(() => {
+    const listBox = list.getBoundingClientRect();
+    expect(listBox.right).toBeLessThanOrEqual(composer.right + 0.5);
+    expect(listBox.left).toBeGreaterThanOrEqual(composer.left - 0.5);
+    expect(listBox.top).toBeGreaterThanOrEqual(atBox.bottom);
+  });
+});
+
+test('moving focus out of the mention list to another control closes it', async () => {
+  const cloudPage = markPageAsCloudWeb();
+  onTestFinished(() => cloudPage.remove());
+  renderWithI18n(
+    <div className="w-[36rem]">
+      <UnsharedComment />
+      <button type="button">Reply</button>
+    </div>,
+  );
+  const field = screen.getByRole('textbox', { name: 'Unshared comment' });
+  await waitFor(() => expect(field.contains(document.activeElement)).toBe(true));
+  await userEvent.keyboard('@');
+  await screen.findByRole('listbox');
+  const reply = screen.getByRole('button', { name: 'Reply' });
+
+  for (let step = 0; step < 10 && document.activeElement !== reply; step += 1) {
+    expect(screen.queryByRole('listbox')).not.toBeNull();
+    await userEvent.tab();
+  }
+
+  expect(document.activeElement).toBe(reply);
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
+});
+
+test('arrowing through a long mention list keeps the selected option in view', async () => {
+  const cloudPage = markPageAsCloudWeb();
+  mentionPages.current = Array.from({ length: 20 }, (_, index) => ({
+    documentPath: `notes/page-${index + 1}.md`,
+    title: `Page ${index + 1}`,
+    kind: 'page',
+  }));
+  onTestFinished(() => {
+    mentionPages.current = null;
+    cloudPage.remove();
+  });
+  renderWithI18n(
+    <div className="w-[36rem]">
+      <UnsharedComment />
+    </div>,
+  );
+  const field = screen.getByRole('textbox', { name: 'Unshared comment' });
+  await waitFor(() => expect(field.contains(document.activeElement)).toBe(true));
+  await userEvent.keyboard('@Page');
+  const listbox = await screen.findByRole('listbox');
+  await waitFor(() => expect(listbox.scrollHeight).toBeGreaterThan(listbox.clientHeight));
+  const last = screen.getAllByRole('option').length - 1;
+
+  await userEvent.keyboard(`{ArrowDown>${last}/}`);
+
+  const options = screen.getAllByRole('option');
+  const selected = options.find((option) => option.getAttribute('aria-selected') === 'true');
+  if (!selected) throw new Error('no option is selected');
+  expect(options.indexOf(selected)).toBe(last);
+  await waitFor(() => {
+    const view = listbox.getBoundingClientRect();
+    const option = selected.getBoundingClientRect();
+    expect(option.top).toBeGreaterThanOrEqual(view.top - 0.5);
+    expect(option.bottom).toBeLessThanOrEqual(view.bottom + 0.5);
+  });
 });
 
 test('a private formatted Cloud comment derives the mention hint from the visible caret', async () => {
