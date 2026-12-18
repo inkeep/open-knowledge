@@ -1425,7 +1425,7 @@ const RULES = [
     name: 'reply-enum-declared',
     subject: 'valueList',
     expects:
-      'in a `2xx` JSON reply, at any depth and through the `$ref`s it follows, is declared with `responseEnum`, which publishes it open as `x-extensible-enum` with its values repeated in `examples`, or with `closedResponseEnum`, which publishes it as an `enum` marked `x-openknowledge-closed-enum: true`, and never carries both. Mark it closed only when its values are fixed by definition or a client has no generic fallback for an unknown value, and open otherwise',
+      'in a `2xx` JSON reply, at any depth and through the `$ref`s it follows, uses `responseEnum` or `passthroughResponseEnum` to publish `x-extensible-enum` and matching `examples`, or `closedResponseEnum` to publish an `enum` marked `x-openknowledge-closed-enum: true`, never both. Use `passthroughResponseEnum` only when the server relays unfamiliar values. Mark it closed only when its values are fixed by definition or a client has no generic fallback for an unknown value, and open otherwise',
     locations: undeclaredReplyEnums,
   },
   {

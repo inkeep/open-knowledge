@@ -20167,7 +20167,21 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "pending",
+                            "accepted",
+                            "declined",
+                            "canceled",
+                            "expired"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "pending",
+                            "accepted",
+                            "declined",
+                            "canceled",
+                            "expired"
+                          ]
                         },
                         "workspaceAlias": {
                           "type": "string"
@@ -20313,7 +20327,19 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "pending",
+                            "accepted",
+                            "canceled",
+                            "expired"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "pending",
+                            "accepted",
+                            "canceled",
+                            "expired"
+                          ]
                         },
                         "workspaceAlias": {
                           "type": "string"
@@ -20496,7 +20522,21 @@
                     ]
                   },
                   "status": {
-                    "type": "string"
+                    "examples": [
+                      "pending",
+                      "accepted",
+                      "declined",
+                      "canceled",
+                      "expired"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "pending",
+                      "accepted",
+                      "declined",
+                      "canceled",
+                      "expired"
+                    ]
                   },
                   "workspaceAlias": {
                     "type": "string"
@@ -20642,7 +20682,19 @@
                     ]
                   },
                   "status": {
-                    "type": "string"
+                    "examples": [
+                      "pending",
+                      "accepted",
+                      "canceled",
+                      "expired"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "pending",
+                      "accepted",
+                      "canceled",
+                      "expired"
+                    ]
                   },
                   "workspaceAlias": {
                     "type": "string"
@@ -20801,7 +20853,21 @@
                     ]
                   },
                   "status": {
-                    "type": "string"
+                    "examples": [
+                      "pending",
+                      "accepted",
+                      "declined",
+                      "canceled",
+                      "expired"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "pending",
+                      "accepted",
+                      "declined",
+                      "canceled",
+                      "expired"
+                    ]
                   },
                   "workspaceAlias": {
                     "type": "string"
@@ -20947,7 +21013,19 @@
                     ]
                   },
                   "status": {
-                    "type": "string"
+                    "examples": [
+                      "pending",
+                      "accepted",
+                      "canceled",
+                      "expired"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "pending",
+                      "accepted",
+                      "canceled",
+                      "expired"
+                    ]
                   },
                   "url": {
                     "examples": [
@@ -21114,7 +21192,21 @@
                     ]
                   },
                   "status": {
-                    "type": "string"
+                    "examples": [
+                      "pending",
+                      "accepted",
+                      "declined",
+                      "canceled",
+                      "expired"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "pending",
+                      "accepted",
+                      "declined",
+                      "canceled",
+                      "expired"
+                    ]
                   },
                   "workspaceAlias": {
                     "type": "string"
@@ -21260,7 +21352,19 @@
                     ]
                   },
                   "status": {
-                    "type": "string"
+                    "examples": [
+                      "pending",
+                      "accepted",
+                      "canceled",
+                      "expired"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "pending",
+                      "accepted",
+                      "canceled",
+                      "expired"
+                    ]
                   },
                   "workspaceAlias": {
                     "type": "string"
@@ -21420,7 +21524,21 @@
                 ]
               },
               "status": {
-                "type": "string"
+                "examples": [
+                  "pending",
+                  "accepted",
+                  "declined",
+                  "canceled",
+                  "expired"
+                ],
+                "type": "string",
+                "x-extensible-enum": [
+                  "pending",
+                  "accepted",
+                  "declined",
+                  "canceled",
+                  "expired"
+                ]
               },
               "updatedAt": {
                 "format": "date-time",
@@ -21557,7 +21675,21 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "pending",
+                            "accepted",
+                            "declined",
+                            "canceled",
+                            "expired"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "pending",
+                            "accepted",
+                            "declined",
+                            "canceled",
+                            "expired"
+                          ]
                         },
                         "updatedAt": {
                           "format": "date-time",
@@ -21665,7 +21797,19 @@
                           ]
                         },
                         "status": {
-                          "type": "string"
+                          "examples": [
+                            "pending",
+                            "accepted",
+                            "canceled",
+                            "expired"
+                          ],
+                          "type": "string",
+                          "x-extensible-enum": [
+                            "pending",
+                            "accepted",
+                            "canceled",
+                            "expired"
+                          ]
                         },
                         "updatedAt": {
                           "format": "date-time",
@@ -21825,7 +21969,21 @@
                     ]
                   },
                   "status": {
-                    "type": "string"
+                    "examples": [
+                      "pending",
+                      "accepted",
+                      "declined",
+                      "canceled",
+                      "expired"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "pending",
+                      "accepted",
+                      "declined",
+                      "canceled",
+                      "expired"
+                    ]
                   },
                   "updatedAt": {
                     "format": "date-time",
@@ -21933,7 +22091,19 @@
                     ]
                   },
                   "status": {
-                    "type": "string"
+                    "examples": [
+                      "pending",
+                      "accepted",
+                      "canceled",
+                      "expired"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "pending",
+                      "accepted",
+                      "canceled",
+                      "expired"
+                    ]
                   },
                   "updatedAt": {
                     "format": "date-time",
@@ -22067,7 +22237,21 @@
                 ]
               },
               "status": {
-                "type": "string"
+                "examples": [
+                  "pending",
+                  "accepted",
+                  "declined",
+                  "canceled",
+                  "expired"
+                ],
+                "type": "string",
+                "x-extensible-enum": [
+                  "pending",
+                  "accepted",
+                  "declined",
+                  "canceled",
+                  "expired"
+                ]
               },
               "updatedAt": {
                 "format": "date-time",
@@ -22199,7 +22383,21 @@
                     ]
                   },
                   "status": {
-                    "type": "string"
+                    "examples": [
+                      "pending",
+                      "accepted",
+                      "declined",
+                      "canceled",
+                      "expired"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "pending",
+                      "accepted",
+                      "declined",
+                      "canceled",
+                      "expired"
+                    ]
                   },
                   "updatedAt": {
                     "format": "date-time",
@@ -22307,7 +22505,19 @@
                     ]
                   },
                   "status": {
-                    "type": "string"
+                    "examples": [
+                      "pending",
+                      "accepted",
+                      "canceled",
+                      "expired"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "pending",
+                      "accepted",
+                      "canceled",
+                      "expired"
+                    ]
                   },
                   "updatedAt": {
                     "format": "date-time",
@@ -22463,7 +22673,21 @@
                     ]
                   },
                   "status": {
-                    "type": "string"
+                    "examples": [
+                      "pending",
+                      "accepted",
+                      "declined",
+                      "canceled",
+                      "expired"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "pending",
+                      "accepted",
+                      "declined",
+                      "canceled",
+                      "expired"
+                    ]
                   },
                   "updatedAt": {
                     "format": "date-time",
@@ -22590,7 +22814,19 @@
                     ]
                   },
                   "status": {
-                    "type": "string"
+                    "examples": [
+                      "pending",
+                      "accepted",
+                      "canceled",
+                      "expired"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "pending",
+                      "accepted",
+                      "canceled",
+                      "expired"
+                    ]
                   },
                   "updatedAt": {
                     "format": "date-time",
@@ -22834,7 +23070,21 @@
                         ]
                       },
                       "status": {
-                        "type": "string"
+                        "examples": [
+                          "pending",
+                          "accepted",
+                          "declined",
+                          "canceled",
+                          "expired"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "pending",
+                          "accepted",
+                          "declined",
+                          "canceled",
+                          "expired"
+                        ]
                       },
                       "workspaceAlias": {
                         "type": "string"
@@ -22980,7 +23230,19 @@
                         ]
                       },
                       "status": {
-                        "type": "string"
+                        "examples": [
+                          "pending",
+                          "accepted",
+                          "canceled",
+                          "expired"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "pending",
+                          "accepted",
+                          "canceled",
+                          "expired"
+                        ]
                       },
                       "workspaceAlias": {
                         "type": "string"
@@ -23163,7 +23425,21 @@
                   ]
                 },
                 "status": {
-                  "type": "string"
+                  "examples": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "canceled",
+                    "expired"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "canceled",
+                    "expired"
+                  ]
                 },
                 "workspaceAlias": {
                   "type": "string"
@@ -23309,7 +23585,19 @@
                   ]
                 },
                 "status": {
-                  "type": "string"
+                  "examples": [
+                    "pending",
+                    "accepted",
+                    "canceled",
+                    "expired"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "pending",
+                    "accepted",
+                    "canceled",
+                    "expired"
+                  ]
                 },
                 "workspaceAlias": {
                   "type": "string"
@@ -23468,7 +23756,21 @@
                   ]
                 },
                 "status": {
-                  "type": "string"
+                  "examples": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "canceled",
+                    "expired"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "canceled",
+                    "expired"
+                  ]
                 },
                 "workspaceAlias": {
                   "type": "string"
@@ -23614,7 +23916,19 @@
                   ]
                 },
                 "status": {
-                  "type": "string"
+                  "examples": [
+                    "pending",
+                    "accepted",
+                    "canceled",
+                    "expired"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "pending",
+                    "accepted",
+                    "canceled",
+                    "expired"
+                  ]
                 },
                 "url": {
                   "examples": [
@@ -23781,7 +24095,21 @@
                   ]
                 },
                 "status": {
-                  "type": "string"
+                  "examples": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "canceled",
+                    "expired"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "canceled",
+                    "expired"
+                  ]
                 },
                 "workspaceAlias": {
                   "type": "string"
@@ -23927,7 +24255,19 @@
                   ]
                 },
                 "status": {
-                  "type": "string"
+                  "examples": [
+                    "pending",
+                    "accepted",
+                    "canceled",
+                    "expired"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "pending",
+                    "accepted",
+                    "canceled",
+                    "expired"
+                  ]
                 },
                 "workspaceAlias": {
                   "type": "string"
@@ -24087,7 +24427,21 @@
               ]
             },
             "status": {
-              "type": "string"
+              "examples": [
+                "pending",
+                "accepted",
+                "declined",
+                "canceled",
+                "expired"
+              ],
+              "type": "string",
+              "x-extensible-enum": [
+                "pending",
+                "accepted",
+                "declined",
+                "canceled",
+                "expired"
+              ]
             },
             "updatedAt": {
               "format": "date-time",
@@ -24224,7 +24578,21 @@
                         ]
                       },
                       "status": {
-                        "type": "string"
+                        "examples": [
+                          "pending",
+                          "accepted",
+                          "declined",
+                          "canceled",
+                          "expired"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "pending",
+                          "accepted",
+                          "declined",
+                          "canceled",
+                          "expired"
+                        ]
                       },
                       "updatedAt": {
                         "format": "date-time",
@@ -24332,7 +24700,19 @@
                         ]
                       },
                       "status": {
-                        "type": "string"
+                        "examples": [
+                          "pending",
+                          "accepted",
+                          "canceled",
+                          "expired"
+                        ],
+                        "type": "string",
+                        "x-extensible-enum": [
+                          "pending",
+                          "accepted",
+                          "canceled",
+                          "expired"
+                        ]
                       },
                       "updatedAt": {
                         "format": "date-time",
@@ -24492,7 +24872,21 @@
                   ]
                 },
                 "status": {
-                  "type": "string"
+                  "examples": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "canceled",
+                    "expired"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "canceled",
+                    "expired"
+                  ]
                 },
                 "updatedAt": {
                   "format": "date-time",
@@ -24600,7 +24994,19 @@
                   ]
                 },
                 "status": {
-                  "type": "string"
+                  "examples": [
+                    "pending",
+                    "accepted",
+                    "canceled",
+                    "expired"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "pending",
+                    "accepted",
+                    "canceled",
+                    "expired"
+                  ]
                 },
                 "updatedAt": {
                   "format": "date-time",
@@ -24734,7 +25140,21 @@
               ]
             },
             "status": {
-              "type": "string"
+              "examples": [
+                "pending",
+                "accepted",
+                "declined",
+                "canceled",
+                "expired"
+              ],
+              "type": "string",
+              "x-extensible-enum": [
+                "pending",
+                "accepted",
+                "declined",
+                "canceled",
+                "expired"
+              ]
             },
             "updatedAt": {
               "format": "date-time",
@@ -24866,7 +25286,21 @@
                   ]
                 },
                 "status": {
-                  "type": "string"
+                  "examples": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "canceled",
+                    "expired"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "canceled",
+                    "expired"
+                  ]
                 },
                 "updatedAt": {
                   "format": "date-time",
@@ -24974,7 +25408,19 @@
                   ]
                 },
                 "status": {
-                  "type": "string"
+                  "examples": [
+                    "pending",
+                    "accepted",
+                    "canceled",
+                    "expired"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "pending",
+                    "accepted",
+                    "canceled",
+                    "expired"
+                  ]
                 },
                 "updatedAt": {
                   "format": "date-time",
@@ -25130,7 +25576,21 @@
                   ]
                 },
                 "status": {
-                  "type": "string"
+                  "examples": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "canceled",
+                    "expired"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "pending",
+                    "accepted",
+                    "declined",
+                    "canceled",
+                    "expired"
+                  ]
                 },
                 "updatedAt": {
                   "format": "date-time",
@@ -25257,7 +25717,19 @@
                   ]
                 },
                 "status": {
-                  "type": "string"
+                  "examples": [
+                    "pending",
+                    "accepted",
+                    "canceled",
+                    "expired"
+                  ],
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "pending",
+                    "accepted",
+                    "canceled",
+                    "expired"
+                  ]
                 },
                 "updatedAt": {
                   "format": "date-time",

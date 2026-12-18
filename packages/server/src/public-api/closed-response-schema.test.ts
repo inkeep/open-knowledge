@@ -1,6 +1,8 @@
 import { localApiContract } from '@inkeep/openknowledge-core/local-api';
 import {
   closedResponseEnum,
+  InvitationPageSchema,
+  isPassthroughResponseEnum,
   OPEN_ENUM_KEY,
   publicApiContract,
   responseEnum,
@@ -29,6 +31,40 @@ test('the server twin refuses an unknown value with the issue a closed enum rais
   expect(closedIssues?.map(({ path }) => path)).toEqual([['trust']]);
   expect(validated(twin, { trust: 'robot' }).issues).toEqual(closedIssues);
   expect(validated(twin, { trust: 'unverified' })).toEqual({ value: { trust: 'unverified' } });
+});
+
+test('the server returns the whole invitation list when a stored status is unfamiliar', () => {
+  const sent = {
+    workspaceId: 'workspace',
+    email: 'ada@example.test',
+    invitedBy: { id: 'ada', name: 'Ada', email: 'ada@example.test', image: null },
+    createdAt: '2026-10-01T00:00:00.000Z',
+    updatedAt: '2026-10-01T00:00:00.000Z',
+    expiresAt: '2026-10-15T00:00:00.000Z',
+  };
+  const workspace = { ...sent, kind: 'workspace', id: 'inv-1', role: 'member', brains: [] };
+  const document = {
+    ...sent,
+    kind: 'document',
+    id: 'inv-2',
+    brainId: '00000000-0000-4000-8000-000000000002',
+    documentId: '00000000-0000-4000-8000-000000000003',
+    role: 'viewer',
+  };
+  const server = closedResponseSchema(InvitationPageSchema);
+  for (const [pending, unfamiliar] of [
+    [workspace, document],
+    [document, workspace],
+  ]) {
+    const page = {
+      items: [
+        { ...pending, status: 'pending' },
+        { ...unfamiliar, status: 'rescinded' },
+      ],
+      nextCursor: null,
+    };
+    expect(server.parse(page)).toEqual(page);
+  }
 });
 
 test('building the server twin leaves the client schema open', () => {
@@ -190,7 +226,8 @@ function publishedShape(schema: AnySchema) {
     metadata: z.registry(),
     override: ({ zodSchema, jsonSchema }) => {
       const published = z.globalRegistry.get(zodSchema as z.ZodType)?.[OPEN_ENUM_KEY];
-      if (Array.isArray(published)) jsonSchema.enum = published;
+      if (Array.isArray(published) && !isPassthroughResponseEnum(zodSchema))
+        jsonSchema.enum = published;
     },
   });
 }
@@ -199,7 +236,7 @@ test.each([
   ['public', publicApiContract],
   ['local', localApiContract],
 ] as const)(
-  'every server twin in the %s contract enforces its output schema with the published value lists',
+  'every server twin in the %s contract enforces the published value lists except passthrough enums',
   (_, contract) => {
     const schemas = outputSchemas(contract);
     expect(schemas.map((schema) => enforcedShape(closedResponseSchema(schema)))).toEqual(

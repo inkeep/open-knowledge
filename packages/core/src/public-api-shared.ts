@@ -650,6 +650,7 @@ export { isValidRequestId, REQUEST_ID_HEADER } from './public-api/request-id.ts'
 export {
   CLOSED_RESPONSE_ENUM,
   closedResponseEnum,
+  isPassthroughResponseEnum,
   OPEN_ENUM_KEY,
   type OpenEnum,
   readSnakeCaseEnumValue,

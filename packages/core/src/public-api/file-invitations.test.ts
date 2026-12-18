@@ -1,5 +1,6 @@
 import { ZodToJsonSchemaConverter } from '@orpc/zod';
 import { expect, it } from 'vitest';
+import * as z from 'zod';
 import { publicApiContract } from './contract.ts';
 import { getPublicApiMeta } from './define.ts';
 import { causeOf } from './errors/causes/index.ts';
@@ -7,6 +8,7 @@ import {
   FileInvitationPreviewSchema,
   InvitationCreationSchema,
   SentInvitationSchema,
+  SentWorkspaceInvitationSchema,
   UnifiedInvitationCreationInputSchema,
 } from './schemas.ts';
 
@@ -356,6 +358,21 @@ it('rejects document filters whose effective invitation kind cannot contain file
   expect(
     (await workspace['~standard'].validate({ workspaceId: 'workspace' })).issues,
   ).toBeUndefined();
+});
+
+it('publishes the same invitation statuses through Zod and oRPC', () => {
+  const converter = new ZodToJsonSchemaConverter();
+  for (const [field, statuses] of [
+    [
+      SentWorkspaceInvitationSchema.shape.status,
+      ['pending', 'accepted', 'declined', 'canceled', 'expired'],
+    ],
+    [FileInvitationPreviewSchema.shape.status, ['pending', 'accepted', 'canceled', 'expired']],
+  ] as const) {
+    const expected = { type: 'string', 'x-extensible-enum': statuses, examples: statuses };
+    expect(z.toJSONSchema(field, { io: 'output' })).toMatchObject(expected);
+    expect(converter.convert(field, 'output')[0]).toMatchObject(expected);
+  }
 });
 
 it('declares DocumentInvitationPreview.viewer as an open response enum with snake_case values', () => {

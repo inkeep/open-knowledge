@@ -19,6 +19,19 @@ export function responseEnum<const K extends readonly [string, ...string[]]>(
   }) as z.ZodType<OpenEnum<K[number]>, K[number]>;
 }
 
+const passthroughEnums = z.registry<{ passthrough: true }>();
+
+export function passthroughResponseEnum<const K extends readonly [string, ...string[]]>(
+  known: K,
+  meta?: ResponseEnumMeta,
+): z.ZodType<OpenEnum<K[number]>, string> {
+  return responseEnum(known, meta).register(passthroughEnums, { passthrough: true });
+}
+
+export function isPassthroughResponseEnum(schema: z.core.$ZodType): boolean {
+  return passthroughEnums.get(schema)?.passthrough === true;
+}
+
 export function closedResponseEnum<const K extends readonly [string, ...string[]]>(
   known: K,
   meta?: ResponseEnumMeta,

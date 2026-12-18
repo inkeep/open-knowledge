@@ -1953,7 +1953,9 @@
           },
           "status": {
             "type": "string",
-            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`."
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "declined", "canceled", "expired"],
+            "examples": ["pending", "accepted", "declined", "canceled", "expired"]
           },
           "invitedBy": {
             "description": "The person who most recently sent, resent or changed the invitation.",
@@ -2082,7 +2084,9 @@
           },
           "status": {
             "type": "string",
-            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`."
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "canceled", "expired"],
+            "examples": ["pending", "accepted", "canceled", "expired"]
           },
           "invitedBy": {
             "description": "The person who most recently sent, resent or changed the invitation.",
@@ -2211,7 +2215,9 @@
           },
           "status": {
             "type": "string",
-            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`."
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "canceled", "expired"],
+            "examples": ["pending", "accepted", "canceled", "expired"]
           },
           "invitedBy": {
             "description": "The person who most recently sent, resent or changed the invitation.",
@@ -5086,7 +5092,9 @@
           },
           "status": {
             "type": "string",
-            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`."
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "declined", "canceled", "expired"],
+            "examples": ["pending", "accepted", "declined", "canceled", "expired"]
           },
           "invitedBy": {
             "description": "The person who most recently sent, resent or changed the invitation.",
@@ -5207,7 +5215,9 @@
           },
           "status": {
             "type": "string",
-            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`."
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "canceled", "expired"],
+            "examples": ["pending", "accepted", "canceled", "expired"]
           },
           "createdAt": {
             "type": "string",
@@ -5452,7 +5462,9 @@
           },
           "status": {
             "type": "string",
-            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`."
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "declined", "canceled", "expired"],
+            "examples": ["pending", "accepted", "declined", "canceled", "expired"]
           },
           "invitedBy": {
             "description": "The person who most recently sent, resent or changed the invitation.",
@@ -5540,7 +5552,9 @@
           },
           "status": {
             "type": "string",
-            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`."
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "canceled", "expired"],
+            "examples": ["pending", "accepted", "canceled", "expired"]
           },
           "createdAt": {
             "type": "string",
@@ -6008,7 +6022,9 @@
           },
           "status": {
             "type": "string",
-            "description": "Only `pending` invitations can be accepted. Invitations expire after `expiresAt`. Revoking the invitation, transferring its brain or deleting the workspace sets the status to `canceled` without specifying the cause."
+            "description": "Only `pending` invitations can be accepted. Invitations expire after `expiresAt`. Revoking the invitation, transferring its brain or deleting the workspace sets the status to `canceled` without specifying the cause.",
+            "x-extensible-enum": ["pending", "accepted", "canceled", "expired"],
+            "examples": ["pending", "accepted", "canceled", "expired"]
           },
           "expiresAt": {
             "type": "string",
@@ -6070,7 +6086,9 @@
           },
           "status": {
             "type": "string",
-            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`."
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "declined", "canceled", "expired"],
+            "examples": ["pending", "accepted", "declined", "canceled", "expired"]
           },
           "expiresAt": {
             "type": "string",
@@ -20067,7 +20085,9 @@
           },
           "status": {
             "type": "string",
-            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`."
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "declined", "canceled", "expired"],
+            "examples": ["pending", "accepted", "declined", "canceled", "expired"]
           },
           "invitedBy": {
             "description": "The person who most recently sent, resent or changed the invitation.",
@@ -20278,7 +20298,9 @@
           },
           "status": {
             "type": "string",
-            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`."
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "declined", "canceled", "expired"],
+            "examples": ["pending", "accepted", "declined", "canceled", "expired"]
           },
           "invitedBy": {
             "description": "The person who most recently sent, resent or changed the invitation.",
@@ -20339,7 +20361,9 @@
           },
           "status": {
             "type": "string",
-            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`."
+            "description": "Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.",
+            "x-extensible-enum": ["pending", "accepted", "declined", "canceled", "expired"],
+            "examples": ["pending", "accepted", "declined", "canceled", "expired"]
           },
           "invitedBy": {
             "description": "The person who most recently sent, resent or changed the invitation.",

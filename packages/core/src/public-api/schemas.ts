@@ -190,7 +190,7 @@ import {
   type KnownRefusalReason,
   refusalDataSchema,
 } from './refusal-reasons.ts';
-import { responseEnum } from './response-enum.ts';
+import { passthroughResponseEnum, responseEnum } from './response-enum.ts';
 import { responseUnion } from './response-union.ts';
 import { timestampSchema } from './timestamps.ts';
 import { BrainUsageSchema, WorkspaceUsageSchema } from './usage.ts';
@@ -706,10 +706,28 @@ const InvitationBrainsSchema = z
   .array(InvitationBrainSchema)
   .meta({ description: INVITATION_BRAINS_DESCRIPTION });
 
-const InvitationStatusSchema = z.string().meta({
+const WORKSPACE_INVITATION_STATUSES = [
+  'pending',
+  'accepted',
+  'declined',
+  'canceled',
+  'expired',
+] as const;
+
+const invitationStatusMeta = {
   description:
     'Invitation state: `pending` (acceptable), `accepted`, `declined` (workspace invitations only), `canceled` (cause not given), or `expired` (unanswered past `expiresAt`). Joining another way can mark it `accepted` without its role or brains, or leave it `pending`.',
-});
+};
+
+const WorkspaceInvitationStatusSchema = passthroughResponseEnum(
+  WORKSPACE_INVITATION_STATUSES,
+  invitationStatusMeta,
+);
+
+const DocumentInvitationStatusSchema = passthroughResponseEnum(
+  ['pending', 'accepted', 'canceled', 'expired'],
+  invitationStatusMeta,
+);
 
 const InvitationExpirySchema = z.iso
   .datetime()
@@ -930,7 +948,7 @@ const FileInvitationManagementSchema = z
     documentId: SharedFileIdSchema,
     email: emailSchema('Invited email address, lowercased.'),
     role: responseEnum(['viewer'], { description: 'Document role granted on acceptance.' }),
-    status: InvitationStatusSchema,
+    status: DocumentInvitationStatusSchema,
     createdAt: z.iso.datetime().meta({ description: 'When the invitation was created.' }),
     expiresAt: InvitationExpirySchema,
   })
@@ -954,7 +972,7 @@ export const SentWorkspaceInvitationSchema = z
     workspaceId: WorkspaceIdSchema,
     email: emailSchema('Invited email address, lowercased.'),
     role: InvitationWorkspaceRoleSchema,
-    status: InvitationStatusSchema,
+    status: WorkspaceInvitationStatusSchema,
     invitedBy: InvitedBySchema,
     createdAt: z.iso.datetime().meta({ description: 'When the invitation was created.' }),
     updatedAt: InvitationUpdatedAtSchema,
@@ -1025,7 +1043,7 @@ export const InvitationKindSchema = z.enum(['workspace', 'document', 'all']).met
 export const InvitationListFilterShape = {
   kind: InvitationKindSchema.optional(),
   status: z
-    .enum(['pending', 'accepted', 'declined', 'canceled', 'expired'])
+    .enum(WORKSPACE_INVITATION_STATUSES)
     .optional()
     .meta({ description: 'Limit the list to this invitation state.' }),
   brainId: BrainIdOnlySchema.optional(),
@@ -1095,7 +1113,7 @@ export const InvitationPreviewSchema = z
       'Invited email address, lowercased, so a person can tell whether to sign in with it or ask for an invitation to another address.',
     ),
     role: InvitationWorkspaceRoleSchema,
-    status: InvitationStatusSchema,
+    status: WorkspaceInvitationStatusSchema,
     expiresAt: InvitationExpirySchema,
     workspaceName: z
       .string()
@@ -1123,7 +1141,7 @@ export const FileInvitationPreviewSchema = z
     email: emailSchema(
       'The invited email address, lowercased. Only that verified account can accept.',
     ),
-    status: z.string().meta({
+    status: DocumentInvitationStatusSchema.meta({
       description:
         'Only `pending` invitations can be accepted. Invitations expire after `expiresAt`. Revoking the invitation, transferring its brain or deleting the workspace sets the status to `canceled` without specifying the cause.',
     }),
@@ -1176,7 +1194,7 @@ export const WorkspaceInvitationForYouSchema = z
     workspaceName: InvitationWorkspaceNameSchema,
     email: emailSchema('Invited email address, lowercased.'),
     role: InvitationWorkspaceRoleSchema,
-    status: InvitationStatusSchema,
+    status: WorkspaceInvitationStatusSchema,
     invitedBy: InvitedBySchema,
     createdAt: z.iso.datetime().meta({ description: 'When the invitation was created.' }),
     expiresAt: InvitationExpirySchema,
@@ -1219,7 +1237,7 @@ const DocumentInvitationForYouSchema = z
     documentId: SharedFileIdSchema,
     email: emailSchema('Invited email address, lowercased.'),
     role: responseEnum(['viewer'], { description: 'Document role granted on acceptance.' }),
-    status: InvitationStatusSchema,
+    status: DocumentInvitationStatusSchema,
     invitedBy: InvitedBySchema,
     createdAt: z.iso.datetime().meta({ description: 'When the invitation was created.' }),
     expiresAt: InvitationExpirySchema,
