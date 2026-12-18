@@ -1,4 +1,5 @@
 export {
+  type DiscoverLockDirsOptions,
   discoverLockDirs,
   type ProcessUsage,
   processCommand,

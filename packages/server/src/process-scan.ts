@@ -1,6 +1,7 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
+import { homedir, hostname } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { Readable } from 'node:stream';
 import {
@@ -11,12 +12,25 @@ import {
   RETIRED_SERVER_PROCESS_TITLE,
   SERVER_PROCESS_TITLE,
 } from '@inkeep/openknowledge-core';
-import { brainLockDir } from '@inkeep/openknowledge-core/brain-discovery';
+import {
+  brainLockDir,
+  brainStateFoldersDir,
+  EARLIER_LOCAL_PROJECTS_FOLDER,
+  LOCAL_BRAINS_FOLDER,
+} from '@inkeep/openknowledge-core/brain-discovery';
+import { PROTECTED_DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core/constants/product';
+import { readMachineId } from '@inkeep/openknowledge-core/server';
 import {
   LOCAL_OP_PIPE_STDIO_OPTIONS,
   withHiddenWindowsConsole,
 } from './child-process-windows-hide.ts';
+import { errnoCode } from './http/handler-utils.ts';
 import { isValidLockPid, type ProcessLiveness, readProcessLiveness } from './process-alive.ts';
+import {
+  classifyLockHolder,
+  parseProcessStartToken,
+  verdictHoldsLock,
+} from './process-identity.ts';
 
 const SPAWN_TIMEOUT_MS = 2000;
 const LOCK_SCAN_MAX_DEPTH = 3;
@@ -474,27 +488,120 @@ function hasLockFile(lockDir: string): boolean {
   return existsSync(join(lockDir, 'server.lock'));
 }
 
-function folderLockDirs(folder: string): string[] {
-  const current = brainLockDir(folder);
+function readObjectRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : null;
+}
+
+function readLocalMachineId(home: string): string | null {
+  try {
+    return readMachineId(home);
+  } catch {
+    return null;
+  }
+}
+
+function hasLiveManagedLockFile(lockDir: string, home: string): boolean {
+  const lockPath = join(lockDir, 'server.lock');
+  if (!existsSync(lockPath)) return false;
+
+  let rawText: string;
+  try {
+    rawText = readFileSync(lockPath, 'utf-8');
+  } catch (err) {
+    return errnoCode(err) !== 'ENOENT';
+  }
+  if (rawText.trim() === '') return true;
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(rawText);
+  } catch {
+    return false;
+  }
+
+  const record = readObjectRecord(raw);
+  if (record === null || !isValidLockPid(record.pid)) return false;
+
+  const machineId = typeof record.machineId === 'string' ? record.machineId : undefined;
+  const host = typeof record.hostname === 'string' ? record.hostname : undefined;
+  const sameMachine =
+    machineId !== undefined
+      ? readLocalMachineId(home) === machineId
+      : host !== undefined && host === hostname();
+  if (!sameMachine) return false;
+
+  const verdict = classifyLockHolder(
+    {
+      pid: record.pid,
+      hostname: host,
+      machineId,
+      startedAt: typeof record.startedAt === 'string' ? record.startedAt : undefined,
+      processStart: parseProcessStartToken(record.processStart),
+    },
+    { sameMachine: true, useRecentProcessStart: true },
+  );
+  return verdictHoldsLock(verdict);
+}
+
+function addManagedLockDirsFromChildren(
+  candidateDirs: Set<string>,
+  parentDir: string,
+  home: string,
+  includeDirectChild = false,
+): void {
+  let entries: string[];
+  try {
+    entries = readdirSync(parentDir);
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const childDir = join(parentDir, entry);
+    if (includeDirectChild && hasLiveManagedLockFile(childDir, home)) {
+      candidateDirs.add(childDir);
+    }
+    const nestedLockDir = join(childDir, OPENKNOWLEDGE_DIR, LOCAL_DIR);
+    if (hasLiveManagedLockFile(nestedLockDir, home)) candidateDirs.add(nestedLockDir);
+  }
+}
+
+function addManagedLockDirs(candidateDirs: Set<string>, home: string): void {
+  addManagedLockDirsFromChildren(candidateDirs, brainStateFoldersDir(home), home);
+  for (const product of PROTECTED_DESKTOP_PRODUCTS) {
+    for (const dirName of [LOCAL_BRAINS_FOLDER, EARLIER_LOCAL_PROJECTS_FOLDER]) {
+      addManagedLockDirsFromChildren(
+        candidateDirs,
+        join(home, product.userHomeDirName, dirName),
+        home,
+        true,
+      );
+    }
+  }
+}
+
+function folderLockDirs(folder: string, home?: string): string[] {
+  const current = brainLockDir(folder, 'folder', home);
   const earlier = join(folder, OPENKNOWLEDGE_DIR, LOCAL_DIR);
   return current !== earlier && hasLockFile(earlier) ? [current, earlier] : [current];
 }
 
-function addLockDirsForCwd(candidateDirs: Set<string>, cwd: string): void {
+function addLockDirsForCwd(candidateDirs: Set<string>, cwd: string, home?: string): void {
   if (hasLockFile(cwd)) candidateDirs.add(cwd);
-  for (const lockDir of folderLockDirs(cwd)) {
+  for (const lockDir of folderLockDirs(cwd, home)) {
     if (hasLockFile(lockDir)) candidateDirs.add(lockDir);
   }
 }
 
-function addLockDirsUnderCwd(candidateDirs: Set<string>, cwd: string): void {
+function addLockDirsUnderCwd(candidateDirs: Set<string>, cwd: string, home?: string): void {
   let visited = 0;
 
   const walk = (dir: string, depth: number): void => {
     if (visited >= LOCK_SCAN_MAX_ENTRIES) return;
     visited++;
 
-    addLockDirsForCwd(candidateDirs, dir);
+    addLockDirsForCwd(candidateDirs, dir, home);
     if (depth >= LOCK_SCAN_MAX_DEPTH) return;
 
     let entries: string[];
@@ -523,7 +630,12 @@ function addLockDirsUnderCwd(candidateDirs: Set<string>, cwd: string): void {
   walk(cwd, 0);
 }
 
-export async function discoverLockDirs(): Promise<string[]> {
+export interface DiscoverLockDirsOptions {
+  readonly home?: string;
+}
+
+export async function discoverLockDirs(options: DiscoverLockDirsOptions = {}): Promise<string[]> {
+  const home = options.home ?? homedir();
   const candidateDirs = new Set<string>();
 
   const okEntries = await findOkProcessEntries();
@@ -538,13 +650,13 @@ export async function discoverLockDirs(): Promise<string[]> {
 
     const brainPath = extractBrainPathArg(entry.command);
     if (brainPath != null) {
-      addLockDirsForCwd(candidateDirs, brainPath);
+      addLockDirsForCwd(candidateDirs, brainPath, home);
     }
   }
 
   for (const cwd of cwds) {
     if (cwd == null) continue;
-    addLockDirsForCwd(candidateDirs, cwd);
+    addLockDirsForCwd(candidateDirs, cwd, home);
   }
 
   const listeningPids = await readListeningPids().catch(() => null);
@@ -556,13 +668,15 @@ export async function discoverLockDirs(): Promise<string[]> {
 
     for (const cwd of portCwds) {
       if (cwd == null) continue;
-      addLockDirsForCwd(candidateDirs, cwd);
+      addLockDirsForCwd(candidateDirs, cwd, home);
     }
   }
 
   if (candidateDirs.size === 0 || cwds.some((cwd) => cwd === '/')) {
-    addLockDirsUnderCwd(candidateDirs, process.cwd());
+    addLockDirsUnderCwd(candidateDirs, process.cwd(), home);
   }
+
+  addManagedLockDirs(candidateDirs, home);
 
   const canonical = new Map<string, string>();
   for (const dir of candidateDirs) {

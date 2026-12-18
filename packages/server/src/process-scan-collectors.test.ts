@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brainLockDir, brainStateFoldersDir } from '@inkeep/openknowledge-core/brain-discovery';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getLocalDir } from './config/paths.ts';
 
@@ -448,5 +449,195 @@ describe('process listing diagnostics', () => {
     expect(scan.unavailable).toEqual([expect.stringMatching(/TCP listeners.*lsof/)]);
     expect(scan.unavailable[0]).toContain(code);
     expect(scan.unavailable[0]).toContain('could not start listener producer');
+  });
+});
+
+describe('managed brain state lock discovery without Unix process tools', () => {
+  it('discovers live folder locks, named SQLite brain locks, nested internal locks, and mid-creation empty locks on win32 without pgrep/ps/lsof while failing closed on unconfirmed ownership and skipping dead, foreign, and malformed locks', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    const enoent = Object.assign(new Error('not found'), { code: 'ENOENT' });
+    provideOutput(() => ({ stdout: [], error: enoent }));
+
+    const testHome = realpathSync(mkdtempSync(join(tmpdir(), 'ok-managed-locks-home-')));
+    const outsideCwd = realpathSync(mkdtempSync(join(tmpdir(), 'ok-managed-locks-cwd-')));
+    const deadPid = process.pid === 999991 ? 999992 : 999991;
+    const localMachineId = '11111111-1111-4111-8111-111111111111';
+    const foreignMachineId = '22222222-2222-4222-8222-222222222222';
+    try {
+      vi.spyOn(process, 'cwd').mockReturnValue(outsideCwd);
+      vi.spyOn(process, 'kill').mockImplementation((pid: number) => {
+        if (pid === deadPid) {
+          throw Object.assign(new Error('No such process'), { code: 'ESRCH' });
+        }
+        return true;
+      });
+
+      const liveFolder = join(testHome, 'Documents', 'OssNotes');
+      const deadFolder = join(testHome, 'Documents', 'CrashedNotes');
+      const foreignHostFolder = join(testHome, 'Documents', 'ForeignHostNotes');
+      const foreignMachineFolder = join(testHome, 'Documents', 'ForeignMachineNotes');
+      const ownerlessFolder = join(testHome, 'Documents', 'OwnerlessNotes');
+      const corruptFolder = join(testHome, 'Documents', 'CorruptNotes');
+      const startingFolder = join(testHome, 'Documents', 'StartingNotes');
+      for (const dir of [
+        liveFolder,
+        deadFolder,
+        foreignHostFolder,
+        foreignMachineFolder,
+        ownerlessFolder,
+        corruptFolder,
+        startingFolder,
+      ]) {
+        mkdirSync(dir, { recursive: true });
+      }
+
+      const liveLockDir = brainLockDir(liveFolder, 'folder', testHome);
+      const deadLockDir = brainLockDir(deadFolder, 'folder', testHome);
+      const foreignHostLockDir = brainLockDir(foreignHostFolder, 'folder', testHome);
+      const foreignMachineLockDir = brainLockDir(foreignMachineFolder, 'folder', testHome);
+      const ownerlessLockDir = brainLockDir(ownerlessFolder, 'folder', testHome);
+      const corruptLockDir = brainLockDir(corruptFolder, 'folder', testHome);
+      const startingLockDir = brainLockDir(startingFolder, 'folder', testHome);
+      const namedSqliteLockDir = join(testHome, '.openknowledge-oss', 'brains', 'named-sqlite-1');
+      const legacyNestedInternalLockDir = join(
+        testHome,
+        '.openknowledge-oss',
+        'projects',
+        'nested-1',
+        '.openknowledge',
+        'local',
+      );
+      const emptyFolderStateDir = join(brainStateFoldersDir(testHome), 'no-lock-folder');
+
+      for (const dir of [
+        liveLockDir,
+        deadLockDir,
+        foreignHostLockDir,
+        foreignMachineLockDir,
+        ownerlessLockDir,
+        corruptLockDir,
+        startingLockDir,
+        namedSqliteLockDir,
+        legacyNestedInternalLockDir,
+        emptyFolderStateDir,
+      ]) {
+        mkdirSync(dir, { recursive: true });
+      }
+
+      writeFileSync(
+        join(liveLockDir, 'server.lock'),
+        JSON.stringify({
+          pid: process.pid,
+          hostname: hostname(),
+          machineId: localMachineId,
+          port: 53317,
+          startedAt: new Date().toISOString(),
+          worktreeRoot: liveFolder,
+          channel: 'oss',
+        }),
+      );
+      writeFileSync(
+        join(deadLockDir, 'server.lock'),
+        JSON.stringify({
+          pid: deadPid,
+          hostname: hostname(),
+          machineId: localMachineId,
+          port: 53318,
+          startedAt: new Date().toISOString(),
+          worktreeRoot: deadFolder,
+          channel: 'oss',
+        }),
+      );
+      writeFileSync(
+        join(foreignHostLockDir, 'server.lock'),
+        JSON.stringify({
+          pid: process.pid,
+          hostname: `${hostname()}-other`,
+          port: 53320,
+          startedAt: new Date().toISOString(),
+          worktreeRoot: foreignHostFolder,
+          channel: 'oss',
+        }),
+      );
+      writeFileSync(
+        join(foreignMachineLockDir, 'server.lock'),
+        JSON.stringify({
+          pid: process.pid,
+          hostname: hostname(),
+          machineId: foreignMachineId,
+          port: 53321,
+          startedAt: new Date().toISOString(),
+          worktreeRoot: foreignMachineFolder,
+          channel: 'oss',
+        }),
+      );
+      writeFileSync(
+        join(ownerlessLockDir, 'server.lock'),
+        JSON.stringify({
+          pid: process.pid,
+          port: 53322,
+          startedAt: new Date().toISOString(),
+          worktreeRoot: ownerlessFolder,
+          channel: 'oss',
+        }),
+      );
+      writeFileSync(join(corruptLockDir, 'server.lock'), '{ malformed');
+      writeFileSync(join(startingLockDir, 'server.lock'), '');
+      writeFileSync(
+        join(namedSqliteLockDir, 'server.lock'),
+        JSON.stringify({
+          pid: process.pid,
+          hostname: hostname(),
+          machineId: localMachineId,
+          port: 53319,
+          startedAt: new Date().toISOString(),
+          worktreeRoot: namedSqliteLockDir,
+          channel: 'oss',
+        }),
+      );
+      writeFileSync(
+        join(legacyNestedInternalLockDir, 'server.lock'),
+        JSON.stringify({
+          pid: process.pid,
+          hostname: hostname(),
+          port: 53323,
+          startedAt: new Date().toISOString(),
+          worktreeRoot: join(testHome, '.openknowledge-oss', 'projects', 'nested-1'),
+          channel: 'oss',
+        }),
+      );
+
+      const withoutMachineId = await discoverLockDirs({ home: testHome });
+      expect(withoutMachineId).not.toContain(realpathSync(liveLockDir));
+      expect(withoutMachineId).not.toContain(realpathSync(namedSqliteLockDir));
+      expect(withoutMachineId).toEqual(
+        expect.arrayContaining([
+          realpathSync(startingLockDir),
+          realpathSync(legacyNestedInternalLockDir),
+        ]),
+      );
+      expect(existsSync(join(testHome, '.openknowledge', 'machine-id'))).toBe(false);
+
+      writeFileSync(join(testHome, '.openknowledge', 'machine-id'), `${localMachineId}\n`);
+
+      const discovered = await discoverLockDirs({ home: testHome });
+      expect(discovered).toEqual(
+        expect.arrayContaining([
+          realpathSync(liveLockDir),
+          realpathSync(namedSqliteLockDir),
+          realpathSync(legacyNestedInternalLockDir),
+          realpathSync(startingLockDir),
+        ]),
+      );
+      expect(discovered).toHaveLength(4);
+      expect(discovered).not.toContain(realpathSync(deadLockDir));
+      expect(discovered).not.toContain(realpathSync(foreignHostLockDir));
+      expect(discovered).not.toContain(realpathSync(foreignMachineLockDir));
+      expect(discovered).not.toContain(realpathSync(ownerlessLockDir));
+      expect(discovered).not.toContain(realpathSync(corruptLockDir));
+    } finally {
+      rmSync(testHome, { recursive: true, force: true });
+      rmSync(outsideCwd, { recursive: true, force: true });
+    }
   });
 });
