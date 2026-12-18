@@ -13,20 +13,18 @@ import {
   type NamedOperation,
   namingViolations,
 } from './naming-convention.ts';
+import { eachSchemaNode, isRecord } from './openapi-error-lists.ts';
 import { listPublicApiProcedures, type PublicApiProcedure } from './procedures.ts';
 import { BrainSchema, NOT_FOUND_RESOURCES, NotFoundResourceSchema } from './schemas.ts';
 import { WORKSPACE_ACTION_REGISTRY } from './workspace/actions.ts';
 
 function knownResources(data: z.ZodType): unknown {
   const values: unknown[] = [];
-  const visit = (node: unknown): void => {
-    if (typeof node !== 'object' || node === null) return;
-    const resource = Reflect.get(Reflect.get(node, 'properties') ?? {}, 'resource');
-    const known: unknown = resource?.['x-extensible-enum'];
+  eachSchemaNode(z.toJSONSchema(data, { io: 'output', unrepresentable: 'any' }), (node) => {
+    const resource = isRecord(node.properties) ? node.properties.resource : undefined;
+    const known = isRecord(resource) ? resource['x-extensible-enum'] : undefined;
     if (Array.isArray(known)) values.push(...known);
-    for (const child of Object.values(node)) visit(child);
-  };
-  visit(z.toJSONSchema(data, { io: 'output', unrepresentable: 'any' }));
+  });
   return values;
 }
 

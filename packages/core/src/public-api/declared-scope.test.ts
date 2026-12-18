@@ -16,6 +16,7 @@ import {
 } from './declared-scope.ts';
 import { isPublishedProcedure } from './define.ts';
 import { documentOperations } from './openapi-document-builders.ts';
+import { eachSchemaNode, isRecord } from './openapi-error-lists.ts';
 import { type PublicApiPermission, requirementForInput } from './permission.ts';
 import { listPublicApiProcedures } from './procedures.ts';
 
@@ -396,23 +397,18 @@ describe('a scoped route publishes its outsider answer from the declaration', ()
   const knownResources = (schema: unknown): unknown[] => {
     const values: unknown[] = [];
     const seen = new Set<string>();
-    const visit = (node: unknown): void => {
-      if (typeof node !== 'object' || node === null) return;
-      const resource: unknown = Reflect.get(Reflect.get(node, 'properties') ?? {}, 'resource');
-      const known: unknown =
-        typeof resource === 'object' && resource !== null
-          ? Reflect.get(resource, 'x-extensible-enum')
-          : undefined;
+    const visit = (node: Record<string, unknown>): void => {
+      const resource = isRecord(node.properties) ? node.properties.resource : undefined;
+      const known = isRecord(resource) ? resource['x-extensible-enum'] : undefined;
       if (Array.isArray(known)) values.push(...known);
-      const ref: unknown = Reflect.get(node, '$ref');
-      if (typeof ref === 'string' && ref.startsWith('#/components/schemas/') && !seen.has(ref)) {
-        if (ref.endsWith('/NotFound') || ref.endsWith('/ErrorBody')) return;
-        seen.add(ref);
-        visit(component(ref));
-      }
-      for (const child of Object.values(node)) visit(child);
+      const ref = node.$ref;
+      if (typeof ref !== 'string' || !ref.startsWith('#/components/schemas/') || seen.has(ref))
+        return;
+      if (ref.endsWith('/NotFound') || ref.endsWith('/ErrorBody')) return;
+      seen.add(ref);
+      eachSchemaNode(component(ref), visit);
     };
-    visit(schema);
+    eachSchemaNode(schema, visit);
     return [...new Set(values)];
   };
 
