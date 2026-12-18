@@ -19,7 +19,8 @@ import { sqlDeleteHead } from '../registry/heads/head-statements.ts';
 import { SEARCH_JOB_MAX_ATTEMPTS } from '../registry/search-jobs/search-job-statements.ts';
 import {
   HeadMirrorProjection,
-  searchAdmitted,
+  headAdmitted,
+  linkSourceAdmitted,
   searchAdmittedDocuments,
 } from '../search-projection.ts';
 import { markLinkTablesBuilt } from './built-marker.ts';
@@ -118,7 +119,13 @@ export function openImportWindow(tx: BrainTransaction): number {
   return waiting.length;
 }
 
-export function replayStoredHead(tx: BrainTransaction, docId: string, now: number): boolean {
+export type StoredHeadReplay = 'none' | 'queued' | 'waiting';
+
+export function replayStoredHead(
+  tx: BrainTransaction,
+  docId: string,
+  now: number,
+): StoredHeadReplay {
   const head = tx.query<{ epoch: string; head_seq: number }>(
     `SELECT d.current_epoch AS epoch, s.head_seq FROM docs d
        JOIN doc_log_state s ON s.doc_id = d.doc_id AND s.epoch = d.current_epoch
@@ -126,11 +133,12 @@ export function replayStoredHead(tx: BrainTransaction, docId: string, now: numbe
     [docId],
   ).rows[0];
   sqlDeleteHead(tx, docId);
-  if (head === undefined || !searchAdmitted(tx, docId, head.epoch)) return false;
+  if (head === undefined || !headAdmitted(tx, docId, head.epoch)) return 'none';
   const headSeq = Number(head.head_seq);
   HeadMirrorProjection.enqueue(tx, docId, head.epoch, headSeq, now);
+  if (!linkSourceAdmitted(tx, docId, head.epoch)) return 'queued';
   waitForMirror(tx, 'backfill', { docId, epoch: head.epoch, headSeq });
-  return true;
+  return 'waiting';
 }
 
 const WAITING_HEADS_BATCH = 32;
@@ -149,7 +157,7 @@ type WaitingHeadWrite = 'written' | 'not-admitted' | 'refused';
 
 function writeWaitingHead(db: BrainDb, input: MirroredHeadInput): Promise<WaitingHeadWrite> {
   return db.transaction((tx) => {
-    if (!searchAdmitted(tx, input.docId, input.epoch)) return 'not-admitted';
+    if (!linkSourceAdmitted(tx, input.docId, input.epoch)) return 'not-admitted';
     return writeMirroredHead(tx, input, db.now()) === undefined ? 'refused' : 'written';
   });
 }

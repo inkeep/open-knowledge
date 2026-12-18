@@ -248,6 +248,7 @@ export const migrationsCheckpoint: MigrationCheckpoint = {
     'INSERT INTO "__drizzle_migrations" ("id", "hash", "created_at") VALUES (NULL, \'a322e738570eaf3af218e50b3f06e6cd474a981a370eab1e11e7795d4a61bb91\', 1797346954769)',
     'INSERT INTO "__drizzle_migrations" ("id", "hash", "created_at") VALUES (NULL, \'f7dbd4e82736d2e1561a6c5660c2958cb9d1a7ddfe518ad908b37ef55304c296\', 1797404929028)',
     'INSERT INTO "__drizzle_migrations" ("id", "hash", "created_at") VALUES (NULL, \'7f4d5cca6c1a8d98546e3ed014bb38a4ee36ef2d6ff6062abf4695ca0dad923e\', 1797412131111)',
+    'INSERT INTO "__drizzle_migrations" ("id", "hash", "created_at") VALUES (NULL, \'95146bc52bf154114de99b1670497117c37789611c16c25d739bcaa28e065794\', 1797546592706)',
     'INSERT INTO "sqlite_sequence" ("name", "seq") VALUES (\'local_projection_obligations\', 0)',
     'INSERT INTO "directory_revisions" ("parent_folder_key", "revision", "child_count") VALUES (\'~root\', 0, 0)',
   ],

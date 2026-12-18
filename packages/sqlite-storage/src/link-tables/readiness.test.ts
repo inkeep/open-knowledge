@@ -548,6 +548,26 @@ test('a stored head that fails manifest validation during a backfill keeps reads
   expect(await resolvedEdges()).toEqual(LINKED_EDGES);
 });
 
+test('a skill head that fails manifest validation during a backfill is rebuilt without holding reads', async () => {
+  const skill = await createPage(
+    storedDocumentPath('.claude/skills/helper/SKILL.md'),
+    'helper steps',
+  );
+  await mirror();
+  await db.transaction((tx) => {
+    tx.query("UPDATE lg_state SET value = '0' WHERE key = 'built_version'");
+    tx.query('UPDATE doc_md_heads SET total_bytes = total_bytes + 1 WHERE doc_id = ?', [skill]);
+  });
+  await backfillToEnd();
+  expect(await rows('SELECT cause FROM lg_mirror_wait')).toEqual([]);
+  expect(await readiness()).toEqual({ kind: 'ready' });
+
+  await mirror();
+  expect(await rows('SELECT total_bytes FROM doc_md_heads WHERE doc_id = ?', [skill])).toEqual([
+    { total_bytes: Buffer.byteLength('helper steps') },
+  ]);
+});
+
 test('a replayed head whose mirror job is quarantined stops the wait and names the page in a warning', async () => {
   await seedLinkedPages();
   const [page] = await rows<{ doc_id: string }>(

@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import {
   isDocExtension,
+  parseBrainSkillBundleDoc,
   parseGlobalSkillBundleDoc,
   stripFrontmatter,
   tagHierarchyPrefixes,
@@ -487,12 +488,29 @@ function catalogPage(tx: BrainTransaction, docId: string, now: number): PageRow 
   return read();
 }
 
+const SKILL_LINK_SOURCES_KEY = 'skill_link_sources';
+
+export function setSkillLinkSources(tx: BrainTransaction, sources: boolean): void {
+  writeLinkIndex(
+    tx,
+    sources
+      ? 'INSERT INTO lg_state (key, value) VALUES (?, 1) ON CONFLICT (key) DO NOTHING'
+      : 'DELETE FROM lg_state WHERE key = ?',
+    [SKILL_LINK_SOURCES_KEY],
+  );
+}
+
+export function skillLinkSources(tx: BrainTransaction): boolean {
+  return tx.query('SELECT 1 FROM lg_state WHERE key = ?', [SKILL_LINK_SOURCES_KEY]).rowCount > 0;
+}
+
 export function writePageLinks(
   tx: BrainTransaction,
   input: { readonly docId: string; readonly mdText: string; readonly now: number },
 ): number {
   const page = catalogPage(tx, input.docId, input.now);
   if (page === undefined) return 0;
+  if (parseBrainSkillBundleDoc(page.name)?.kind === 'skill' && !skillLinkSources(tx)) return 0;
   const catalog = new SqlLinkTargetCatalog(tx, page.brain_id);
   const rows = writePage(tx, page, boundedPageLinkState(input.docId, page, input.mdText, catalog));
   forgetQueuedSource(tx, page.id);

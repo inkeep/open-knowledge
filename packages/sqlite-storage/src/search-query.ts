@@ -167,6 +167,8 @@ function documentPathOf(pagesOnly: boolean, admitted = admittedPathSql): string 
 
 export const documentPathSql = documentPathOf(false);
 
+export const headDocumentPathSql = documentPathOf(false, linkRewritePathSql);
+
 export const documentPathsSql = `${catalogPaths} SELECT doc_id,path FROM document_paths
   WHERE (doc_id,current_epoch) IN (SELECT value->>0,value->>1 FROM json_each(?))
   AND ${admittedPathSql}`;
@@ -376,11 +378,11 @@ export function buildSearchQuery(
       ) {
         const keys = deletionKeys(term);
         const candidates = tx.query<{ term: string }>(
-          `SELECT DISTINCT v.term FROM (
+          `${catalogPaths} SELECT DISTINCT v.term FROM (
           SELECT term,doc_id FROM search_name_deletions WHERE deletion IN (SELECT value FROM json_each(?))
-          ) v JOIN docs d ON d.doc_id=v.doc_id
+          ) v JOIN document_paths d ON d.doc_id=v.doc_id
           JOIN search_documents m ON m.doc_id=d.doc_id AND m.epoch=d.current_epoch
-          WHERE d.brain_id=? AND d.deleted_at IS NULL ORDER BY v.term LIMIT ?`,
+          WHERE d.brain_id=? AND ${admittedPathSql} ORDER BY v.term LIMIT ?`,
           [JSON.stringify(keys), brainId, FUZZY_CANDIDATE_LIMIT + 1],
         ).rows;
         if (candidates.length > FUZZY_CANDIDATE_LIMIT) throw new SearchQueryBudgetError('fuzzy');
@@ -494,7 +496,8 @@ export function buildSearchQuery(
         : run<{ bit: number; n: number }>(
             `${catalog},${support.join(',')} SELECT json_extract(t.value,'$[0]') AS bit,(SELECT count(*) FROM (
               SELECT 1 FROM search_trigram JOIN doc_md_chunks k ON k.chunk_id=search_trigram.rowid
-              WHERE ${candidateFilter(verified)} LIMIT ${SEARCH_QUERY_CHUNK_CHECK_CAP + 1})) AS n FROM ${verifiedTerms(verified)} t`,
+              WHERE ${candidateFilter(verified)}
+              AND k.doc_id IN (SELECT substr(id,6) FROM catalog WHERE kind='document') LIMIT ${SEARCH_QUERY_CHUNK_CHECK_CAP + 1})) AS n FROM ${verifiedTerms(verified)} t`,
           ).map((row) => [Number(row.bit), Number(row.n)]),
     );
     const count = (entry: VerifiedTerm) => counts.get(termBit(entry.planned)) ?? 0;

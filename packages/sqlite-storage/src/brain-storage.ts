@@ -35,6 +35,7 @@ import { SqliteLease } from './lease/lease.ts';
 import { markEmptyLinkTablesBuilt } from './link-tables/built-marker.ts';
 import { linkCatalogObserver } from './link-tables/observer.ts';
 import { clearLinkRenameWindows } from './link-tables/rename-window.ts';
+import { setSkillLinkSources } from './link-tables/writer.ts';
 import { SqliteNamespaceRepository } from './namespace/repository.ts';
 import type { FenceGuard } from './persistence/append.ts';
 import { UpdateAppender } from './persistence/append.ts';
@@ -61,6 +62,7 @@ import { createSqliteDocRegistry, type SqliteDocRegistry } from './registry/regi
 import type { UploadQuota } from './registry/uploads/upload-records.ts';
 import {
   DEFAULT_SEARCH_DEBOUNCE,
+  enqueueRevivedHeads,
   HeadMirrorProjection,
   reconcileMovedHeadMirrors,
   reconcileRevivedRenameWaits,
@@ -190,6 +192,7 @@ export async function createBrainStorageProviders(
       ...links,
       docsRevived: (tx, docIds) => {
         reconcileRevivedRenameWaits(tx, docIds, db.now());
+        if (options.persistedSearch) enqueueRevivedHeads(tx, docIds, db.now());
         links.docsRevived(tx, docIds);
       },
       docKindChanged: (tx, docId) => {
@@ -211,6 +214,7 @@ export async function createBrainStorageProviders(
   await db.transaction((tx) => {
     clearLinkRenameWindows(tx);
     markEmptyLinkTablesBuilt(tx);
+    setSkillLinkSources(tx, options.persistedSearch !== true);
   });
 
   const appender = new UpdateAppender({

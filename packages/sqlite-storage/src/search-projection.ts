@@ -16,14 +16,17 @@ import {
 } from './db/contract.ts';
 import { dbErrorFields } from './db/error-fields.ts';
 import { jsonArrayBatches } from './db/json-batches.ts';
+import { LINK_PAGE_STATE } from './db/link-page-state.ts';
 import { clearPageLinks } from './link-tables/catalog.ts';
 import { LIVE_RENAME_WAITS_SQL, releaseRenameWait } from './link-tables/rename-wait.ts';
+import { rewritePageLinks, skillLinkSources } from './link-tables/writer.ts';
 import {
   DEFAULT_MAX_WAIT_MS,
   DEFAULT_TRAILING_MS,
   deriveStoredHead,
   type MirroredHeadInput,
   traceHeadMirrorWrite,
+  writeHeadMirrorTransaction,
   writeMirroredHead,
 } from './persistence/head-mirror.ts';
 import {
@@ -46,6 +49,7 @@ import {
 import {
   documentPathSql,
   documentPathsSql,
+  headDocumentPathSql,
   linkRewritePagePathSql,
   runSearchQuery,
   searchSuccess,
@@ -103,6 +107,18 @@ export function searchAdmitted(tx: BrainTransaction, docId: string, epoch: strin
   return admittedPath(tx.query<{ path: string }>(documentPathSql, [docId, epoch]).rows[0]);
 }
 
+export function linkSourceAdmitted(tx: BrainTransaction, docId: string, epoch: string): boolean {
+  return (
+    searchAdmitted(tx, docId, epoch) || (skillLinkSources(tx) && headAdmitted(tx, docId, epoch))
+  );
+}
+
+export function headAdmitted(tx: BrainTransaction, docId: string, epoch: string): boolean {
+  return linkRewritablePath(
+    tx.query<{ path: string }>(headDocumentPathSql, [docId, epoch]).rows[0],
+  );
+}
+
 export function searchAdmittedDocuments(
   tx: BrainTransaction,
   documents: readonly { readonly docId: string; readonly epoch: string }[],
@@ -157,6 +173,15 @@ export function readHeadMirrorState(
   };
 }
 
+function linksUnmirrored(tx: BrainTransaction, docId: string): boolean {
+  return (
+    tx.query('SELECT 1 FROM lg_doc WHERE doc_id=? AND indexed=?', [
+      docId,
+      LINK_PAGE_STATE.unmirrored,
+    ]).rowCount > 0
+  );
+}
+
 function dropHead(tx: BrainTransaction, docId: string): void {
   sqlDeleteHead(tx, docId);
   clearPageLinks(tx, docId);
@@ -173,12 +198,30 @@ export function reconcileMovedHeadMirrors(
       dropHead(tx, docId);
       continue;
     }
-    if (!searchAdmitted(tx, docId, head.epoch)) {
+    if (!headAdmitted(tx, docId, head.epoch)) {
       dropHead(tx, docId);
       if (!head.deleted) releaseRenameWait(tx, docId, head.epoch);
       continue;
     }
-    if (head.mirrorLags) HeadMirrorProjection.enqueue(tx, docId, head.epoch, head.headSeq, now);
+    const searchable = linkSourceAdmitted(tx, docId, head.epoch);
+    if (!searchable) {
+      clearPageLinks(tx, docId);
+      releaseRenameWait(tx, docId, head.epoch);
+    }
+    if (head.mirrorLags || (searchable && head.headSeq > 0 && linksUnmirrored(tx, docId)))
+      HeadMirrorProjection.enqueue(tx, docId, head.epoch, head.headSeq, now);
+  }
+}
+
+export function enqueueRevivedHeads(
+  tx: BrainTransaction,
+  docIds: readonly string[],
+  now: number,
+): void {
+  for (const docId of docIds) {
+    const head = readHeadMirrorState(tx, docId);
+    if (head?.mirrorLags && !head.deleted && headAdmitted(tx, docId, head.epoch))
+      HeadMirrorProjection.enqueue(tx, docId, head.epoch, head.headSeq, now);
   }
 }
 
@@ -285,7 +328,13 @@ export class HeadMirrorProjection {
   }
 
   private writeMirroredHead(tx: BrainTransaction, input: MirrorHeadInput): number | undefined {
-    return writeMirroredHead(tx, { ...input, docId: parseDocId(input.docId) }, this.db.now());
+    const head = { ...input, docId: parseDocId(input.docId) };
+    if (linkSourceAdmitted(tx, input.docId, input.epoch))
+      return writeMirroredHead(tx, head, this.db.now());
+    if (!writeHeadMirrorTransaction(tx, head)) return undefined;
+    clearPageLinks(tx, input.docId);
+    releaseRenameWait(tx, input.docId, input.epoch);
+    return 0;
   }
 
   private sliceSpent(since: number, pendingWriteMs: number): boolean {
@@ -367,7 +416,7 @@ export class HeadMirrorProjection {
       tx: BrainTransaction,
       { job, mdText }: { job: (typeof lagging)[number]; mdText: string },
     ): number | undefined =>
-      searchAdmitted(tx, job.doc_id, job.epoch)
+      headAdmitted(tx, job.doc_id, job.epoch)
         ? this.writeMirroredHead(tx, {
             docId: job.doc_id,
             epoch: job.epoch,
@@ -436,7 +485,7 @@ export class HeadMirrorProjection {
       if (!this.claiming) break;
       try {
         const admitted = await this.db.transaction(
-          (tx) => searchAdmitted(tx, job.doc_id, job.epoch),
+          (tx) => headAdmitted(tx, job.doc_id, job.epoch),
           { mode: 'deferred' },
         );
         if (admitted) {
@@ -635,8 +684,9 @@ export class HeadMirrorProjection {
     const live = (await this.db.query(LIVE_DOCUMENT_SQL, [job.doc_id, job.epoch])).rowCount > 0;
     const admitted =
       live &&
-      admittedPath(
-        (await this.db.query<{ path: string }>(documentPathSql, [job.doc_id, job.epoch])).rows[0],
+      linkRewritablePath(
+        (await this.db.query<{ path: string }>(headDocumentPathSql, [job.doc_id, job.epoch]))
+          .rows[0],
       );
     const storedSeq = admitted
       ? (
@@ -674,7 +724,7 @@ export class HeadMirrorProjection {
     const { job, live, admitted, head, indexed } = entry;
     const projectHead = (): Error | undefined => {
       if (!live || entry.quarantined) return undefined;
-      if (!searchAdmitted(tx, job.doc_id, job.epoch)) {
+      if (!headAdmitted(tx, job.doc_id, job.epoch)) {
         dropHead(tx, job.doc_id);
         if (tx.query(LIVE_DOCUMENT_SQL, [job.doc_id, job.epoch]).rowCount > 0)
           releaseRenameWait(tx, job.doc_id, job.epoch);
@@ -692,6 +742,12 @@ export class HeadMirrorProjection {
         if (linkRows !== undefined) onMirrored();
         indexed.linkRowsWritten = linkRows ?? 0;
       }
+      if (!searchAdmitted(tx, job.doc_id, job.epoch)) {
+        this.discardIndexedHead(tx, job.doc_id);
+        releaseRenameWait(tx, job.doc_id, job.epoch);
+        return undefined;
+      }
+      if (!head && linksUnmirrored(tx, job.doc_id)) rewritePageLinks(tx, job.doc_id, this.db.now());
       let stored: StoredMarkdownHead | undefined;
       try {
         stored = readMarkdownChunks(tx, job.doc_id);
