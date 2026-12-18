@@ -31,7 +31,7 @@ import {
   type StoredAssetRef,
 } from './crdt-fs.ts';
 import { grepNeedles } from './grep-needles.ts';
-import { htmlToMarkdownCommand } from './html-to-markdown.ts';
+import { createHtmlToMarkdownCommand } from './html-to-markdown.ts';
 import {
   indexAssetReasons,
   namedOperands,
@@ -434,6 +434,7 @@ function prefilteredSearch(
 }
 
 export interface BrainBashOptions {
+  readonly refusals?: RefusalLog;
   readonly signal?: AbortSignal;
   readonly lineMatcherFactory?: LineMatcherFactory;
   readonly searchLiterals?: SearchLiterals;
@@ -442,7 +443,12 @@ export interface BrainBashOptions {
 export async function createBrainBash(
   base: IFileSystem,
   project: CrdtFileSystem,
-  { signal, lineMatcherFactory, searchLiterals }: BrainBashOptions = {},
+  {
+    signal,
+    lineMatcherFactory,
+    searchLiterals,
+    refusals = new RefusalLog(),
+  }: BrainBashOptions = {},
 ): Promise<Bash> {
   const shell = await loadShellRuntime();
   const clock = project.searchClock ?? new SearchClock();
@@ -453,7 +459,7 @@ export async function createBrainBash(
     commands: [...BRAIN_COMMANDS],
     customCommands: [
       componentsCommand(BUILT_IN_COMPONENTS),
-      htmlToMarkdownCommand,
+      createHtmlToMarkdownCommand(refusals, EXEC_PIPE_LIMIT_BYTES),
       readerSized(project, 'head'),
       readerSized(project, 'tail'),
       prefilteredSearch(project, clock, 'rg'),
@@ -787,6 +793,7 @@ export async function runBrainCommand(input: BrainCommandInput): Promise<BrainCo
     searchClock,
   });
   const bash = await createBrainBash(new RefusingBaseFileSystem(refusals), project, {
+    refusals,
     signal: stop.signal,
     ...(input.lineMatcherFactory === undefined
       ? {}

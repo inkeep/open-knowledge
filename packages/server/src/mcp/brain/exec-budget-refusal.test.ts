@@ -38,3 +38,77 @@ test('a move stopped by the read budget names that budget and not the link check
   expect(message).toContain('64 MiB read in one call');
   expect(message).not.toContain('link-check');
 });
+
+test.each([
+  'html-to-markdown',
+  'html-to-markdown < source.html',
+  'cat source.html | html-to-markdown',
+  'html-to-markdown 2>/dev/null',
+  'html-to-markdown > captured.md; true',
+])('an HTML limit prevents the entire write with %s', async (command) => {
+  const html = '<p>'.repeat(16_382);
+  const store = memoryStore({ 'note.md': 'original\n', 'source.html': html });
+  const exec = registeredExec(
+    store,
+    undefined,
+    undefined,
+    {},
+    {
+      persistence: {
+        replayStoredState: store.replayStoredState,
+        commitStagedWrites: async ({ writes }) => {
+          for (const write of writes) store.commit(write.documentName, write.update);
+          return { kind: 'committed', committed: [], unsettled: [] };
+        },
+      },
+    },
+  );
+  const prefix = 'echo staged >> note.md';
+  const result = await exec.handler({
+    command: `${prefix}; ${command}`,
+    ...(command.includes('source.html') ? {} : { stdin: html }),
+  });
+  expect(result.structuredContent).toMatchObject({
+    exitCode: 1,
+    stdout: '',
+    wrote: [],
+    unchanged: [],
+    advisories: [],
+    enrichedPaths: [],
+    error: {
+      code: 'exec-budget-exceeded',
+      retryable: false,
+      message: expect.stringMatching(
+        /HTML nodes\. Split the HTML into sections.*Nothing was applied/,
+      ),
+    },
+  });
+  expect(store.headText('note.md')).toBe('original\n');
+  await exec.handler({ command: prefix });
+  expect(store.headText('note.md')).toBe('original\nstaged\n');
+});
+
+test('HTML over the input length fails the command and keeps earlier writes', async () => {
+  const store = memoryStore({ 'note.md': 'original\n', 'source.html': 'a'.repeat(5_242_881) });
+  const exec = registeredExec(
+    store,
+    undefined,
+    undefined,
+    {},
+    {
+      persistence: {
+        replayStoredState: store.replayStoredState,
+        commitStagedWrites: async ({ writes }) => {
+          for (const write of writes) store.commit(write.documentName, write.update);
+          return { kind: 'committed', committed: [], unsettled: [] };
+        },
+      },
+    },
+  );
+  const result = await exec.handler({
+    command: 'echo staged >> note.md; html-to-markdown < source.html',
+  });
+  expect(result.structuredContent).toMatchObject({ exitCode: 1, stdout: '' });
+  expect(result.structuredContent).not.toHaveProperty('error');
+  expect(store.headText('note.md')).toBe('original\nstaged\n');
+});

@@ -6,6 +6,8 @@ import remarkGfm from 'remark-gfm';
 import remarkStringify from 'remark-stringify';
 import { type Plugin, unified } from 'unified';
 import { visit } from 'unist-util-visit';
+import { boundedHtmlFragment, HtmlConversionLimitError } from './bounded-html-fragment.ts';
+import { projectMarkdownBytes } from './project-markdown-bytes.ts';
 import { rehypeSkipNotionWhitespace } from './rehype-plugins/skip-notion-whitespace.ts';
 import { rehypeStripCocoaMeta } from './rehype-plugins/strip-cocoa-meta.ts';
 import { rehypeStripGdocsWrapper } from './rehype-plugins/strip-gdocs-wrapper.ts';
@@ -21,6 +23,7 @@ import { isUserMentionId } from './user-mention-id.ts';
 interface HtmlToMdastOptions {
   additionalCleanupPlugins?: Plugin[];
   maxBytes?: number;
+  bounded?: boolean;
 }
 
 export const HTML_MAX_BYTES = 5 * 1024 * 1024;
@@ -248,7 +251,7 @@ export function htmlToMdast(html: string, options?: HtmlToMdastOptions): MdastRo
   processor.use(rehypeWrapInlineUserMentions);
   processor.use(rehypeRemark, { handlers: underlineElementHandlers });
 
-  const hastTree = processor.parse(html) as HastRoot;
+  const hastTree = options?.bounded ? boundedHtmlFragment(html) : processor.parse(html);
   const mdast = processor.runSync(hastTree) as unknown as MdastRoot;
   normalizeListSpread(mdast);
   expandUnderlineWrappers(mdast);
@@ -256,8 +259,11 @@ export function htmlToMdast(html: string, options?: HtmlToMdastOptions): MdastRo
   return mdast;
 }
 
-export function mdastToMarkdown(tree: MdastRoot): string {
+export function mdastToMarkdown(tree: MdastRoot, maxOutputBytes?: number): string {
   flattenTableCellsInTree(tree);
+  if (maxOutputBytes !== undefined && projectMarkdownBytes(tree) > maxOutputBytes) {
+    throw new HtmlConversionLimitError(`${maxOutputBytes} projected Markdown bytes`);
+  }
   return String(
     unified()
       .use(remarkGfm)

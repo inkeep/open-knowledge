@@ -1081,6 +1081,9 @@ importers:
       file-type:
         specifier: ^22.0.1
         version: 22.0.1(supports-color@7.2.0)
+      hast-util-from-parse5:
+        specifier: 8.0.4
+        version: 8.0.4
       ipaddr.js:
         specifier: ^2.3.0
         version: 2.4.0
@@ -1123,6 +1126,9 @@ importers:
       mrmime:
         specifier: ^2.0.1
         version: 2.0.1
+      parse5:
+        specifier: 8.1.1
+        version: 8.1.1
       rehype-parse:
         specifier: ^9.0.1
         version: 9.0.1
