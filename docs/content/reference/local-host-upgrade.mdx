@@ -59,7 +59,7 @@ The tool extracts the last stored Markdown for one live page. It cannot recover 
 
 ## Carry over a folder from an earlier version
 
-In this v0 to v1 migration guide, **v0** means a brain with its settings in `.ok/`; **v1** means a release that reads `.openknowledge/` instead. Start with the [migration inventory](/docs/migrate/v0-to-v1#step-1-inventory-read-only) before opening the folder. The CLI does not migrate it. A useful starting prompt:
+In this v0 to v1 migration guide, **v0** means a brain with its settings in `.ok/`; **v1** means a release that reads `.openknowledge/` instead. Start with the [migration inventory](/docs/migrate/v0-to-v1#step-1-inventory-the-setup) before opening the folder. The CLI does not migrate it. A useful starting prompt:
 
 > Review this v0 brain for v1 using this guide. Show me what will change, what stays on disk, and anything you cannot carry over. Don't change anything until I've reviewed the plan.
 
@@ -67,7 +67,7 @@ First confirm the brain root and content directory, the installed CLI name and v
 
 | In v0 | In v1 | What the agent should check |
 | --- | --- | --- |
-| Root and nested `.ok/` settings folders | `.openknowledge/` at the content root | [Check both roots before opening](/docs/migrate/v0-to-v1#step-3-resolve-pre-open-blockers). Keep `.ok/` for rollback. Don't rename a nested `.ok/` inside the content folder. A nested `.openknowledge/config.yml` marks a separate brain and hides that subtree. For an optional local-only rename and worktree repair, see [Settings folder rename](/docs/reference/settings-folder-rename#rename-every-ok-folder-in-a-brain). Verify moved worktrees with `git worktree list`. |
+| Root and nested `.ok/` settings folders | `.openknowledge/` at the content root | [Check both roots before opening](/docs/migrate/v0-to-v1#step-4-prepare-each-project). Keep `.ok/` for rollback. Don't rename a nested `.ok/` inside the content folder. A nested `.openknowledge/config.yml` marks a separate brain and hides that subtree. For an optional local-only rename and worktree repair, see [Settings folder rename](/docs/reference/settings-folder-rename#rename-every-ok-folder-in-a-brain). Verify moved worktrees with `git worktree list`. |
 | Root and nested `.okignore` and `.openknowledgeignore` rules | Git exclusions: `.gitignore`, or `.git/info/exclude` for repository-local rules | Review exclusions **before first open**, in their original directory and order. A rule in `.gitignore` also affects Git; a `!` rule can re-include a path. Don't copy rules blindly or write through symlinks. Agree on any difference and inspect the file count and sample paths with [`openknowledge preview`](/docs/reference/cli#more-commands). Keep the originals. |
 | `ok` command, channel-specific home folders and `OK_*` settings | New command, home folders and selected variable names | Inspect the shell, scripts and editor registrations that actually use this brain. Use the [name mapping](/docs/reference/settings-folder-rename), not a global search-and-replace. [Refresh the agent guidance](/docs/reference/mcp#refresh-agent-guidance) so agents use the current tools. |
 | A custom `content.dir` | The folder opened in v1 is the content root | If the old brain pointed at a subfolder, plan to open that subfolder, not its parent. Check where its settings belong before moving anything. |

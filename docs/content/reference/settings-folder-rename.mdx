@@ -15,7 +15,7 @@ Use `openknowledge` for Stable or the npm CLI and `openknowledge-beta` for Beta.
 
 ## Carry over settings at the content root [#rename-every-ok-folder-in-a-brain]
 
-Before opening the folder, [check the content root, recover conflicts and review exclusions](/docs/migrate/v0-to-v1#step-3-resolve-pre-open-blockers). Stop the old server and back up the project, including hidden folders. Keep `.ok/` for rollback. Don't rename a nested `.ok/` to `.openknowledge/`. Its `config.yml` can mark the subfolder as a separate brain and hide it from the parent.
+Before opening the folder, [check the content root, recover conflicts and review exclusions](/docs/migrate/v0-to-v1#step-4-prepare-each-project). Stop the old server and back up the project, including hidden folders. Keep `.ok/` for rollback. Don't rename a nested `.ok/` to `.openknowledge/`. Its `config.yml` can mark the subfolder as a separate brain and hide it from the parent.
 
 If the folder contains `.open-knowledge/`, check its `local/` folder for [saved conflicts](/docs/reference/local-host-upgrade#where-the-text-is) before opening it. Let v1 move `.open-knowledge/` to `.openknowledge/` on open and verify the move before copying settings. If `.openknowledge/` already holds settings, v1 uses those and leaves `.open-knowledge/` in place. Keep both until you have recovered everything you need. If `.openknowledge/` is an April 2026 Git history folder instead, v1 first moves it to `.openknowledge-retired-shadow-store/` as described below.
 
