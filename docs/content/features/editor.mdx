@@ -60,6 +60,10 @@ To go further back, the [Timeline](./timeline-and-recovery.mdx) keeps earlier ve
 
 ### Lists
 
+To make a checklist without bullets, switch to source mode and put `[ ]`, `[x]`, or `[X]` on its own line or before a space and the task text. In the visual editor, click the checkbox or press Space while it has focus. Typing `[ ]` and then Space directly in the visual editor creates a task list instead. Use a task list such as `- [ ] Review notes` for checkboxes other Markdown readers recognize.
+
+The visual editor recognizes plain markers at the start of lines in ordinary paragraphs and blockquotes, not mid-sentence or in list-item continuation paragraphs. A link reference named `x` or `X` disables these checkboxes and table checkboxes across the page, including unchecked markers, so checking one can't turn it into a link.
+
 Hover over a bullet, numbered, or task-list item and drag its grip to move that item within the list or elsewhere in the document. Nested items have their own grips; select several items or a passage spanning multiple blocks before dragging to move them together. Task checkboxes keep their checked state. Clicking a task checkbox in the visual editor checks or unchecks every task nested under it too, and one undo brings back the state each of them had. Reordering a numbered list's items, or moving items into or out of one, renumbers that list's items sequentially from its starting number, replacing custom gaps or repeated numbers. Moving a whole numbered list preserves its authored numbers unless its items merge into another list.
 
 To reorder with the keyboard, place the cursor in an item or select several neighboring items, then press `Cmd+Shift+↑` or `Cmd+Shift+↓` on macOS (`Ctrl+Shift+↑` or `Ctrl+Shift+↓` on Windows and Linux). At a list's edge, the same shortcut moves the selection past the neighboring block or out of its parent item.
