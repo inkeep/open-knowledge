@@ -1,6 +1,14 @@
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { promisify } from 'node:util';
@@ -9,6 +17,7 @@ import {
   openKnowledgeSkillTextFor,
   SHARED_HOME_ENTRIES,
 } from '@inkeep/openknowledge-core';
+import { brainLockDir, brainStateRoot } from '@inkeep/openknowledge-core/brain-discovery';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ossInstall } from '../brain/oss-install.test-helper.ts';
 import { closeCliLogger, getCliLogger, initCliLogger } from '../cli-logger.ts';
@@ -1245,6 +1254,86 @@ describe('cross-channel server isolation and start-at-login cleanup', () => {
       expect(stoppedLockDirs).toEqual([ossLockDir]);
     } finally {
       rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('OSS uninstall discovers live managed-state OSS locks via real discoverLockDirs({ home }), excludes Beta locks, and stays read-only on --dry-run when machine-id is absent', async () => {
+    vi.stubEnv('OPENKNOWLEDGE_CHANNEL', 'oss');
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'ok-uninst-managed-home-')));
+    const outsideCwd = realpathSync(mkdtempSync(join(tmpdir(), 'ok-uninst-managed-cwd-')));
+    const localMachineId = '33333333-3333-4333-8333-333333333333';
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('USERPROFILE', home);
+    const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(outsideCwd);
+    try {
+      const ossFolder = join(home, 'Documents', 'OssNotes');
+      const betaFolder = join(home, 'Documents', 'BetaKeep');
+      mkdirSync(ossFolder, { recursive: true });
+      mkdirSync(betaFolder, { recursive: true });
+
+      const ossLockDir = brainLockDir(ossFolder, 'folder', home);
+      const betaLockDir = brainLockDir(betaFolder, 'folder', home);
+      write(
+        join(brainStateRoot(ossFolder, home), 'folder.json'),
+        `${JSON.stringify({ folder: ossFolder })}\n`,
+      );
+      write(
+        join(brainStateRoot(betaFolder, home), 'folder.json'),
+        `${JSON.stringify({ folder: betaFolder })}\n`,
+      );
+      write(
+        join(ossLockDir, 'server.lock'),
+        JSON.stringify({
+          pid: process.pid,
+          hostname: hostname(),
+          machineId: localMachineId,
+          port: 53317,
+          startedAt: new Date().toISOString(),
+          worktreeRoot: ossFolder,
+          channel: 'oss',
+        }),
+      );
+      write(
+        join(betaLockDir, 'server.lock'),
+        JSON.stringify({
+          pid: process.pid,
+          hostname: hostname(),
+          machineId: localMachineId,
+          port: 53318,
+          startedAt: new Date().toISOString(),
+          worktreeRoot: betaFolder,
+          channel: 'beta',
+        }),
+      );
+
+      const withoutMachineId = await runUninstall({
+        home,
+        env: { OPENKNOWLEDGE_CHANNEL: 'oss', HOME: home, USERPROFILE: home },
+        cwd: outsideCwd,
+        dryRun: true,
+      });
+      expect(withoutMachineId.exitCode).toBe(0);
+      expect(withoutMachineId.message).not.toContain('OssNotes');
+      expect(existsSync(join(home, '.openknowledge', 'machine-id'))).toBe(false);
+
+      write(join(home, '.openknowledge', 'machine-id'), `${localMachineId}\n`);
+
+      const dryRun = await runUninstall({
+        home,
+        env: { OPENKNOWLEDGE_CHANNEL: 'oss', HOME: home, USERPROFILE: home },
+        cwd: outsideCwd,
+        dryRun: true,
+        deps: {
+          probeClients: async () => null,
+        },
+      });
+      expect(dryRun.exitCode).toBe(0);
+      expect(dryRun.message).toContain('OssNotes');
+      expect(dryRun.message).not.toContain('BetaKeep');
+    } finally {
+      cwdSpy.mockRestore();
+      rmSync(home, { recursive: true, force: true });
+      rmSync(outsideCwd, { recursive: true, force: true });
     }
   });
 

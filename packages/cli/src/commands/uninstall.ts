@@ -43,7 +43,7 @@ import {
 import { accent, dim, error as errorColor, info, success, warning } from '../ui/colors.ts';
 import { confirmDestructive } from '../ui/confirm.ts';
 import { escapeDisplayPath } from '../utils/escape-display-path.ts';
-import { discoverLockDirs } from '../utils/process-scan.ts';
+import { type DiscoverLockDirsOptions, discoverLockDirs } from '../utils/process-scan.ts';
 import { desktopProductsVisibleTo, runningDesktopProduct } from './desktop-dispatch.ts';
 import { addRetiredOption } from './previous-option-names.ts';
 import {
@@ -348,7 +348,7 @@ async function defaultBrainCheckbox(candidates: BrainCandidate[]): Promise<strin
 }
 
 interface UninstallDeps {
-  discoverLockDirs?: () => Promise<string[]>;
+  discoverLockDirs?: (options?: DiscoverLockDirsOptions) => Promise<string[]>;
   resolveRecentBrains?: typeof resolveRecentBrains;
   detectInstallMethods?: typeof detectInstallMethods;
   runRemovalDeps?: RunRemovalDeps;
@@ -453,7 +453,7 @@ export async function runUninstall(opts: UninstallOptions = {}): Promise<Uninsta
       message: opts.json ? JSON.stringify({ type: 'error', message }) : errorColor(message),
     };
   }
-  const discoveredLocks = partial ? [] : await discoverLocks();
+  const discoveredLocks = partial ? [] : await discoverLocks({ home });
   const lockDirs = discoveredLocks.filter(
     (lockDir) => !lockOwnedByOtherChannel(lockDir, selfOwner),
   );

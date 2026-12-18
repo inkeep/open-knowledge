@@ -640,6 +640,7 @@ export {
 } from './process-lock.ts';
 export {
   createProbeFailureReporter,
+  type DiscoverLockDirsOptions,
   discoverLockDirs,
   isDefunctProcess,
   isLockProcessRunning,
