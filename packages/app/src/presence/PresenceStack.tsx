@@ -215,7 +215,7 @@ export class PresenceStack extends Component<{ empty: boolean; children: ReactNo
           ref={this.ghostLayerRef}
           aria-hidden
           inert
-          className="presence-stack pointer-events-none absolute inset-0"
+          className="presence-stack pointer-events-none absolute inset-0 empty:hidden [-webkit-app-region:no-drag]"
         />
       </div>
     );
