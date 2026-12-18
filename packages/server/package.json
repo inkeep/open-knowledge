@@ -424,7 +424,7 @@
     "hono": "^4.13.18",
     "ignore": "^5.3.2",
     "jsonc-parser": "^3.3.1",
-    "just-bash": "file:../../patches/just-bash/just-bash-aaba9741425a.tgz",
+    "just-bash": "file:../../patches/just-bash/just-bash-9242e5af2196.tgz",
     "mermaid": "^11.14.0",
     "pino": "^10.3.1",
     "pino-pretty": "^13.1.3",

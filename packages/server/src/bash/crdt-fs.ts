@@ -455,7 +455,7 @@ export function textDigest(text: string): string {
 
 function isUnicodeString(content: string, encoding: string | undefined): boolean {
   if (!encoding || encoding === 'utf8' || encoding === 'utf-8') return true;
-  // UPSTREAM(just-bash@3.6.0+aaba9741425a): stdout redirection uses explicit byte tags (cat, base64 -d, and printf and echo -e escape bytes that are not UTF-8); stderr redirection still samples its first 8192 characters and can mislabel later Unicode text as binary. Preserve those text tails while decoding real byte strings as UTF-8.
+  // UPSTREAM(just-bash@3.6.0+9242e5af2196): stdout redirection uses explicit byte tags (cat, base64 -d, and printf and echo -e escape bytes that are not UTF-8); stderr redirection still samples its first 8192 characters and can mislabel later Unicode text as binary. Preserve those text tails while decoding real byte strings as UTF-8.
   if (encoding !== 'binary') return false;
   for (let index = 0; index < content.length; index++) {
     if (content.charCodeAt(index) > 0xff) return true;

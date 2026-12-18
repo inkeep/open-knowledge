@@ -104,6 +104,12 @@
       "source": "this queue refuses a user regular expression longer than 32768 UTF-16 code units, before and after translation, and a grep pattern list whose union would be longer before or after translation, with an ExecutionLimitError that grep, rg and its ignore files, sed, awk, find, [[ =~ ]], array pattern substitution, jq and xan no longer swallow, retry or echo; the compiled pattern cache keeps patterns up to that size within its 256 KiB source budget, so a long pattern used on every line compiles once",
       "upstreamPr": null,
       "dropWhen": "upstream bounds user regular expression size with a refusal its commands surface, and caches compiled patterns of that size"
+    },
+    {
+      "file": "patches/0018-report-first-execution-limit.patch",
+      "source": "this queue records the first execution limit on the shared scope and returns its type from Bash.exec, including limits converted to command results or hidden by redirection. The Node and Worker builds use async context to keep concurrent calls independent. A heredoc over its limit reports string_length and an oversized pattern regex_size. Every limit whose diagnostic reports output or pipeline size reports output_size. When a later command rejects the call after a limit was recorded, Bash.exec resolves with that limit instead of rejecting.",
+      "upstreamPr": null,
+      "dropWhen": "upstream returns the first typed limit across commands and nested shells independently of exit status and diagnostics, including heredoc, pattern, output and pipeline limits and a call a later command rejects"
     }
   ]
 }

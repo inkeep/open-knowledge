@@ -4,6 +4,7 @@ import type { BrainReadClient } from '@inkeep/openknowledge-core/brain-reads';
 import { holdsStrayTagCharacter } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import type {
   Bash,
+  BashExecResult,
   BashOptions,
   Command,
   CommandName,
@@ -251,6 +252,7 @@ function decodeByteRuns(text: string): string {
 }
 
 const EXEC_OUTPUT_LIMIT_BYTES = 512 * 1024;
+// UPSTREAM(just-bash@3.6.0+9242e5af2196): maxOutputSize counts retained output and redirects, refunds bytes passed to the next pipeline stage and caps buffered pipeline input. Keep it above the largest page and measure final output separately.
 const EXEC_PIPE_LIMIT_BYTES = 8 * 1024 * 1024;
 export const EXEC_DEADLINE_MS = 60_000;
 const EXEC_WORK_BUDGET = 100_000;
@@ -263,9 +265,11 @@ const EXEC_LIMITS = {
   maxJqIterations: 10_000,
   maxGlobOperations: 100_000,
   maxOutputSize: EXEC_PIPE_LIMIT_BYTES,
+  maxStringLength: 10 * 1024 * 1024,
+  maxHeredocSize: 10 * 1024 * 1024,
+  maxLiveBytes: 48 * 1024 * 1024,
 } as const satisfies NonNullable<BashOptions['executionLimits']>;
 
-// UPSTREAM(just-bash@3.6.0+aaba9741425a): an exceeded execution limit is observable only as this stderr text, a nested `bash -c` reports it on a `<command>: ` line without failing the outer script, maxOutputSize counts the output a whole execution keeps, redirects included, refunds bytes handed on to the next pipeline stage, and also caps the input a buffering pipeline stage holds, so it sits above the largest page and the per-call output limit is measured here.
 const OUTPUT_LIMIT_STDERR =
   /total output size exceeded \(>\d+ bytes\), increase executionLimits\.maxOutputSize|: output size limit exceeded \(\d+ bytes\)|pipeline: (?:buffered input|input|chunk) size limit exceeded/;
 const EXECUTION_LIMIT_STDERR =
@@ -282,17 +286,36 @@ interface LimitRefusal {
   readonly limit?: string;
 }
 
-function limitRefusal(run: ExecResult): LimitRefusal | undefined {
+function patternSizeLimit(size: number): string {
+  return `${size.toLocaleString('en-US')} characters in one regular expression or pattern list, counting escapes such as \\s at their expanded length`;
+}
+
+const BUDGET_LIMITS = {
+  recursion:
+    'nesting depth in one call, such as nested shell calls or deeply nested JSON or awk programs',
+  commands: 'shell operations in one call',
+  iterations:
+    'loop iterations in one call, 10,000 records read by one awk command, or 10,000 steps of one awk loop, one sed cycle or one jq command, where jq counts each expression it evaluates',
+  string_length:
+    'text or working memory held at once in one call, intermediate values included, or the input one awk command reads from all its files together',
+  regex_size: patternSizeLimit(32_768),
+  glob_operations: 'file name matches in one call',
+  substitution_depth: 'nested shell substitutions',
+  array_elements: 'items in one array',
+  file_descriptors: 'open files in one call',
+} satisfies Record<Exclude<BashExecResult['limitType'], 'output_size' | undefined>, string>;
+
+function limitRefusal(run: BashExecResult): LimitRefusal | undefined {
+  if (run.limitType === 'output_size') return { code: 'output-too-large' };
+  if (run.limitType !== undefined)
+    return { code: 'exec-budget-exceeded', limit: BUDGET_LIMITS[run.limitType] };
+
   const stderr =
     run.exitCode === 126 ? run.stderr : (run.stderr.match(COMMAND_STDERR_LINE) ?? []).join('\n');
   if (OUTPUT_LIMIT_STDERR.test(stderr)) return { code: 'output-too-large' };
   const patternLimit = PATTERN_SIZE_LIMIT_STDERR.exec(stderr)?.[1];
-  if (patternLimit !== undefined) {
-    return {
-      code: 'exec-budget-exceeded',
-      limit: `${Number(patternLimit).toLocaleString('en-US')} characters in one regular expression or pattern list, counting escapes such as \\s at their expanded length`,
-    };
-  }
+  if (patternLimit !== undefined)
+    return { code: 'exec-budget-exceeded', limit: patternSizeLimit(Number(patternLimit)) };
   return EXECUTION_LIMIT_STDERR.test(stderr) ? { code: 'exec-budget-exceeded' } : undefined;
 }
 
@@ -323,7 +346,7 @@ function insideBrain(path: string): boolean {
 }
 
 function brainMounts(shell: ShellRuntime, base: IFileSystem, project: CrdtFileSystem): IFileSystem {
-  // UPSTREAM(just-bash@3.6.0+aaba9741425a): a copy across mounts reads its source before it writes its destination, so a source the project will not hand over pre-empts a destination the base refuses.
+  // UPSTREAM(just-bash@3.6.0+9242e5af2196): a copy across mounts reads its source before it writes its destination, so a source the project will not hand over pre-empts a destination the base refuses.
   class DestinationFirstMounts extends shell.MountableFs {
     override async cp(src: string, dest: string, options?: CpOptions): Promise<void> {
       const leaving =
