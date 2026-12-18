@@ -141,9 +141,8 @@ interface Candidate extends Lineage {
 
 interface Scan {
   readonly budget: ArchivePruneBudget;
-  readonly candidates: readonly Candidate[];
+  readonly candidate: Candidate | undefined;
   readonly unchecked: readonly (Candidate & { readonly through: number })[];
-  readonly waitingForKeyframe: number;
 }
 
 const LIVE_LINEAGE = `JOIN docs d ON d.doc_id = s.doc_id AND d.current_epoch = s.epoch AND d.deleted_at IS NULL`;
@@ -161,12 +160,68 @@ export function readArchivePruneBudget(
   };
 }
 
-function minimumPrunable(settings: ArchivePrunePassSettings) {
-  const window = historyWindow(0, settings.prune.window);
-  return {
-    bytes: window.tailBytes + window.blockBytes,
-    rows: window.tailRows + window.blockRows,
-  };
+const NEWEST_STATE_BYTES = `COALESCE((
+  SELECT k.total_bytes FROM doc_keyframes k
+  WHERE k.doc_id = s.doc_id AND k.epoch = s.epoch ORDER BY k.upto_seq DESC LIMIT 1
+), 0)`;
+
+const REPLAY_BOUND = `MIN(s.archived_through, COALESCE((
+  SELECT MIN(j.through_seq) FROM search_jobs j WHERE j.doc_id = s.doc_id AND j.epoch = s.epoch
+), s.archived_through))`;
+
+function countWaitingForKeyframe(
+  tx: BrainTransaction,
+  settings: ArchivePrunePassSettings,
+  overBudget: boolean,
+) {
+  const { minTailBytes, tailRows } = settings.prune.window;
+  let count = 0;
+  let after = '';
+  for (;;) {
+    const rows = tx.query<{
+      doc_id: string;
+      live_bytes: number;
+      live_rows: number;
+      state_bytes: number;
+      remaining_bytes: number | null;
+    }>(
+      `SELECT s.doc_id, s.live_bytes, s.head_seq - s.truncated_through AS live_rows,
+              CASE WHEN $1 THEN 0 ELSE ${NEWEST_STATE_BYTES} END AS state_bytes,
+              s.log_bytes - first.log_bytes AS remaining_bytes
+         FROM doc_log_state s ${LIVE_LINEAGE}
+         LEFT JOIN search_jobs j ON j.doc_id = s.doc_id AND j.epoch = s.epoch
+         LEFT JOIN doc_keyframes first ON first.doc_id = s.doc_id AND first.epoch = s.epoch
+           AND first.upto_seq = (
+             SELECT MIN(k.upto_seq) FROM doc_keyframes k
+              WHERE k.doc_id = s.doc_id AND k.epoch = s.epoch AND k.upto_seq > s.truncated_through
+                AND k.upto_seq <= MIN(s.archived_through, COALESCE(j.through_seq, s.archived_through))
+           )
+        WHERE s.block_cause IS NULL AND s.prune_parked IS NULL AND s.doc_id > $2
+          AND s.head_seq > s.truncated_through
+          AND ($1 OR s.live_bytes * 2 > 3 * $3 OR s.head_seq - s.truncated_through > 2 * $4)
+          AND (first.upto_seq IS NULL OR (NOT $1 AND s.head_seq - first.upto_seq < $4))
+        ORDER BY s.doc_id LIMIT $5`,
+      [overBudget ? 1 : 0, after, minTailBytes, tailRows, settings.scanLimit],
+    ).rows;
+    for (const row of rows) {
+      after = row.doc_id;
+      if (overBudget) {
+        count++;
+        continue;
+      }
+      const window = historyWindow(Number(row.state_bytes), settings.prune.window);
+      const outsideWindow =
+        row.live_bytes > window.tailBytes + window.blockBytes ||
+        row.live_rows > window.tailRows + window.blockRows;
+      if (
+        outsideWindow &&
+        (row.remaining_bytes === null || row.remaining_bytes < window.tailBytes)
+      ) {
+        count++;
+      }
+    }
+    if (rows.length === 0 || rows.length < settings.scanLimit) return count;
+  }
 }
 
 function dryRunDone(tx: BrainTransaction, docId: string, epoch: string, cut: number): boolean {
@@ -186,48 +241,82 @@ function dryRunDone(tx: BrainTransaction, docId: string, epoch: string, cut: num
   );
 }
 
+interface ScanRow {
+  doc_id: string;
+  epoch: string;
+  head_seq: number;
+  archived_through: number;
+  truncated_through: number;
+  log_bytes: number;
+  live_bytes: number;
+  retry_at: number;
+  backed_off: number;
+  retry_order: number;
+}
+
+function* candidateRows(
+  tx: BrainTransaction,
+  settings: ArchivePrunePassSettings,
+  overBudget: boolean,
+  at: number,
+) {
+  const { minTailBytes, stateMultiple, tailRows } = settings.prune.window;
+  let cursor: ScanRow | undefined;
+  for (;;) {
+    const rows: ScanRow[] = tx.query<ScanRow>(
+      `SELECT s.doc_id, s.epoch, s.head_seq, s.archived_through, s.truncated_through, s.log_bytes,
+              s.live_bytes, COALESCE(s.prune_retry_at, 0) AS retry_at,
+              COALESCE(s.prune_retry_at, 0) > $1 AS backed_off,
+              (COALESCE(s.prune_retry_at, 0) > $1) * COALESCE(s.prune_retry_at, 0) AS retry_order
+         FROM doc_log_state s ${LIVE_LINEAGE}
+        WHERE s.block_cause IS NULL AND s.prune_parked IS NULL
+          AND (backed_off, retry_order, -s.live_bytes, s.doc_id) > ($2, $3, -$4, $5)
+          AND ($6 OR s.head_seq - s.truncated_through > $7
+            OR (2 * s.live_bytes > 3 * $8 AND 2 * s.live_bytes > 3 * ($9 * ${NEWEST_STATE_BYTES})))
+          AND s.archived_through > s.truncated_through AND EXISTS (
+            SELECT 1 FROM doc_keyframes k WHERE k.doc_id = s.doc_id AND k.epoch = s.epoch
+              AND k.upto_seq > s.truncated_through AND k.upto_seq <= ${REPLAY_BOUND}
+              AND ($6 OR s.log_bytes - k.log_bytes >= MAX($8, $9 * ${NEWEST_STATE_BYTES})
+                OR s.head_seq - k.upto_seq >= $10)
+          )
+        ORDER BY backed_off, retry_order, s.live_bytes DESC, s.doc_id LIMIT $11`,
+      [
+        at,
+        cursor?.backed_off ?? -1,
+        cursor?.retry_order ?? 0,
+        cursor?.live_bytes ?? 0,
+        cursor?.doc_id ?? '',
+        overBudget ? 1 : 0,
+        2 * tailRows,
+        minTailBytes,
+        stateMultiple,
+        tailRows,
+        settings.scanLimit,
+      ],
+    ).rows;
+    yield* rows;
+    cursor = rows.at(-1);
+    if (!cursor || rows.length < settings.scanLimit) return;
+  }
+}
+
 function scan(
   tx: BrainTransaction,
   mode: ArchivePrunePassMode,
   settings: ArchivePrunePassSettings,
+  at: number,
 ): Scan {
   const budget = readArchivePruneBudget(tx, settings.budgetBytes);
-  const minimum = minimumPrunable(settings);
-  const rows = tx.query<{
-    doc_id: string;
-    epoch: string;
-    head_seq: number;
-    archived_through: number;
-    truncated_through: number;
-    log_bytes: number;
-    live_bytes: number;
-    prune_retry_at: number | null;
-  }>(
-    `SELECT s.doc_id, s.epoch, s.head_seq, s.archived_through, s.truncated_through, s.log_bytes,
-            s.live_bytes, s.prune_retry_at
-       FROM doc_log_state s ${LIVE_LINEAGE}
-      WHERE s.block_cause IS NULL AND s.prune_parked IS NULL
-        AND (? OR s.live_bytes > ? OR s.head_seq - s.truncated_through > ?)
-      ORDER BY s.live_bytes DESC, s.doc_id LIMIT ?`,
-    [budget.overBudget ? 1 : 0, minimum.bytes, minimum.rows, settings.scanLimit],
-  ).rows;
-  const candidates: Candidate[] = [];
-  let waitingForKeyframe = 0;
-  for (const row of rows) {
+  let candidate: Candidate | undefined;
+  for (const row of candidateRows(tx, settings, budget.overBudget, at)) {
     const choice = chooseCut(tx, row.doc_id, row.epoch, row, {
       overBudget: budget.overBudget,
       window: settings.prune.window,
     });
-    if (!choice.found) {
-      if (choice.reason === 'waiting-for-keyframe') waitingForKeyframe += 1;
-      continue;
-    }
+    if (!choice.found) continue;
     if (mode === 'seal-only' && dryRunDone(tx, row.doc_id, row.epoch, choice.cut)) continue;
-    candidates.push({
-      docId: parseDocId(row.doc_id),
-      epoch: row.epoch,
-      retryAt: Number(row.prune_retry_at ?? 0),
-    });
+    candidate = { docId: parseDocId(row.doc_id), epoch: row.epoch, retryAt: Number(row.retry_at) };
+    break;
   }
   const unchecked =
     mode === 'seal-only'
@@ -252,7 +341,7 @@ function scan(
             retryAt: Number(row.prune_retry_at ?? 0),
           }))
       : [];
-  return { budget, candidates, unchecked, waitingForKeyframe };
+  return { budget, candidate, unchecked };
 }
 
 interface Schedule {
@@ -281,12 +370,11 @@ function planSchedule(
   scanned?: Scan,
 ): Schedule & { readonly budget: ArchivePruneBudget; readonly changed: boolean } {
   const stored = readSchedule(tx, options.brainId);
-  const found = scanned ?? scan(tx, options.mode, settings);
+  const found = scanned ?? scan(tx, options.mode, settings, at);
   const reportedAt = found.budget.overBudget ? (reported ?? stored.reportedAt) : null;
-  const due = [...found.candidates, ...found.unchecked].map((candidate) =>
-    Math.max(at, candidate.retryAt),
-  );
-  if (found.budget.overBudget && found.candidates.length === 0) {
+  const due = found.unchecked.map((item) => Math.max(at, item.retryAt));
+  if (found.candidate) due.push(Math.max(at, found.candidate.retryAt));
+  if (found.budget.overBudget && !found.candidate) {
     due.push(reportedAt === null ? at : reportedAt + settings.reportIntervalMs);
   }
   const wake = readNextHoldWake(tx);
@@ -567,9 +655,10 @@ async function runArchivePrunePassInner(
   const read = () =>
     db.transaction(
       (tx) => {
-        const scanned = scan(tx, options.mode, settings);
+        const scanned = scan(tx, options.mode, settings, at);
         return {
           scan: scanned,
+          waitingForKeyframe: countWaitingForKeyframe(tx, settings, scanned.budget.overBudget),
           schedule: readSchedule(tx, brainId),
           pacing: readPassPacing(tx, brainId, 'prune'),
           planned: planSchedule(tx, options, settings, at, undefined, scanned),
@@ -591,16 +680,16 @@ async function runArchivePrunePassInner(
     return {
       prune: { outcome: 'waiting', retryAt: pacedUntil },
       check: undefined,
-      waitingForKeyframe: found.scan.waitingForKeyframe,
+      waitingForKeyframe: found.waitingForKeyframe,
       ...(found.planned.changed
         ? await work(() => settleSchedule(options, settings, now(), undefined))
         : unchanged),
     };
   }
-  const due = found.scan.candidates.find((candidate) => candidate.retryAt <= at);
+  const due = found.scan.candidate;
   let prune: ArchivePrunePassPrune = { outcome: 'idle' };
   let reported: number | undefined;
-  if (due !== undefined) {
+  if (due !== undefined && due.retryAt <= at) {
     prune = await work(() =>
       pruneCandidate(options, due, {
         overBudget: budget.overBudget,
@@ -609,7 +698,7 @@ async function runArchivePrunePassInner(
         now,
       }),
     );
-  } else if (budget.overBudget && found.scan.candidates.length === 0) {
+  } else if (budget.overBudget && due === undefined) {
     const last = found.schedule.reportedAt;
     const reportDue = last === null || at >= last + settings.reportIntervalMs;
     if (reportDue) {
@@ -621,7 +710,7 @@ async function runArchivePrunePassInner(
           liveBytes: budget.liveBytes,
           budgetBytes: budget.budgetBytes,
           deletedBytes: budget.deletedBytes,
-          waitingForKeyframe: found.scan.waitingForKeyframe,
+          waitingForKeyframe: found.waitingForKeyframe,
         },
         'live history is over budget and nothing more is prunable',
       );
@@ -650,7 +739,7 @@ async function runArchivePrunePassInner(
     reported === undefined &&
     (prune.outcome === 'idle' || prune.outcome === 'over-budget') &&
     !found.planned.changed;
-  const { waitingForKeyframe } = found.scan;
+  const { waitingForKeyframe } = found;
   if (quiet) return { prune, check, waitingForKeyframe, ...unchanged };
   return {
     prune,
