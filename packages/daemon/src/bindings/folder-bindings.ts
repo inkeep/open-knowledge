@@ -104,6 +104,7 @@ import type {
   UploadNowHandoff,
 } from '../index.ts';
 import {
+  type BindingRetirementCause,
   type DisableCustody,
   type ReenableCustody,
   type ReenabledCustodyOutcome,
@@ -223,6 +224,7 @@ import {
   recordedFolderAtPath,
   recordedRoot,
   sameOriginalFolder,
+  storedPath,
 } from './recorded-folder.ts';
 
 export type CloudFolderBinding = CloudFolderSyncBinding;
@@ -666,6 +668,12 @@ const FOLDER_REMOVE_CHANGED_REFUSAL = {
   message: 'The synced folder changed. Check the current folder and confirm again.',
 } as const satisfies CloudFolderRemoveResult;
 
+const FOLDER_REMOVE_REUSED_REFUSAL = {
+  ok: false,
+  reason: 'folder-changed',
+  message: 'Another brain or another OpenKnowledge app syncs this folder now.',
+} as const satisfies CloudFolderRemoveResult;
+
 const REMOVE_REASON_FOR_TRASH_REFUSAL = {
   'not-found': 'folder-missing',
   'path-escape': 'error',
@@ -753,6 +761,7 @@ export interface FolderBindingManagerDeps {
   readonly stagingRoots: StagingRoots;
   readonly handoffs: AssetHandoffQueue;
   readonly retiredBindings: RetiredBindingStore;
+  readonly brainDeleted?: (brainUrl: string) => boolean;
   readonly disableCustody: DisableCustody;
   readonly reenableCustody: ReenableCustody;
   readonly retiredRecovery?: RetiredBindingRecovery;
@@ -1472,6 +1481,7 @@ const DELETING_BRAIN_REFUSAL = {
 
 export interface LocalFolderBindingManager extends FolderBindingManager {
   forBrainDeletion(brainUrl: string, principal: string): BrainDeletionFolder;
+  retireDeletedBrain(brainUrl: string): Promise<void>;
   syncPassState(brainUrl: string): CloudFolderState | null;
 }
 
@@ -3912,6 +3922,22 @@ export function createFolderBindingManager(
     | 'changed-folder'
     | { readonly kind: 'delete-brain'; readonly signal: AbortSignal };
 
+  async function retirementRecord(
+    binding: CloudFolderBinding,
+    cause: BindingRetirementCause,
+  ): Promise<RetiredCloudFolderBinding> {
+    const { projectUrl: brainUrl, folder, principalId } = binding;
+    return {
+      projectUrl: brainUrl,
+      folder,
+      principalId,
+      stateDir: await deps.stateDirFor(brainUrl, folder),
+      workspaceId: deps.brainIdFor(brainUrl),
+      retiredAt: deps.now(),
+      cause,
+    };
+  }
+
   async function retireBinding(brainUrl: string, action: ReleaseAction): Promise<void> {
     const cause = action === 'changed-folder' ? action : 'turned-off';
     const binding = activeBinding(brainUrl);
@@ -3925,15 +3951,7 @@ export function createFolderBindingManager(
       emit({ projectUrl: brainUrl, state: null });
       return;
     }
-    const record: RetiredCloudFolderBinding = {
-      projectUrl: brainUrl,
-      folder: binding.folder,
-      principalId: binding.principalId,
-      stateDir: await deps.stateDirFor(brainUrl, binding.folder),
-      workspaceId: deps.brainIdFor(brainUrl),
-      retiredAt: deps.now(),
-      cause,
-    };
+    const record = await retirementRecord(binding, cause);
     if (typeof action === 'object') {
       if (runtime !== undefined) await stopUntilExited(runtime);
       action.signal.throwIfAborted();
@@ -3996,6 +4014,58 @@ export function createFolderBindingManager(
     } finally {
       emit({ projectUrl: brainUrl, state: null });
     }
+  }
+
+  function finishOnceExited(runtime: BindingRuntime, exit: Promise<void>): void {
+    const { projectUrl: brainUrl } = runtime;
+    deps.logger.warn(
+      { ...brainLogIdentity(brainUrl), root: runtime.kind, reason: runtime.lastError },
+      'folder sync of a deleted brain has not stopped yet; it is turned off once its process exits',
+    );
+    void exit
+      .then(() => retireDeletedBrain(brainUrl))
+      .catch((error: unknown) =>
+        deps.logger.error(
+          { ...brainLogIdentity(brainUrl), err: error },
+          'folder sync of a deleted brain stopped but could not be recorded as off',
+        ),
+      );
+  }
+
+  async function retireEveryBinding(brainUrl: string): Promise<void> {
+    await Promise.all(
+      [runtimes, stagingRuntimes].map(async (owned) => {
+        const runtime = owned.get(brainUrl);
+        if (runtime === undefined) return;
+        await Promise.allSettled([stopUntilExited(runtime)]);
+        if (runtime.hostExit === null) owned.delete(brainUrl);
+        else finishOnceExited(runtime, runtime.hostExit);
+      }),
+    );
+    const held = runtimes.get(brainUrl)?.folder;
+    const stopped = deps
+      .loadBindings()
+      .filter((binding) => binding.projectUrl === brainUrl && binding.folder !== held);
+    for (const binding of stopped) {
+      let record = retiredRecordFor(brainUrl, binding.folder);
+      if (record === null) {
+        record = await retirementRecord(binding, 'turned-off');
+        deps.retiredBindings.retire(record);
+      }
+      await finishRetirement(record, 'report');
+    }
+  }
+
+  function retireDeletedBrain(brainUrl: string): Promise<void> {
+    const intent = beginRelease(brainUrl, runtimes.get(brainUrl));
+    return queueAdmission(brainUrl, async () => {
+      try {
+        await retireEveryBinding(brainUrl);
+        if (lifecycleEpochs.get(brainUrl) === intent.epoch) startRequests.delete(brainUrl);
+      } finally {
+        if (releases.get(brainUrl) === intent) releases.delete(brainUrl);
+      }
+    });
   }
 
   async function recoverRetired(brainUrl: string): Promise<void> {
@@ -5019,6 +5089,8 @@ export function createFolderBindingManager(
     requestId: string,
     confirmedFolder: string,
   ): Promise<CloudFolderRemoveResult> {
+    if (deps.brainDeleted?.(brainUrl) === true)
+      return removeTurnedOffFolder(brainUrl, requestId, confirmedFolder, null);
     const principal = deps.currentPrincipal(brainUrl);
     if (principal === null)
       return {
@@ -5096,16 +5168,34 @@ export function createFolderBindingManager(
     }
   }
 
+  function syncedElsewhere({ projectUrl, folder }: RetiredCloudFolderBinding): boolean {
+    const stored = storedPath(folder);
+    return (
+      deps
+        .loadBindings()
+        .some(
+          (binding) =>
+            binding.projectUrl !== projectUrl &&
+            (pathsOverlap(binding.folder, folder) ||
+              pathsOverlap(storedPath(binding.folder), stored)),
+        ) || deps.otherInstallSyncing?.(folder) !== undefined
+    );
+  }
+
   async function removeTurnedOffFolder(
     brainUrl: string,
     requestId: string,
     confirmedFolder: string,
-    principal: string,
+    onlyOwnedBy: string | null,
     move?: MoveBrainDeletionFolder,
   ): Promise<CloudFolderRemoveResult> {
     const record = deps.retiredBindings
       .list()
-      .filter((retired) => retired.projectUrl === brainUrl)
+      .filter(
+        (retired) =>
+          retired.projectUrl === brainUrl &&
+          (onlyOwnedBy !== null || retired.folder === confirmedFolder),
+      )
       .reduce<RetiredCloudFolderBinding | null>(
         (latest, retired) =>
           latest === null || retired.retiredAt > latest.retiredAt ? retired : latest,
@@ -5114,10 +5204,11 @@ export function createFolderBindingManager(
     if (
       record === null ||
       record.cause !== 'turned-off' ||
-      (record.principalId !== null && record.principalId !== principal)
+      (onlyOwnedBy !== null && record.principalId !== null && record.principalId !== onlyOwnedBy)
     )
       return { ok: false, reason: 'not-bound', message: 'No folder is synced with this brain.' };
     if (confirmedFolder !== record.folder) return FOLDER_REMOVE_CHANGED_REFUSAL;
+    if (syncedElsewhere(record)) return FOLDER_REMOVE_REUSED_REFUSAL;
     const identity = recordedFolderAtPath(record.folder, record.stateDir, record.workspaceId);
     if (typeof identity === 'string') return FOLDER_REMOVE_IDENTITY_REFUSAL;
     const refusal = trashAnswerRefusal(
@@ -5328,6 +5419,7 @@ export function createFolderBindingManager(
         },
       };
     },
+    retireDeletedBrain,
     unbind: (brainUrl) => unbind(brainUrl, 'unbind'),
     async turnOff(brainUrl) {
       try {

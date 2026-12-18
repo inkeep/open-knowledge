@@ -1,9 +1,10 @@
 import type { NativeAccountHolder } from '@inkeep/openknowledge-core/cloud-auth';
+import { cloudBrainBaseUrl } from '@inkeep/openknowledge-core/cloud-brain-url';
 import { appVersionBelowFloor, readCloudRelease } from '@inkeep/openknowledge-core/cloud-constants';
 import { cloudCheckedReleaseVersion } from '@inkeep/openknowledge-core/constants/product';
 import type { LocalEndpointHandlerOutputs } from '@inkeep/openknowledge-core/local-api';
 import { createCloudForward, type ForwardAccount } from './forward.ts';
-import type { LocalEndpointCloud, LocalEndpointLogEvent } from './local-endpoint.ts';
+import type { ForwardedCall, LocalEndpointCloud, LocalEndpointLogEvent } from './local-endpoint.ts';
 import { createCloudRelay, type RelayAccount } from './relay.ts';
 
 type LocalCloudRelease = LocalEndpointHandlerOutputs['cloudRelease']['get'];
@@ -42,6 +43,27 @@ async function readReleaseVerdict(
     : { kind: 'current' };
 }
 
+const BRAIN_PATH = /^\/v1\/brains\/([^/]+)$/;
+
+function reportingDeletion(
+  call: ForwardedCall,
+  onBrainDeleted: (brainUrl: string) => void,
+): ForwardedCall {
+  const brainId = BRAIN_PATH.exec(call.address.pathname)?.[1];
+  if (call.method !== 'DELETE' || brainId === undefined) return call;
+  return {
+    ...call,
+    page: {
+      ...call.page,
+      begin: (status, headers) => {
+        if (status >= 200 && status < 300)
+          onBrainDeleted(cloudBrainBaseUrl(call.address.origin, brainId));
+        return call.page.begin(status, headers);
+      },
+    },
+  };
+}
+
 export function localEndpointCloud(
   auth: { readonly trustedOrigin: string | undefined; readonly frontDoor: EndpointAccount },
   options: {
@@ -50,12 +72,14 @@ export function localEndpointCloud(
     readonly event?: (fields: LocalEndpointLogEvent, message: string) => void;
     readonly armRelayDeadline?: (expired: () => void) => () => void;
     readonly simulatedOffline?: boolean;
+    readonly onBrainDeleted?: (brainUrl: string) => void;
   } = {},
 ): EndpointCloud | undefined {
   const cloudOrigin = auth.trustedOrigin;
   if (cloudOrigin === undefined) return undefined;
   const appVersion = 'appVersion' in options ? options.appVersion : cloudCheckedReleaseVersion();
   const event = options.event ?? (() => undefined);
+  const onBrainDeleted = options.onBrainDeleted ?? (() => undefined);
   let simulatingOffline = options.simulatedOffline === true;
   const simulatedOfflineListeners = new Set<(enabled: boolean) => void>();
   const forwarding = createCloudForward({
@@ -112,7 +136,7 @@ export function localEndpointCloud(
         `/v1/brains/${encodeURIComponent(brainId)}/documents/${encodeURIComponent(documentId)}/slide-source`,
         cloudOrigin,
       ),
-    forward: (call) => forwarding.forward(call),
+    forward: (call) => forwarding.forward(reportingDeletion(call, onBrainDeleted)),
     relay: (upgrade) => relaying.relay(upgrade),
     get simulatedOffline() {
       return simulatingOffline;

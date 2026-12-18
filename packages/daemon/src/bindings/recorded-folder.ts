@@ -1,4 +1,4 @@
-import { existsSync, lstatSync } from 'node:fs';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { locateRoot, readableDirectory } from '../binding-safety/binding-safety-gate.ts';
@@ -57,6 +57,14 @@ export function locateFolder(folder: string): RecordedRoot | null {
   const located = locateRoot(folder);
   if (located.kind !== 'present' || readableDirectory(located.path) !== null) return null;
   return { path: located.path, identity: located.identity };
+}
+
+export function storedPath(folder: string): string {
+  try {
+    return realpathSync.native(folder);
+  } catch {
+    return folder;
+  }
 }
 
 export function recordedFolderAtPath(

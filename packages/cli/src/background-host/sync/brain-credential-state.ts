@@ -11,7 +11,8 @@ export type HeldCredential =
 export type CredentialRefresh =
   | { readonly kind: 'ok' }
   | { readonly kind: 'retrying' }
-  | { readonly kind: 'not-found'; readonly inMs: number };
+  | { readonly kind: 'not-found'; readonly inMs: number }
+  | { readonly kind: 'deleted' };
 
 export interface BrainCredentialState {
   readonly revision: number;
@@ -27,7 +28,8 @@ export type BrainCredentialEvent =
       readonly principal: string | null;
     }
   | { readonly kind: 'refresh-failed'; readonly reason: 'sign-in-required' | 'not-found' | 'other' }
-  | { readonly kind: 'reset' };
+  | { readonly kind: 'reset' }
+  | { readonly kind: 'deleted' };
 
 export type BrainCredentialTimer =
   | { readonly kind: 'renew'; readonly inMs: number }
@@ -41,6 +43,7 @@ const NOT_FOUND_MAX_MS = 10 * 60_000;
 
 const NONE: HeldCredential = Object.freeze({ kind: 'none' });
 const OK: CredentialRefresh = Object.freeze({ kind: 'ok' });
+const DELETED: CredentialRefresh = Object.freeze({ kind: 'deleted' });
 
 export const BRAIN_CREDENTIAL_UNREAD: BrainCredentialState = Object.freeze({
   revision: 0,
@@ -57,6 +60,8 @@ export function stepBrainCredential(
   readonly timer: BrainCredentialTimer;
   readonly announce: boolean;
 } {
+  if (state.refresh.kind === 'deleted')
+    return { next: state, timer: { kind: 'keep' }, announce: false };
   switch (event.kind) {
     case 'signed-out': {
       const changed = state.held.kind === 'held';
@@ -99,6 +104,16 @@ export function stepBrainCredential(
     case 'reset':
       return {
         next: { revision: state.revision + 1, held: NONE, refresh: OK },
+        timer: { kind: 'cancel' },
+        announce: true,
+      };
+    case 'deleted':
+      return {
+        next: {
+          revision: state.revision + (state.held.kind === 'held' ? 1 : 0),
+          held: NONE,
+          refresh: DELETED,
+        },
         timer: { kind: 'cancel' },
         announce: true,
       };

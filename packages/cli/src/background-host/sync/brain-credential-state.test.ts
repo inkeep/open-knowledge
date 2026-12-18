@@ -14,6 +14,7 @@ const renewed = { mode: 'bearer', accessToken: 'renewed', expiresAt: NOW + 900_0
 
 const OK = { kind: 'ok' } as const;
 const RETRYING = { kind: 'retrying' } as const;
+const DELETED = { kind: 'deleted' } as const;
 const STATES = {
   unread: BRAIN_CREDENTIAL_UNREAD,
   held: { revision: 4, held: { kind: 'held', credential, principal: 'user-1' }, refresh: OK },
@@ -23,6 +24,7 @@ const STATES = {
     refresh: RETRYING,
   },
   'none, sign-in required': { revision: 2, held: { kind: 'none' }, refresh: OK },
+  'brain deleted': { revision: 6, held: { kind: 'none' }, refresh: DELETED },
 } satisfies Record<string, BrainCredentialState>;
 
 const EVENTS = {
@@ -32,6 +34,7 @@ const EVENTS = {
   'refresh-failed': { kind: 'refresh-failed', reason: 'other' },
   'refresh-failed, sign-in required': { kind: 'refresh-failed', reason: 'sign-in-required' },
   reset: { kind: 'reset' },
+  'brain deleted': { kind: 'deleted' },
 } satisfies Record<string, BrainCredentialEvent>;
 
 const TIMERS = {
@@ -49,6 +52,14 @@ type Expected = {
   readonly refresh: BrainCredentialState['refresh']['kind'];
   readonly timer: keyof typeof TIMERS;
   readonly announce: boolean;
+};
+
+const NOTHING_AFTER_A_DELETION: Expected = {
+  revision: 6,
+  held: { kind: 'none' },
+  refresh: 'deleted',
+  timer: 'keep',
+  announce: false,
 };
 
 const EXPECTED: Record<keyof typeof EVENTS, Record<keyof typeof STATES, Expected>> = {
@@ -69,6 +80,7 @@ const EXPECTED: Record<keyof typeof EVENTS, Record<keyof typeof STATES, Expected
       timer: 'keep',
       announce: true,
     },
+    'brain deleted': NOTHING_AFTER_A_DELETION,
   },
   'authorized, same principal': {
     unread: {
@@ -99,6 +111,7 @@ const EXPECTED: Record<keyof typeof EVENTS, Record<keyof typeof STATES, Expected
       timer: 'renew',
       announce: true,
     },
+    'brain deleted': NOTHING_AFTER_A_DELETION,
   },
   'authorized, other principal': {
     unread: {
@@ -129,6 +142,7 @@ const EXPECTED: Record<keyof typeof EVENTS, Record<keyof typeof STATES, Expected
       timer: 'renew',
       announce: true,
     },
+    'brain deleted': NOTHING_AFTER_A_DELETION,
   },
   'refresh-failed': {
     unread: {
@@ -159,6 +173,7 @@ const EXPECTED: Record<keyof typeof EVENTS, Record<keyof typeof STATES, Expected
       timer: 'retry',
       announce: false,
     },
+    'brain deleted': NOTHING_AFTER_A_DELETION,
   },
   'refresh-failed, sign-in required': {
     unread: {
@@ -189,6 +204,7 @@ const EXPECTED: Record<keyof typeof EVENTS, Record<keyof typeof STATES, Expected
       timer: 'cancel',
       announce: false,
     },
+    'brain deleted': NOTHING_AFTER_A_DELETION,
   },
   reset: {
     unread: { revision: 1, held: { kind: 'none' }, refresh: 'ok', timer: 'cancel', announce: true },
@@ -207,6 +223,38 @@ const EXPECTED: Record<keyof typeof EVENTS, Record<keyof typeof STATES, Expected
       timer: 'cancel',
       announce: true,
     },
+    'brain deleted': NOTHING_AFTER_A_DELETION,
+  },
+  'brain deleted': {
+    unread: {
+      revision: 0,
+      held: { kind: 'none' },
+      refresh: 'deleted',
+      timer: 'cancel',
+      announce: true,
+    },
+    held: {
+      revision: 5,
+      held: { kind: 'none' },
+      refresh: 'deleted',
+      timer: 'cancel',
+      announce: true,
+    },
+    'held, retrying': {
+      revision: 5,
+      held: { kind: 'none' },
+      refresh: 'deleted',
+      timer: 'cancel',
+      announce: true,
+    },
+    'none, sign-in required': {
+      revision: 2,
+      held: { kind: 'none' },
+      refresh: 'deleted',
+      timer: 'cancel',
+      announce: true,
+    },
+    'brain deleted': NOTHING_AFTER_A_DELETION,
   },
 };
 

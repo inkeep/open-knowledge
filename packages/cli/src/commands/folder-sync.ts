@@ -872,22 +872,23 @@ export function cloudFolderSyncCommands(deps: FolderSyncDeps): {
     );
   };
 
+  const listFolders = async (json: boolean, host: FolderSyncControl) => {
+    let answer: Awaited<ReturnType<FolderSyncControl['folders']>>;
+    try {
+      answer = await host.folders();
+    } catch (error) {
+      return hostRefused(json, error);
+    }
+    if ('unavailable' in answer) return unavailable(json, answer);
+    return answer;
+  };
+
   const resolveBrain = async (
     json: boolean,
     host: FolderSyncControl,
     selector: string | undefined,
   ): Promise<{ readonly projectUrl: string; readonly binding: FolderSyncBinding | null }> => {
-    const listFolders = async () => {
-      let answer: Awaited<ReturnType<FolderSyncControl['folders']>>;
-      try {
-        answer = await host.folders();
-      } catch (error) {
-        return hostRefused(json, error);
-      }
-      if ('unavailable' in answer) return unavailable(json, answer);
-      return answer;
-    };
-    const listed = await listFolders();
+    const listed = await listFolders(json, host);
     const sameBrain = (binding: FolderSyncBinding, address: string) =>
       currentCloudBrainUrl(binding.projectUrl) === currentCloudBrainUrl(address);
     const matches = (binding: FolderSyncBinding, wanted: string) =>
@@ -913,7 +914,7 @@ export function cloudFolderSyncCommands(deps: FolderSyncDeps): {
             EXIT.usage,
           );
         case 'found': {
-          const current = await listFolders();
+          const current = await listFolders(json, host);
           const bound = current.find((entry) => sameBrain(entry, lookup.projectUrl)) ?? null;
           return { projectUrl: bound?.projectUrl ?? lookup.projectUrl, binding: bound };
         }
@@ -1294,12 +1295,25 @@ export function cloudFolderSyncCommands(deps: FolderSyncDeps): {
       const json = outputFormat(options) === 'json';
       const host = await control();
       const target = await resolveBrain(json, host, options.project);
-      const hasSafety = recordsGuidance(requireBinding(json, target)) === null;
-      if ((hasSafety || options.generation !== undefined) && (await syncRunning(json, host))) {
+      requireBinding(json, target);
+      if (options.generation !== undefined) {
+        if (!(await syncRunning(json, host))) return await notRunning(json);
         const safety = await readSafety(json, host, target.projectUrl);
         expectGeneration(json, options.generation, safety, target.projectUrl);
-      } else if (options.generation !== undefined) await notRunning(json);
+      }
+      const linkedFolders = async () =>
+        (await listFolders(json, host)).filter((at) => at.projectUrl === target.projectUrl);
+      const before = await linkedFolders();
       await callValue(json, host, 'unbind', [target.projectUrl]);
+      const after = await linkedFolders();
+      const stillLinked = after[0];
+      if (stillLinked !== undefined && after.length >= before.length)
+        return fail(
+          json,
+          'already-bound',
+          `${stillLinked.folder} is still linked to ${target.projectUrl}.`,
+          EXIT.refused,
+        );
       const retired = await readRetired(json, host, target.projectUrl);
       print(
         json,

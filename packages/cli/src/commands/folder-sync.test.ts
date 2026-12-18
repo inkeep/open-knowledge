@@ -132,6 +132,7 @@ function fakeHost(
   } = {},
 ) {
   const calls: Call[] = [];
+  let folders = options.folders ?? [{ projectUrl: URL_A, folder: FOLDER_A }];
   const answers: Answers = {
     safetyStatus: () => ({ ok: true, status: safety([hold('root-missing', { cause: 'absent' })]) }),
     retiredFolders: () => [],
@@ -139,10 +140,12 @@ function fakeHost(
   };
   const control: FolderSyncControl = {
     running: async () => options.running ?? true,
-    folders: async () => options.folders ?? [{ projectUrl: URL_A, folder: FOLDER_A }],
+    folders: async () => folders,
     call: async (method, args) => {
       calls.push({ method, args });
       if (options.unavailableCalls !== undefined) return options.unavailableCalls;
+      if (method === 'unbind' && !('unavailable' in folders))
+        folders = folders.filter((binding) => binding.projectUrl !== args[0]);
       const answer = answers[method];
       return { value: answer === undefined ? null : answer(args) };
     },
@@ -967,6 +970,22 @@ describe('folder-sync off and on', () => {
       sync: 'off',
       retired: [{ folder: FOLDER_A, resultsPending: true }],
     });
+  });
+
+  test('off releases the folder of a brain whose sync has no process running', async () => {
+    const host = fakeHost({
+      answers: {
+        safetyStatus: () => ({
+          ok: false,
+          reason: 'not-bound',
+          message: 'Cloud sync is not running for this brain.',
+          status: null,
+        }),
+      },
+    });
+    const result = await run(['off', '--format', 'json'], host);
+    expect(result.code).toBe(0);
+    expect(host.calls).toContainEqual({ method: 'unbind', args: [URL_A] });
   });
 
   test('off with a stale generation leaves folder sync on', async () => {

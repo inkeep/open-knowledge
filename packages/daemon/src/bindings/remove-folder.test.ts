@@ -10,9 +10,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { atomicWriteFileSync } from '@inkeep/openknowledge-core/server';
 import { expect, onTestFinished, test, vi } from 'vitest';
+import { probeCaseInsensitiveTmp } from '../case-insensitive-tmp.test-helper.ts';
 import { CustodyStore } from '../custody-store.ts';
 import { directoryIdentity, encodeFsIdentity } from '../fs-identity.ts';
 import type { FolderBindingManagerDeps, FolderTrashAnswer } from './folder-bindings.ts';
@@ -20,10 +21,13 @@ import {
   answerCommand,
   authState,
   FakeHost,
+  type Harness,
   lastCommand,
   makeHarness,
   PRINCIPAL_A,
+  settle,
   URL_A,
+  URL_SYNCED,
 } from './folder-bindings-harness.test-helper.ts';
 
 test('removing a folder from an unbound brain returns not-bound', async () => {
@@ -744,4 +748,278 @@ test('confirming a previous folder leaves the currently synced folder running', 
   expect(moved).toEqual([]);
   expect(h.retired).toEqual([]);
   expect(h.manager.getState(URL_A)?.folder).toBe(folder);
+});
+
+const PRINCIPAL_B = 'principal-b';
+const STAGED_FILE = {
+  relPath: 'photo.png',
+  sha256: 'a'.repeat(64),
+  size: 1,
+  mtimeMs: 1,
+  inode: '1',
+  pagePath: null,
+};
+
+function hostFor(h: Harness, folder: string): FakeHost {
+  const host = h.hosts.find((forked) => forked.lastInit?.folder === folder);
+  if (host === undefined) throw new Error(`no host syncs ${folder}`);
+  return host;
+}
+
+function shutdowns(host: FakeHost) {
+  return host.received.filter((message) => message.type === 'shutdown');
+}
+
+test('a brain deleted in Cloud stops its folder and staged uploads, keeps every file, and leaves another brain syncing', async () => {
+  const { h, folder, root } = boundFolder({ stateDirFor: async (_brainUrl, at) => `${at}.state` });
+  const other = join(root, 'other');
+  for (const path of [other, `${folder}.state`]) mkdirSync(path);
+  writeFileSync(join(folder, 'draft.md'), 'not uploaded');
+  writeFileSync(join(`${folder}.state`, 'pending'), 'not uploaded');
+  h.bindings[0] = { projectUrl: URL_A, folder, principalId: PRINCIPAL_A, undrained: true };
+  h.bindings.push({ projectUrl: URL_SYNCED, folder: other, principalId: PRINCIPAL_A });
+  await h.manager.resumeForBrain(URL_A);
+  await h.manager.resumeForBrain(URL_SYNCED);
+  const staged = h.manager.ensureStaging(URL_A);
+  if (!staged.ok) throw new Error(staged.message);
+  await vi.waitFor(() => expect(h.hosts).toHaveLength(3));
+  for (const host of h.hosts) settle(host);
+  h.deps.handoffs.hold(URL_A, { kind: 'staging', folder: staged.folder }, STAGED_FILE);
+  const retiring = h.manager.retireDeletedBrain(URL_A);
+  await vi.waitFor(() => {
+    expect(shutdowns(hostFor(h, folder))).toHaveLength(1);
+    expect(shutdowns(hostFor(h, staged.folder))).toHaveLength(1);
+  });
+  hostFor(h, folder).exit();
+  hostFor(h, staged.folder).exit();
+  await retiring;
+  expect(h.bindings).toEqual([{ projectUrl: URL_SYNCED, folder: other, principalId: PRINCIPAL_A }]);
+  expect(h.retired).toMatchObject([
+    { projectUrl: URL_A, folder, stateDir: `${folder}.state`, cause: 'turned-off' },
+  ]);
+  expect(h.manager.getState(URL_A)).toBeNull();
+  expect(readdirSync(folder)).toEqual(['draft.md']);
+  expect(readdirSync(`${folder}.state`)).toEqual(['pending']);
+  expect(h.recordedRoots.map((kept) => kept.folder)).toEqual([staged.folder]);
+  expect(h.handoffStore.value[URL_A]).toHaveLength(1);
+  expect(shutdowns(hostFor(h, other))).toEqual([]);
+  expect(h.manager.getState(URL_SYNCED)?.phase).toBe('up-to-date');
+});
+
+test("a deleted brain turns off every account's folder for it, with nobody signed in", async () => {
+  const { h, folder, root } = boundFolder({ stateDirFor: async (_brainUrl, at) => `${at}.state` });
+  const theirs = join(root, 'theirs');
+  h.bindings.push({ projectUrl: URL_A, folder: theirs, principalId: PRINCIPAL_B });
+  h.credential.value = null;
+  await h.manager.retireDeletedBrain(URL_A);
+  expect(h.bindings).toEqual([]);
+  expect(h.retired).toMatchObject([
+    { folder, principalId: PRINCIPAL_A, cause: 'turned-off' },
+    { folder: theirs, principalId: PRINCIPAL_B, cause: 'turned-off' },
+  ]);
+  expect(h.disabledCustody.map((target) => target.stateDir)).toEqual([
+    `${folder}.state`,
+    `${theirs}.state`,
+  ]);
+});
+
+test("a deleted brain's folder moves to the Trash when confirmed, though another account's folder for it was turned off later", async () => {
+  const moved: string[] = [];
+  let now = 0;
+  const { h, folder, root } = boundFolder({
+    now: () => ++now,
+    stateDirFor: async (_brainUrl, at) => (basename(at) === 'theirs' ? `${at}.state` : dirname(at)),
+    brainDeleted: () => true,
+    moveFolderToTrash: async (question) => {
+      moved.push(question.folder);
+      return { ok: true };
+    },
+  });
+  const theirs = join(root, 'theirs');
+  h.bindings.push({ projectUrl: URL_A, folder: theirs, principalId: PRINCIPAL_B });
+  expect(await h.manager.turnOff(URL_A)).toEqual({ ok: true });
+  expect(h.bindings).toMatchObject([{ folder: theirs }]);
+  await h.manager.retireDeletedBrain(URL_A);
+  expect(await h.manager.remove(URL_A, 'request', folder)).toEqual({ ok: true });
+  expect(moved).toEqual([folder]);
+  expect(h.retired).toMatchObject([
+    { folder: theirs, cause: 'turned-off' },
+    { folder, cause: 'removed' },
+  ]);
+});
+
+function deletedBrainFolder(overrides: Partial<FolderBindingManagerDeps> = {}) {
+  const moved: string[] = [];
+  const bound = boundFolder({
+    brainDeleted: () => true,
+    moveFolderToTrash: async (question) => {
+      moved.push(question.folder);
+      return { ok: true };
+    },
+    ...overrides,
+  });
+  return { ...bound, moved };
+}
+
+async function expectRemovalRefused({ h, folder, moved }: ReturnType<typeof deletedBrainFolder>) {
+  expect(await h.manager.remove(URL_A, 'request', folder)).toMatchObject({
+    ok: false,
+    reason: 'folder-changed',
+  });
+  expect(moved).toEqual([]);
+  expect(h.retired).toMatchObject([{ folder, cause: 'turned-off' }]);
+}
+
+test.each([
+  { synced: 'that folder', at: (folder: string) => folder },
+  { synced: 'a folder inside it', at: (folder: string) => join(folder, 'inner') },
+  { synced: 'a folder around it', at: (folder: string) => dirname(folder) },
+])(
+  "a deleted brain's folder stays in place when another brain syncs $synced now",
+  async ({ at }) => {
+    const fixture = deletedBrainFolder();
+    const { h, folder } = fixture;
+    await h.manager.retireDeletedBrain(URL_A);
+    mkdirSync(at(folder), { recursive: true });
+    h.bindings.push({ projectUrl: URL_SYNCED, folder: at(folder), principalId: PRINCIPAL_A });
+    await expectRemovalRefused(fixture);
+  },
+);
+
+test.runIf(probeCaseInsensitiveTmp())(
+  "a deleted brain's folder stays in place when another brain syncs it under a name with different capitals",
+  async () => {
+    const fixture = deletedBrainFolder();
+    const { h, root } = fixture;
+    await h.manager.retireDeletedBrain(URL_A);
+    h.bindings.push({
+      projectUrl: URL_SYNCED,
+      folder: join(root, 'NOTES'),
+      principalId: PRINCIPAL_A,
+    });
+    await expectRemovalRefused(fixture);
+  },
+);
+
+test.runIf(probeCaseInsensitiveTmp())(
+  "a deleted brain's folder renamed to different capitals stays in place when another brain syncs an unreadable folder inside it",
+  async () => {
+    const fixture = deletedBrainFolder();
+    const { h, folder, root } = fixture;
+    await h.manager.retireDeletedBrain(URL_A);
+    renameSync(folder, join(root, 'Notes'));
+    const closed = join(folder, 'Private');
+    const synced = join(closed, 'Work');
+    mkdirSync(synced, { recursive: true });
+    chmodSync(closed, 0o000);
+    onTestFinished(() => chmodSync(closed, 0o700));
+    h.bindings.push({ projectUrl: URL_SYNCED, folder: synced, principalId: PRINCIPAL_A });
+    await expectRemovalRefused(fixture);
+  },
+);
+
+test("a deleted brain's folder stays in place when another OpenKnowledge app syncs it now", async () => {
+  const asked: string[] = [];
+  const fixture = deletedBrainFolder({
+    otherInstallSyncing: (folder) => {
+      asked.push(folder);
+      return {
+        channel: 'beta',
+        productLabel: 'OpenKnowledge (Beta)',
+        folder,
+        projectUrl: URL_SYNCED,
+        relation: 'same',
+      };
+    },
+  });
+  await fixture.h.manager.retireDeletedBrain(URL_A);
+  await expectRemovalRefused(fixture);
+  expect(asked).toEqual([fixture.folder]);
+});
+
+test('turning off the folders of a deleted brain again changes nothing, and finishes one that stopped halfway', async () => {
+  const { h, folder } = boundFolder();
+  vi.spyOn(h.deps, 'forgetBinding').mockImplementationOnce(() => {
+    throw new Error('disk full');
+  });
+  await h.manager.retireDeletedBrain(URL_A);
+  expect(h.bindings).toMatchObject([{ folder }]);
+  const recorded = structuredClone(h.retired);
+  expect(recorded).toMatchObject([{ folder, cause: 'turned-off' }]);
+  await h.manager.retireDeletedBrain(URL_A);
+  expect(h.bindings).toEqual([]);
+  expect(h.retired).toEqual(recorded);
+  const events = h.events.length;
+  await h.manager.retireDeletedBrain(URL_A);
+  expect(h.retired).toEqual(recorded);
+  expect(h.events).toHaveLength(events);
+});
+
+test('a folder removed before its brain was deleted keeps its record', async () => {
+  const { h, folder } = boundFolder({ moveFolderToTrash: async () => ({ ok: true }) });
+  expect(await h.manager.remove(URL_A, 'request', folder)).toEqual({ ok: true });
+  const recorded = structuredClone(h.retired);
+  expect(recorded).toMatchObject([{ folder, cause: 'removed' }]);
+  await h.manager.retireDeletedBrain(URL_A);
+  expect(h.retired).toEqual(recorded);
+});
+
+test('a deleted brain whose sync holds unsaved edits is turned off once that process exits, and is not started again', async () => {
+  const { h, folder, root } = boundFolder({ stateDirFor: async (_brainUrl, at) => `${at}.state` });
+  const theirs = join(root, 'theirs');
+  h.bindings.push({ projectUrl: URL_A, folder: theirs, principalId: PRINCIPAL_B });
+  await h.manager.resumeForBrain(URL_A);
+  const host = hostFor(h, folder);
+  controlStopTime();
+  const retiring = h.manager.retireDeletedBrain(URL_A);
+  await vi.advanceTimersByTimeAsync(0);
+  host.send({ type: 'shutdown-pending' });
+  await vi.advanceTimersByTimeAsync(1);
+  await retiring;
+  expect(host.killed).toBe(false);
+  expect(h.bindings).toMatchObject([{ folder }]);
+  expect(h.retired).toMatchObject([{ folder: theirs }]);
+  expect(h.manager.getState(URL_A)?.folder).toBe(folder);
+  host.send({ type: 'shutdown-settled' });
+  host.exit();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.bindings).toEqual([]);
+  expect(h.retired).toMatchObject([{ folder: theirs }, { folder, cause: 'turned-off' }]);
+  expect(h.manager.getState(URL_A)).toBeNull();
+  expect(h.hosts).toHaveLength(1);
+});
+
+test('a sync process killed while its brain is being turned off is waited for before its folder is recorded as off', async () => {
+  const host = new LateExitHost();
+  const { h, folder } = boundFolder({ forkHost: () => host });
+  await h.manager.resumeForBrain(URL_A);
+  controlStopTime();
+  const retiring = h.manager.retireDeletedBrain(URL_A);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(host.killed).toBe(true);
+  expect(h.retired).toEqual([]);
+  host.exit();
+  await retiring;
+  expect(h.retired).toMatchObject([{ folder, cause: 'turned-off' }]);
+  expect(h.bindings).toEqual([]);
+});
+
+test('a brain deleted while its folder is still being chosen ends with that folder turned off', async () => {
+  const choosing = Promise.withResolvers<void>();
+  const picked = Promise.withResolvers<string>();
+  const h = makeHarness({
+    promptFolder: () => {
+      choosing.resolve();
+      return picked.promise;
+    },
+  });
+  const binding = h.manager.bind(URL_A, 'Notes');
+  await choosing.promise;
+  const retiring = h.manager.retireDeletedBrain(URL_A);
+  picked.resolve('/chosen/Notes');
+  expect(await binding).toEqual({ ok: true, folder: '/chosen/Notes' });
+  await retiring;
+  expect(h.bindings).toEqual([]);
+  expect(h.retired).toMatchObject([{ folder: '/chosen/Notes', cause: 'turned-off' }]);
+  expect(h.manager.getState(URL_A)).toBeNull();
 });

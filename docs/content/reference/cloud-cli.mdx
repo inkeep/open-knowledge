@@ -258,7 +258,7 @@ For changes to a folder link, branch or review, pass `--generation` from `status
 | `folder-sync status` | Show waiting files, pauses, recovery steps and any pending review. Text output lists the first 20 problem files. |
 | `folder-sync reconnect` | Recheck a missing folder that's back in place. Use **Locate folder** in the app if it moved. |
 | `folder-sync replace-root --confirm` | Accept a replacement folder at the linked path. Missing files return from the cloud. Omit `--confirm` to preview the effect. |
-| `folder-sync off` | Unlink the folder. Local and cloud files stay in place. Use `brains bind_folder` to reconnect. |
+| `folder-sync off` | Unlink the folder. Local and cloud files stay in place. If it unlinks nothing, for example because another account on this computer linked the folder, it exits 65 with `already-bound`. Use `brains bind_folder` to reconnect. |
 | `folder-sync on` | Resume an existing link only when `status` lists this action. It can't create a link or clear other pauses. |
 
 When the app and icon are off, `status` and `off` still work. Other `folder-sync` commands need active sync.

@@ -41122,7 +41122,61 @@
             "$ref": "#/components/responses/ForbiddenOrAccountDeactivated"
           },
           "404": {
-            "$ref": "#/components/responses/NotFound"
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/NotFound"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "data": {
+                              "type": "object",
+                              "properties": {
+                                "deletedAt": {
+                                  "type": "string",
+                                  "format": "date-time",
+                                  "description": "When the brain was deleted. Sent only if you could open the brain at that time. Without it, the brain may be missing, deleted or closed to you. An ISO 8601 UTC timestamp."
+                                },
+                                "type": {
+                                  "description": "Identifies the cause of the error. The value starts with `urn:openknowledge:error:` and ends with a name from the [error list](https://openknowledge.com/docs/errors). Use `code` for missing or unknown types.",
+                                  "format": "starts_with",
+                                  "pattern": "^urn:openknowledge:error:.*"
+                                }
+                              },
+                              "description": "When the brain was deleted, if you could open it."
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "allOf": [
+                        {
+                          "$ref": "#/components/schemas/ErrorBody"
+                        },
+                        {
+                          "not": {
+                            "required": ["code"],
+                            "properties": {
+                              "code": {
+                                "enum": ["NOT_FOUND"]
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                    }
+                  ]
+                }
+              }
+            }
           },
           "409": {
             "$ref": "#/components/responses/PrincipalMismatch"

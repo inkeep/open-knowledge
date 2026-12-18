@@ -1988,6 +1988,14 @@ export const NotFoundResourceSchema = z
 
 export type NotFoundResource = (typeof NOT_FOUND_RESOURCES)[number];
 
+export const BrainNotFoundSchema = z
+  .object({
+    deletedAt: timestampSchema(
+      'When the brain was deleted. Sent only if you could open the brain at that time. Without it, the brain may be missing, deleted or closed to you.',
+    ).optional(),
+  })
+  .meta({ id: 'BrainDeletion', description: 'When the brain was deleted, if you could open it.' });
+
 export const SCOPE_NOT_FOUND_RESOURCES = ['workspace', 'invitation', 'member'] as const;
 
 export type ScopeNotFoundResource = (typeof SCOPE_NOT_FOUND_RESOURCES)[number];

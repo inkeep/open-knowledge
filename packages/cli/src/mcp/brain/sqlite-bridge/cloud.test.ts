@@ -3704,3 +3704,44 @@ test('an interactive list whose sign-in prompt could not open leaves the newer l
   expect(cloud.notice()).toBe(notice);
   expect(notice).not.toContain('was asked to sign in');
 });
+
+test.for([
+  { outcome: 'confirmed', confirms: true },
+  { outcome: 'confirmed while the sign-in changed', confirms: true },
+  { outcome: 'refused', confirms: false },
+  { outcome: 'unavailable', confirms: false },
+] as const)(
+  'a delete call Cloud answers as $outcome reports the brain deleted: $confirms',
+  async ({ outcome, confirms }) => {
+    const brainId = 'brn_01m9vht5hheccsq2g7kt50t2eb';
+    const door = await frontDoor(async () => [{ id: brainId, scope: 'acme', name: 'wine' }]);
+    const deleted: string[] = [];
+    let deleting = false;
+    const cloud = createCloudBrains({
+      home: await pointedHome('ok-cloud-deletion-'),
+      readToken: async () => cloudTestToken('user'),
+      openSignIn: async () => false,
+      onBrainDeleted: (brainUrl) => deleted.push(brainUrl),
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (deleting && outcome === 'unavailable') return new Response(null, { status: 503 });
+        if (deleting && outcome === 'refused') return brainNotFound();
+        const answer = await door.fetchStub(input, init);
+        if (deleting && outcome === 'confirmed while the sign-in changed') cloud.forget();
+        return answer;
+      }) as typeof fetch,
+    });
+    const [brain] = await cloud.list();
+    if (brain === undefined) throw new Error('Expected a listed brain');
+    await cloud.call(brain, exec());
+    expect(deleted).toEqual([]);
+    deleting = true;
+    const result = await cloud.call(brain, {
+      ...exec(),
+      tool: 'brains',
+      readOnly: false,
+      arguments: { op: { kind: 'delete' } },
+    });
+    expect(result.isError === true).toBe(!confirms);
+    expect(deleted).toEqual(confirms ? [`https://cloud.example.com/brains/${brainId}`] : []);
+  },
+);

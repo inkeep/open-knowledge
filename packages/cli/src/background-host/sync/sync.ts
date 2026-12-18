@@ -123,6 +123,7 @@ interface Registry {
   readonly workspaceLocations?: Readonly<Record<string, string>>;
   readonly earlierFolders?: Readonly<Record<string, string>>;
   readonly retired: readonly RetiredCloudFolderBinding[];
+  readonly deletedBrains: readonly string[];
 }
 
 export interface HostSyncOptions {
@@ -248,6 +249,15 @@ function readEarlierFolders(value: unknown): Readonly<Record<string, string>> {
   );
 }
 
+function readDeletedBrains(value: unknown): readonly string[] {
+  const listed: readonly unknown[] = Array.isArray(value) ? value : [];
+  return listed.flatMap((entry) =>
+    typeof entry === 'string' && parseCloudBrainUrl(entry) !== null
+      ? [currentCloudBrainUrl(entry)]
+      : [],
+  );
+}
+
 export function readRegistry(
   paths: BackgroundHostPaths,
   log: (message: string) => void = () => undefined,
@@ -256,7 +266,14 @@ export function readRegistry(
   const label = 'folder binding registry';
   const read = readOwnedJson(path, label, log);
   if (read === null)
-    return { version: 1, imported: false, carried: false, bindings: [], retired: [] };
+    return {
+      version: 1,
+      imported: false,
+      carried: false,
+      bindings: [],
+      retired: [],
+      deletedBrains: [],
+    };
   const listed: unknown[] = Array.isArray(read.parsed.bindings)
     ? read.parsed.bindings.map((entry: unknown) =>
         readStoredBrainKeys(entry, FOLDER_BINDING_BRAIN_KEYS),
@@ -305,6 +322,7 @@ export function readRegistry(
     workspaceLocations: readPathMap(read.parsed.workspaceLocations),
     earlierFolders: readEarlierFolders(read.parsed.earlierFolders),
     retired,
+    deletedBrains: readDeletedBrains(read.parsed.deletedBrains),
   };
 }
 
@@ -362,6 +380,7 @@ export interface HostRegistry {
   markUndrained(brainUrl: string, folder: string, undrained: boolean): void;
   retire(record: RetiredCloudFolderBinding): void;
   forgetRetired(brainUrl: string, stateDir: string): void;
+  markDeleted(brainUrl: string): void;
 }
 
 export function createHostRegistry(
@@ -403,6 +422,11 @@ export function createHostRegistry(
         (entry) => !(entry.projectUrl === brainUrl && entry.stateDir === stateDir),
       );
       if (retired.length !== registry.retired.length) save({ ...registry, retired });
+    },
+    markDeleted(brainUrl) {
+      if (registry.deletedBrains.includes(brainUrl)) return;
+      registry = { ...registry, deletedBrains: [...registry.deletedBrains, brainUrl] };
+      writeRegistry(paths, registry);
     },
     markUndrained(brainUrl, folder, undrained) {
       const index = registry.bindings.findIndex(
@@ -687,7 +711,15 @@ export function startHostSync(options: HostSyncOptions): HostSync {
     return message;
   };
 
+  for (const brainUrl of registry.current().deletedBrains)
+    options.credentials.brainDeleted(brainUrl);
   const reachability = createCloudReachabilityWatch({ probe: probeCloudOrigin(fetch) });
+  const disconnected = new Set<string>();
+  reachability.onNetworkUp(() => {
+    const unchecked = [...disconnected];
+    disconnected.clear();
+    for (const brainUrl of unchecked) void options.credentials.ensure(brainUrl);
+  });
   const handoffs = createHostHandoffs(paths, log, logger);
   const stagingBase = join(paths.dataDir, STAGING_ROOTS_DIR);
   const stagingRoots = createStagingRoots(stagingBase);
@@ -898,6 +930,7 @@ export function startHostSync(options: HostSyncOptions): HostSync {
       retire: (record) => registry.retire(record),
       forget: (brainUrl, stateDir) => registry.forgetRetired(brainUrl, stateDir),
     },
+    brainDeleted: (brainUrl) => registry.current().deletedBrains.includes(brainUrl),
     disableCustody: async (target) =>
       (await import('@inkeep/openknowledge-daemon')).persistBindingDisabled(target),
     reenableCustody: async (target) =>
@@ -924,12 +957,44 @@ export function startHostSync(options: HostSyncOptions): HostSync {
     options.publish({ kind: 'state', projectUrl: event.projectUrl, state: event.state }),
   );
   const unsubscribeDaemon = manager.onDaemonEvent((brainUrl, event, root) => {
+    if (event.kind === 'reachability') {
+      if (event.reachable) disconnected.delete(brainUrl);
+      else disconnected.add(brainUrl);
+    }
     reachability.observe(brainUrl, event);
     options.publish({ kind: 'daemon', projectUrl: brainUrl, event, root });
+  });
+
+  const turnOffDeleted = async (brainUrl: string): Promise<void> => {
+    try {
+      await manager.retireDeletedBrain(brainUrl);
+    } catch (error) {
+      logger.error(
+        { projectUrl: brainUrl, err: error },
+        'the folders of a deleted brain could not be turned off; the next start or app window tries again',
+      );
+    }
+  };
+
+  const unsubscribeDeletions = options.credentials.onBrainDeleted((brainUrl) => {
+    try {
+      registry.markDeleted(brainUrl);
+      logger.info(
+        { projectUrl: brainUrl },
+        'the brain was deleted; its folder sync is being turned off and this computer stops asking about it',
+      );
+    } catch (error) {
+      logger.error(
+        { projectUrl: brainUrl, err: error },
+        'a deleted brain could not be recorded yet; its folder sync is being turned off and the next change to the folder records writes it',
+      );
+    }
+    void turnOffDeleted(brainUrl);
   });
   const unsubscribe = () => {
     unsubscribeState();
     unsubscribeDaemon();
+    unsubscribeDeletions();
   };
 
   const stagedBrains = (): readonly string[] => {
@@ -941,15 +1006,25 @@ export function startHostSync(options: HostSyncOptions): HostSync {
     }
   };
 
-  const recordedBrains = (): ReadonlySet<string> =>
-    new Set(
+  const recordedBrains = (): ReadonlySet<string> => {
+    const { bindings, retired, deletedBrains } = registry.current();
+    return new Set(
       [
-        ...registry.current().bindings.map((binding) => binding.projectUrl),
-        ...registry.current().retired.map((record) => record.projectUrl),
+        ...bindings.map((binding) => binding.projectUrl),
+        ...retired.map((record) => record.projectUrl),
         ...stagedBrains(),
         ...handoffs.brains(),
-      ].filter(selected),
+      ].filter((brainUrl) => selected(brainUrl) && !deletedBrains.includes(brainUrl)),
     );
+  };
+
+  const finishDeletions = async (): Promise<void> => {
+    const { deletedBrains } = registry.current();
+    const stillBound = new Set(bindingsForService().map((binding) => binding.projectUrl));
+    await Promise.all(
+      deletedBrains.filter((brainUrl) => stillBound.has(brainUrl)).map(turnOffDeleted),
+    );
+  };
 
   const resumeEach = async (
     brainUrls: readonly string[],
@@ -969,7 +1044,7 @@ export function startHostSync(options: HostSyncOptions): HostSync {
 
   const resumeAll = async () => {
     if (runState.kind !== 'running') return;
-    await resumeEach([...recordedBrains()], () => true);
+    await Promise.all([finishDeletions(), resumeEach([...recordedBrains()], () => true)]);
   };
 
   const start = async (): Promise<void> => {
@@ -1010,10 +1085,13 @@ export function startHostSync(options: HostSyncOptions): HostSync {
         )
       );
     };
-    await resumeEach(
-      [...recordedBrains()].filter(listed),
-      (brainUrl) => options.credentials.currentCredential(brainUrl) === null,
-    );
+    await Promise.all([
+      finishDeletions(),
+      resumeEach(
+        [...recordedBrains()].filter(listed),
+        (brainUrl) => options.credentials.currentCredential(brainUrl) === null,
+      ),
+    ]);
   };
 
   const carryLegacyUploads = (params: Record<string, unknown>): boolean => {

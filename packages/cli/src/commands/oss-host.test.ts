@@ -139,7 +139,8 @@ function ossControl() {
   const { paths, folder } = fixture;
   ensurePrivateRunDir(paths);
   ensureGatewayToken(paths);
-  const serve = async (buildId: string, server?: string, bound = true) => {
+  const serve = async (buildId: string, server?: string, linked = true) => {
+    let bound = linked;
     const port = 24821;
     const requests: string[] = [];
     const control = await serveControlSocket(paths, {
@@ -177,8 +178,9 @@ function ossControl() {
           requests.push('folder-sync-running');
           return { running: false };
         },
-        folder: () => {
+        folder: ({ method }) => {
           requests.push('folder');
+          if (method === 'unbind') bound = false;
           return { value: null };
         },
       },

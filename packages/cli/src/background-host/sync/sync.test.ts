@@ -17,6 +17,7 @@ import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
+import { PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE } from '@inkeep/openknowledge-core/public-api';
 import {
   backgroundHostPaths,
   type ControlServer,
@@ -37,6 +38,7 @@ import {
   STAGING_ROOTS_DIR,
   stagingRootFor,
 } from '@inkeep/openknowledge-daemon/bindings';
+import { publicApiErrorEnvelope } from '@inkeep/openknowledge-server/public-api-handler';
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { createGitFixture } from '../../../../daemon/src/git-coverage/git-fixture.test-helper.ts';
 import { PACKAGE_VERSION } from '../../constants.ts';
@@ -75,6 +77,8 @@ const credentials: HostBrainCredentials = {
   },
   refreshFailed: () => false,
   rejected: () => undefined,
+  brainDeleted: () => undefined,
+  onBrainDeleted: () => () => undefined,
   close: () => undefined,
 };
 
@@ -85,6 +89,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await sync?.close();
   sync = undefined;
   rmSync(home, { recursive: true, force: true });
@@ -2195,7 +2200,13 @@ test('a folder open whose launcher is missing logs why it could not open', async
   ]);
   expect(failures[0]).toMatch(/^sync warn /);
 });
-async function startLiveFolderSync() {
+async function startLiveFolderSync(
+  using: HostBrainCredentials = {
+    ...credentials,
+    currentPrincipal: () => 'principal-a',
+    currentCredential: () => ({ mode: 'bearer', accessToken: 'test', expiresAt: 0 }),
+  },
+) {
   vi.stubEnv('HOME', home);
   vi.stubEnv('USERPROFILE', home);
   onTestFinished(() => vi.unstubAllEnvs());
@@ -2226,11 +2237,7 @@ async function startLiveFolderSync() {
     cliEntry: CLI_ENTRY,
     logFd: 'ignore',
     log: () => undefined,
-    credentials: {
-      ...credentials,
-      currentPrincipal: () => 'principal-a',
-      currentCredential: () => ({ mode: 'bearer', accessToken: 'test', expiresAt: 0 }),
-    },
+    credentials: using,
     registry: { add: (pid) => started.push(pid), remove: (pid) => exited.push(pid) },
     appConnection: () => server?.connections().find((connection) => connection.client === 'app'),
     publish: (event) => {
@@ -2497,4 +2504,444 @@ test('the app receives a turn-off refusal as data over the folder control connec
   } finally {
     await server.close();
   }
+});
+
+const ONE_HOUR_MS = 3_600_000;
+
+function missingBrain(data?: { readonly deletedAt: string }): Response {
+  const envelope = publicApiErrorEnvelope(
+    'NOT_FOUND',
+    PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE,
+    undefined,
+    data,
+  );
+  return new Response(envelope.body, envelope);
+}
+
+const deletedBrain = () => missingBrain({ deletedAt: '2026-12-18T17:00:00.000Z' });
+
+const openBrain = (id: string) =>
+  Response.json({ kind: 'cloud', id, name: 'notes', status: 'ready', role: 'editor' });
+
+function cloudAccount(answer: (brainId: string) => Response) {
+  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const accessToken = `${part({ alg: 'none' })}.${part({ sub: 'principal-a' })}.signature`;
+  const asked: string[] = [];
+  return {
+    asked,
+    signIn() {
+      const auth = createHostBrainCredentials({
+        frontDoor: {
+          apiToken: async () => ({
+            kind: 'token',
+            token: { accessToken, expiresAt: Date.now() + ONE_HOUR_MS, clientId: 'c', issuer: 'i' },
+          }),
+        },
+        fetch: async (input) => {
+          const brainId = new URL(String(input)).pathname.split('/').at(-1) ?? '';
+          asked.push(brainId);
+          return answer(brainId);
+        },
+      });
+      onTestFinished(() => auth.close());
+      return auth;
+    },
+  };
+}
+
+function isolateHome(): void {
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('USERPROFILE', home);
+  onTestFinished(() => vi.unstubAllEnvs());
+}
+
+function controlTime(): void {
+  vi.useFakeTimers({ now: 1_700_000_000_000 });
+  onTestFinished(() => vi.useRealTimers());
+}
+
+const turnedOff = (brainUrl: string, name: string, cause = 'turned-off') => ({
+  projectUrl: brainUrl,
+  folder: join(home, name),
+  principalId: 'principal-a',
+  stateDir: join(home, 'state', name),
+  workspaceId: name,
+  retiredAt: 5,
+  cause,
+});
+
+const cloudBrain = (id: string) => `https://cloud.example.com/brains/${id}`;
+
+function writeEarlierRegistry(fields: Record<string, unknown>) {
+  const paths = hostPaths();
+  writeFileSync(
+    join(paths.dataDir, 'folder-bindings.json'),
+    JSON.stringify({ version: 1, imported: true, carried: true, bindings: [], ...fields }),
+  );
+  return paths;
+}
+
+function seedWhatAnEarlierBuildLeaves() {
+  const paths = writeEarlierRegistry({
+    retired: [
+      turnedOff(cloudBrain('off'), 'off'),
+      turnedOff(cloudBrain('removed'), 'removed', 'removed'),
+    ],
+  });
+  const stagingBase = join(paths.dataDir, STAGING_ROOTS_DIR);
+  createStagingRoots(stagingBase).record(
+    stagingRootFor(stagingBase, cloudBrain('staged'), 'principal-a'),
+  );
+  writeFileSync(
+    join(paths.dataDir, 'asset-handoffs.json'),
+    JSON.stringify({
+      [cloudBrain('handed-off')]: [
+        { root: 'folder', folder: join(home, 'Beer'), heldMs: 1, ...STORED_HANDOFF },
+      ],
+    }),
+  );
+  return { paths, brainIds: ['handed-off', 'off', 'removed', 'staged'] };
+}
+
+test('the app moves the folder of a brain it just deleted to the Trash, though nobody can sign in to that brain any more', async () => {
+  const auth = cloudAccount(openBrain).signIn();
+  const { first: app, brainUrl, folder, paths } = await startLiveFolderSync(auth);
+  expect(await app.request('folder', { method: 'turnOff', args: [brainUrl] })).toEqual({
+    value: { ok: true },
+  });
+  auth.brainDeleted(brainUrl);
+  expect(auth.currentPrincipal(brainUrl)).toBeNull();
+  app.answer((_kind, params) => {
+    expect(params).toEqual({ projectUrl: brainUrl, folder, requestId: 'trash' });
+    renameSync(folder, join(home, 'Moved'));
+    return { ok: true };
+  });
+
+  expect(
+    await app.request('folder', { method: 'remove', args: [brainUrl, 'trash', folder] }),
+  ).toEqual({ value: { ok: true } });
+
+  expect(existsSync(join(home, 'Moved'))).toBe(true);
+  expect(readRegistry(paths).retired).toMatchObject([{ folder, cause: 'removed' }]);
+});
+
+test('brains an earlier build left behind are each asked about once, and once Cloud confirms them deleted this computer never asks again, also after a restart', async () => {
+  isolateHome();
+  controlTime();
+  const { paths, brainIds } = seedWhatAnEarlierBuildLeaves();
+  const cloud = cloudAccount(deletedBrain);
+  const { sync: first } = start(undefined, cloud.signIn());
+  await first.start();
+  expect(cloud.asked.toSorted()).toEqual(brainIds);
+  await vi.advanceTimersByTimeAsync(ONE_HOUR_MS);
+  expect(cloud.asked).toHaveLength(4);
+  expect(readRegistry(paths).deletedBrains.toSorted()).toEqual(brainIds.map(cloudBrain));
+  expect(readRegistry(paths).retired.map((record) => record.cause)).toEqual([
+    'turned-off',
+    'removed',
+  ]);
+  await first.close();
+
+  const { sync: restarted } = start(undefined, cloud.signIn());
+  await restarted.start();
+  await vi.advanceTimersByTimeAsync(ONE_HOUR_MS);
+  for (const id of brainIds)
+    for (const method of ['resumeForBrain', 'retryFolder'])
+      await restarted.handlers.folder?.({ method, args: [cloudBrain(id)] }, {} as never);
+  expect(cloud.asked).toHaveLength(4);
+});
+
+test('brains an earlier build left behind that Cloud only calls missing keep being asked about, and sign in again when access returns', async () => {
+  isolateHome();
+  controlTime();
+  const { paths, brainIds } = seedWhatAnEarlierBuildLeaves();
+  let open = false;
+  const cloud = cloudAccount((id) => (open ? openBrain(id) : missingBrain()));
+  const { sync: first } = start(undefined, cloud.signIn());
+  await first.start();
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(cloud.asked).toHaveLength(8);
+  expect(readRegistry(paths).deletedBrains).toEqual([]);
+  await first.close();
+
+  open = true;
+  const auth = cloud.signIn();
+  const { sync: restarted } = start(undefined, auth);
+  await restarted.start();
+  expect(cloud.asked.slice(8).toSorted()).toEqual(brainIds);
+  expect(brainIds.map((id) => auth.currentPrincipal(cloudBrain(id)))).toEqual(
+    brainIds.map(() => 'principal-a'),
+  );
+});
+
+test('a brain deleted from this computer after its folder was turned off is not asked about again, now or after a restart', async () => {
+  isolateHome();
+  controlTime();
+  const brainUrl = cloudBrain('off');
+  const paths = writeEarlierRegistry({ retired: [turnedOff(brainUrl, 'off')] });
+  const cloud = cloudAccount(() => missingBrain());
+  const auth = cloud.signIn();
+  const { sync: first } = start(undefined, auth);
+  await first.start();
+  expect(cloud.asked).toEqual(['off']);
+  auth.brainDeleted(brainUrl);
+  await vi.advanceTimersByTimeAsync(ONE_HOUR_MS);
+  expect(readRegistry(paths).deletedBrains).toEqual([brainUrl]);
+  await first.close();
+  const { sync: restarted } = start(undefined, cloud.signIn());
+  await restarted.start();
+  await vi.advanceTimersByTimeAsync(ONE_HOUR_MS);
+  expect(cloud.asked).toEqual(['off']);
+});
+
+test('a host that stopped between recording a deletion and turning its folders off finishes at the next start, for every account, and resumes the rest', async () => {
+  const gone = cloudBrain('gone');
+  const kept = cloudBrain('kept');
+  const paths = writeEarlierRegistry({
+    deletedBrains: [gone],
+    bindings: [
+      { projectUrl: gone, folder: join(home, 'Mine'), principalId: 'principal-a' },
+      { projectUrl: gone, folder: join(home, 'Theirs'), principalId: 'principal-b' },
+      { projectUrl: kept, folder: join(home, 'Kept'), principalId: 'principal-a' },
+    ],
+  });
+  isolateHome();
+  const { sync: started } = start();
+  await started.start();
+  const stored = readRegistry(paths);
+  expect(stored.bindings.map((binding) => binding.projectUrl)).toEqual([kept]);
+  expect(stored.retired.map(({ folder, cause }) => ({ folder, cause }))).toEqual([
+    { folder: join(home, 'Mine'), cause: 'turned-off' },
+    { folder: join(home, 'Theirs'), cause: 'turned-off' },
+  ]);
+  expect(ensured).toEqual([kept]);
+});
+
+test('a deleted brain whose folder could not be turned off at start is turned off when the app next opens a brain', async () => {
+  isolateHome();
+  const gone = cloudBrain('gone');
+  const folder = join(home, 'Gone');
+  const paths = writeEarlierRegistry({
+    deletedBrains: [gone],
+    bindings: [{ projectUrl: gone, folder, principalId: 'principal-a' }],
+  });
+  const { sync: started } = start();
+  const file = join(paths.dataDir, 'folder-bindings.json');
+  renameSync(file, `${file}.saved`);
+  mkdirSync(file);
+  await started.start();
+  rmdirSync(file);
+  renameSync(`${file}.saved`, file);
+  expect(readRegistry(paths).bindings).toMatchObject([{ projectUrl: gone }]);
+  await started.resumeBrains([
+    { kind: 'cloud', origin: 'https://cloud.example.com', brainId: 'kept' },
+  ]);
+  expect(readRegistry(paths).bindings).toEqual([]);
+  expect(readRegistry(paths).retired).toMatchObject([{ projectUrl: gone, folder }]);
+});
+
+test('a folder the app hands over for a brain already known to be deleted is turned off instead of resumed', async () => {
+  isolateHome();
+  const gone = cloudBrain('gone');
+  const folder = join(home, 'Wine');
+  const paths = writeEarlierRegistry({ imported: false, deletedBrains: [gone] });
+  const { sync: started } = start();
+  await started.start();
+  expect(
+    await started.handlers['import-bindings']?.(
+      { bindings: [{ projectUrl: gone, folder, principalId: null }] },
+      undefined as never,
+    ),
+  ).toEqual({ imported: 1, carried: true });
+  expect(readRegistry(paths).bindings).toEqual([]);
+  expect(readRegistry(paths).retired).toMatchObject([{ projectUrl: gone, folder }]);
+  expect(ensured).toEqual([]);
+});
+
+test('deleted brains are read under their current address, survive other registry writes, and malformed ones are dropped', () => {
+  const folder = join(home, 'Wine');
+  const paths = writeEarlierRegistry({
+    deletedBrains: ['https://cloud.example.com/projects/p1', 7, 'not an address', null],
+  });
+  const registry = createHostRegistry(paths, () => undefined);
+  expect(registry.current().deletedBrains).toEqual([P1]);
+  registry.bind({ projectUrl: P2, folder, principalId: null });
+  registry.markDeleted(P2);
+  registry.markDeleted(P2);
+  registry.markUndrained(P2, folder, true);
+  expect(readRegistry(paths).deletedBrains).toEqual([P1, P2]);
+  writeEarlierRegistry({ deletedBrains: 'p1' });
+  expect(readRegistry(paths).deletedBrains).toEqual([]);
+  writeEarlierRegistry({});
+  expect(readRegistry(paths).deletedBrains).toEqual([]);
+});
+
+test('a deletion that could not be written down is finished and recorded when the app next opens a brain, without asking again', async () => {
+  isolateHome();
+  const brainUrl = cloudBrain('gone');
+  const folder = join(home, 'Gone');
+  const paths = writeEarlierRegistry({
+    bindings: [{ projectUrl: brainUrl, folder, principalId: 'principal-a' }],
+  });
+  const cloud = cloudAccount(deletedBrain);
+  const logged: string[] = [];
+  const { sync: first } = start(undefined, cloud.signIn(), (line) => logged.push(line));
+  const file = join(paths.dataDir, 'folder-bindings.json');
+  renameSync(file, `${file}.saved`);
+  mkdirSync(file);
+  await first.start();
+  await vi.waitFor(() =>
+    expect(logged.filter((line) => line.includes('could not be turned off'))).toHaveLength(1),
+  );
+  rmdirSync(file);
+  renameSync(`${file}.saved`, file);
+  expect(readRegistry(paths)).toMatchObject({ deletedBrains: [], retired: [] });
+  await first.resumeBrains([
+    { kind: 'cloud', origin: 'https://cloud.example.com', brainId: 'kept' },
+  ]);
+  expect(readRegistry(paths)).toMatchObject({
+    bindings: [],
+    deletedBrains: [brainUrl],
+    retired: [{ projectUrl: brainUrl, folder, cause: 'turned-off' }],
+  });
+  await first.close();
+  const { sync: restarted } = start(undefined, cloud.signIn());
+  await restarted.start();
+  expect(cloud.asked).toEqual(['gone']);
+});
+
+const FAKE_WORKER = `
+const report = (event) => process.send({ type: 'event', event });
+process.on('disconnect', () => process.exit(0));
+process.on('message', (message) => {
+  if (message.type === 'init') {
+    process.send({ type: 'ready' });
+    report({ kind: 'server-index', total: 0 });
+  }
+  if (message.type === 'command') {
+    const { kind, docName } = message.command;
+    if (kind === 'retry-doc') report({ kind: 'reachability', reachable: docName === 'online', detail: null });
+    process.send({ type: 'command-result', id: message.id, ok: true, result: { ok: true } });
+  }
+  if (message.type === 'shutdown') process.send({ type: 'stopped' }, () => process.exit(0));
+});
+`;
+
+function startWithFakeWorkers(auth: HostBrainCredentials, names: readonly string[]) {
+  isolateHome();
+  vi.stubGlobal('fetch', async () => new Response(null));
+  onTestFinished(() => vi.unstubAllGlobals());
+  const cliEntry = join(home, 'fake-worker.mjs');
+  writeFileSync(cliEntry, FAKE_WORKER);
+  for (const name of names) {
+    mkdirSync(join(home, name));
+    mkdirSync(bindingStateDir(cloudBrain(name), join(home, name)), { recursive: true });
+  }
+  const paths = writeEarlierRegistry({
+    bindings: names.map((name) => ({
+      projectUrl: cloudBrain(name),
+      folder: join(home, name),
+      principalId: 'principal-a',
+    })),
+  });
+  const forked: number[] = [];
+  const running = new Set<number>();
+  const deletedAtTurnOff: (readonly string[])[] = [];
+  const started = startHostSync({
+    paths,
+    cliEntry,
+    logFd: 'ignore',
+    log: () => undefined,
+    credentials: auth,
+    registry: {
+      add: (pid) => {
+        forked.push(pid);
+        running.add(pid);
+      },
+      remove: (pid) => running.delete(pid),
+    },
+    onBindingsChanged: () => deletedAtTurnOff.push(readRegistry(paths).deletedBrains),
+    appConnection: () => undefined,
+    publish: () => undefined,
+  });
+  sync = started;
+  return {
+    started,
+    paths,
+    forked,
+    running,
+    deletedAtTurnOff,
+    syncing: () =>
+      vi.waitFor(
+        () =>
+          expect(names.map((name) => started.manager.getState(cloudBrain(name))?.phase)).toEqual(
+            names.map(() => 'up-to-date'),
+          ),
+        { timeout: 20_000 },
+      ),
+    reports: async (name: string, reach: 'online' | 'offline') =>
+      expect(await started.manager.retryDoc(cloudBrain(name), reach)).toEqual({ ok: true }),
+  };
+}
+
+test('a folder that loses Cloud because its brain was deleted is asked about once, turned off with its files kept, and another folder keeps syncing', async () => {
+  const gone = cloudBrain('Gone');
+  const folder = join(home, 'Gone');
+  let deleted = false;
+  const cloud = cloudAccount((id) => (id === 'Gone' && deleted ? deletedBrain() : openBrain(id)));
+  const { started, paths, forked, running, deletedAtTurnOff, syncing, reports } =
+    startWithFakeWorkers(cloud.signIn(), ['Gone', 'Kept']);
+  writeFileSync(join(folder, 'draft.md'), 'not uploaded');
+  const pending = join(bindingStateDir(gone, folder), 'pending');
+  writeFileSync(pending, 'not uploaded');
+  const stagingBase = join(paths.dataDir, STAGING_ROOTS_DIR);
+  const staged = stagingRootFor(stagingBase, gone, 'principal-a');
+  createStagingRoots(stagingBase).record(staged);
+  writeFileSync(join(staged.folder, 'photo.png'), 'not uploaded');
+  await started.start();
+  await syncing();
+  await vi.waitFor(() => expect(forked).toHaveLength(3));
+  expect(cloud.asked.toSorted()).toEqual(['Gone', 'Kept']);
+  deleted = true;
+  await reports('Gone', 'offline');
+  await vi.waitFor(() => expect(readRegistry(paths).bindings).toHaveLength(1), {
+    timeout: 20_000,
+  });
+  expect(cloud.asked.toSorted()).toEqual(['Gone', 'Gone', 'Kept']);
+  expect(readRegistry(paths)).toMatchObject({
+    deletedBrains: [gone],
+    bindings: [{ projectUrl: cloudBrain('Kept') }],
+    retired: [{ projectUrl: gone, folder, cause: 'turned-off' }],
+  });
+  expect(deletedAtTurnOff).toEqual([[gone]]);
+  expect(running.size).toBe(1);
+  expect(forked).toHaveLength(3);
+  expect(readFileSync(join(folder, 'draft.md'), 'utf8')).toBe('not uploaded');
+  expect(readFileSync(pending, 'utf8')).toBe('not uploaded');
+  expect(readFileSync(join(staged.folder, 'photo.png'), 'utf8')).toBe('not uploaded');
+  expect(createStagingRoots(stagingBase).list()).toEqual([staged]);
+  expect(started.manager.getState(gone)).toBeNull();
+  expect(started.manager.getState(cloudBrain('Kept'))?.phase).toBe('up-to-date');
+});
+
+test('each disconnection is checked once: not again when Cloud next answers, and not for a folder that came back', async () => {
+  const cloud = cloudAccount(openBrain);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const { started, syncing, reports } = startWithFakeWorkers(cloud.signIn(), [
+    'Back',
+    'Later',
+    'Lost',
+  ]);
+  await started.start();
+  await syncing();
+  expect(cloud.asked.toSorted()).toEqual(['Back', 'Later', 'Lost']);
+  await reports('Lost', 'offline');
+  await reports('Back', 'offline');
+  await reports('Back', 'online');
+  await vi.waitFor(() => expect(cloud.asked).toHaveLength(4));
+  expect(cloud.asked.at(-1)).toBe('Lost');
+  await reports('Later', 'offline');
+  await vi.advanceTimersByTimeAsync(10_000);
+  await vi.waitFor(() => expect(cloud.asked.length).toBeGreaterThan(4));
+  expect(cloud.asked.slice(4)).toEqual(['Later']);
 });

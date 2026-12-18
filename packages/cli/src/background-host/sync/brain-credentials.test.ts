@@ -1,6 +1,11 @@
 import type { AccountToken } from '@inkeep/openknowledge-core/cloud-auth';
 import type { CloudAuthState } from '@inkeep/openknowledge-core/desktop-bridge';
-import { brainCapabilities } from '@inkeep/openknowledge-core/public-api';
+import {
+  brainCapabilities,
+  PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE,
+  PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE,
+} from '@inkeep/openknowledge-core/public-api';
+import { publicApiErrorEnvelope } from '@inkeep/openknowledge-server/public-api-handler';
 import { afterEach, expect, test, vi } from 'vitest';
 import { createHostBrainCredentials, type HostBrainCredentials } from './brain-credentials.ts';
 
@@ -294,7 +299,8 @@ test('a route-level 404 keeps the ordinary retry interval', async () => {
     frontDoor: tokenOnlyFrontDoor(),
     fetch: async () => {
       reads++;
-      return Response.json({ code: 'NOT_FOUND', message: 'Route not found' }, { status: 404 });
+      const envelope = publicApiErrorEnvelope('NOT_FOUND', PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE);
+      return new Response(envelope.body, envelope);
     },
   });
   await credentials.ensure(BRAIN);
@@ -916,4 +922,193 @@ test('a brain read that finishes after the host closed keeps no credential', asy
   holds[0]?.();
   await action;
   expect(credentials.currentCredential(BRAIN)).toBeNull();
+});
+
+function deletedBrain(): Response {
+  const envelope = publicApiErrorEnvelope(
+    'NOT_FOUND',
+    PUBLIC_API_BRAIN_NOT_FOUND_MESSAGE,
+    undefined,
+    { deletedAt: '2026-12-18T17:00:00.000Z' },
+  );
+  return new Response(envelope.body, envelope);
+}
+
+const ONE_HOUR_MS = 3_600_000;
+
+test.for([
+  { trigger: 'time passing', act: () => undefined },
+  { trigger: 'a background folder call', act: (held) => held.ensure(BRAIN) },
+  { trigger: 'a folder action', act: (held) => held.ensure(BRAIN, 'manual') },
+  { trigger: 'a sign-in', act: (_held, events) => events.signIn() },
+  {
+    trigger: 'a sign-out and a sign-in',
+    act: (_held, events) => {
+      events.signOut();
+      events.signIn();
+    },
+  },
+  { trigger: 'a rejected credential', act: (held) => held.rejected(BRAIN) },
+] satisfies {
+  trigger: string;
+  act: (held: HostBrainCredentials, events: ReturnType<typeof accountEvents>) => unknown;
+}[])('a brain Cloud reports deleted is never asked about again after $trigger', async ({ act }) => {
+  vi.useFakeTimers({ now: NOW });
+  const events = accountEvents();
+  const deletions: string[] = [];
+  let tokens = 0;
+  let reads = 0;
+  credentials = createHostBrainCredentials({
+    frontDoor: {
+      apiToken: async () => {
+        tokens++;
+        return tokenUntil(Date.now() + ONE_HOUR_MS);
+      },
+      onAccountChange: events.onAccountChange,
+    },
+    fetch: async () => {
+      reads++;
+      return deletedBrain();
+    },
+  });
+  credentials.onBrainDeleted((brainUrl) => deletions.push(brainUrl));
+  await credentials.ensure(BRAIN);
+  expect({ tokens, reads }).toEqual({ tokens: 1, reads: 1 });
+  await act(credentials, events);
+  await vi.advanceTimersByTimeAsync(ONE_HOUR_MS);
+  expect({ tokens, reads }).toEqual({ tokens: 1, reads: 1 });
+  expect(credentials.currentCredential(BRAIN)).toBeNull();
+  expect(deletions).toEqual([BRAIN]);
+});
+
+test('a deletion reported to an account that has since changed is kept, and the read that sign-in queued is not sent', async () => {
+  const events = accountEvents();
+  const deletions: string[] = [];
+  const holds: (() => void)[] = [];
+  let tokens = 0;
+  credentials = createHostBrainCredentials({
+    frontDoor: {
+      apiToken: async () => {
+        tokens++;
+        return tokenUntil(NOW + ONE_HOUR_MS);
+      },
+      onAccountChange: events.onAccountChange,
+    },
+    fetch: async () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      holds.push(resolve);
+      await promise;
+      return deletedBrain();
+    },
+    now: () => NOW,
+  });
+  credentials.onBrainDeleted((brainUrl) => deletions.push(brainUrl));
+  const action = credentials.ensure(BRAIN, 'manual');
+  await vi.waitFor(() => expect(holds).toHaveLength(1));
+  events.signIn();
+  holds[0]?.();
+  await action;
+  expect(deletions).toEqual([BRAIN]);
+  expect(holds).toHaveLength(1);
+  expect(tokens).toBe(1);
+});
+
+test('a read still waiting for its token when the brain is deleted never reaches Cloud', async () => {
+  const token = Promise.withResolvers<ReturnType<typeof tokenUntil>>();
+  const requested: string[] = [];
+  credentials = createHostBrainCredentials({
+    frontDoor: { apiToken: () => token.promise },
+    fetch: brainReadFetch(requested),
+    now: () => NOW,
+  });
+  const waiting = credentials.ensure(BRAIN);
+  credentials.brainDeleted(BRAIN);
+  token.resolve(tokenUntil(NOW + ONE_HOUR_MS));
+  await waiting;
+  expect(requested).toEqual([]);
+  expect(credentials.currentCredential(BRAIN)).toBeNull();
+});
+
+test('a brain read answered after the brain was deleted gives no credential back', async () => {
+  const { fetch, holds } = firstReadHeld();
+  const phases: string[] = [];
+  credentials = createHostBrainCredentials({
+    frontDoor: { apiToken: async () => tokenUntil(NOW + ONE_HOUR_MS) },
+    fetch,
+    now: () => NOW,
+  });
+  credentials.onAuthState((state) => phases.push(state.phase));
+  const reading = credentials.ensure(BRAIN);
+  await vi.waitFor(() => expect(holds).toHaveLength(1));
+  credentials.brainDeleted(BRAIN);
+  holds[0]?.();
+  await reading;
+  expect(credentials.currentCredential(BRAIN)).toBeNull();
+  expect(phases).toEqual(['idle']);
+});
+
+test('a deletion confirmed on this computer drops the held credential, is announced once, and leaves another brain signed in', async () => {
+  vi.useFakeTimers({ now: NOW });
+  const otherId = '22222222-2222-3333-4444-555555555555';
+  const other = `${ORIGIN}/projects/${otherId}`;
+  const reads: string[] = [];
+  const states: string[] = [];
+  const deletions: string[] = [];
+  const logged: string[] = [];
+  credentials = createHostBrainCredentials({
+    log: (line) => logged.push(line),
+    frontDoor: { apiToken: async () => tokenUntil(Date.now() + ONE_HOUR_MS) },
+    fetch: async (input) => {
+      const id = String(input).split('/').at(-1) ?? '';
+      reads.push(id);
+      return Response.json({ kind: 'cloud', id, name: 'notes', ...READY_EDITOR });
+    },
+  });
+  await credentials.ensure(BRAIN);
+  await credentials.ensure(other);
+  credentials.onAuthState((state) => states.push(`${state.phase} ${state.projectUrl}`));
+  const stop = credentials.onBrainDeleted((brainUrl) => deletions.push(brainUrl));
+  credentials.brainDeleted(BRAIN);
+  credentials.brainDeleted(BRAIN);
+  credentials.rejected(BRAIN);
+  expect(logged).toEqual([]);
+  expect(credentials.currentCredential(BRAIN)).toBeNull();
+  expect(states).toEqual([`idle ${BRAIN}`]);
+  expect(deletions).toEqual([BRAIN]);
+  await vi.advanceTimersByTimeAsync(ONE_HOUR_MS);
+  expect(reads).toEqual([BRAIN_ID, otherId, otherId]);
+  expect(credentials.currentPrincipal(other)).toBe('principal-a');
+  stop();
+  credentials.brainDeleted(other);
+  expect(deletions).toEqual([BRAIN]);
+});
+
+test('a deletion confirmed for a brain this process never read is remembered', async () => {
+  const requested: string[] = [];
+  credentials = createHostBrainCredentials({
+    frontDoor: { apiToken: async () => tokenUntil(NOW + ONE_HOUR_MS) },
+    fetch: brainReadFetch(requested),
+    now: () => NOW,
+  });
+  credentials.brainDeleted(BRAIN);
+  await credentials.ensure(BRAIN, 'manual');
+  expect(requested).toEqual([]);
+});
+
+test('a deletion confirmed while a missing brain waits for its next check cancels that check', async () => {
+  vi.useFakeTimers({ now: NOW });
+  let reads = 0;
+  credentials = createHostBrainCredentials({
+    frontDoor: tokenOnlyFrontDoor(),
+    fetch: async () => {
+      reads++;
+      return missingBrain();
+    },
+  });
+  await credentials.ensure(BRAIN);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(reads).toBe(2);
+  credentials.brainDeleted(BRAIN);
+  await vi.advanceTimersByTimeAsync(ONE_HOUR_MS);
+  expect(reads).toBe(2);
 });

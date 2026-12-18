@@ -145,6 +145,7 @@ export interface CloudBrainsOptions {
     brainId: string,
   ) => { readonly syncedFolder?: string; readonly lastSyncedAt?: number } | undefined;
   readonly onListed?: (catalog: DiscoveryCatalog) => void;
+  readonly onBrainDeleted?: (brainUrl: string) => void;
   readonly env?: AgentEnvironment;
 }
 
@@ -1063,14 +1064,17 @@ export function createCloudBrains(options: CloudBrainsOptions = {}): CloudBrains
         accountOperation === 'brains_delete' &&
         result.isError !== true &&
         isPublicApiAnswerObject(result.structuredContent) &&
-        result.structuredContent.brainId === brainId &&
-        sameSignIn(read) &&
-        listedUnder?.selectionIdentity === identity
+        result.structuredContent.brainId === brainId
       ) {
-        committed = ++started;
-        byBrainId.delete(brainId);
-        lastListed = lastListed.filter((entry) => entry.projectId !== brainId);
-        commit(committedOutcome, signedIn.subject);
+        options.onBrainDeleted?.(
+          cloudBrainBaseUrl(new URL(signedIn.pointer.resource).origin, brainId),
+        );
+        if (sameSignIn(read) && listedUnder?.selectionIdentity === identity) {
+          committed = ++started;
+          byBrainId.delete(brainId);
+          lastListed = lastListed.filter((entry) => entry.projectId !== brainId);
+          commit(committedOutcome, signedIn.subject);
+        }
       }
       if (
         call.tool === 'upload' &&
