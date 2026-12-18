@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { unsafeFolderLocation } from '@inkeep/openknowledge-server';
 import { afterEach, expect, test, vi } from 'vitest';
 
 const child = vi.hoisted(() => ({ spawn: vi.fn(), spawnSync: vi.fn() }));
@@ -42,6 +43,7 @@ function endedTree(result) {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   for (const path of fixtures.splice(0)) rmSync(path, { recursive: true, force: true });
 });
 
@@ -53,9 +55,17 @@ test.each([0, 1])(
     const packageDir = join(root, 'package');
     const diagnosticsDir = join(root, 'evidence');
     const logDir = join(root, 'desktop-logs');
+    const homeDir = join(root, 'runner-profile');
+    const appDataTemp = join(homeDir, 'AppData', 'Local', 'Temp');
     mkdirSync(packageDir);
     mkdirSync(logDir);
+    mkdirSync(appDataTemp, { recursive: true });
+    vi.stubEnv('HOME', homeDir);
+    vi.stubEnv('USERPROFILE', homeDir);
+    vi.stubEnv('TMPDIR', appDataTemp);
+    vi.stubEnv('TEMP', appDataTemp);
     writeFileSync(join(packageDir, 'OpenKnowledge.exe'), 'fixture');
+    const pickedLocations = [];
     let profile;
     const driverOutput = `driver output\n${JSON.stringify({
       event: 'pty-phase',
@@ -67,6 +77,12 @@ test.each([0, 1])(
       ptyId: 'echo-session',
     })}\n`;
     child.spawn.mockImplementation((_file, args, options) => {
+      pickedLocations.push(
+        unsafeFolderLocation(options.env.OK_DESKTOP_TEST_PICKED_PATH, {
+          homeDir,
+          platform: 'win32',
+        }),
+      );
       profile = args
         .find((arg) => arg.startsWith('--user-data-dir='))
         .slice('--user-data-dir='.length);
@@ -127,6 +143,7 @@ test.each([0, 1])(
     expect(JSON.parse(readFileSync(join(saved, 'manifest.json'), 'utf8')).driver.status).toBe(
       status,
     );
+    expect(pickedLocations).toEqual([null]);
   },
 );
 
