@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
 import { refusingExecCommit } from '../../bash/commit-staged.test-helper.ts';
-import { memoryStore } from '../../bash/crdt-fs.test-helper.ts';
+import { memoryStore, storedFilesOf } from '../../bash/crdt-fs.test-helper.ts';
 import { registeredExec } from './exec-tool.test-helper.ts';
 
+const flag = String.fromCodePoint(0x1f3f4, 0xe0067, 0xe0062, 0xe0065, 0xe006e, 0xe0067, 0xe007f);
 const RLO = String.fromCodePoint(0x202e);
 const SHOWN_RLO = `${String.fromCharCode(92)}u202e`;
 
@@ -44,20 +45,131 @@ test.each([
   expect(errorMessage(result.structuredContent)).toContain(detail);
 });
 
-test.each([false, true])(
-  'exec explains a rejected copy to a backslash name (existing: %s)',
-  async (existing) => {
-    const store = memoryStore({
-      'notes.md': '# Notes',
-      ...(existing ? { 'bad\\name.md': 'legacy' } : {}),
-    });
-    const result = await registeredExec(store).handler({ command: "cp notes.md 'bad\\name.md'" });
+test('exec explains a new copy destination rejected by both name checks', async () => {
+  const result = await registeredExec().handler({ command: "cp notes.md 'bad\\name.md'" });
 
+  expect(errorMessage(result.structuredContent)).toContain(
+    'Invalid path component "bad\\\\name.md". Remove any of < > : " \\ | ? * from the name.',
+  );
+});
+
+test.each([
+  ['cp notes.md', 'bad\\name.md'],
+  ['cp notes.md', 'AUX.v2/bad\\name.md'],
+  ['cp notes.md', 'AUX.v2/ bad\\name.md'],
+  ['mv notes.md', 'AUX.v2/bad\\name.md'],
+  ['echo x >', 'AUX.v2/bad\\name.md'],
+])('exec identifies the backslash that prevents %s from overwriting %s', async (command, name) => {
+  const store = memoryStore({ 'notes.md': '# Notes', [name]: 'legacy' });
+  const result = await registeredExec(store).handler({ command: `${command} '${name}'` });
+
+  expect(errorMessage(result.structuredContent)).toContain(
+    `Invalid path component ${JSON.stringify(name.split('/').at(-1))}. Remove the backslash.`,
+  );
+});
+
+test('exec explains why a move cannot overwrite a stored asset with a backslash', async () => {
+  const store = memoryStore({ 'notes.md': '# Notes' }, [], {
+    assets: { 'media/c\\d.txt': { byteLength: 1 } },
+  });
+  const files = { ...store, storesFiles: storedFilesOf(store) };
+  const exec = registeredExec(files);
+  const result = await exec.handler({ command: "mv notes.md 'media/c\\d.txt'" });
+
+  expect(result.structuredContent).toMatchObject({ error: { code: 'invalid-name' }, wrote: [] });
+  const message = errorMessage(result.structuredContent);
+  expect(message).toContain(
+    'A move cannot overwrite an existing asset. Choose another destination.',
+  );
+  expect(message).not.toContain('Remove the backslash.');
+});
+
+test.each(['cp', 'mv'])(
+  'exec explains why %s needs a free destination for an asset',
+  async (op) => {
+    const store = memoryStore({ 'bad\\name.md': '# Legacy' }, [], {
+      assets: { 'source.png': { byteLength: 1 } },
+    });
+    const result = await registeredExec(store).handler({
+      command: `${op} source.png 'bad\\name.md'`,
+    });
+
+    expect(result.structuredContent).toMatchObject({ error: { code: 'invalid-name' }, wrote: [] });
     expect(errorMessage(result.structuredContent)).toContain(
-      'Invalid path component "bad\\\\name.md". Remove any of < > : " \\ | ? * from the name.',
+      'An asset cannot replace an existing file. Choose another destination.',
     );
   },
 );
+
+test.each(['\u007f'.repeat(150), '\n'.repeat(180), '\t'.repeat(175)])(
+  'exec shows the rejected backslash when the quoted component fits, case %#',
+  async (prefix) => {
+    const name = `${prefix}\\name.md`;
+    const store = memoryStore({ 'notes.md': '# Notes', [name]: 'legacy' });
+    const result = await registeredExec(store).handler({ command: `cp notes.md '${name}'` });
+
+    expect(errorMessage(result.structuredContent)).toContain('\\\\name.md". Remove the backslash.');
+  },
+);
+
+test('exec shows the full path and component when complete flags fit', async () => {
+  const name = `${flag.repeat(18)}-draft.md`;
+  const result = await registeredExec().handler({ command: `echo x > '${name}'` });
+
+  expect(errorMessage(result.structuredContent)).toContain(
+    `Refused: /brain/${name}. Invalid path component "${name}".`,
+  );
+});
+
+test('exec preserves the escape for an unpaired surrogate when shortening a component', async () => {
+  const name = String.fromCharCode(0xd800).repeat(200);
+  const result = await registeredExec().handler({ command: `echo x > '${name}'` });
+
+  const message = errorMessage(result.structuredContent);
+  expect(message).toContain('Invalid path component "\\ud800');
+  expect(message).toContain('Use valid Unicode text.');
+  expect(message).not.toContain(String.fromCodePoint(0xfffd));
+});
+
+test('exec counts the extra bytes used to quote the component', async () => {
+  const result = await registeredExec().handler({ command: `echo x > '${'"'.repeat(1024)}'` });
+
+  expect(errorMessage(result.structuredContent)).toContain(
+    `Invalid path component "${'\\"'.repeat(512)}…".`,
+  );
+});
+
+test('exec preserves a distinguishing suffix near the preview limit', async () => {
+  const name = `${'a'.repeat(995)}-chapter-twenty-four-final\u007f`;
+  const result = await registeredExec().handler({ command: `echo x > '${name}'` });
+
+  expect(errorMessage(result.structuredContent)).toContain(
+    `Invalid path component "${'a'.repeat(995)}-chapter-twenty-four`,
+  );
+});
+
+test.each(['\u007f', '\n'])(
+  'exec bounds both previews when escaping %j expands them',
+  async (character) => {
+    const result = await registeredExec().handler({
+      command: `echo x > '${character.repeat(1024)}'`,
+    });
+    const message = errorMessage(result.structuredContent);
+
+    expect(message).toContain('Remove control characters.');
+    expect(Buffer.byteLength(message)).toBeLessThan(2 * 1024 + 128);
+  },
+);
+
+test('exec leaves no invisible tags when a preview cuts through a flag', async () => {
+  const result = await registeredExec().handler({
+    command: `echo x > '${'a'.repeat(1005)}${flag}'`,
+  });
+  const message = errorMessage(result.structuredContent);
+
+  expect(message).toContain('Shorten the name');
+  expect(message).not.toMatch(/[\u{e0000}-\u{e007f}]/u);
+});
 
 test('exec keeps advice for an overlong name within a 100 KB host response limit', async () => {
   const result = await registeredExec().handler({

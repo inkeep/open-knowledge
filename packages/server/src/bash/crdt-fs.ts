@@ -927,7 +927,10 @@ export class CrdtFileSystem implements IFileSystem {
         : `${name} is a reserved Windows device name. Choose another ${componentKind} name.`;
       throw this.refuse('invalid-name', op, displayPath, detail);
     }
-    const detail = destinationMessage({ ...result, segment: refusedNamePreview(result.segment) });
+    const detail = destinationMessage({
+      ...result,
+      segment: refusedNamePreview(result.segment, 'component'),
+    });
     throw this.refuse('invalid-name', op, displayPath, detail);
   }
 
@@ -941,6 +944,24 @@ export class CrdtFileSystem implements IFileSystem {
     return this.deps.storesFiles !== undefined && node.kind === 'asset'
       ? storedFileNameRefusal(path)
       : nameRefusal(path, isReservedPath);
+  }
+
+  private refuseDestination(
+    code: RefusalCode,
+    op: string,
+    target: Located,
+    source?: TreeNode,
+  ): Error {
+    const refuse = (detail?: string) => this.refuse(code, op, target.path, detail);
+    if (code !== 'invalid-name' || !target.node) return refuse();
+    if (source?.kind === 'asset')
+      return refuse('An asset cannot replace an existing file. Choose another destination.');
+    if (op === 'rename' && target.node.kind === 'asset')
+      return refuse('A move cannot overwrite an existing asset. Choose another destination.');
+    const segment = target.path.split('/').find((part) => part.includes('\\'));
+    if (!segment) return refuse();
+    const name = JSON.stringify(refusedNamePreview(segment, 'component'));
+    return refuse(`Invalid path component ${name}. Remove the backslash.`);
   }
 
   private refusalWithin(node: TreeNode, path: string, fromPath: string): RefusalCode | undefined {
@@ -1550,7 +1571,7 @@ export class CrdtFileSystem implements IFileSystem {
     if (target.node?.kind === 'asset') throw this.refuse('name-collision', op, path);
     const refusal =
       nameRefusal(target.path, isReservedPath) ?? secretRefusal(isSecretPath(target.path));
-    if (refusal) throw this.refuse(refusal, op, path);
+    if (refusal) throw this.refuseDestination(refusal, op, target);
     const text = decodeText(content, options);
     if (text === undefined) throw this.refuse('binary-unsupported', op, path);
     const hasNul = text.includes('\0');
@@ -1893,10 +1914,9 @@ export class CrdtFileSystem implements IFileSystem {
     if (to.node?.kind === 'asset' && !writesFile) throw this.refuse('name-collision', 'cp', dest);
     if (from.path === to.path) return;
     const fileRefusal = this.fileNameRefusal(from.node, to.path);
-    if (fileRefusal === 'invalid-name' || (!to.node && fileRefusal === undefined))
-      this.checkIntroducedName('cp', to.path);
+    if (!to.node && fileRefusal !== 'reserved-path') this.checkIntroducedName('cp', to.path);
     const refusal = fileRefusal ?? secretRefusal(movesIntoSecretPath(from.path, to.path));
-    if (refusal) throw this.refuse(refusal, 'cp', dest);
+    if (refusal) throw this.refuseDestination(refusal, 'cp', to, from.node);
     if (from.node.kind === 'asset') {
       this.copyAsset(from.node, parent, to, src, dest);
       return;
@@ -1957,7 +1977,7 @@ export class CrdtFileSystem implements IFileSystem {
     if (!to.node)
       this.checkIntroducedName('rename', to.path, from.node.kind === 'dir' ? 'folder' : 'file');
     const refusal = this.refusalWithin(from.node, to.path, from.path);
-    if (refusal) throw this.refuse(refusal, 'rename', dest);
+    if (refusal) throw this.refuseDestination(refusal, 'rename', to, from.node);
     if (
       this.deps.storesFiles &&
       from.node.kind === 'file' &&
