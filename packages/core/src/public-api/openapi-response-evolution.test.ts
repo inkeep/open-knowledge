@@ -69,8 +69,15 @@ interface Document {
 
 const BASE = 'https://openknowledge.invalid/api.v1.json';
 
+let publishedDocument: ReturnType<typeof buildPublicApiDocument> | undefined;
+
+async function freshPublicApiDocument() {
+  publishedDocument ??= buildPublicApiDocument();
+  return structuredClone(await publishedDocument);
+}
+
 const DOCUMENTS = [
-  ['public', buildPublicApiDocument, ['TextCommentTargetInput', 'PropertyCommentTargetInput']],
+  ['public', freshPublicApiDocument, ['TextCommentTargetInput', 'PropertyCommentTargetInput']],
   ['local', buildLocalApiDocument, []],
 ] as const;
 
@@ -259,7 +266,7 @@ it.each(DOCUMENTS)(
 );
 
 it('documents the Cloud notice periods and when the guarantees start', async () => {
-  const { tags } = await buildPublicApiDocument();
+  const { tags } = await freshPublicApiDocument();
   const guide = tags?.find((tag) => tag.name === 'Stability')?.description;
   expect(guide).toContain('first stable release of OpenKnowledge 1.x');
   expect(guide).toContain('14 days for beta and 90 days for stable');
@@ -506,7 +513,7 @@ it('names a shared unknown kind after the shortest union regardless of registrat
 });
 
 it('keeps runtime inputs strict where requests share open response models', async () => {
-  const document = await buildPublicApiDocument();
+  const document = await freshPublicApiDocument();
   const compile = compiler(document);
   const schemas = document.components?.schemas ?? {};
   expect(schemas.FolderSyncGuard).toMatchObject({
@@ -526,7 +533,7 @@ it('keeps runtime inputs strict where requests share open response models', asyn
 
 describe('the public OpenAPI document’s HTTP error codes', () => {
   it('narrow NOT_FOUND per operation to the resources it can miss, keep `data` required where it was and accept details that carry only the type', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const compile = compiler(document);
     const notFound = (operationId: string) => {
       const operation = operationsOf(document).find((each) => each.operationId === operationId);
@@ -554,7 +561,7 @@ describe('the public OpenAPI document’s HTTP error codes', () => {
 
 describe('the public OpenAPI document’s replies that carry warnings', () => {
   it('publishes future matches on upload creation while keeping 201 for reservations', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const create = operationsOf(document).find(
       (entry) => entry.operationId === 'brains_uploads_create',
     );
@@ -577,7 +584,7 @@ describe('the public OpenAPI document’s replies that carry warnings', () => {
   });
 
   it('composes execution warnings with the applied and refused outcomes only', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     expect(document.components?.schemas?.FolderSyncOperationResult).toEqual({
       description: expect.any(String),
       [OPEN_UNION_KEY]: true,
@@ -591,7 +598,7 @@ describe('the public OpenAPI document’s replies that carry warnings', () => {
   });
 
   it('composes optional warnings with both import branches', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     expect(document.components?.schemas?.ImportedFileItem).toMatchObject({
       [OPEN_UNION_KEY]: true,
       oneOf: ['Document', 'UploadedAsset', 'UnknownImportedFileItem'].map((model) => ({
@@ -605,7 +612,7 @@ describe('the public OpenAPI document’s replies that carry warnings', () => {
   });
 
   it('holds `warnings` to its model only on a reply that carries them, not where the same record is read', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const compile = compiler(document);
     const operations = new Map(
       operationsOf(document).map((operation) => [operation.operationId, operation]),
@@ -635,7 +642,7 @@ describe('the public OpenAPI document’s replies that carry warnings', () => {
 
 describe('the public OpenAPI document after a later release', () => {
   it('accepts a field a later release adds to every published example reply and its error data', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const compile = compiler(document);
     const examples = operationsOf(document).flatMap(({ operationId, responses }) =>
       Object.entries(responses ?? {}).flatMap(([status, response]) =>
@@ -664,14 +671,14 @@ describe('the public OpenAPI document after a later release', () => {
   });
 
   it('requires an ID for a later brain kind even when local and cloud IDs have different limits', async () => {
-    const brain = compiler(await buildPublicApiDocument())({ $ref: '#/components/schemas/Brain' });
+    const brain = compiler(await freshPublicApiDocument())({ $ref: '#/components/schemas/Brain' });
     const later = { kind: 'a_later_kind', name: 'Notes' };
     expect(brain({ ...later, id: 'brain_1' })).toBe(true);
     expect(brain(later)).toBe(false);
   });
 
   it.each([
-    ['DeletedSettingsTheme', buildPublicApiDocument],
+    ['DeletedSettingsTheme', freshPublicApiDocument],
     ['LocalSettingsThemeDeleted', buildLocalApiDocument],
   ] as const)('requires the deleted theme ID for a later kind of %s', async (name, build) => {
     const accepts = compiler(await build())({ $ref: `#/components/schemas/${name}` });
@@ -681,7 +688,7 @@ describe('the public OpenAPI document after a later release', () => {
   });
 
   it('requires the ID, path and creation time of a file of a later kind', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const file = compiler(document)({ $ref: '#/components/schemas/FileEntry' });
     const kind = 'a_later_kind';
     const id = 'entry_1';
@@ -694,7 +701,7 @@ describe('the public OpenAPI document after a later release', () => {
   });
 
   it('accepts in every open reply union a kind a later release adds, and holds a listed kind to its branch', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const schemas = document.components?.schemas ?? {};
     expect(schemas.UnknownSearchItem?.required).not.toContain('id');
     expect(schemas.UnknownBrain?.required).toContain('id');

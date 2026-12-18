@@ -223,16 +223,23 @@ const TYPED_NOT_FOUND_OPERATIONS: readonly string[] = [
   'brains_uploads_parts_upload',
 ];
 
+let publishedDocument: ReturnType<typeof buildPublicApiDocument> | undefined;
+
+async function freshPublicApiDocument() {
+  publishedDocument ??= buildPublicApiDocument();
+  return structuredClone(await publishedDocument);
+}
+
 describe('public API OpenAPI snapshot', () => {
   it('matches the committed document', async () => {
     expect(
-      shareRepeatedComponents(await buildPublicApiDocument()),
+      shareRepeatedComponents(await freshPublicApiDocument()),
       'The published API document is stale; run `pnpm --dir packages/core run api:snapshot` and commit the result.',
     ).toEqual(JSON.parse(readFileSync(SNAPSHOT, 'utf8')));
   });
 
   it('lists the open snapshot statuses and uses ready for a page that can be served', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const statuses = ['queued', 'building', 'ready', 'retained', 'failed', 'canceled'];
     expect(document.components?.schemas?.SitePageSnapshot).toMatchObject({
       properties: { status: { type: 'string', 'x-extensible-enum': statuses, examples: statuses } },
@@ -240,7 +247,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('lists cancelled as an open import status', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const statuses = ['importing', 'sealed', 'canceled'];
     expect(document.components?.schemas?.FileTransferImportState).toMatchObject({
       properties: { status: { type: 'string', 'x-extensible-enum': statuses, examples: statuses } },
@@ -248,8 +255,8 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('shares parameters, headers and responses without changing what the document says', async () => {
-    const document = await buildPublicApiDocument();
-    const shared = shareRepeatedComponents(await buildPublicApiDocument());
+    const document = await freshPublicApiDocument();
+    const shared = shareRepeatedComponents(await freshPublicApiDocument());
     expect(Object.keys(shared.components ?? {})).toEqual(
       expect.arrayContaining(['parameters', 'headers', 'responses']),
     );
@@ -354,7 +361,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('documents the ordinary forbidden response for a company-access join', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const join = document.paths?.['/v1/workspaces/{workspaceId}/join']?.post;
     expect(join?.responses?.['403']).toMatchObject({
       headers: { 'WWW-Authenticate': { schema: { type: 'string' } } },
@@ -399,7 +406,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('names operations in published prose by their operationId', async () => {
-    expect(noncanonicalOperationNames(JSON.stringify(await buildPublicApiDocument()))).toEqual([]);
+    expect(noncanonicalOperationNames(JSON.stringify(await freshPublicApiDocument()))).toEqual([]);
   });
 
   it('rejects a tool-style spelling when it differs from the operation ID', () => {
@@ -441,7 +448,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('describes every operation parameter', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const schemas = (document.components?.schemas ?? {}) as Record<
       string,
       { description?: string }
@@ -475,7 +482,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('names an HTTP error code’s one component after the code, and a cause’s after its code and the data component it references', async () => {
-    const schemas = (await buildPublicApiDocument()).components?.schemas ?? {};
+    const schemas = (await freshPublicApiDocument()).components?.schemas ?? {};
     const httpCodes: ReadonlySet<string> = new Set(PUBLIC_API_ERROR_CODES);
     let errorComponents = 0;
     for (const [name, schema] of Object.entries(schemas)) {
@@ -516,7 +523,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('publishes one envelope per HTTP error code, whose data is one component that every operation narrows', async () => {
-    const schemas = (await buildPublicApiDocument()).components?.schemas ?? {};
+    const schemas = (await freshPublicApiDocument()).components?.schemas ?? {};
     const models = {
       BadRequest: 'InvalidRequestDetails',
       NotFound: 'MissingResource',
@@ -543,7 +550,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('publishes each refusal cause once, and each operation refusal as a union of causes', async () => {
-    const schemas = (await buildPublicApiDocument()).components?.schemas ?? {};
+    const schemas = (await freshPublicApiDocument()).components?.schemas ?? {};
     expect(openRefusalReasons(schemas, KNOWN_REFUSAL_REASONS)).toEqual([]);
     expect(refusalCausesDeclaredTwice(schemas, {})).toEqual([]);
     for (const legacy of [
@@ -582,7 +589,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('titles every error component with its own component name', async () => {
-    const schemas = (await buildPublicApiDocument()).components?.schemas ?? {};
+    const schemas = (await freshPublicApiDocument()).components?.schemas ?? {};
     const errors = Object.entries(schemas).flatMap(([name, schema]) =>
       isErrorEnvelopeComponent(schema) ? [{ name, title: schema.title }] : [],
     );
@@ -591,7 +598,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('describes every component and every property inside it', async () => {
-    const schemas = (await buildPublicApiDocument()).components?.schemas ?? {};
+    const schemas = (await freshPublicApiDocument()).components?.schemas ?? {};
     type Schema = {
       description?: string;
       type?: unknown;
@@ -635,7 +642,7 @@ describe('public API OpenAPI snapshot', () => {
     const unlisted = listPublicApiProcedures(publicApiContract).filter(
       ({ procedure }) => !isPublishedProcedure(procedure),
     );
-    const published = Object.values((await buildPublicApiDocument()).paths ?? {}).flatMap((item) =>
+    const published = Object.values((await freshPublicApiDocument()).paths ?? {}).flatMap((item) =>
       Object.values(item ?? {}).flatMap((value) =>
         typeof value === 'object' && value !== null && 'operationId' in value
           ? [value.operationId]
@@ -647,7 +654,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('leaves the route families of unlisted operations out of every guide', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const familyOf = (path: string): string | undefined => {
       const segments = path.split('/');
       return segments.find(
@@ -689,7 +696,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('preserves permission descriptions, authentication and stability on every operation', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const procedures = PUBLISHED_PROCEDURES;
     const operations = Object.values(document.paths ?? {}).flatMap((item) =>
       Object.values(item ?? {})
@@ -751,7 +758,7 @@ describe('public API OpenAPI snapshot', () => {
         ({ operationId }) => operationId,
       ),
     );
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const writes = documentOperations(document).filter(
       (operation) =>
         brainOperations.has(String(operation.operationId)) &&
@@ -775,7 +782,7 @@ describe('public API OpenAPI snapshot', () => {
     [CLIENT_VERSION_HEADER.runtime, CLOUD_RESPONSE_HEADER.minAppVersion],
     [CLOUD_REQUEST_HEADER.expectedPrincipalId, CLOUD_RESPONSE_HEADER.authError],
   ])('lists %s on exactly the operations whose 409 carries %s', async (sent, answered) => {
-    const operations = documentOperations(await buildPublicApiDocument());
+    const operations = documentOperations(await freshPublicApiDocument());
     const listing = operations
       .filter((operation) =>
         ((operation.parameters ?? []) as { name?: string }[]).some(({ name }) => name === sent),
@@ -792,7 +799,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('documents every header an OpenKnowledge client may send or a served reference operation declares', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const guide = document.tags?.find(({ name }) => name === 'Request headers')?.description ?? '';
     const declared = documentOperations(publicApiSpecification(document)).flatMap((operation) =>
       ((operation.parameters ?? []) as { in?: string; name?: string }[])
@@ -806,7 +813,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('publishes the browser session only where it is the only credential, and on every download', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const downloads = new Set<string>(
       Object.values(ASSET_DOWNLOAD_ROUTES).map(({ operationId }) => operationId),
     );
@@ -841,7 +848,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('defines every security scheme an operation names', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     expect(document.security).toEqual([{ [PUBLIC_API_SECURITY_SCHEME]: [] }]);
     const defined = Object.keys(document.components?.securitySchemes ?? {});
     expect(defined).toEqual([
@@ -885,7 +892,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('publishes brain roles without activation alternatives or inactive errors', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const serialized = JSON.stringify(document);
     expect(serialized).not.toContain('brain-role-activation');
     expect(serialized).not.toContain('feature_not_active');
@@ -917,7 +924,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('keeps per-recipient updates in a strict body and removals in the ifMatch query', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const operations = document.paths?.['/v1/brains/{brainId}/members/{userId}'];
     const parameters = [
       { in: 'path', name: 'brainId', required: true },
@@ -964,14 +971,14 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('declares the theme writes guarded by ifMatch as not idempotent', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const theme = document.paths?.['/v1/me/settings/themes/{themeId}'];
     for (const operation of [theme?.patch, theme?.delete])
       expect(operation?.['x-openknowledge']).toMatchObject({ idempotent: false });
   });
 
   it('leaves files off the skill write replies, which never read content', async () => {
-    const schemas = (await buildPublicApiDocument()).components?.schemas ?? {};
+    const schemas = (await freshPublicApiDocument()).components?.schemas ?? {};
     for (const name of [
       'SkillMovedToAgents',
       'SkillForkResolved',
@@ -990,7 +997,7 @@ describe('public API OpenAPI snapshot', () => {
     'brains_skills_rename',
     'brains_skills_duplicate',
   ])('answers %s with the skill summary, which carries no files', async (operationId) => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const operation = Object.values(document.paths ?? {})
       .flatMap((item) => Object.values(item ?? {}) as unknown[])
       .find(
@@ -1016,7 +1023,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('requires a body naming at least one change on the partial updates, and refuses unknown settings', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const body = (path: string, method: 'patch' | 'post') => {
       const requestBody = document.paths?.[path]?.[method]?.requestBody as
         | { required?: boolean; content: Record<string, { schema: JsonSchema }> }
@@ -1046,7 +1053,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('lists known statuses on every invitation response without closing the enum', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const workspace = ['pending', 'accepted', 'declined', 'canceled', 'expired'];
     const file = ['pending', 'accepted', 'canceled', 'expired'];
     for (const [name, statuses] of Object.entries({
@@ -1075,7 +1082,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('publishes unified invitation routes', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const management = document.paths?.['/v1/workspaces/{workspaceId}/invitations/{invitationId}'];
     expect(management?.delete).toBeDefined();
     expect(management?.patch?.operationId).toBe('workspaces_invitations_update');
@@ -1118,7 +1125,7 @@ describe('public API OpenAPI snapshot', () => {
     ['/v1/brains/{brainId}/settings', 'validation.links', 'on'],
     ['/v1/me/settings', 'editor.wordWrap', false],
   ] as const)('publishes the accepted settings changes at %s', async (path, name, value) => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const schema =
       document.paths?.[path]?.patch?.requestBody?.content?.['application/json']?.schema;
     const validate = new Ajv2020({ strict: false }).compile(schema ?? {});
@@ -1130,7 +1137,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('preserves invitation body alternatives in the published request schemas', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const ajv = new Ajv2020({ strict: false, allErrors: true });
     addFormats.default(ajv);
     const id = 'https://openknowledge.invalid/public-api.v1.json';
@@ -1184,7 +1191,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('describes every parameter and every top-level request and response field', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const schemas = (document.components?.schemas ?? {}) as Record<string, JsonSchema>;
     const resolve = (schema: JsonSchema | undefined): JsonSchema | undefined => {
       let current = schema;
@@ -1219,7 +1226,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('flags exactly the delete operations as destructive', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const procedures = listPublicApiProcedures(publicApiContract);
     const operations = Object.values(document.paths ?? {}).flatMap((item) =>
       Object.values(item ?? {})
@@ -1295,7 +1302,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('publishes every example where the document schema accepts it', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const base = 'https://openknowledge.invalid/public-api.v1.json';
     const ajv = new Ajv2020({ strict: false, allErrors: true });
     addFormats.default(ajv);
@@ -1334,7 +1341,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('publishes the connection-type refusal on every signed-in account route', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const base = 'https://openknowledge.invalid/public-api.v1.json';
     const ajv = new Ajv2020({ strict: false });
     addFormats.default(ajv);
@@ -1368,7 +1375,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('accepts the agent header refusal on every operation whose 400 lists it, beside the other refusals there', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const base = 'https://openknowledge.invalid/public-api.v1.json';
     const ajv = new Ajv2020({ strict: false });
     addFormats.default(ajv);
@@ -1409,7 +1416,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('accepts a missing-brain NOT_FOUND on every brain operation, including asset downloads and imports, and no other NOT_FOUND data where the operation types it', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const base = 'https://openknowledge.invalid/public-api.v1.json';
     const ajv = new Ajv2020({ strict: false });
     addFormats.default(ajv);
@@ -1475,7 +1482,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('validates the client-outdated refusal against the 409 of every operation that lists it', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const base = 'https://openknowledge.invalid/public-api.v1.json';
     const ajv = new Ajv2020({ strict: false, allErrors: true });
     addFormats.default(ajv);
@@ -1526,7 +1533,7 @@ describe('public API OpenAPI snapshot', () => {
   ] as const)(
     'publishes %s usage keyed by measure ID, accepting measures it does not list',
     async (component, measures) => {
-      const document = await buildPublicApiDocument();
+      const document = await freshPublicApiDocument();
       const base = 'https://openknowledge.invalid/public-api.v1.json';
       const ajv = new Ajv2020({ strict: false, allErrors: true });
       addFormats.default(ajv);
@@ -1544,7 +1551,7 @@ describe('public API OpenAPI snapshot', () => {
   );
 
   it('links every guide from a description and resolves every tag link', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const tags = document.tags ?? [];
     for (const tag of tags) expect(tag.name).toMatch(/^([A-Z][A-Za-z ]+|[a-z_]+)$/);
     const slugs = new Set(tags.map((tag) => tagSlug(tag.name)));
@@ -1569,7 +1576,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('lists and creates brains at the workspace path, with no GET /v1/brains', async () => {
-    const paths = (await buildPublicApiDocument()).paths ?? {};
+    const paths = (await freshPublicApiDocument()).paths ?? {};
     const brains = paths['/v1/workspaces/{workspaceId}/brains'];
     expect(brains?.get?.operationId).toBe('brains_list');
     expect(brains?.get?.parameters).toContainEqual(
@@ -1583,7 +1590,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('publishes a Cloud brain as one CloudBrain record, and the reads and renames both hosts answer as the Brain union', async () => {
-    const paths = (await buildPublicApiDocument()).paths ?? {};
+    const paths = (await freshPublicApiDocument()).paths ?? {};
     const reply = (operationId: string) => {
       for (const item of Object.values(paths))
         for (const operation of Object.values(item ?? {}))
@@ -1609,7 +1616,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('answers a file read by path in the same record, named by id, as a file read by its ID', async () => {
-    const paths = (await buildPublicApiDocument()).paths ?? {};
+    const paths = (await freshPublicApiDocument()).paths ?? {};
     const reply = (path: string) =>
       paths[path]?.get?.responses?.['200']?.content?.['application/json']?.schema;
     expect(reply('/v1/brains/{brainId}/assets/lookup')).toEqual({
@@ -1621,7 +1628,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('serves the actions Paths and methods names as POST actions', async () => {
-    const entries = documentOperationEntries(await buildPublicApiDocument());
+    const entries = documentOperationEntries(await freshPublicApiDocument());
     const entry = (operationId: string) =>
       entries.find((candidate) => candidate.operationId === operationId);
     expect(entry('brains_members_add')).toMatchObject({
@@ -1632,7 +1639,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('takes each document name, path and ID only where Paths and methods says', async () => {
-    const entries = documentOperationEntries(await buildPublicApiDocument());
+    const entries = documentOperationEntries(await freshPublicApiDocument());
     const taking = (name: string) =>
       entries
         .filter(({ inputs }) => inputs.has(name))
@@ -1696,7 +1703,7 @@ describe('public API OpenAPI snapshot', () => {
 
   it('gives as action path examples only endings that action operations use', async () => {
     const endings = new Set(
-      Object.entries((await buildPublicApiDocument()).paths ?? {}).flatMap(([path, item]) =>
+      Object.entries((await freshPublicApiDocument()).paths ?? {}).flatMap(([path, item]) =>
         Object.values(item ?? {}).flatMap((operation) =>
           (operation as OpenApiOperation)['x-openknowledge']?.effect === 'action'
             ? [path.split('/').at(-1)]
@@ -1708,7 +1715,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('tags every operation outside file_transfer with the tool its operationId falls under', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const mistagged = Object.values(document.paths ?? {})
       .flatMap((item) => Object.values(item ?? {}))
       .filter(
@@ -1729,11 +1736,11 @@ describe('public API OpenAPI snapshot', () => {
       'x-displayName': 'File transfer',
     });
     expect(new Set(grouped).size).toBe(grouped.length);
-    expect([...operationTags(await buildPublicApiDocument())].sort()).toEqual([...grouped].sort());
+    expect([...operationTags(await freshPublicApiDocument())].sort()).toEqual([...grouped].sort());
   });
 
   it('publishes Cloud and current-host servers and bearer authentication, non-empty request bodies, stable storage imports and clean terminology', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     expect(document.servers).toEqual([
       { url: 'https://app.openknowledge.com', description: 'OpenKnowledge Cloud' },
       { url: '/', description: 'Current host (local server or custom origin)' },
@@ -1788,7 +1795,7 @@ describe('public API OpenAPI snapshot', () => {
   });
 
   it('publishes EmailDomain with format hostname, examples and no raw regex, and documents InputValidationIssues on 400', async () => {
-    const document = await buildPublicApiDocument();
+    const document = await freshPublicApiDocument();
     const schemas = (document.components?.schemas ?? {}) as Record<string, Record<string, unknown>>;
     expect(schemas.EmailDomain).toMatchObject({
       type: 'string',
