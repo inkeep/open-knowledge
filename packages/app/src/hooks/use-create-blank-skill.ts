@@ -14,6 +14,15 @@ import { toast } from '@/lib/toast';
 
 export const DEFAULT_NEW_SKILL_DESCRIPTION = 'Describe what this skill does and when to use it.';
 
+function showNameTaken(name: string) {
+  toast.show({
+    title: renderLocalizedMessage(msg({ message: 'A skill named {trimmed} already exists here' }), {
+      trimmed: renderEntityName(name),
+    }),
+    tone: 'error',
+  });
+}
+
 export function useCreateBlankSkill() {
   const { t } = useLingui();
   const skillsState = useSkills();
@@ -43,13 +52,7 @@ export function useCreateBlankSkill() {
     if (opts?.name) {
       if (taken.has(name)) {
         setCreating(false);
-        toast.show({
-          title: renderLocalizedMessage(
-            msg({ message: 'A skill named {trimmed} already exists here' }),
-            { trimmed: renderEntityName(name) },
-          ),
-          tone: 'error',
-        });
+        showNameTaken(name);
         return false;
       }
     } else {
@@ -59,12 +62,14 @@ export function useCreateBlankSkill() {
     const result = await saveSkill({
       scope,
       name,
+      createOnly: true,
       frontmatter: { name, description },
       body: '',
     });
     setCreating(false);
     if (!result.ok) {
-      toast.show({ title: t`Couldn't create skill: ${result.error}`, tone: 'error' });
+      if (result.exists) showNameTaken(name);
+      else toast.show({ title: t`Couldn't create skill: ${result.error}`, tone: 'error' });
       return false;
     }
     toast.show({

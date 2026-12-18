@@ -91,6 +91,7 @@ const TABLE: ReadonlyArray<readonly [keyof typeof TOOLS, string, string]> = [
   ['skill_registry', 'skillRegistry_discover', 'discover'],
   ['skills', 'brains_skills_list', 'list'],
   ['skills', 'brains_skills_import', 'import'],
+  ['skills', 'brains_skills_replace', 'replace'],
   ['skills', 'brains_skills_update', 'update'],
   ['properties', 'brains_documents_content_frontmatter_patch', 'patch'],
   ['upload', 'brains_uploads_create', 'create'],

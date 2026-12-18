@@ -651,12 +651,12 @@ export const getMySettingsTheme = procedure(
   .input(themeInputs.get)
   .output(SettingsThemeSchema);
 
-export const updateMySettingsTheme = procedure(
+export const replaceMySettingsTheme = procedure(
   {
-    method: 'PATCH',
+    method: 'PUT',
     path: '/v1/me/settings/themes/{themeId}',
-    operationId: 'me_settings_themes_update',
-    summary: 'Change a custom theme',
+    operationId: 'me_settings_themes_replace',
+    summary: 'Replace a custom theme',
     description:
       'Replaces a custom theme’s color scheme when `ifMatch` matches its current `etag`.',
   },
@@ -667,7 +667,7 @@ export const updateMySettingsTheme = procedure(
     ifMatch: 'handler',
     headers: [VERSION_IF_MATCH_HEADER],
     effect: 'update',
-    idempotent: false,
+    idempotent: true,
   },
 )
   .errors({
@@ -675,7 +675,7 @@ export const updateMySettingsTheme = procedure(
     PRECONDITION_FAILED: { data: SettingsThemeCurrentEtagSchema },
     ...causes('SETTINGS_UNREADABLE'),
   })
-  .input(themeInputs.update)
+  .input(themeInputs.replace)
   .output(SettingsThemeSchema);
 
 export const deleteMySettingsTheme = procedure(
@@ -2931,7 +2931,7 @@ const meContract = {
       list: listMySettingsThemes,
       create: createMySettingsTheme,
       get: getMySettingsTheme,
-      update: updateMySettingsTheme,
+      replace: replaceMySettingsTheme,
       delete: deleteMySettingsTheme,
     },
   },

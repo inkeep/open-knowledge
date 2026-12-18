@@ -9,11 +9,13 @@ import {
 } from '@inkeep/openknowledge-core';
 import { ATOMIC_TEMP_INFIX, atomicTempPath } from '@inkeep/openknowledge-core/server';
 import { isSkillBundlePathWithheld } from '../content-filter.ts';
+import { isAlreadyExistsError } from '../fs-safety.ts';
 /*
  * STOP: every disk write in this module goes through `fs-traced.ts` so it
  * carries an `fs.*` span. A bare `node:fs` call here drops the span.
  */
 import {
+  tracedLinkSync,
   tracedMkdirSync,
   tracedRenameSync,
   tracedRmdirSync,
@@ -58,6 +60,7 @@ interface WriteSkillInput {
   body: string;
   frontmatter: SkillFrontmatter;
   settledContent?: string;
+  createOnly?: boolean;
 }
 
 interface DeleteSkillInput {
@@ -121,6 +124,35 @@ export function skillFilesOutsideBoundary(
   return null;
 }
 
+export function writeSkillManifest(
+  filePath: string,
+  content: string,
+  mode: 'create' | 'replace' | { currentPath: () => string | null },
+): boolean {
+  const tmpPath = atomicTempPath(filePath);
+  let renamed = false;
+  try {
+    tracedWriteFileSync(tmpPath, content, {
+      flag: 'wx',
+      mode: statSync(filePath, { throwIfNoEntry: false })?.mode,
+    });
+    if (mode === 'create') {
+      tracedLinkSync(tmpPath, filePath);
+      return true;
+    }
+    if (typeof mode === 'object' && mode.currentPath() !== filePath) return false;
+    tracedRenameSync(tmpPath, filePath);
+    renamed = true;
+    return true;
+  } finally {
+    if (!renamed) {
+      try {
+        tracedUnlinkSync(tmpPath);
+      } catch {}
+    }
+  }
+}
+
 export function applySkillWrite(input: WriteSkillInput): SkillWriteResult {
   const base = validateBase(input.skillsRoot);
   if (!base.ok) return { ok: false, error: base.error };
@@ -156,15 +188,19 @@ export function applySkillWrite(input: WriteSkillInput): SkillWriteResult {
 
   const created = !existsSync(filePath);
 
-  sweepStaleTmpSiblings(filePath);
-  const tmpPath = atomicTempPath(filePath);
+  if (!input.createOnly) sweepStaleTmpSiblings(filePath);
   try {
-    tracedWriteFileSync(tmpPath, input.settledContent ?? content, 'utf-8');
-    tracedRenameSync(tmpPath, filePath);
+    writeSkillManifest(
+      filePath,
+      input.settledContent ?? content,
+      input.createOnly ? 'create' : 'replace',
+    );
   } catch (err) {
-    try {
-      tracedUnlinkSync(tmpPath);
-    } catch {}
+    if (input.createOnly && isAlreadyExistsError(err))
+      return {
+        ok: false,
+        error: { code: 'SKILL_EXISTS', message: `A skill named "${input.name}" already exists.` },
+      };
     return {
       ok: false,
       error: {

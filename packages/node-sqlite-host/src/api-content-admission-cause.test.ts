@@ -145,7 +145,7 @@ test('real invalid skill description returns only its actual problem title and d
   const response = await rawRequest(port, '/v1/brains/local/skills/existing', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ frontmatter: { name: 'existing', description } }),
+    body: JSON.stringify({ frontmatter: { name: 'existing', description }, body: '' }),
   });
   expect(response.status, response.body).toBe(400);
   const problem = JSON.parse(response.body) as {

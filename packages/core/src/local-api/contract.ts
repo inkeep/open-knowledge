@@ -30,7 +30,7 @@ import {
   deleteLocalMySettingsTheme,
   getLocalMySettingsTheme,
   listLocalMySettingsThemes,
-  updateLocalMySettingsTheme,
+  replaceLocalMySettingsTheme,
 } from './me-settings-themes.ts';
 import { updateServerDiagnostics } from './server-diagnostics.ts';
 import { retireLocalServer } from './server-retire.ts';
@@ -144,7 +144,7 @@ export type LocalEndpointContract = {
         list: typeof listLocalMySettingsThemes;
         get: typeof getLocalMySettingsTheme;
         create: typeof createLocalMySettingsTheme;
-        update: typeof updateLocalMySettingsTheme;
+        replace: typeof replaceLocalMySettingsTheme;
         delete: typeof deleteLocalMySettingsTheme;
       };
     };
@@ -172,7 +172,7 @@ export const localEndpointContract: LocalEndpointContract = withErrorTypes({
         list: listLocalMySettingsThemes,
         get: getLocalMySettingsTheme,
         create: createLocalMySettingsTheme,
-        update: updateLocalMySettingsTheme,
+        replace: replaceLocalMySettingsTheme,
         delete: deleteLocalMySettingsTheme,
       },
     },

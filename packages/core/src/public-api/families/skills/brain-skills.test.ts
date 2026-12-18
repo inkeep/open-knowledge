@@ -91,6 +91,7 @@ describe('brain skills replies', () => {
       brainId: BRAIN_ID,
       name: 'trip-log',
       frontmatter: { description: 'Use when logging a trip.' },
+      body: '# Trip log',
     };
     expect(await answering(written).replace(input)).toStrictEqual(written);
     await expect(answering({ skill, created: true }).replace(input)).rejects.toThrow();
@@ -98,7 +99,11 @@ describe('brain skills replies', () => {
 
   it('answers a list change and a duplicate with the skill itself', async () => {
     expect(
-      await answering(skill).update({ brainId: BRAIN_ID, name: 'trip-log', listChanges: {} }),
+      await answering(skill).update({
+        brainId: BRAIN_ID,
+        name: 'trip-log',
+        listChanges: { tags: { add: ['trip'] } },
+      }),
     ).toStrictEqual(skill);
     const copy = { ...skill, name: 'trip-log-2', path: '.agents/skills/trip-log-2/SKILL.md' };
     expect(

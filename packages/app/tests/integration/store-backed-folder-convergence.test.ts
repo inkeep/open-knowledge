@@ -22,6 +22,7 @@ import { connectFetchMcpClient } from '@inkeep/openknowledge-server/testing';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import * as Y from 'yjs';
 import { testAuthorityRegistryPath } from '../../../../test-support/server-authority-registry.test-helper.ts';
+import { remainingTestBudgetMs } from '../../../server/src/wait-within-test-budget.test-helper.ts';
 import { type DocumentWriteBody, writeDocumentAt } from '../write-document.test-helper.ts';
 
 interface Peer {
@@ -1185,31 +1186,28 @@ describe('skill list properties on the store-backed folder host', () => {
     await patchSkill('writer', { listChanges: { tags: { add: ['docs'], remove: ['draft'] } } });
     const refused = await patchSkill('writer', { listChanges: { owner: { add: ['x'] } } }, 400);
     expect(JSON.stringify(refused)).toContain('not a list of text values');
-    await patchSkill('writer', { listChanges: { tags: { add: ['x'] } }, body: '# New\n' }, 400);
+    await patchSkill(
+      'writer',
+      { frontmatter: { tags: ['x'] }, listChanges: { tags: { add: ['y'] } }, body: '# New\n' },
+      400,
+    );
     await patchSkill('writer', { listChanges: { description: { add: ['x'] } } }, 400);
     expect(await onDiskSkill('writer')).toBe(changed);
     await patchSkill('ghost', { listChanges: { tags: { add: ['x'] } } }, 404);
     expect(existsSync(join(folder, '.agents/skills/ghost'))).toBe(false);
   });
 
-  test('a frontmatter write refuses list changes, which then apply on their own and keep the body', async () => {
+  test('PUT requires a body and refuses list changes, while PATCH can combine them with other edits', async () => {
     await putSkill(
       'writer',
       { frontmatter: { description: 'Writes.', tags: ['docs', 'prose'] }, body: '# Writer\n' },
       201,
     );
-    await putSkill(
-      'writer',
-      {
-        frontmatter: { description: 'Writes well.' },
-        listChanges: { tags: { remove: ['prose'] } },
-      },
-      400,
-    );
-    await putSkill('writer', { frontmatter: { description: 'Writes well.' } });
-    await patchSkill('writer', {
-      listChanges: { tags: { remove: ['prose'] }, aliases: { add: ['scribe'] } },
-    });
+    const frontmatter = { description: 'Writes well.' };
+    const listChanges = { tags: { remove: ['prose'] }, aliases: { add: ['scribe'] } };
+    await putSkill('writer', { frontmatter }, 400);
+    await putSkill('writer', { frontmatter, body: '# New\n', listChanges }, 400);
+    await patchSkill('writer', { frontmatter, listChanges });
     await expect
       .poll(async () => readFmMap((await onDiskSkill('writer')) ?? ''), POLL)
       .toEqual({
@@ -1219,5 +1217,16 @@ describe('skill list properties on the store-backed folder host', () => {
         aliases: ['scribe'],
       });
     expect(await onDiskSkill('writer')).toMatch(/---\n# Writer\n$/);
+    await patchSkill('writer', { body: '# New\n', listChanges: { tags: { add: ['new'] } } });
+    const remaining = remainingTestBudgetMs();
+    const timeout =
+      remaining === undefined
+        ? POLL.timeout
+        : Math.max(1, Math.min(POLL.timeout, remaining - 1_000));
+    await expect.poll(() => onDiskSkill('writer'), { ...POLL, timeout }).toMatch(/---\n# New\n$/);
+    expect(readFmMap((await onDiskSkill('writer')) ?? '')).toMatchObject({
+      description: 'Writes well.',
+      tags: ['docs', 'new'],
+    });
   });
 });

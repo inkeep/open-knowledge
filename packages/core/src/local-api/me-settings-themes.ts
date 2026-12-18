@@ -61,7 +61,7 @@ export const LocalSettingsThemeListReader = z.object({
 
 export const {
   get: LocalSettingsThemeGetSchema,
-  update: LocalSettingsThemeUpdateSchema,
+  replace: LocalSettingsThemeUpdateSchema,
   remove: LocalSettingsThemeDeleteSchema,
   deleteInput: LocalSettingsThemeDeleteInputSchema,
 } = settingsThemeInputs(ThemeIdParamSchema);
@@ -172,12 +172,12 @@ export const createLocalMySettingsTheme = procedure(
   .input(SettingsThemeCreateInputSchema)
   .output(LocalSettingsThemeResourceSchema);
 
-export const updateLocalMySettingsTheme = procedure(
+export const replaceLocalMySettingsTheme = procedure(
   {
-    method: 'PATCH',
+    method: 'PUT',
     path: LOCAL_ME_SETTINGS_THEME_PATH,
-    operationId: 'local_me_settings_themes_update',
-    summary: 'Change a custom theme',
+    operationId: 'local_me_settings_themes_replace',
+    summary: 'Replace a custom theme',
     description: `Replaces the theme’s color scheme. Pass the latest \`etag\` as \`ifMatch\`; a stale one returns \`412\` with the current \`etag\`. An unusable theme returns \`SETTINGS_UNREADABLE\`.\n\n${WHERE_THEMES_ARE} ${LOCAL_WRITE_FAILED}\n\n${signedInWrite('the change may have succeeded')}`,
     tags: ['Me'],
   },
@@ -187,7 +187,7 @@ export const updateLocalMySettingsTheme = procedure(
     headers: [VERSION_IF_MATCH_HEADER],
     effect: 'update',
     earlierAnswer: themeFilledIn,
-    idempotent: false,
+    idempotent: true,
   },
 )
   .errors({

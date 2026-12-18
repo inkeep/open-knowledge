@@ -7,6 +7,7 @@ import {
   type FrontmatterListChanges,
   type FrontmatterValue,
   parseFrontmatterRecord,
+  prependFrontmatter,
   SKILL_NAME_REGEX,
   type SkillAuthoringWarningCode,
   type SkillFrontmatter,
@@ -41,24 +42,27 @@ export function composeSkillContent(input: {
 
   const fmYaml = serializeFrontmatter(input.frontmatter);
   const content = `---\n${fmYaml}---\n${input.body}`;
+  return { ok: true, content, ...skillAuthoringWarnings(input.name, input.body) };
+}
 
+export function skillAuthoringWarnings(name: string, body: string) {
   const warnings: string[] = [];
   const warningCodes: SkillAuthoringWarningCode[] = [];
-  const discouraged = DISCOURAGED_NAME_WORDS.filter((w) => input.name.includes(w));
+  const discouraged = DISCOURAGED_NAME_WORDS.filter((w) => name.includes(w));
   if (discouraged.length > 0) {
     warnings.push(
       `Skill name contains ${discouraged.map((w) => `"${w}"`).join(', ')} — Anthropic's authoring guidance discourages vendor words in skill names.`,
     );
     warningCodes.push('skill_name_vendor_word');
   }
-  const lineCount = input.body.split('\n').length;
+  const lineCount = body.split('\n').length;
   if (lineCount > BODY_SOFT_MAX_LINES) {
     warnings.push(
       `SKILL.md body is ${lineCount} lines — keep it under ${BODY_SOFT_MAX_LINES} for performance (every line is a recurring token cost). Move detail into one-level-deep references/.`,
     );
     warningCodes.push('skill_body_too_long');
   }
-  return { ok: true, content, warnings, warningCodes };
+  return { warnings, warningCodes };
 }
 
 type SkillMdPatchResult =
@@ -83,7 +87,7 @@ export function patchSkillMd(
     if (!set.ok) return { ok: false, error: set.error };
     next = set.nextFenced;
   }
-  return { ok: true, text: `${next}${options.body ?? body}` };
+  return { ok: true, text: prependFrontmatter(next, options.body ?? body) };
 }
 
 type UpstreamSkillMd =

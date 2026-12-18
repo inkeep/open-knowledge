@@ -110,7 +110,7 @@ test('a portable schema accepts exactly what the converted schema accepts', () =
   expect(after({ ...base, point: {} }).valid).toBe(false);
 });
 
-test('a recursive schema is advertised without references, keeping its first level', () => {
+test('recursive schemas keep the allowed item and map value types without references', () => {
   type Value = string | Value[] | { [key: string]: Value };
   const value: z.ZodType<Value> = z
     .lazy(() => z.union([z.string(), z.array(value), z.record(z.string(), value)]))
@@ -131,7 +131,13 @@ test('a recursive schema is advertised without references, keeping its first lev
     expect(before(sample).valid, JSON.stringify(sample)).toBe(true);
     expect(after(sample).valid, JSON.stringify(sample)).toBe(true);
   }
-  for (const sample of [{ values: { a: 1 } }, { values: { a: true } }, { values: 'x' }]) {
+  for (const sample of [
+    { values: { a: 1 } },
+    { values: { a: true } },
+    { values: 'x' },
+    { values: { a: [null] } },
+    { values: { a: { b: null } } },
+  ]) {
     expect(before(sample).valid, JSON.stringify(sample)).toBe(false);
     expect(after(sample).valid, JSON.stringify(sample)).toBe(false);
   }

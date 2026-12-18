@@ -79,7 +79,7 @@ export interface PersonalSettingsClient {
     input: PublicApiInputs['me']['settings']['themes']['create'],
   ): Promise<LocalSettingsThemeResource>;
   updateTheme(
-    input: PublicApiInputs['me']['settings']['themes']['update'],
+    input: PublicApiInputs['me']['settings']['themes']['replace'],
   ): Promise<LocalSettingsThemeResource>;
   deleteTheme(input: PublicApiInputs['me']['settings']['themes']['delete']): Promise<void>;
 }
@@ -184,7 +184,7 @@ export function createDesktopPersonalSettingsClient(
         signal,
       ),
     createTheme: async (input) => SavedThemeRecordReader.parse(await api.themes.create(input)),
-    updateTheme: async (input) => SavedThemeRecordReader.parse(await api.themes.update(input)),
+    updateTheme: async (input) => SavedThemeRecordReader.parse(await api.themes.replace(input)),
     deleteTheme: async (input) => {
       const deleted = await api.themes.delete(input);
       if (deleted.kind !== 'unknown') LocalSettingsThemeDeletedReader.parse(deleted);
@@ -266,7 +266,7 @@ export function personalSettingsClient(
     },
     listThemes: (signal) => readEveryThemePage((input) => themes.list(input, { signal }), signal),
     createTheme: (input) => announcingThemeWrite(themes.create(input)),
-    updateTheme: (input) => announcingThemeWrite(themes.update(input)),
+    updateTheme: (input) => announcingThemeWrite(themes.replace(input)),
     deleteTheme: async (input) => {
       await announcingThemeWrite(themes.delete(input));
     },

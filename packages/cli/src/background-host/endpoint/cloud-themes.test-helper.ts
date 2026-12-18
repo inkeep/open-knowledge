@@ -115,7 +115,7 @@ export function savedThemesInTheCloud(accountId: string): SavedThemesInTheCloud 
   const isThemeCall = (call: Pick<CloudCall, 'method' | 'target'>) =>
     (pathOf(call.target) === THEMES_PATH && (call.method === 'GET' || call.method === 'POST')) ||
     (themeIdOf(pathOf(call.target)) !== undefined &&
-      (call.method === 'GET' || call.method === 'PATCH' || call.method === 'DELETE'));
+      (call.method === 'GET' || call.method === 'PUT' || call.method === 'DELETE'));
   const bodyOf = (call: CloudCall): unknown => JSON.parse(call.body.toString('utf8'));
   return {
     isThemeCall,
@@ -185,7 +185,7 @@ export function savedThemesInTheCloud(accountId: string): SavedThemesInTheCloud 
         return;
       }
       const etag = record(themeId, current).etag;
-      if (call.method === 'PATCH') {
+      if (call.method === 'PUT') {
         const input = UpdateBody.safeParse(bodyOf(call));
         if (!input.success) return refuse(reply, 'BAD_REQUEST', 'Input validation failed');
         if (input.data.ifMatch !== etag)

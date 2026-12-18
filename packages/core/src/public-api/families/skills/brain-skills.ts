@@ -1,7 +1,11 @@
 import * as z from 'zod';
-import { FrontmatterListChangeSchema } from '../../../frontmatter/schema.ts';
+import { FrontmatterListChangesSchema } from '../../../frontmatter/schema.ts';
 import { FolderIdSchema } from '../../../schemas/api/file-item-fields.ts';
-import { SkillHostIdArgSchema, SkillPutRequestSchema } from '../../../schemas/api/tags-search.ts';
+import {
+  containsXmlTag,
+  SkillHostIdArgSchema,
+  SkillPutRequestSchema,
+} from '../../../schemas/api/tags-search.ts';
 import {
   AGENT_SKILL_NAME_RE,
   SKILL_SERVE_MAX_BYTES,
@@ -12,6 +16,7 @@ import { AGENT_IDENTITY_HEADERS } from '../../agent-headers.ts';
 import { procedure } from '../../define.ts';
 import { causes } from '../../errors/causes/index.ts';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from '../../list-count.ts';
+import { bodyNamingAnyOf } from '../../request-body.ts';
 import { responseEnum } from '../../response-enum.ts';
 import { carryingMeta } from '../../schema-meta.ts';
 import {
@@ -24,6 +29,7 @@ import {
 } from '../../schemas.ts';
 import { PublicTrashEntrySchema } from '../../trash-entries.ts';
 import { warningsField } from '../../warnings.ts';
+import { PropertyValueSchema } from '../document-edits.ts';
 import {
   BrainPathSchema,
   brainBase,
@@ -82,8 +88,8 @@ export const skillCopyField = FolderIdSchema.optional().meta({
     'Folder ID of the copy to use. Look up its path without `/SKILL.md` with `brains_folders_lookup`. Omit it for the listed copy. A folder without this skill answers `404`.',
 });
 
-export const BrainSkillFrontmatterInputSchema = z
-  .looseObject({
+const SkillFrontmatterInputSchema = z
+  .object({
     name: WritableSkillNameSchema.optional().meta({
       description: 'If provided, the name must match `name` in the path.',
     }),
@@ -92,8 +98,10 @@ export const BrainSkillFrontmatterInputSchema = z
       .max(1024)
       .meta({ description: 'What the skill does and when an agent should use it.' }),
   })
+  .catchall(PropertyValueSchema)
   .meta({
-    description: 'Frontmatter fields to update in `SKILL.md`. Omitted fields stay unchanged.',
+    description:
+      'All frontmatter for `SKILL.md`. The name defaults to the path name. Omitted properties are removed.',
   });
 
 const BrainSkillFileSchema = z
@@ -374,13 +382,75 @@ export const getSkill = procedure(
   )
   .output(BrainSkillSchema);
 
+export const SkillReplacementInputSchema = z.strictObject({
+  name: writableSkillName,
+  createOnly: z.boolean().optional().meta({
+    description: 'If true, refuse with 409 if the skill already exists.',
+  }),
+  frontmatter: SkillFrontmatterInputSchema,
+  body: SkillPutRequestSchema.shape.body,
+});
+
+export const SkillUpdateInputSchema = z
+  .strictObject({
+    name: writableSkillName,
+    frontmatter: SkillFrontmatterInputSchema.partial().optional().meta({
+      minProperties: 1,
+      description: 'Replaces the value of each supplied property. Other properties stay unchanged.',
+    }),
+    body: SkillPutRequestSchema.shape.body.optional().meta({
+      description: 'Replaces the Markdown after the frontmatter. An empty string clears the body.',
+    }),
+    listChanges: FrontmatterListChangesSchema.optional().meta({
+      minProperties: 1,
+      description:
+        'Text values to add to or remove from lists such as `tags` without resending the list.',
+    }),
+  })
+  .superRefine(({ frontmatter, body, listChanges }, context) => {
+    if (frontmatter === undefined && body === undefined && listChanges === undefined)
+      context.addIssue({ code: 'custom', message: 'Send frontmatter, body or listChanges' });
+    for (const [field, value] of Object.entries({ frontmatter, listChanges }))
+      if (value && Object.keys(value).length === 0)
+        context.addIssue({
+          code: 'custom',
+          path: [field],
+          message: `Name at least one property in ${field}`,
+        });
+    if (frontmatter?.description !== undefined && containsXmlTag(frontmatter.description))
+      context.addIssue({
+        code: 'custom',
+        path: ['frontmatter', 'description'],
+        message: 'Skill descriptions cannot contain XML tags.',
+      });
+    for (const key of Object.keys(listChanges ?? {})) {
+      if (key === 'name' || key === 'description')
+        context.addIssue({
+          code: 'custom',
+          path: ['listChanges', key],
+          message: `${key} is text, not a list; set it with frontmatter`,
+        });
+      if (frontmatter && Object.hasOwn(frontmatter, key))
+        context.addIssue({
+          code: 'custom',
+          path: ['listChanges', key],
+          message: `${key} is named in both frontmatter and listChanges`,
+        });
+    }
+  });
+
+export const SKILL_UPDATE_FIELDS = ['frontmatter', 'body', 'listChanges'] as const;
+export const skillUpdateBody = bodyNamingAnyOf(SKILL_UPDATE_FIELDS);
+
+const brainSkillWriteFields = { ...brainRef, summary: changeSummary, folderId: skillCopyField };
+
 export const putSkill = procedure(
   {
     method: 'PUT',
     path: skillBase,
     operationId: 'brains_skills_replace',
     summary: 'Create or replace a skill',
-    description: `Updates \`SKILL.md\` frontmatter and optional \`body\` (omitting \`body\` keeps existing text). New skills are created in \`.agents/skills\` (\`201\`). Use \`brains_skills_update\` for frontmatter lists. ${WRITE_RULE}`,
+    description: `Replaces all frontmatter and the body of \`SKILL.md\`. Other files stay unchanged. Creates a missing skill in \`.agents/skills\` (\`201\`). Use \`brains_skills_update\` for partial edits. ${WRITE_RULE}`,
     successResponses: {
       200: { description: 'The replacement skill.' },
       201: { description: 'The new skill.' },
@@ -393,7 +463,6 @@ export const putSkill = procedure(
     effect: 'update',
     headers: AGENT_IDENTITY_HEADERS,
     idempotent: true,
-    mcp: { op: 'update', omit: ['body'] },
   },
 )
   .errors({
@@ -408,44 +477,16 @@ export const putSkill = procedure(
       'BRAIN_BUSY',
     ),
   })
-  .input(
-    z.strictObject({
-      ...writableSkillRef,
-      frontmatter: BrainSkillFrontmatterInputSchema,
-      body: SkillPutRequestSchema.shape.body,
-      summary: changeSummary,
-      folderId: skillCopyField,
-    }),
-  )
+  .input(SkillReplacementInputSchema.extend(brainSkillWriteFields))
   .output(SkillWrittenSuccessSchema);
-
-export const skillListChangesField = z.record(z.string(), FrontmatterListChangeSchema).meta({
-  description:
-    'Lists of exact text values to add or remove. New values go at the end. Existing values keep their order. Missing or empty properties become lists. Use `replace` for text fields such as `name` or `description`.',
-});
-
-export function refuseTextListChanges(update: string) {
-  return (
-    input: { readonly listChanges: Readonly<Record<string, unknown>> },
-    context: z.RefinementCtx,
-  ): void => {
-    for (const key of ['name', 'description'])
-      if (Object.hasOwn(input.listChanges, key))
-        context.addIssue({
-          code: 'custom',
-          path: ['listChanges', key],
-          message: `${key} is text, not a list; set it with ${update}`,
-        });
-  };
-}
 
 export const patchSkill = procedure(
   {
     method: 'PATCH',
     path: skillBase,
     operationId: 'brains_skills_update',
-    summary: 'Update skill list properties',
-    description: `Adds or removes entries in \`SKILL.md\` frontmatter lists such as \`tags\`. ${WRITE_RULE}`,
+    summary: 'Update a skill',
+    description: `Changes an existing \`SKILL.md\`. Send at least one of \`frontmatter\`, \`body\` or \`listChanges\`. Name each property once. Omitted properties and an omitted body stay unchanged. ${WRITE_RULE}`,
   },
   {
     credentials: 'api-client',
@@ -456,31 +497,26 @@ export const patchSkill = procedure(
     idempotent: true,
   },
 )
+  .meta(skillUpdateBody)
   .errors({
     NOT_FOUND: notFoundError,
     ...operationTooLarge,
     ...causes(
       'RESERVED_DOCUMENT_NAME',
       'PATH_ESCAPE',
+      'FRONTMATTER_MALFORMED',
       'DOCUMENT_IN_CONFLICT',
       'CONCURRENT_OPERATION',
+      'CONCURRENT_OVERWRITE_REFUSED',
       'DOCUMENT_REMOVED',
+      'OUTSIDE_BRAIN',
       'STORAGE_ERROR',
       'STORAGE_FULL',
       'TOO_MANY_AGENT_SESSIONS',
       'BRAIN_BUSY',
     ),
   })
-  .input(
-    z
-      .strictObject({
-        ...writableSkillRef,
-        listChanges: skillListChangesField,
-        summary: changeSummary,
-        folderId: skillCopyField,
-      })
-      .superRefine(refuseTextListChanges('brains_skills_replace')),
-  )
+  .input(SkillUpdateInputSchema.safeExtend(brainSkillWriteFields))
   .output(SkillWrittenSuccessSchema);
 
 export const SkillDeleteSuccessSchema = z.strictObject({

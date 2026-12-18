@@ -49,7 +49,7 @@ const DOCK_SCHEME: SettingsTheme['scheme'] = {
 let fake: SettingsApiFake;
 
 function themeUpdates() {
-  return fake.requests.filter(({ operation }) => operation === 'me.settings.themes.update');
+  return fake.requests.filter(({ operation }) => operation === 'me.settings.themes.replace');
 }
 
 function EditorWithThemeChooser() {

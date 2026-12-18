@@ -255,11 +255,10 @@ export type SkillsListSuccess = z.infer<typeof SkillsListSuccessSchema>;
 export const SkillPutRequestSchema = z
   .object({
     scope: SkillScopeSchema.default('project'),
-    name: z.string().meta({ description: 'Managed skill name to create or update.' }),
+    name: z.string().meta({ description: 'Managed skill name to create or replace.' }),
     host: z.string().min(1).optional(),
-    body: agentContentField.optional().meta({
-      description:
-        'Markdown after the frontmatter in `SKILL.md`. Omit this field to update only the frontmatter.',
+    body: agentContentField.meta({
+      description: 'Markdown after the frontmatter in `SKILL.md`. An empty string clears the body.',
     }),
     frontmatter: SkillFrontmatterSchema.meta({
       description: 'SKILL.md frontmatter, written as YAML at the top of the file.',

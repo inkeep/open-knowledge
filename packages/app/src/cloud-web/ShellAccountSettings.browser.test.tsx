@@ -284,7 +284,7 @@ const DUSK = savedScheme('Dusk', '3c4d');
 const SUPERSEDED = { ok: false, reason: 'superseded' };
 const THEME_WRITES: readonly SettingsApiOperation[] = [
   'me.settings.themes.create',
-  'me.settings.themes.update',
+  'me.settings.themes.replace',
 ];
 
 function themePlace(accountId: string) {
@@ -412,7 +412,7 @@ describe('the shell-root saved themes client', () => {
     );
 
     const heldCreate = fake.hold('me.settings.themes.create', { phase: 'answer' });
-    const heldEdit = fake.hold('me.settings.themes.update', { phase: 'answer' });
+    const heldEdit = fake.hold('me.settings.themes.replace', { phase: 'answer' });
     const created = current().createTheme({ name: 'Dusk', scheme: DUSK });
     const edited = current().updateTheme({ id: 'saved-harbor', scheme: HARBOR_EDIT });
     const queuedEdit = current().updateTheme({ id: 'saved-harbor', scheme: HARBOR_QUEUED_EDIT });

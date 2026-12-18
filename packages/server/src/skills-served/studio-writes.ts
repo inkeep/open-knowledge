@@ -74,9 +74,10 @@ import {
   keysNotKeptWarning,
   nameNotSetWarning,
   patchSkillMd,
+  skillAuthoringWarnings,
   validateSkillMdFrontmatter,
 } from '../content/skill-content.ts';
-import { describeFmEditError } from '../fm-edit-error.ts';
+import { describeFmEditError, fmEditProblemInWords } from '../fm-edit-error.ts';
 import { heredocWrite, listPaths, quoteForShell } from '../mcp/brain/shared/paths.ts';
 import { getLogger } from '../runtime-logger.ts';
 import {
@@ -198,12 +199,12 @@ export interface StudioSkillDocuments {
     summary: string,
     listChanges?: FrontmatterListChanges,
     ifMissing?: () => Error,
-  ) => Promise<boolean>;
+  ) => Promise<BrainProblem | undefined>;
   readonly replaceMarkdown: (
     path: string,
     markdown: string,
     summary: string,
-    ifMissing?: () => Error,
+    condition?: { readonly ifMissing: () => Error; readonly base?: string },
   ) => Promise<void>;
 }
 
@@ -407,35 +408,6 @@ async function skillsNamed(catalog: SkillCatalog, name: string): Promise<ServedS
   return inStudioOrder(await catalog.listServedSkills({ name }));
 }
 
-function withFrontmatter(
-  text: string,
-  patch: Readonly<Record<string, FrontmatterValue>>,
-  body?: string,
-  listChanges?: FrontmatterListChanges,
-): string | undefined {
-  const patched = patchSkillMd(text, patch, {
-    ...(body === undefined ? {} : { body }),
-    ...(listChanges === undefined ? {} : { listChanges }),
-  });
-  return patched.ok ? patched.text : undefined;
-}
-
-async function patchSkillFrontmatter(
-  store: StudioSkillStore,
-  path: string,
-  patch: Readonly<Record<string, FrontmatterValue>>,
-  summary: string,
-  listChanges?: FrontmatterListChanges,
-  ifMissing?: () => Error,
-): Promise<void> {
-  if (await store.documents.patchFrontmatter(path, patch, summary, listChanges, ifMissing)) return;
-  throw operationProblem(
-    400,
-    'invalid-request',
-    `The frontmatter of ${path} cannot be patched. Send body to rewrite the whole file.`,
-  );
-}
-
 async function skillToPut(
   store: StudioSkillStore,
   request: SkillPutRequest & { readonly folder?: string },
@@ -460,62 +432,81 @@ async function skillToPut(
   return { existing, folder: existing.path };
 }
 
+function skillCreationPreconditions(store: StudioSkillStore, name: string): CommitPreconditions {
+  const documents = store.documentPaths();
+  const expectedFolders = SERVED_SKILL_ROOTS.map(({ root }) => {
+    const path = `${root}/${name}`;
+    const files = documents
+      .filter((file) => file.startsWith(`${path}/`) && file !== `${path}/SKILL.md`)
+      .map((file) => file.slice(path.length + 1))
+      .sort();
+    return { path, files };
+  });
+  return { expectedFolders };
+}
+
 export async function putStudioSkill(
   store: StudioSkillStore,
-  request: SkillPutRequest & { readonly ifMissing?: () => Error; readonly folder?: string },
+  request: SkillPutRequest & {
+    readonly ifMissing?: () => Error;
+    readonly folder?: string;
+    readonly createOnly?: boolean;
+  },
   otherFrontmatter: Readonly<Record<string, FrontmatterValue>> = {},
-  listChanges?: FrontmatterListChanges,
 ): Promise<SkillPutAnswer> {
   brainScope(request.scope);
   writableName(request.name, store.local);
-  if (listChanges !== undefined && request.body !== undefined)
+  const composed = composeSkillContent(request);
+  if (!composed.ok) throw operationProblem(400, 'invalid-request', composed.error.message);
+  const replacement = patchSkillMd(composed.content, otherFrontmatter);
+  if (!replacement.ok)
     throw operationProblem(
       400,
-      'invalid-request',
-      'Send body and listChanges in separate requests.',
+      'frontmatter-malformed',
+      `The frontmatter of ${request.name} cannot be written. ${describeFmEditError(replacement.error)}`,
     );
-  const composed = composeSkillContent({
-    name: request.name,
-    body: request.body ?? '',
-    frontmatter: { name: request.frontmatter.name, description: request.frontmatter.description },
-  });
-  if (!composed.ok) throw operationProblem(400, 'invalid-request', composed.error.message);
-  const patch = {
-    ...otherFrontmatter,
-    name: request.name,
-    description: request.frontmatter.description,
-  };
-  const composedContent = withFrontmatter(composed.content, patch, undefined, listChanges);
-  if (composedContent === undefined)
-    throw operationProblem(400, 'invalid-request', 'The frontmatter cannot be written.');
   const { existing, folder } = await skillToPut(store, request);
   if (!existing) {
     newSkillName(request.name, store.local);
     if (request.ifMissing) throw request.ifMissing();
   }
-  const path = `${folder}/SKILL.md`;
+  const path = skillDocumentPath(folder, 'SKILL.md');
+  const nameTaken = () =>
+    operationProblem(
+      409,
+      'document-already-exists',
+      `A skill named ${request.name} already exists.`,
+    );
   if (existing) {
+    if (request.createOnly) throw nameTaken();
     const summary = request.summary ?? `skill-edit: ${path}`;
     await exclusively(store, async () => {
-      if (request.body === undefined)
-        return patchSkillFrontmatter(store, path, patch, summary, listChanges, request.ifMissing);
-      const current = await store.catalog.readServedSkillFile(path);
-      if (current === undefined && request.ifMissing) throw request.ifMissing();
-      const rewritten =
-        current === undefined ? undefined : withFrontmatter(current.text, patch, request.body);
+      const { ifMissing } = request;
+      if (ifMissing && !(await store.readStoredHead(path)).ok) throw ifMissing();
       await store.documents.replaceMarkdown(
         path,
-        rewritten ?? composedContent,
+        replacement.text,
         summary,
-        request.ifMissing,
+        ifMissing && { ifMissing },
       );
     });
   } else {
-    await commit(
-      store,
-      `mkdir -p ${quoteForShell(folder)}\n${heredocWrite(path, composedContent)}`,
-      request.summary ?? `skill-create: ${path}`,
-    );
+    try {
+      await commit(
+        store,
+        `mkdir -p ${quoteForShell(folder)}\n${heredocWrite(path, replacement.text)}`,
+        request.summary ?? `skill-create: ${path}`,
+        request.createOnly ? skillCreationPreconditions(store, request.name) : undefined,
+      );
+    } catch (error) {
+      if (!request.createOnly || !(error instanceof StaleStagedWriteError)) throw error;
+      if ((await skillsNamed(store.catalog, request.name)).length) throw nameTaken();
+      throw operationProblem(
+        409,
+        'concurrent-operation',
+        'The skill folder changed. Retry creation.',
+      );
+    }
   }
   return {
     path,
@@ -525,29 +516,63 @@ export async function putStudioSkill(
   };
 }
 
-export async function patchStudioSkillLists(
+export async function patchStudioSkill(
   store: StudioSkillStore,
   request: {
     readonly name: string;
-    readonly host?: string;
     readonly folder?: string;
-    readonly listChanges: FrontmatterListChanges;
+    readonly frontmatter: Readonly<Record<string, FrontmatterValue>>;
+    readonly body?: string;
+    readonly listChanges?: FrontmatterListChanges;
     readonly summary?: string;
+    readonly ifMissing?: () => Error;
   },
 ): Promise<SkillPutAnswer> {
   writableName(request.name, store.local);
   const skill = await findSkill(store.catalog, {
     name: request.name,
     scope: 'project',
-    host: request.host,
     ...(request.folder === undefined ? {} : { folder: request.folder }),
   });
-  const path = `${skill.path}/SKILL.md`;
+  const path = skillDocumentPath(skill.path, 'SKILL.md');
   const summary = request.summary ?? `skill-edit: ${path}`;
-  await exclusively(store, () =>
-    patchSkillFrontmatter(store, path, {}, summary, request.listChanges),
-  );
-  return { path, created: false, warnings: [], warningCodes: [] };
+  const { frontmatter, body, listChanges } = request;
+  const replaceHint =
+    'To replace the whole file, use brains_skills_replace with the full frontmatter and body.';
+  const ifMissing =
+    request.ifMissing ?? (() => operationProblem(404, 'not-found', 'Skill not found.'));
+  await exclusively(store, async () => {
+    if (body === undefined) {
+      const refusal = await store.documents.patchFrontmatter(
+        path,
+        frontmatter,
+        summary,
+        listChanges,
+        ifMissing,
+      );
+      if (!refusal) return;
+      throw new BrainOperationError({
+        ...refusal,
+        type: 'urn:openknowledge:error:frontmatter-malformed',
+        title: `The frontmatter of ${path} cannot take these changes. ${replaceHint}`,
+      });
+    }
+    const current = await store.readStoredHead(path);
+    if (!current.ok) throw ifMissing();
+    const patched = patchSkillMd(current.content, frontmatter, { body, listChanges });
+    if (!patched.ok)
+      throw new BrainOperationError({
+        status: 400,
+        type: 'urn:openknowledge:error:frontmatter-malformed',
+        title: `The frontmatter of ${path} ${fmEditProblemInWords(patched.error, 'cannot take these changes')}. ${replaceHint}`,
+        options: { detail: describeFmEditError(patched.error) },
+      });
+    await store.documents.replaceMarkdown(path, patched.text, summary, {
+      ifMissing,
+      base: current.content,
+    });
+  });
+  return { path, created: false, ...skillAuthoringWarnings(request.name, body ?? '') };
 }
 
 async function placeCopies(
@@ -738,11 +763,11 @@ export async function renameStudioSkill(
         renamed.push(move);
         linksLeftAlone.push(...linkWarnings(move.from, links));
         const skillMd = `${move.to}/SKILL.md`;
-        const patched = await store.documents.patchFrontmatter(skillMd, patch, summary);
-        if (!patched && rewrite !== undefined)
+        const refusal = await store.documents.patchFrontmatter(skillMd, patch, summary);
+        if (refusal && rewrite !== undefined)
           await store.documents.replaceMarkdown(skillMd, rewrite, summary);
         else {
-          if (!patched) unread.push(skillMd);
+          if (refusal) unread.push(skillMd);
           if (request.body !== undefined)
             await store.documents.replaceMarkdown(skillMd, request.body, summary);
         }

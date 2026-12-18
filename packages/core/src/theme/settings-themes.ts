@@ -216,7 +216,7 @@ export function settingsThemeInputs(themeId: typeof SettingsThemeIdSchema) {
   const remove = get.extend({ ifMatch: SettingsThemeIfMatchSchema });
   return {
     get,
-    update: SettingsThemeUpdateSchema.extend(remove.shape),
+    replace: SettingsThemeUpdateSchema.extend(remove.shape),
     remove,
     deleteInput: z.strictObject({
       params: get,

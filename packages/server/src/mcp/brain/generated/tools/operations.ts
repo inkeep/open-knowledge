@@ -7,6 +7,8 @@ import {
   type PublicApiProcedure,
   publicApiContract,
   SentWorkspaceInvitationSchema,
+  SKILL_UPDATE_FIELDS,
+  SkillUpdateInputSchema,
   toolOfOperation,
   WorkspaceInvitationCreationSchema,
 } from '@inkeep/openknowledge-core/public-api';
@@ -126,6 +128,8 @@ export function apiOperation(
   const takesBrain = 'brainId' in shape && !omit.includes('brainId');
   const output = operationOutputJsonSchema(budgeted?.output ?? hostedOutput(entry));
   const answersAppliedAt = output.properties !== undefined && 'appliedAt' in output.properties;
+  const fields = { kind: z.literal(op), ...opFields(shape, omit, keyHelp) };
+  const description = mcp?.summary ?? entry.meta.description;
   return {
     op,
     operation: entry,
@@ -139,9 +143,13 @@ export function apiOperation(
       parts ? detailedApiInput(parts, { ...input, ...fixed }) : { ...input, ...fixed },
     keyedOperation: keyed,
     unknownOutcomeAdvice: row?.unknownOutcomeAdvice,
-    branch: z
-      .strictObject({ kind: z.literal(op), ...opFields(shape, omit, keyHelp) })
-      .meta({ description: mcp?.summary ?? entry.meta.description }),
+    branch:
+      path === 'brains.skills.update'
+        ? SkillUpdateInputSchema.safeExtend(fields).meta({
+            description,
+            anyOf: SKILL_UPDATE_FIELDS.map((field) => ({ required: [field] })),
+          })
+        : z.strictObject(fields).meta({ description }),
     output,
     fitAnswer: answersAppliedAt ? (answer) => fit(timestampNamed('appliedAt', answer)) : fit,
   };

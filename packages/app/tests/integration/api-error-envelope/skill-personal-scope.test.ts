@@ -54,13 +54,16 @@ describe('global-scope skills', () => {
   });
 
   test('the merged list shows the global skill with scope=global', async () => {
-    await cliFetch(`http://127.0.0.1:${server.port}/v1/brains/local/skills/project-only`, {
+    const url = `http://127.0.0.1:${server.port}/v1/brains/local/skills/project-only`;
+    const created = await cliFetch(url, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         frontmatter: { name: 'project-only', description: 'A project skill.' },
+        body: '',
       }),
     });
+    expect(created.status).toBe(201);
     const res = await fetchSkillsList(server);
     const parsed = SkillsListSuccessSchema.safeParse(await res.json());
     expect(parsed.success).toBe(true);

@@ -83,7 +83,20 @@ function portableNode(
     if (name === undefined || !isNode(target))
       throw new Error(`Cannot inline the JSON Schema reference ${value.$ref}.`);
     const { $ref: _ref, ...siblings } = value;
-    if (inlining.includes(name)) return portableNode(siblings, keyword, defs, inlining);
+    if (inlining.includes(name)) {
+      const choices = target.anyOf;
+      if (
+        Array.isArray(choices) &&
+        choices.every((choice) => isNode(choice) && typeof choice.type === 'string')
+      )
+        return portableNode(
+          { anyOf: choices.map(({ type }) => ({ type })), ...siblings },
+          keyword,
+          defs,
+          inlining,
+        );
+      return portableNode(siblings, keyword, defs, inlining);
+    }
     return portableNode({ ...target, ...siblings }, keyword, defs, [...inlining, name]);
   }
   const node: Node = {};

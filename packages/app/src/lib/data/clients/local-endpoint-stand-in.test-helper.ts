@@ -451,7 +451,7 @@ export function createLocalEndpointStandIn(): LocalEndpointStandIn {
   });
   answers.set('local:me.settings.themes.list', personalThemes.list);
   answers.set('local:me.settings.themes.create', personalThemes.create);
-  answers.set('local:me.settings.themes.update', personalThemes.update);
+  answers.set('local:me.settings.themes.replace', personalThemes.update);
   answers.set('local:me.settings.themes.delete', personalThemes.delete);
   const unanswered: string[] = [];
   const unansweredRelays: string[] = [];

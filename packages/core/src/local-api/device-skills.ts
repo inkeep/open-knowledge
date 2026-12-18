@@ -9,18 +9,18 @@ import {
   operationTooLarge,
 } from '../public-api/families/shared.ts';
 import {
-  BrainSkillFrontmatterInputSchema,
   BrainSkillSchema,
   BrainSkillsListSuccessSchema,
   skillName as name,
-  refuseTextListChanges,
   SKILL_CONTENT_LIST_MAX_BYTES,
   SkillDeleteSuccessSchema,
   SkillMoveToAgentsSuccessSchema,
   SkillNameSchema,
+  SkillReplacementInputSchema,
+  SkillUpdateInputSchema,
   SkillWriteSuccessSchema,
   skillForkKeepField,
-  skillListChangesField,
+  skillUpdateBody,
   WRITABLE_NAME_RULE,
   WritableSkillNameSchema,
   writableSkillName as writableName,
@@ -43,7 +43,7 @@ import {
   PAGE_PAGINATION,
 } from '../public-api/schemas.ts';
 import { ResourceIdSchemas } from '../resource-ids.ts';
-import { SkillHostIdArgSchema, SkillPutRequestSchema } from '../schemas/api/tags-search.ts';
+import { SkillHostIdArgSchema } from '../schemas/api/tags-search.ts';
 import { localEndpoint } from './admission.ts';
 import {
   DetectedSkillFileRequestSchema,
@@ -137,8 +137,7 @@ const putLocalDeviceSkill = procedure(
     path: skillPath,
     operationId: 'local_device_skills_replace',
     summary: 'Create or replace a Global skill',
-    description:
-      'Writes the skill’s SKILL.md frontmatter and its body when sent. Without `host`, a missing skill is created in `~/.agents/skills` and answers `201`. To change list values such as `tags`, use `local_device_skills_update`.',
+    description: `Replaces all frontmatter and the body of \`SKILL.md\`. Other files stay unchanged. Without \`host\`, creates a missing skill in \`~/.agents/skills\` (\`201\`). Use \`local_device_skills_update\` for partial edits.`,
     tags,
     successResponses: {
       200: { description: 'The replacement skill.' },
@@ -147,15 +146,8 @@ const putLocalDeviceSkill = procedure(
   },
   { permission: localEndpoint(), stability: 'stable', effect: 'update', idempotent: true },
 )
-  .errors(errors)
-  .input(
-    z.strictObject({
-      name: writableName,
-      host,
-      frontmatter: BrainSkillFrontmatterInputSchema,
-      body: SkillPutRequestSchema.shape.body,
-    }),
-  )
+  .errors({ ...takenErrors, ...causes('FRONTMATTER_MALFORMED') })
+  .input(SkillReplacementInputSchema.extend({ host }))
   .output(SkillWriteSuccessSchema);
 
 const patchLocalDeviceSkill = procedure(
@@ -163,19 +155,15 @@ const patchLocalDeviceSkill = procedure(
     method: 'PATCH',
     path: skillPath,
     operationId: 'local_device_skills_update',
-    summary: 'Change list values of a Global skill',
-    description:
-      'Adds values to and removes values from list properties of the skill’s SKILL.md, such as `tags`. A missing skill answers `404`. Use `local_device_skills_replace` to create one.',
+    summary: 'Update a Global skill',
+    description: `Changes an existing \`SKILL.md\`. Send at least one of \`frontmatter\`, \`body\` or \`listChanges\`. Name each property once. Omitted properties and an omitted body stay unchanged.`,
     tags,
   },
   { permission: localEndpoint(), stability: 'stable', effect: 'update', idempotent: true },
 )
-  .errors(errors)
-  .input(
-    z
-      .strictObject({ name: writableName, host, listChanges: skillListChangesField })
-      .superRefine(refuseTextListChanges('local_device_skills_replace')),
-  )
+  .meta(skillUpdateBody)
+  .errors({ ...errors, ...causes('FRONTMATTER_MALFORMED') })
+  .input(SkillUpdateInputSchema.safeExtend({ host }))
   .output(SkillWriteSuccessSchema);
 
 const deleteLocalDeviceSkill = procedure(

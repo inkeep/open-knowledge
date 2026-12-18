@@ -251,7 +251,7 @@ test('keeps MCP-exposed procedures representable, unique and free of binary inpu
     'account.me_settings_themes_delete',
     'account.me_settings_themes_get',
     'account.me_settings_themes_list',
-    'account.me_settings_themes_update',
+    'account.me_settings_themes_replace',
     'account.me_settings_update',
     'account.me_update',
     'brains.brains_create',

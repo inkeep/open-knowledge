@@ -3360,6 +3360,87 @@
         },
         "description": "What was not found. Each operation narrows `resource` to the values it returns."
       },
+      "PropertyValue": {
+        "description": "A string, number, boolean, list or object. No value may be null, even inside a list or object. Numbers and booleans in lists are stored as text.",
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PropertyValue"
+            }
+          },
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PropertyValue"
+            }
+          }
+        ]
+      },
+      "FrontmatterMalformed": {
+        "title": "FrontmatterMalformed",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "FRONTMATTER_MALFORMED",
+            "description": "`FRONTMATTER_MALFORMED` corresponds to HTTP `400`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "assetPath": {
+                "type": "string",
+                "description": "The asset that was being moved."
+              },
+              "strandedDocs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Documents whose links now point to the asset’s intended destination even though the move failed."
+              },
+              "rewrittenDocs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
+              },
+              "removedDocs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangedBeforeFailureDocument"
+                },
+                "description": "Documents changed before the failure. They keep the change, and a retry skips them as already done."
+              },
+              "failedDoc": {
+                "type": "string",
+                "description": "The document the operation stopped at and could not change."
+              }
+            },
+            "description": "Error details for `FRONTMATTER_MALFORMED`."
+          }
+        },
+        "required": ["code", "message"],
+        "description": "The frontmatter could not be read or the change to it was invalid. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
       "FrontmatterListChange": {
         "type": "object",
         "properties": {
@@ -5723,6 +5804,63 @@
                         "properties": {
                           "code": {
                             "enum": ["BAD_REQUEST"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "BadRequestOrFrontmatterMalformed": {
+        "description": "Bad Request",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/BadRequest"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "description": "Header or field that failed validation.",
+                              "type": "string"
+                            },
+                            "detail": {
+                              "description": "How to correct the request."
+                            }
+                          },
+                          "description": "For validation errors, each entry in `issues` includes a `path` and `message`. Other `400` responses may include `type`, `field` or `detail`."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "$ref": "#/components/schemas/FrontmatterMalformed"
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["BAD_REQUEST", "FRONTMATTER_MALFORMED"]
                           }
                         }
                       }
@@ -12216,7 +12354,7 @@
       "put": {
         "operationId": "local_device_skills_replace",
         "summary": "Create or replace a Global skill",
-        "description": "Writes the skill’s SKILL.md frontmatter and its body when sent. Without `host`, a missing skill is created in `~/.agents/skills` and answers `201`. To change list values such as `tags`, use `local_device_skills_update`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Replaces all frontmatter and the body of `SKILL.md`. Other files stay unchanged. Without `host`, creates a missing skill in `~/.agents/skills` (`201`). Use `local_device_skills_update` for partial edits.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -12282,13 +12420,16 @@
             }
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "$ref": "#/components/responses/BadRequestOrFrontmatterMalformed"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
           },
           "404": {
             "$ref": "#/components/responses/SkillsNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/DocumentAlreadyExists"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12313,6 +12454,36 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "createOnly": {
+                    "description": "If true, refuse with 409 if the skill already exists.",
+                    "type": "boolean"
+                  },
+                  "frontmatter": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "description": "If provided, the name must match `name` in the path.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                      },
+                      "description": {
+                        "type": "string",
+                        "maxLength": 1024,
+                        "description": "What the skill does and when an agent should use it."
+                      }
+                    },
+                    "required": ["description"],
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/PropertyValue"
+                    },
+                    "description": "All frontmatter for `SKILL.md`. The name defaults to the path name. Omitted properties are removed."
+                  },
+                  "body": {
+                    "type": "string",
+                    "description": "Markdown after the frontmatter in `SKILL.md`. An empty string clears the body."
+                  },
                   "host": {
                     "description": "Host ID from `hosts` or `forks`, such as `agents` or `claude`. Omit it for the listed copy. Missing copies return `404`. With `If-Match: *`, PUT on a missing copy and PATCH on a copy that disappears mid-write return `412`.",
                     "anyOf": [
@@ -12334,33 +12505,9 @@
                         "const": "agents"
                       }
                     ]
-                  },
-                  "frontmatter": {
-                    "type": "object",
-                    "properties": {
-                      "name": {
-                        "description": "If provided, the name must match `name` in the path.",
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 64,
-                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                      },
-                      "description": {
-                        "type": "string",
-                        "maxLength": 1024,
-                        "description": "What the skill does and when an agent should use it."
-                      }
-                    },
-                    "required": ["description"],
-                    "additionalProperties": {},
-                    "description": "Frontmatter fields to update in `SKILL.md`. Omitted fields stay unchanged."
-                  },
-                  "body": {
-                    "description": "Markdown after the frontmatter in `SKILL.md`. Omit this field to update only the frontmatter.",
-                    "type": "string"
                   }
                 },
-                "required": ["frontmatter"],
+                "required": ["frontmatter", "body"],
                 "additionalProperties": false
               }
             }
@@ -12386,8 +12533,8 @@
       },
       "patch": {
         "operationId": "local_device_skills_update",
-        "summary": "Change list values of a Global skill",
-        "description": "Adds values to and removes values from list properties of the skill’s SKILL.md, such as `tags`. A missing skill answers `404`. Use `local_device_skills_replace` to create one.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "summary": "Update a Global skill",
+        "description": "Changes an existing `SKILL.md`. Send at least one of `frontmatter`, `body` or `listChanges`. Name each property once. Omitted properties and an omitted body stay unchanged.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -12402,7 +12549,7 @@
             "$ref": "#/components/responses/BrainSkill"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequest"
+            "$ref": "#/components/responses/BadRequestOrFrontmatterMalformed"
           },
           "403": {
             "$ref": "#/components/responses/Status403"
@@ -12433,6 +12580,43 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "frontmatter": {
+                    "minProperties": 1,
+                    "description": "Replaces the value of each supplied property. Other properties stay unchanged.",
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "description": "If provided, the name must match `name` in the path.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                      },
+                      "description": {
+                        "type": "string",
+                        "maxLength": 1024,
+                        "description": "What the skill does and when an agent should use it."
+                      }
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/PropertyValue"
+                    }
+                  },
+                  "body": {
+                    "description": "Replaces the Markdown after the frontmatter. An empty string clears the body.",
+                    "type": "string"
+                  },
+                  "listChanges": {
+                    "minProperties": 1,
+                    "description": "Text values to add to or remove from lists such as `tags` without resending the list.",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/FrontmatterListChange"
+                    }
+                  },
                   "host": {
                     "description": "Host ID from `hosts` or `forks`, such as `agents` or `claude`. Omit it for the listed copy. Missing copies return `404`. With `If-Match: *`, PUT on a missing copy and PATCH on a copy that disappears mid-write return `412`.",
                     "anyOf": [
@@ -12454,20 +12638,20 @@
                         "const": "agents"
                       }
                     ]
-                  },
-                  "listChanges": {
-                    "type": "object",
-                    "propertyNames": {
-                      "type": "string"
-                    },
-                    "additionalProperties": {
-                      "$ref": "#/components/schemas/FrontmatterListChange"
-                    },
-                    "description": "Lists of exact text values to add or remove. New values go at the end. Existing values keep their order. Missing or empty properties become lists. Use `replace` for text fields such as `name` or `description`."
                   }
                 },
-                "required": ["listChanges"],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": ["frontmatter"]
+                  },
+                  {
+                    "required": ["body"]
+                  },
+                  {
+                    "required": ["listChanges"]
+                  }
+                ]
               }
             }
           }
@@ -15082,9 +15266,9 @@
           }
         }
       },
-      "patch": {
-        "operationId": "local_me_settings_themes_update",
-        "summary": "Change a custom theme",
+      "put": {
+        "operationId": "local_me_settings_themes_replace",
+        "summary": "Replace a custom theme",
         "description": "Replaces the theme’s color scheme. Pass the latest `etag` as `ifMatch`; a stale one returns `412` with the current `etag`. An unusable theme returns `SETTINGS_UNREADABLE`.\n\nThemes are local when signed out and in the Cloud when signed in. A failed local folder write returns `503`.\n\nSigned in, `503` (`cloud_unreachable`) means nothing was sent or the first read timed out, `504` (`outcome_unknown`) means the change may have succeeded, so list your themes before retrying, and `401` (`signed_out`) leaves local themes unchanged.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Me"],
         "parameters": [
@@ -15212,7 +15396,7 @@
             },
             "text": "Requires the desktop background process. The local brain server returns `404`."
           },
-          "idempotent": false
+          "idempotent": true
         }
       },
       "delete": {

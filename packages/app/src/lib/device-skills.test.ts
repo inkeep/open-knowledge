@@ -32,6 +32,27 @@ test('the Global list reads the device route and answers Global rows', async () 
   ]);
 });
 
+test.each([
+  { body: '' },
+  { host: 'claude', frontmatter: { license: 'MIT' } },
+  { frontmatter: { description: 'New' }, body: 'New text' },
+  {
+    frontmatter: { description: 'New' },
+    body: 'New text',
+    listChanges: { tags: { add: ['docs'] } },
+  },
+])('sends a partial Global skill edit through PATCH with %j', async (edit) => {
+  const endpoint = serveDeviceSkills();
+  const writes: unknown[] = [];
+  endpoint.answerLocal('device.skills.update', async (request) => {
+    writes.push(await request.json());
+    return deviceSkill('pdf');
+  });
+  const response = await callDeviceSkills('update', { body: { name: 'pdf', ...edit } });
+  expect(response.status).toBe(200);
+  expect(writes).toEqual([edit]);
+});
+
 test('a file save sends the etag of the text the edit started from, and a file changed since is refused with nothing written', async () => {
   const endpoint = serveDeviceSkills();
   const saves: unknown[] = [];

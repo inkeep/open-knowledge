@@ -185,7 +185,7 @@ export type SettingsApiOperation =
   | 'me.settings.update'
   | 'me.settings.themes.list'
   | 'me.settings.themes.create'
-  | 'me.settings.themes.update'
+  | 'me.settings.themes.replace'
   | 'me.settings.themes.delete'
   | 'me.joinableWorkspaces.list'
   | 'me.invitations.list'
@@ -631,9 +631,9 @@ const ROUTES = {
     method: 'POST',
     path: /^(?<at>.*)\/v1\/me\/settings\/themes$/,
   },
-  'me.settings.themes.update': {
-    procedure: publicApiContract.me.settings.themes.update,
-    method: 'PATCH',
+  'me.settings.themes.replace': {
+    procedure: publicApiContract.me.settings.themes.replace,
+    method: 'PUT',
     path: /^(?<at>.*)\/v1\/me\/settings\/themes\/(?<themeId>[^/]+)$/,
   },
   'me.settings.themes.delete': {
@@ -2678,12 +2678,12 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         state.themes.push(theme);
         return ok(theme);
       }
-      case 'me.settings.themes.update': {
+      case 'me.settings.themes.replace': {
         const input = (await validated(
           inputSchemaOf(operation),
           { ...(body as object), themeId: params.themeId },
           `${operation} input`,
-        )) as PublicApiInputs['me']['settings']['themes']['update'];
+        )) as PublicApiInputs['me']['settings']['themes']['replace'];
         const account = signedIn();
         const state = accountState(account);
         const index = state.themes.findIndex((theme) => theme.id === input.themeId);

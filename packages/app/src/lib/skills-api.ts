@@ -442,10 +442,19 @@ export async function saveSkill(input: {
   host?: string;
   frontmatter: SkillFrontmatter;
   body: string;
-}): Promise<WriteResult<{ warnings: string[]; path?: string }>> {
+  createOnly?: true;
+}): Promise<SkillFileWriteResult<{ warnings: string[]; path?: string }>> {
   try {
-    const res = await callSkills('update', input.scope, { body: input });
-    if (!res.ok) return { ok: false, error: await readErrorBody(res) };
+    const res = await callSkills('replace', input.scope, { body: input });
+    if (!res.ok) {
+      const problem: unknown = await res.json().catch(() => null);
+      const error = parseApiError(problem) ?? `HTTP ${res.status}`;
+      if (res.status === 409 && isNameTakenRefusal(problem)) {
+        emitSkillsChanged();
+        return { ok: false, error, exists: true };
+      }
+      return { ok: false, error };
+    }
     const payload = (await res.json().catch(() => null)) as {
       warnings?: string[];
       path?: string;

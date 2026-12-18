@@ -477,6 +477,110 @@
       "outputSchema": null,
       "annotations": {}
     },
+    "cli account replace_my_theme": {
+      "inputSchema": {
+        "properties": {
+          "--args": {
+            "type": "string"
+          },
+          "--format": {
+            "enum": [
+              "text",
+              "json"
+            ],
+            "type": "string"
+          },
+          "--json": {
+            "type": "boolean"
+          },
+          "--op": {
+            "type": "string"
+          },
+          "--op.ifMatch": {
+            "type": "string"
+          },
+          "--op.schemaVersion": {
+            "type": "string"
+          },
+          "--op.scheme": {
+            "type": "string"
+          },
+          "--op.scheme.author": {
+            "type": "string"
+          },
+          "--op.scheme.name": {
+            "type": "string"
+          },
+          "--op.scheme.palette": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base00": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base01": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base02": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base03": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base04": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base05": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base06": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base07": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base08": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base09": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base0A": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base0B": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base0C": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base0D": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base0E": {
+            "type": "string"
+          },
+          "--op.scheme.palette.base0F": {
+            "type": "string"
+          },
+          "--op.scheme.variant": {
+            "type": "string"
+          },
+          "--op.themeId": {
+            "type": "string"
+          },
+          "--output-schema": {
+            "type": "boolean"
+          },
+          "--schema": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "outputSchema": null,
+      "annotations": {}
+    },
     "cli account update_my": {
       "inputSchema": {
         "properties": {
@@ -572,110 +676,6 @@
           },
           "--op.set.emails.subscribedToMarketing": {
             "type": "boolean"
-          },
-          "--output-schema": {
-            "type": "boolean"
-          },
-          "--schema": {
-            "type": "boolean"
-          }
-        },
-        "required": [],
-        "type": "object"
-      },
-      "outputSchema": null,
-      "annotations": {}
-    },
-    "cli account update_my_theme": {
-      "inputSchema": {
-        "properties": {
-          "--args": {
-            "type": "string"
-          },
-          "--format": {
-            "enum": [
-              "text",
-              "json"
-            ],
-            "type": "string"
-          },
-          "--json": {
-            "type": "boolean"
-          },
-          "--op": {
-            "type": "string"
-          },
-          "--op.ifMatch": {
-            "type": "string"
-          },
-          "--op.schemaVersion": {
-            "type": "string"
-          },
-          "--op.scheme": {
-            "type": "string"
-          },
-          "--op.scheme.author": {
-            "type": "string"
-          },
-          "--op.scheme.name": {
-            "type": "string"
-          },
-          "--op.scheme.palette": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base00": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base01": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base02": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base03": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base04": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base05": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base06": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base07": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base08": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base09": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base0A": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base0B": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base0C": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base0D": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base0E": {
-            "type": "string"
-          },
-          "--op.scheme.palette.base0F": {
-            "type": "string"
-          },
-          "--op.scheme.variant": {
-            "type": "string"
-          },
-          "--op.themeId": {
-            "type": "string"
           },
           "--output-schema": {
             "type": "boolean"
@@ -6645,6 +6645,9 @@
           "--json": {
             "type": "boolean"
           },
+          "--no-op.createOnly": {
+            "type": "boolean"
+          },
           "--no-op.includeTotalCount": {
             "type": "boolean"
           },
@@ -6653,6 +6656,12 @@
           },
           "--op": {
             "type": "string"
+          },
+          "--op.body": {
+            "type": "string"
+          },
+          "--op.createOnly": {
+            "type": "boolean"
           },
           "--op.cursor": {
             "type": "string"
@@ -6924,6 +6933,68 @@
       "outputSchema": null,
       "annotations": {}
     },
+    "cli skills replace": {
+      "inputSchema": {
+        "properties": {
+          "--args": {
+            "type": "string"
+          },
+          "--brain": {
+            "type": "string"
+          },
+          "--format": {
+            "enum": [
+              "text",
+              "json"
+            ],
+            "type": "string"
+          },
+          "--json": {
+            "type": "boolean"
+          },
+          "--no-op.createOnly": {
+            "type": "boolean"
+          },
+          "--op": {
+            "type": "string"
+          },
+          "--op.body": {
+            "type": "string"
+          },
+          "--op.createOnly": {
+            "type": "boolean"
+          },
+          "--op.folderId": {
+            "type": "string"
+          },
+          "--op.frontmatter": {
+            "type": "string"
+          },
+          "--op.frontmatter.description": {
+            "type": "string"
+          },
+          "--op.frontmatter.name": {
+            "type": "string"
+          },
+          "--op.name": {
+            "type": "string"
+          },
+          "--op.summary": {
+            "type": "string"
+          },
+          "--output-schema": {
+            "type": "boolean"
+          },
+          "--schema": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "outputSchema": null,
+      "annotations": {}
+    },
     "cli skills revert": {
       "inputSchema": {
         "properties": {
@@ -6988,6 +7059,9 @@
             "type": "boolean"
           },
           "--op": {
+            "type": "string"
+          },
+          "--op.body": {
             "type": "string"
           },
           "--op.folderId": {
@@ -8746,7 +8820,7 @@
                     "type": "string"
                   },
                   "kind": {
-                    "const": "update_my_theme",
+                    "const": "replace_my_theme",
                     "type": "string"
                   },
                   "schemaVersion": {
@@ -14377,7 +14451,7 @@
           ],
           "type": "object"
         },
-        "update_my_theme": {
+        "replace_my_theme": {
           "properties": {
             "createdAt": {
               "format": "date-time",
@@ -38812,20 +38886,35 @@
                         "type": "boolean"
                       },
                       {
-                        "type": "object"
-                      },
-                      {
                         "type": "array"
                       },
                       {
-                        "type": "null"
+                        "type": "object"
                       }
                     ]
                   },
                   "type": "array"
                 },
                 {
-                  "additionalProperties": true,
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "array"
+                      },
+                      {
+                        "type": "object"
+                      }
+                    ]
+                  },
                   "propertyNames": {
                     "type": "string"
                   },
@@ -39215,20 +39304,35 @@
                             "type": "boolean"
                           },
                           {
-                            "type": "object"
-                          },
-                          {
                             "type": "array"
                           },
                           {
-                            "type": "null"
+                            "type": "object"
                           }
                         ]
                       },
                       "type": "array"
                     },
                     {
-                      "additionalProperties": true,
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "array"
+                          },
+                          {
+                            "type": "object"
+                          }
+                        ]
+                      },
                       "propertyNames": {
                         "type": "string"
                       },
@@ -58981,11 +59085,76 @@
               {
                 "additionalProperties": false,
                 "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "createOnly": {
+                    "type": "boolean"
+                  },
                   "folderId": {
                     "type": "string"
                   },
                   "frontmatter": {
-                    "additionalProperties": true,
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "array"
+                              },
+                              {
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "array"
+                              },
+                              {
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      ]
+                    },
                     "properties": {
                       "description": {
                         "maxLength": 1024,
@@ -59001,6 +59170,130 @@
                     "required": [
                       "description"
                     ],
+                    "type": "object"
+                  },
+                  "kind": {
+                    "const": "replace",
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name",
+                  "frontmatter",
+                  "body"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": [
+                      "frontmatter"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "body"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "listChanges"
+                    ]
+                  }
+                ],
+                "properties": {
+                  "body": {
+                    "type": "string"
+                  },
+                  "folderId": {
+                    "type": "string"
+                  },
+                  "frontmatter": {
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "array"
+                              },
+                              {
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "array"
+                              },
+                              {
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "minProperties": 1,
+                    "properties": {
+                      "description": {
+                        "maxLength": 1024,
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 64,
+                        "minLength": 1,
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                        "type": "string"
+                      }
+                    },
                     "type": "object"
                   },
                   "kind": {
@@ -59026,6 +59319,7 @@
                       },
                       "type": "object"
                     },
+                    "minProperties": 1,
                     "propertyNames": {
                       "type": "string"
                     },
@@ -59042,6 +59336,7 @@
                   }
                 },
                 "required": [
+                  "name",
                   "kind"
                 ],
                 "type": "object"
@@ -59486,6 +59781,436 @@
               "nextCursor",
               "etag",
               "hostAliases"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "filePaths": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "forks": {
+                "items": {
+                  "properties": {
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "host": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "path": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "host",
+                    "path",
+                    "description"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "hosts": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "managed": {
+                "type": "boolean"
+              },
+              "modified": {
+                "type": "boolean"
+              },
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "origin": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "autoUpdate": {
+                        "anyOf": [
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "importedAt": {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                        "type": "string"
+                      },
+                      "marketplaceUrl": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "publisher": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "skill": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "source": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "publisher",
+                      "skill",
+                      "marketplaceUrl",
+                      "importedAt",
+                      "autoUpdate"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "path": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "plugin": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "marketplace": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "name": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "provider": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "url": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "marketplace",
+                      "provider",
+                      "url"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "revertable": {
+                "type": "boolean"
+              },
+              "size": {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "alwaysOn": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "onDemand": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "onTrigger": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "alwaysOn",
+                      "onTrigger",
+                      "onDemand"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "symlinkedHosts": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "unservableReason": {
+                "anyOf": [
+                  {
+                    "examples": [
+                      "reserved_name",
+                      "name_missing",
+                      "description_missing",
+                      "name_invalid",
+                      "name_mismatch",
+                      "description_too_long",
+                      "license_invalid",
+                      "compatibility_invalid",
+                      "metadata_invalid",
+                      "allowed_tools_invalid",
+                      "binary_asset",
+                      "too_many_files",
+                      "too_large"
+                    ],
+                    "type": "string",
+                    "x-extensible-enum": [
+                      "reserved_name",
+                      "name_missing",
+                      "description_missing",
+                      "name_invalid",
+                      "name_mismatch",
+                      "description_too_long",
+                      "license_invalid",
+                      "compatibility_invalid",
+                      "metadata_invalid",
+                      "allowed_tools_invalid",
+                      "binary_asset",
+                      "too_many_files",
+                      "too_large"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "warnings": {
+                "items": {
+                  "properties": {
+                    "code": {
+                      "examples": [
+                        "skill_name_vendor_word",
+                        "skill_body_too_long",
+                        "skill_baseline_not_recorded",
+                        "skill_no_description",
+                        "skill_scripts_present",
+                        "skill_copy_kept",
+                        "skill_no_targets",
+                        "skill_name_conflict",
+                        "skill_fork_name_unpatched",
+                        "skill_place_path_invalid",
+                        "skill_place_fork_refused",
+                        "skill_links_not_permitted",
+                        "skill_linked_folder",
+                        "skill_link_not_renamed",
+                        "skill_links_not_rewritten",
+                        "skill_import_record_not_moved",
+                        "skill_import_record_not_removed",
+                        "skill_copy_not_replaced",
+                        "skill_frontmatter_not_updated",
+                        "skill_frontmatter_keys_dropped",
+                        "skill_source_not_recorded",
+                        "skill_update_not_recorded",
+                        "skill_version_not_refreshed",
+                        "skill_move_cleanup_failed",
+                        "skill_files_not_restored",
+                        "skill_write_not_yet_visible",
+                        "content_divergence",
+                        "mermaid_parse_error",
+                        "disk_edit_reconciled",
+                        "capacity_near_full",
+                        "capacity_full",
+                        "storage_near_limit",
+                        "exec_enrichment_omitted",
+                        "exec_advisories_omitted",
+                        "exec_report_failed",
+                        "move_link_rewrite_failed",
+                        "move_links_not_rewritten",
+                        "move_links_skipped",
+                        "move_relink_refused_credential",
+                        "move_relink_refused_permission",
+                        "move_relink_refused_superseded",
+                        "move_relink_refused_stale",
+                        "file_binary_not_read",
+                        "file_not_ready",
+                        "file_read_failed",
+                        "file_not_copied",
+                        "file_not_delivered",
+                        "files_read_omitted",
+                        "site_asset_unavailable",
+                        "site_asset_download_refused",
+                        "site_external_image",
+                        "site_component_unsupported",
+                        "site_link_unavailable",
+                        "site_lifecycle_notice",
+                        "site_path_collision",
+                        "site_over_ceiling",
+                        "site_og_image_fallback",
+                        "site_diagram_unavailable",
+                        "site_comment_hidden",
+                        "site_comment_marker_kept",
+                        "site_html_hidden",
+                        "site_callout_color_dropped",
+                        "folder_not_moved",
+                        "component_prop_invalid"
+                      ],
+                      "type": "string",
+                      "x-extensible-enum": [
+                        "skill_name_vendor_word",
+                        "skill_body_too_long",
+                        "skill_baseline_not_recorded",
+                        "skill_no_description",
+                        "skill_scripts_present",
+                        "skill_copy_kept",
+                        "skill_no_targets",
+                        "skill_name_conflict",
+                        "skill_fork_name_unpatched",
+                        "skill_place_path_invalid",
+                        "skill_place_fork_refused",
+                        "skill_links_not_permitted",
+                        "skill_linked_folder",
+                        "skill_link_not_renamed",
+                        "skill_links_not_rewritten",
+                        "skill_import_record_not_moved",
+                        "skill_import_record_not_removed",
+                        "skill_copy_not_replaced",
+                        "skill_frontmatter_not_updated",
+                        "skill_frontmatter_keys_dropped",
+                        "skill_source_not_recorded",
+                        "skill_update_not_recorded",
+                        "skill_version_not_refreshed",
+                        "skill_move_cleanup_failed",
+                        "skill_files_not_restored",
+                        "skill_write_not_yet_visible",
+                        "content_divergence",
+                        "mermaid_parse_error",
+                        "disk_edit_reconciled",
+                        "capacity_near_full",
+                        "capacity_full",
+                        "storage_near_limit",
+                        "exec_enrichment_omitted",
+                        "exec_advisories_omitted",
+                        "exec_report_failed",
+                        "move_link_rewrite_failed",
+                        "move_links_not_rewritten",
+                        "move_links_skipped",
+                        "move_relink_refused_credential",
+                        "move_relink_refused_permission",
+                        "move_relink_refused_superseded",
+                        "move_relink_refused_stale",
+                        "file_binary_not_read",
+                        "file_not_ready",
+                        "file_read_failed",
+                        "file_not_copied",
+                        "file_not_delivered",
+                        "files_read_omitted",
+                        "site_asset_unavailable",
+                        "site_asset_download_refused",
+                        "site_external_image",
+                        "site_component_unsupported",
+                        "site_link_unavailable",
+                        "site_lifecycle_notice",
+                        "site_path_collision",
+                        "site_over_ceiling",
+                        "site_og_image_fallback",
+                        "site_diagram_unavailable",
+                        "site_comment_hidden",
+                        "site_comment_marker_kept",
+                        "site_html_hidden",
+                        "site_callout_color_dropped",
+                        "folder_not_moved",
+                        "component_prop_invalid"
+                      ]
+                    },
+                    "detail": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "detail"
+                  ],
+                  "type": "object"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "path",
+              "hosts",
+              "symlinkedHosts",
+              "forks",
+              "filePaths",
+              "size",
+              "unservableReason",
+              "managed",
+              "origin",
+              "modified",
+              "revertable",
+              "plugin"
             ],
             "type": "object"
           },
@@ -83290,16 +84015,16 @@
   },
   "descriptions": {
     "cli": "00af1b3c4302d550",
-    "cli account": "47261c054126c693",
+    "cli account": "1b0f505600e61100",
     "cli account create_my_theme": "9e469d030a3b8a16",
     "cli account delete_my_theme": "2f8dff1d00341a16",
     "cli account get_my": "a44b90cabc4d32c1",
     "cli account get_my_settings": "596088227e286eee",
     "cli account get_my_theme": "4a349c808802df63",
     "cli account list_my_themes": "d22966b2e77fc572",
+    "cli account replace_my_theme": "9bd07742a493c992",
     "cli account update_my": "eaa55eac2f39199c",
     "cli account update_my_settings": "5cad418a4c71075f",
-    "cli account update_my_theme": "61b53c428b97ac9c",
     "cli brains": "089bf62d19583b23",
     "cli brains bind_folder": "b429a60de7825411",
     "cli brains create": "d9c5c3530e97be6e",
@@ -83413,14 +84138,15 @@
     "cli skill_registry get": "10cea0c322bb5507",
     "cli skill_registry list": "ff571742f35572d1",
     "cli skill_registry search": "5655cf8b229a10fe",
-    "cli skills": "62e73b5b607bcc72",
+    "cli skills": "25ce072f1ecb386a",
     "cli skills get_upstream": "a08569c48a27e684",
     "cli skills import": "6a2bf4c70184a6fa",
     "cli skills installed": "c4b15bb83330fd41",
     "cli skills list": "0f3b3ae4463d0201",
     "cli skills reimport": "b81ac10eeba1ea38",
+    "cli skills replace": "d6c97e71a3163580",
     "cli skills revert": "2ba33498438a2a61",
-    "cli skills update": "d7ca4b23abc10b48",
+    "cli skills update": "21cebf50e339fc75",
     "cli start-at-login": "bd65b3a0806004dd",
     "cli start-at-login app": "16a062166d679f5a",
     "cli start-at-login background": "558a4aec0ca889bb",
@@ -83456,7 +84182,7 @@
     "cli workspaces list_plans": "1068cff0ceee0488",
     "cli workspaces list_trial_offers": "3fe61818bbd5e565",
     "cli workspaces update": "9bf2315855490d24",
-    "mcp account": "906fcc01d302eeaf",
+    "mcp account": "f4b61069fb544f03",
     "mcp brains": "3565168f9891b839",
     "mcp bug_report": "9d3f17e9d1f1078b",
     "mcp comments": "e5b30029a72a74d7",
@@ -83464,7 +84190,7 @@
     "mcp invitations": "8ac45159860e3de7",
     "mcp links": "891be3e55fe0fcda",
     "mcp members": "a3a4b75d1ec510c0",
-    "mcp properties": "d9cfc8fd4e359e75",
+    "mcp properties": "e08923f1520c226b",
     "mcp publish": "01f701845f86ab4e",
     "mcp read_asset": "0f2f5b8d23eb74ee",
     "mcp search": "8fa8a46eb35f7953",
@@ -83473,7 +84199,7 @@
     "mcp shared_with_me": "86aba0a29b500391",
     "mcp single-brain brains": "bf33b7b6942b536a",
     "mcp skill_registry": "c51c98f7ad01c6fb",
-    "mcp skills": "dd29d2449cc21c40",
+    "mcp skills": "1503b632501149d6",
     "mcp trash": "e975aa5729404600",
     "mcp upload": "1d50a1c5f5a61529",
     "mcp versions": "da1cdf1543cb22ca",
@@ -83481,7 +84207,7 @@
   },
   "cliSchemas": {
     "cli account": {
-      "input": "5ca20d77941de9a6",
+      "input": "13d9e634dfdead83",
       "output": "09e06a1f9f8ec8bd"
     },
     "cli account create_my_theme": {
@@ -83508,16 +84234,16 @@
       "input": "08c22e0d65a08163",
       "output": "09e06a1f9f8ec8bd"
     },
+    "cli account replace_my_theme": {
+      "input": "1d91d7b69870ff59",
+      "output": "09e06a1f9f8ec8bd"
+    },
     "cli account update_my": {
       "input": "825b5c91c95bd57f",
       "output": "09e06a1f9f8ec8bd"
     },
     "cli account update_my_settings": {
       "input": "5a46b079597fa5ec",
-      "output": "09e06a1f9f8ec8bd"
-    },
-    "cli account update_my_theme": {
-      "input": "1e0d54e93555145e",
       "output": "09e06a1f9f8ec8bd"
     },
     "cli brains": {
@@ -83717,8 +84443,8 @@
       "output": "233914980837aa74"
     },
     "cli properties": {
-      "input": "d9d1bd89504fcb5d",
-      "output": "27b7d9801e3f45d4"
+      "input": "bc967233a90e46a4",
+      "output": "3a262ea0f507da4f"
     },
     "cli publish": {
       "input": "ca990748fbbaa517",
@@ -83869,32 +84595,36 @@
       "output": "ff1c93044581829e"
     },
     "cli skills": {
-      "input": "3c6776ff5f5e2325",
-      "output": "49b647f17b567b11"
+      "input": "426263d1534f2b2e",
+      "output": "cf31fd8a538db8aa"
     },
     "cli skills get_upstream": {
       "input": "f80f72aa57411db0",
-      "output": "49b647f17b567b11"
+      "output": "cf31fd8a538db8aa"
     },
     "cli skills import": {
       "input": "e3b2d9bdc7265d00",
-      "output": "49b647f17b567b11"
+      "output": "cf31fd8a538db8aa"
     },
     "cli skills list": {
       "input": "9d5f311af85ad7ca",
-      "output": "49b647f17b567b11"
+      "output": "cf31fd8a538db8aa"
     },
     "cli skills reimport": {
       "input": "3c691cadd726d368",
-      "output": "49b647f17b567b11"
+      "output": "cf31fd8a538db8aa"
+    },
+    "cli skills replace": {
+      "input": "a53ff2b8840a65f1",
+      "output": "cf31fd8a538db8aa"
     },
     "cli skills revert": {
       "input": "48235f48fecec5c1",
-      "output": "49b647f17b567b11"
+      "output": "cf31fd8a538db8aa"
     },
     "cli skills update": {
-      "input": "3f4bb7048ee5d1bc",
-      "output": "49b647f17b567b11"
+      "input": "607c8455936f593c",
+      "output": "cf31fd8a538db8aa"
     },
     "cli trash": {
       "input": "d6695ff1853510a4",

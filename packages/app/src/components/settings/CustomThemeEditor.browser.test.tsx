@@ -104,7 +104,7 @@ test('invalid hex stays in the field with an associated error and sends no updat
   const error = within(h.editor).getByTestId('custom-theme-hex-error-base00');
   expect(hex(h.editor)).toHaveAttribute('aria-describedby', error.id);
   expect(
-    h.fake.requests.filter(({ operation }) => operation === 'me.settings.themes.update'),
+    h.fake.requests.filter(({ operation }) => operation === 'me.settings.themes.replace'),
   ).toEqual([]);
 });
 
@@ -146,7 +146,7 @@ test('an invalid paste reports an error without saving and editing the paste cle
   paste(h.editor, 'not a scheme');
   expect(await within(h.editor).findByTestId('custom-theme-import-error')).toBeVisible();
   expect(
-    h.fake.requests.filter(({ operation }) => operation === 'me.settings.themes.update'),
+    h.fake.requests.filter(({ operation }) => operation === 'me.settings.themes.replace'),
   ).toEqual([]);
   await userEvent.fill(within(h.editor).getByLabelText('Import a base16 theme'), 'name: Active');
   expect(within(h.editor).queryByTestId('custom-theme-import-error')).toBeNull();
@@ -188,8 +188,8 @@ test('hover and keyboard focus highlight the preview surfaces the selected slot 
 
 test('the newest queued edit stays saving until its own response and stores both edits', async () => {
   const h = await renderEditor();
-  const first = h.fake.hold('me.settings.themes.update', { phase: 'request' });
-  const second = h.fake.hold('me.settings.themes.update', { phase: 'request' });
+  const first = h.fake.hold('me.settings.themes.replace', { phase: 'request' });
+  const second = h.fake.hold('me.settings.themes.replace', { phase: 'request' });
   onTestFinished(() => {
     first.release();
     second.release();
@@ -213,7 +213,7 @@ test('the newest queued edit stays saving until its own response and stores both
 
 test('a failed autosave restores the painted palette and a later edit can save', async () => {
   const h = await renderEditor();
-  h.fake.failNext('me.settings.themes.update', { status: 503 });
+  h.fake.failNext('me.settings.themes.replace', { status: 503 });
   await editHex(h.editor, '#112233');
   await within(h.editor).findByText('Couldn’t save changes. Try editing a color again.');
   expect(document.getElementById('ok-saved-theme')?.textContent).toContain(
@@ -226,9 +226,9 @@ test('a failed autosave restores the painted palette and a later edit can save',
 
 test('a failed old autosave does not repaint a newly selected palette', async () => {
   const h = await renderEditor();
-  const held = h.fake.hold('me.settings.themes.update', { phase: 'request' });
+  const held = h.fake.hold('me.settings.themes.replace', { phase: 'request' });
   onTestFinished(() => held.release());
-  h.fake.failNext('me.settings.themes.update', { status: 503 });
+  h.fake.failNext('me.settings.themes.replace', { status: 503 });
   await editHex(h.editor, '#112233');
   await held.reached;
   await userEvent.click(screen.getByRole('button', { name: 'Use Dracula as the light theme' }));
@@ -240,7 +240,7 @@ test('a failed old autosave does not repaint a newly selected palette', async ()
 
 test('a newer uncommitted draft survives an older autosave response', async () => {
   const h = await renderEditor();
-  const held = h.fake.hold('me.settings.themes.update', { phase: 'request' });
+  const held = h.fake.hold('me.settings.themes.replace', { phase: 'request' });
   onTestFinished(() => held.release());
   await editHex(h.editor, '#112233');
   await held.reached;
@@ -255,7 +255,7 @@ test('a newer uncommitted draft survives an older autosave response', async () =
 
 test('pending drafts stay with their saved theme when switching editors', async () => {
   const h = await renderEditor();
-  const held = h.fake.hold('me.settings.themes.update', { phase: 'request' });
+  const held = h.fake.hold('me.settings.themes.replace', { phase: 'request' });
   onTestFinished(() => held.release());
   await editHex(h.editor, '#112233');
   await held.reached;

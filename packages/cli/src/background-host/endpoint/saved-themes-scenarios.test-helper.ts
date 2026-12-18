@@ -109,7 +109,7 @@ export function savedThemesThroughTheEndpoint(page: PageSession): SavedThemesUnd
     list: (query) => send('GET', withThemePageQuery(LOCAL_ME_SETTINGS_THEMES_PATH, query)),
     get: (themeId) => send('GET', at(themeId)),
     create: (body) => send('POST', LOCAL_ME_SETTINGS_THEMES_PATH, body),
-    update: (themeId, body) => send('PATCH', at(themeId), body),
+    update: (themeId, body) => send('PUT', at(themeId), body),
     delete: (themeId, ifMatch) => send('DELETE', withThemePageQuery(at(themeId), { ifMatch })),
   };
 }
@@ -131,11 +131,14 @@ export async function expectTheFamilysThemeAnswers(
   const derived = deriveSavedThemeName(name);
   if (!derived.ok) throw new Error('the scenario’s theme name gives no ID');
 
-  const created = await themes.create({ schemaVersion: 1, scheme: themeScheme(`  ${name} `) });
+  const created = await themes.create({
+    schemaVersion: 1,
+    scheme: { ...themeScheme(`  ${name} `), author: 'Original author' },
+  });
   expect(created.status).toBe(201);
   const theme = records.theme.parse(created.json);
   expect(theme.id).toBe(derived.id);
-  expect(theme.scheme.name).toBe(name);
+  expect(theme.scheme).toMatchObject({ name, author: 'Original author' });
 
   expect(await themes.create({ ...themeInput('Other'), name: `  ${name} ` })).toMatchObject(
     refusal(409, 'NAME_TAKEN', 'A theme with this name already exists'),
@@ -158,7 +161,7 @@ export async function expectTheFamilysThemeAnswers(
   });
   expect(changed.status).toBe(200);
   const updated = records.theme.parse(changed.json);
-  expect(updated).toMatchObject({ id: theme.id, scheme: { name: 'Harbour Night' } });
+  expect(updated).toMatchObject({ id: theme.id, scheme: { name: 'Harbour Night', author: null } });
   expect(updated.etag).toMatch(/^"[^"]+"$/);
   expect(updated.etag).not.toBe(theme.etag);
 

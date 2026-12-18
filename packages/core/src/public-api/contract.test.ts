@@ -152,7 +152,6 @@ const writesNotIdempotent: Readonly<Record<string, string>> = {
     'Each call emails the invitation again and restarts its expiry, and a document invitation gets a new link each time, so a repeat sends another email. The hourly limits are ten resends per address in a workspace and one hundred per caller across workspaces.',
   workspaces_create:
     'Each call creates another workspace owned by the caller. A refusal creates nothing, and once the creating transaction commits the call answers 201 even when the owner grant is still being applied, so only a lost response leaves the outcome unknown. A repeat then creates another workspace. There is no per-account workspace creation limit.',
-  me_settings_themes_update: themeChangeRetry,
   me_settings_themes_delete: themeChangeRetry,
   me_settings_themes_create:
     'A repeat answers 409 for the existing name, and without an idempotency key a caller cannot tell its own earlier success from an older theme of the same name.',
@@ -410,7 +409,7 @@ describe('public API contract', () => {
       'me_settings_themes_delete',
       'me_settings_themes_get',
       'me_settings_themes_list',
-      'me_settings_themes_update',
+      'me_settings_themes_replace',
       'me_settings_update',
       'me_sharedDocuments_list',
       'me_update',
@@ -1087,23 +1086,46 @@ describe('brains skill write inputs', () => {
       .safeParse({ brainId: '00000000-0000-4000-8000-000000000000', name: 'writer', ...fields })
       .error?.issues.map(({ path, message }) => ({ path, message })) ?? [];
 
-  it('replaces frontmatter with PUT and changes list values with PATCH, each alone', () => {
-    expect(issues('brains_skills_replace', { frontmatter: { description: 'Writes' } })).toEqual([]);
+  const frontmatter = { description: 'Writes' };
+  const listChanges = { tags: { add: ['a'] } };
+
+  it('requires both frontmatter and a body for PUT, including an explicit empty body', () => {
+    expect(issues('brains_skills_replace', { frontmatter, body: '' })).toEqual([]);
+    expect(issues('brains_skills_replace', { frontmatter, body: '', createOnly: true })).toEqual(
+      [],
+    );
     expect(
-      issues('brains_skills_replace', { frontmatter: { description: 'Writes' }, body: '# Writer' }),
-    ).toEqual([]);
-    expect(issues('brains_skills_update', { listChanges: { tags: { add: ['a'] } } })).toEqual([]);
-    expect(
-      issues('brains_skills_replace', { listChanges: { tags: { add: ['a'] } } }).map(
-        ({ path }) => path,
-      ),
-    ).toContainEqual(['frontmatter']);
-    expect(
-      issues('brains_skills_update', {
-        frontmatter: { description: 'Writes' },
-        listChanges: { tags: { add: ['a'] } },
-      }),
+      issues('brains_skills_replace', { frontmatter: { ...frontmatter, license: null }, body: '' }),
     ).not.toEqual([]);
+    expect(issues('brains_skills_replace', { frontmatter })).toMatchObject([{ path: ['body'] }]);
+    expect(issues('brains_skills_replace', { body: 'Write' })).toMatchObject([
+      { path: ['frontmatter'] },
+    ]);
+    expect(issues('brains_skills_replace', { frontmatter, body: '', listChanges })).not.toEqual([]);
+  });
+
+  it.each([
+    { frontmatter },
+    { frontmatter: { license: 'MIT' } },
+    { body: '' },
+    { listChanges },
+    { frontmatter, body: 'Write', listChanges },
+  ])('accepts a partial skill edit %j', (change) => {
+    expect(issues('brains_skills_update', change)).toEqual([]);
+  });
+
+  it.each([
+    {},
+    { summary: 'No changes' },
+    { frontmatter: {} },
+    { frontmatter: { license: null } },
+    { frontmatter: { metadata: { author: null } } },
+    { body: '', createOnly: true },
+    { listChanges: {} },
+    { frontmatter: { tags: ['a'] }, listChanges },
+    { body: '\u0000' },
+  ])('refuses an empty, conflicting or invalid skill edit %j', (change) => {
+    expect(issues('brains_skills_update', change)).not.toEqual([]);
   });
 
   it('refuses a list change to the text properties', () => {
@@ -1112,7 +1134,7 @@ describe('brains skill write inputs', () => {
     ).toEqual([
       {
         path: ['listChanges', 'description'],
-        message: 'description is text, not a list; set it with brains_skills_replace',
+        message: 'description is text, not a list; set it with frontmatter',
       },
     ]);
   });

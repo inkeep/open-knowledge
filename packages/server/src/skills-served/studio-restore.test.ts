@@ -59,7 +59,7 @@ async function storeOver(
       renameFile: async () => undefined,
       deleteFolder: async () => ({ ok: false }),
       deleteFile: async () => false,
-      patchFrontmatter: async () => false,
+      patchFrontmatter: async () => undefined,
       replaceMarkdown: async () => undefined,
     },
     exclusive: (write) => write(),

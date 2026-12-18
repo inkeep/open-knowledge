@@ -38,8 +38,8 @@ describe.each(fields)('$label incoming body admission', ({ schema, request }) =>
     expect(schema.parse({ ...request, body }).body).toBe(body);
   });
 
-  test('keeps omitted body valid for metadata-only moves and writes', () => {
-    expect(schema.parse(request).body).toBeUndefined();
+  test('only a move can omit the body', () => {
+    expect(schema.safeParse(request).success).toBe(schema === SkillMoveRequestSchema);
   });
 
   test('reports a sole NUL at offset zero and bounds long non-echoing diagnostics', () => {

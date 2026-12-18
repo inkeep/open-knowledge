@@ -75,7 +75,7 @@ function clientOn(host: 'web' | 'desktop' = 'web') {
   endpoint.answerCloud('me.settings.update', endpoint.personalSettings.change);
   endpoint.answerCloud('me.settings.themes.list', endpoint.personalThemes.inTheCloud.list);
   endpoint.answerCloud('me.settings.themes.create', endpoint.personalThemes.inTheCloud.create);
-  endpoint.answerCloud('me.settings.themes.update', endpoint.personalThemes.inTheCloud.update);
+  endpoint.answerCloud('me.settings.themes.replace', endpoint.personalThemes.inTheCloud.update);
   endpoint.answerCloud('me.settings.themes.delete', endpoint.personalThemes.inTheCloud.delete);
   return {
     client,
@@ -212,7 +212,7 @@ test('a cancelled web read fails even with a held answer', async () => {
 });
 
 test.each(['web', 'desktop'] as const)(
-  '%s lists, creates, updates and deletes themes through its family',
+  '%s lists, creates, replaces and deletes themes through its family',
   async (host) => {
     const { client, endpoint } = clientOn(host);
     const prefix = host === 'web' ? '/v1/me/settings/themes' : '/v1/local/me/settings/themes';
@@ -252,7 +252,7 @@ test.each(['web', 'desktop'] as const)(
       ['GET', prefix],
       ['POST', prefix],
       ['GET', prefix],
-      ['PATCH', `${prefix}/saved-midnight`],
+      ['PUT', `${prefix}/saved-midnight`],
       ['DELETE', `${prefix}/saved-midnight`],
       ['GET', prefix],
     ]);
@@ -426,7 +426,7 @@ test('a web theme answer carrying keys this build does not know is read for the 
     const listed = endpoint.personalThemes.inTheCloud.list();
     return { ...listed, items: listed.items.map((theme) => ({ ...theme, ...later })) };
   });
-  endpoint.answerCloud('me.settings.themes.update', async (request: Request) => {
+  endpoint.answerCloud('me.settings.themes.replace', async (request: Request) => {
     const changed = await endpoint.personalThemes.inTheCloud.update(request);
     return changed instanceof Response ? changed : { ...changed, ...later };
   });
@@ -461,7 +461,7 @@ test.each(['web', 'desktop'] as const)(
     for (const operation of [
       'me.settings.update',
       'me.settings.themes.create',
-      'me.settings.themes.update',
+      'me.settings.themes.replace',
       'me.settings.themes.delete',
     ] as const) {
       if (host === 'desktop') {

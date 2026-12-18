@@ -8991,7 +8991,7 @@
         "additionalProperties": false
       },
       "PropertyValue": {
-        "description": "A string, number, boolean, list or object. Numbers and booleans in lists are stored as text.",
+        "description": "A string, number, boolean, list or object. No value may be null, even inside a list or object. Numbers and booleans in lists are stored as text.",
         "anyOf": [
           {
             "type": "string"
@@ -32986,9 +32986,9 @@
           }
         }
       },
-      "patch": {
-        "operationId": "me_settings_themes_update",
-        "summary": "Change a custom theme",
+      "put": {
+        "operationId": "me_settings_themes_replace",
+        "summary": "Replace a custom theme",
         "description": "Replaces a custom theme’s color scheme when `ifMatch` matches its current `etag`.\n\n### Required permissions\n\nSign in to access your own settings.",
         "tags": ["account"],
         "parameters": [
@@ -33142,7 +33142,7 @@
             },
             "text": "Sign in to access your own settings."
           },
-          "idempotent": false
+          "idempotent": true
         }
       },
       "delete": {
@@ -52080,7 +52080,7 @@
       "put": {
         "operationId": "brains_skills_replace",
         "summary": "Create or replace a skill",
-        "description": "Updates `SKILL.md` frontmatter and optional `body` (omitting `body` keeps existing text). New skills are created in `.agents/skills` (`201`). Use `brains_skills_update` for frontmatter lists. Changes the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "description": "Replaces all frontmatter and the body of `SKILL.md`. Other files stay unchanged. Creates a missing skill in `.agents/skills` (`201`). Use `brains_skills_update` for partial edits. Changes the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -52409,6 +52409,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "createOnly": {
+                    "description": "If true, refuse with 409 if the skill already exists.",
+                    "type": "boolean"
+                  },
                   "frontmatter": {
                     "type": "object",
                     "properties": {
@@ -52426,12 +52430,14 @@
                       }
                     },
                     "required": ["description"],
-                    "additionalProperties": {},
-                    "description": "Frontmatter fields to update in `SKILL.md`. Omitted fields stay unchanged."
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/PropertyValue"
+                    },
+                    "description": "All frontmatter for `SKILL.md`. The name defaults to the path name. Omitted properties are removed."
                   },
                   "body": {
-                    "description": "Markdown after the frontmatter in `SKILL.md`. Omit this field to update only the frontmatter.",
-                    "type": "string"
+                    "type": "string",
+                    "description": "Markdown after the frontmatter in `SKILL.md`. An empty string clears the body."
                   },
                   "summary": {
                     "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
@@ -52442,7 +52448,7 @@
                     "type": "string"
                   }
                 },
-                "required": ["frontmatter"],
+                "required": ["frontmatter", "body"],
                 "additionalProperties": false
               }
             }
@@ -52473,17 +52479,13 @@
             },
             "text": "Requires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`)."
           },
-          "idempotent": true,
-          "mcp": {
-            "op": "update",
-            "omit": ["body"]
-          }
+          "idempotent": true
         }
       },
       "patch": {
         "operationId": "brains_skills_update",
-        "summary": "Update skill list properties",
-        "description": "Adds or removes entries in `SKILL.md` frontmatter lists such as `tags`. Changes the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
+        "summary": "Update a skill",
+        "description": "Changes an existing `SKILL.md`. Send at least one of `frontmatter`, `body` or `listChanges`. Name each property once. Omitted properties and an omitted body stay unchanged. Changes the copy `brains_skills_get` shows, unless `folderId` names another.\n\n### Required permissions\n\nRequires `can_edit` on the brain and `can_discover` on its workspace (capabilities `createDocuments` or `upload`). The workspace must allow writes. Adding `SKILL.md` or another text file requires `createDocuments`. Adding other files requires `upload`. These requirements don’t apply when editing existing files. OpenKnowledge credits the change to you. Local requests need no credentials.\n\nIf the workspace is over its storage limit for documents or assets, adding more of that type returns `507` (`STORAGE_LIMIT_REACHED`).",
         "tags": ["skills"],
         "parameters": [
           {
@@ -52525,13 +52527,13 @@
             "$ref": "#/components/responses/BrainSkillSummary"
           },
           "400": {
-            "$ref": "#/components/responses/BadRequestResponse"
+            "$ref": "#/components/responses/DocumentsAndSkillsBadRequestResponse"
           },
           "401": {
             "$ref": "#/components/responses/BrainUnauthorized"
           },
           "403": {
-            "$ref": "#/components/responses/ForbiddenResponseWithBrainActionSuperseded"
+            "$ref": "#/components/responses/ForbiddenResponseWithOutsideBrain"
           },
           "404": {
             "$ref": "#/components/responses/DocumentOrBrainOrAssetNotFound"
@@ -52556,6 +52558,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/ConcurrentOperation"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConcurrentOverwriteRefused"
                     },
                     {
                       "$ref": "#/components/schemas/DocumentInConflict"
@@ -52601,6 +52606,7 @@
                                   "BRAIN_REOPENING",
                                   "BRAIN_SETTING_UP",
                                   "CONCURRENT_OPERATION",
+                                  "CONCURRENT_OVERWRITE_REFUSED",
                                   "DOCUMENT_IN_CONFLICT",
                                   "DOCUMENT_REMOVED",
                                   "PRINCIPAL_MISMATCH",
@@ -52670,15 +52676,42 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "frontmatter": {
+                    "minProperties": 1,
+                    "description": "Replaces the value of each supplied property. Other properties stay unchanged.",
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "description": "If provided, the name must match `name` in the path.",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64,
+                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                      },
+                      "description": {
+                        "type": "string",
+                        "maxLength": 1024,
+                        "description": "What the skill does and when an agent should use it."
+                      }
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/PropertyValue"
+                    }
+                  },
+                  "body": {
+                    "description": "Replaces the Markdown after the frontmatter. An empty string clears the body.",
+                    "type": "string"
+                  },
                   "listChanges": {
+                    "minProperties": 1,
+                    "description": "Text values to add to or remove from lists such as `tags` without resending the list.",
                     "type": "object",
                     "propertyNames": {
                       "type": "string"
                     },
                     "additionalProperties": {
                       "$ref": "#/components/schemas/FrontmatterListChange"
-                    },
-                    "description": "Lists of exact text values to add or remove. New values go at the end. Existing values keep their order. Missing or empty properties become lists. Use `replace` for text fields such as `name` or `description`."
+                    }
                   },
                   "summary": {
                     "description": "Short description of the change, shown in the brain history. Longer summaries are shortened to 80 characters.",
@@ -52689,8 +52722,18 @@
                     "type": "string"
                   }
                 },
-                "required": ["listChanges"],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "anyOf": [
+                  {
+                    "required": ["frontmatter"]
+                  },
+                  {
+                    "required": ["body"]
+                  },
+                  {
+                    "required": ["listChanges"]
+                  }
+                ]
               }
             }
           }

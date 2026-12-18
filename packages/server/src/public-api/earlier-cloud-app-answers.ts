@@ -73,7 +73,7 @@ const EARLIER_ANSWER_EDITS = new Map<PublicApiProcedure['procedure'], readonly A
   [me.settings.themes.list, nullsOmitted('items[].scheme.author')],
   [me.settings.themes.get, nullsOmitted('scheme.author')],
   [me.settings.themes.create, nullsOmitted('scheme.author')],
-  [me.settings.themes.update, nullsOmitted('scheme.author')],
+  [me.settings.themes.replace, nullsOmitted('scheme.author')],
   [brains.comments.list, nullsOmitted(...COMMENT_THREAD_FIELDS.map((path) => `items[].${path}`))],
   [brains.comments.get, COMMENT_THREAD],
   [brains.comments.create, COMMENT_THREAD],

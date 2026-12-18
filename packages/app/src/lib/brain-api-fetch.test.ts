@@ -307,9 +307,9 @@ const SKILL_REQUESTS: Readonly<
     () => callBrainSkills('get', { query: { name: 'demo', scope: 'project' } }),
     ['brains_skills_get'],
   ],
-  update: [
+  replace: [
     () =>
-      callBrainSkills('update', {
+      callBrainSkills('replace', {
         body: {
           scope: 'project',
           name: 'demo',
@@ -318,6 +318,10 @@ const SKILL_REQUESTS: Readonly<
         },
       }),
     ['brains_skills_replace'],
+  ],
+  update: [
+    () => callBrainSkills('update', { body: { scope: 'project', name: 'demo', body: 'New text' } }),
+    ['brains_skills_update'],
   ],
   move: [
     () =>
@@ -789,6 +793,30 @@ describe('brain API operations', () => {
     );
     expect(await response.json()).toEqual({ path: 'notes' });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('preserves the create-only condition when creating a blank brain skill', async () => {
+    brains.skills.replace.mockResolvedValueOnce(brainSkill('demo'));
+    const body = {
+      name: 'demo',
+      createOnly: true,
+      frontmatter: { name: 'demo', description: 'Demo skill.' },
+      body: '',
+    };
+    const response = await callBrainSkills('replace', { body });
+    expect(response.ok).toBe(true);
+    expect(brains.skills.replace).toHaveBeenCalledWith({ brainId: 'p1', ...body }, {});
+  });
+
+  it.each([
+    { body: '' },
+    { frontmatter: { description: 'New' } },
+    { body: 'New text', frontmatter: { description: 'New' } },
+  ])('sends a partial brain skill edit through PATCH with %j', async (edit) => {
+    brains.skills.update.mockResolvedValueOnce(brainSkill('demo'));
+    const response = await callBrainSkills('update', { body: { name: 'demo', ...edit } });
+    expect(response.ok).toBe(true);
+    expect(brains.skills.update).toHaveBeenCalledWith({ brainId: 'p1', name: 'demo', ...edit }, {});
   });
 
   it('lists each brain skill and each of its forks at the internal project level, and reads one from its raw SKILL.md', async () => {

@@ -1159,6 +1159,25 @@ const BRAIN_FILE_OPERATIONS = {
   undoAgentEdits: (api, id, _q, body, options) => undo(api, id, body, options),
 } satisfies Record<string, Operation>;
 
+function skillWriteFields({ name, frontmatter, body, listChanges, createOnly }: Body) {
+  return {
+    name,
+    frontmatter,
+    body,
+    ...(listChanges !== undefined && { listChanges }),
+    ...(createOnly !== undefined && { createOnly }),
+  };
+}
+
+function writeBrainSkill(operation: 'replace' | 'update'): Operation {
+  return async (api, id, _q, body, options) => {
+    const copy = await shownCopyFolder(api, id, body.name, body.host, options);
+    if (copy instanceof Response) return copy;
+    const input = ref(id, { ...skillWriteFields(body), summary: body.summary, ...copy });
+    return storedSkillPut(await api.skills[operation](input, options));
+  };
+}
+
 const BRAIN_SKILL_OPERATIONS = {
   list: async (api, id, _q, _body, options) =>
     storedSkillsList(
@@ -1172,24 +1191,8 @@ const BRAIN_SKILL_OPERATIONS = {
         options,
       ),
     ),
-  update: async (api, id, _q, body, options) => {
-    const { name, frontmatter, listChanges, summary } = fields(body);
-    const copy = await shownCopyFolder(api, id, name, body.host, options);
-    if (copy instanceof Response) return copy;
-    if (frontmatter === undefined) {
-      const patched = await api.skills.update(
-        ref(id, { name, listChanges, summary, ...copy }),
-        options,
-      );
-      return storedSkillPut(patched);
-    }
-    return storedSkillPut(
-      await api.skills.replace(
-        ref(id, { name, frontmatter, body: fields(body).body, summary, ...copy }),
-        options,
-      ),
-    );
-  },
+  replace: writeBrainSkill('replace'),
+  update: writeBrainSkill('update'),
   move: async (api, id, _q, body, options) => {
     const copy = await shownCopyFolder(api, id, body.fromName, body.host, options);
     if (copy instanceof Response) return copy;
@@ -1358,16 +1361,14 @@ const DEVICE_SKILL_OPERATIONS = {
       ),
       'global',
     ),
-  update: async (skills, _q, body, options) => {
-    const { name, host, frontmatter, listChanges } = fields(body);
-    if (frontmatter === undefined) {
-      const patched = await skills.update(sent({ name, host, listChanges }), options);
-      return storedSkillPut(patched);
-    }
-    return storedSkillPut(
-      await skills.replace(sent({ name, host, frontmatter, body: fields(body).body }), options),
-    );
-  },
+  replace: async (skills, _q, body, options) =>
+    storedSkillPut(
+      await skills.replace(sent({ ...skillWriteFields(body), host: body.host }), options),
+    ),
+  update: async (skills, _q, body, options) =>
+    storedSkillPut(
+      await skills.update(sent({ ...skillWriteFields(body), host: body.host }), options),
+    ),
   move: async (skills, _q, body, options) => {
     const { path, warnings } = await skills.rename(
       sent({ name: body.fromName, host: body.host, toName: body.toName }),

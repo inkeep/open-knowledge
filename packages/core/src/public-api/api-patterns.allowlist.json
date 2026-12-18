@@ -12,8 +12,8 @@
     "reason": "Its `items` are a `oneOf` of notice kinds, which the single-get rule reports rather than evaluates, and a notice is only listed or dismissed, never read alone. Listed when this rule was added."
   },
   "local local_me_settings_themes_list": {
-    "rules": ["list-has-get", "list-updated-at"],
-    "reason": "Each page lists the themes that cannot be used apart, under `unusable`, and those carry an `id` that no single get answers, since `local_me_settings_themes_get` answers only the themes under `items`. Its themes have no `updatedAt`, though a `PATCH` sits below the list: this computer's theme files hold only the standard scheme fields, so nothing records when a theme changed while no account is signed in, and its `createdAt` is `null` then. Listed under `list-has-get` when it was added, and under `list-updated-at` when it was."
+    "rules": ["list-has-get"],
+    "reason": "The list includes IDs of unusable themes under `unusable`. Only the themes under `items` can be read with `local_me_settings_themes_get`."
   },
   "local path:/v1/brains/{brainId}": {
     "rules": ["path-id-has-get"],

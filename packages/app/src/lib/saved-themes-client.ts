@@ -42,7 +42,7 @@ import { INITIAL_THEME_TOOLS, themeToolsReducer } from './theme-tools-state';
 const THEME_CALLS = {
   list: publicApiCall((api) => api.me.settings.themes.list),
   create: publicApiCall((api) => api.me.settings.themes.create),
-  update: publicApiCall((api) => api.me.settings.themes.update),
+  update: publicApiCall((api) => api.me.settings.themes.replace),
   delete: publicApiCall((api) => api.me.settings.themes.delete),
 };
 
