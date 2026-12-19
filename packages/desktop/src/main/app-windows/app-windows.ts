@@ -1,6 +1,6 @@
 import { APP_SHELL_ORIGIN, APP_SHELL_SCHEME } from '@inkeep/openknowledge-core';
 import type { WindowTarget } from '@inkeep/openknowledge-core/shell-bridge';
-import type { BrowserWindowConstructorOptions, WebPreferences } from 'electron';
+import type { BrowserWindowConstructorOptions, PermissionRequest, WebPreferences } from 'electron';
 import type { OkDesktopWindowKind } from '../../shared/bridge-contract.ts';
 import { windowKindArg } from '../../shared/window-kind-arg.ts';
 import {
@@ -56,6 +56,7 @@ type PermissionRequestHandler = (
   contents: unknown,
   permission: string,
   callback: (granted: boolean) => void,
+  details: PermissionRequest,
 ) => void;
 
 interface PermissionRequestSession {
@@ -137,9 +138,9 @@ function installEmbedRefererRewriter(session: EmbedRefererSession): void {
 }
 
 function installSystemHandOverRefusal(session: PermissionRequestSession): void {
-  // STOP: the one permission handler on the app session. It refuses every openExternal request, so an address reaches the system only through main's list, and grants every other permission; a second setPermissionRequestHandler on this session replaces it.
+  // STOP: the one permission handler on the app session. It refuses every openExternal and notifications request, so an address reaches the system and a notification reaches the desktop only through main, and grants every other permission; a second setPermissionRequestHandler on this session replaces it, and a permission check handler would replace Electron's default check answers for every permission.
   session.setPermissionRequestHandler((_contents, permission, callback) => {
-    callback(permission !== 'openExternal');
+    callback(permission !== 'openExternal' && permission !== 'notifications');
   });
 }
 
