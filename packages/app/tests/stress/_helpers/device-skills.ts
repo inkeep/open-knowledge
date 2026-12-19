@@ -11,7 +11,7 @@ export async function serveDeviceSkills(
 ): Promise<void> {
   const api = createDeviceSkillsApi({ home: join(workerServer.contentDir, '..', 'state') });
   await page.route(
-    (url) => url.pathname.startsWith('/v1/local/device/skills'),
+    (url) => /^\/v1\/local\/device\/(detected-)?skills(\/|$)/.test(url.pathname),
     async (route) => {
       const sent = route.request();
       const body = sent.postDataBuffer();

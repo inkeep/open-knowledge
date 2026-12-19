@@ -11,6 +11,7 @@ import {
   LOCAL_CLOUD_RELEASE_PATH,
   LOCAL_CLOUD_SLIDE_SOURCE_PATH,
   LOCAL_DEVICE_BRAIN_SETTINGS_PATH,
+  LOCAL_DEVICE_DETECTED_SKILLS_PATH,
   LOCAL_DEVICE_SETTINGS_PATH,
   LOCAL_DEVICE_SKILLS_PATH,
   LOCAL_DEVICE_START_AT_LOGIN_PATH,
@@ -500,7 +501,9 @@ function routeOf(
   }
   if (
     deviceSkills &&
-    (path === LOCAL_DEVICE_SKILLS_PATH || path?.startsWith(`${LOCAL_DEVICE_SKILLS_PATH}/`))
+    [LOCAL_DEVICE_SKILLS_PATH, LOCAL_DEVICE_DETECTED_SKILLS_PATH].some(
+      (root) => path === root || path?.startsWith(`${root}/`),
+    )
   )
     return { kind: 'device-skills', serve: deviceSkills };
   const queryAt = (target ?? '').indexOf('?');

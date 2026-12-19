@@ -468,7 +468,7 @@ describe('listDetectedSkills on a folder brain', () => {
       inert: { commands: false, hooks: false, mcp: false },
     };
     const endpoint = onFolderHostThatServesMoves();
-    endpoint.answerLocal('device.skills.detected.list', () => ({
+    endpoint.answerLocal('device.detectedSkills.list', () => ({
       items: [
         {
           name: 'handy',
@@ -537,9 +537,9 @@ describe('listDetectedSkills on a folder brain', () => {
         machine,
       ],
     });
-    expect(requested).toEqual(['/v1/local/skills/detected']);
+    expect(requested).toEqual(['/v1/local/detected-skills']);
     expect(endpoint.requests.map(({ method, url }) => `${method} ${url.pathname}`)).toEqual([
-      'GET /v1/local/device/skills/detected',
+      'GET /v1/local/device/detected-skills',
     ]);
   });
 });

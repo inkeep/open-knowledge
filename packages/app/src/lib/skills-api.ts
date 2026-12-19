@@ -52,7 +52,7 @@ import {
 import { BrainApiUnavailableError, callBrainApi, connectBrainApi } from '@/lib/brain-api-support';
 import { cloudActionOfflineCopy, isCloudBrain } from '@/lib/cloud-connection-copy';
 import { cloudLoadErrorMessage, isCloudNetworkError } from '@/lib/cloud-network-error';
-import { deviceSkills } from '@/lib/device-skills';
+import { deviceDetectedSkills, deviceSkills } from '@/lib/device-skills';
 import { emitSkillsChanged } from '@/lib/documents-events';
 import { resolveErrorMessage } from '@/lib/error-state';
 import { nextPageQuery, readEveryPage } from '@/lib/list-pages';
@@ -222,9 +222,9 @@ export async function fetchDetectedSkillPreview(
   try {
     const detected =
       input.scope === 'global'
-        ? deviceSkills()?.detected
+        ? deviceDetectedSkills()
         : hasServerSkillMoves()
-          ? (await connectLocalSkills())?.skills.detected
+          ? (await connectLocalSkills())?.detectedSkills
           : undefined;
     if (detected == null) return { ok: false, error: t`This action is unavailable on this server` };
     const options = signal ? { signal } : {};
@@ -341,7 +341,7 @@ export async function discoverSkillsInSource(
 }
 
 type DetectedSkill = Awaited<
-  ReturnType<NonNullable<ReturnType<typeof deviceSkills>>['detected']['list']>
+  ReturnType<NonNullable<ReturnType<typeof deviceDetectedSkills>>['list']>
 >['items'][number];
 
 function detectedCatalogSkill(item: DetectedSkill, scope: SkillScope): CatalogSkill {
@@ -379,7 +379,7 @@ async function listBrainDetectedSkills(): Promise<CatalogSkill[]> {
   if (api === undefined) return [];
   try {
     const { items } = await readEveryPage((cursor) =>
-      api.skills.detected.list(nextPageQuery(cursor)),
+      api.detectedSkills.list(nextPageQuery(cursor)),
     );
     return items.map((item) => detectedCatalogSkill(item, 'project'));
   } catch (err) {
@@ -389,13 +389,13 @@ async function listBrainDetectedSkills(): Promise<CatalogSkill[]> {
 }
 
 export async function listDetectedSkills(): Promise<WriteResult<SkillsInstalledSuccess>> {
-  const device = deviceSkills();
+  const device = deviceDetectedSkills();
   try {
     const [brain, global] = await Promise.all([
       listBrainDetectedSkills(),
       device === null
         ? { items: [] }
-        : readEveryPage((cursor) => device.detected.list(nextPageQuery(cursor))),
+        : readEveryPage((cursor) => device.list(nextPageQuery(cursor))),
     ]);
     return {
       ok: true,

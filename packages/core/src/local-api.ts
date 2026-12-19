@@ -51,7 +51,10 @@ export {
   LOCAL_DEVICE_SETTINGS_PATH,
   updateLocalDeviceSettings,
 } from './local-api/device-settings.ts';
-export { LOCAL_DEVICE_SKILLS_PATH } from './local-api/device-skills.ts';
+export {
+  LOCAL_DEVICE_DETECTED_SKILLS_PATH,
+  LOCAL_DEVICE_SKILLS_PATH,
+} from './local-api/device-skills.ts';
 export {
   isLocalEndpointRelayPath,
   LOCAL_ENDPOINT_CAPABILITY_HEADER,

@@ -403,7 +403,7 @@ function onStoreBrain(host: StoreHost): LocalEndpointStandIn | null {
   setServerSkillMoves(host === 'sqlite');
   if (host === 'cloud-in-browser') return null;
   const endpoint = serveDeviceSkills([machineGlobal]);
-  endpoint.answerLocal('device.skills.detected.list', () => ({
+  endpoint.answerLocal('device.detectedSkills.list', () => ({
     items: [machineDetected],
     nextCursor: null,
   }));
@@ -437,7 +437,7 @@ describe.each(['sqlite', 'cloud-in-electron', 'cloud-in-browser'] as const)(
                   : { path: editableDoc, id: 'doc_01m84fxabffy585zndgfaen1a8' },
               )
             : Response.json({ code: 'EXCLUDED_FROM_BRAIN', message: editRefusal }, { status: 400 });
-        if (url.includes('/v1/local/skills/detected'))
+        if (url.includes('/v1/local/detected-skills'))
           return Response.json({ items: [], nextCursor: null });
         if (url.startsWith('registry:'))
           return Response.json({ title: 'No skill at that source.' }, { status: 404 });
@@ -470,7 +470,7 @@ describe.each(['sqlite', 'cloud-in-electron', 'cloud-in-browser'] as const)(
       });
       const asked = endpoint?.requests.map(({ method, url }) => `${method} ${url.pathname}`);
       expect(asked).toContain('GET /v1/local/device/skills');
-      expect(asked).toContain('GET /v1/local/device/skills/detected');
+      expect(asked).toContain('GET /v1/local/device/detected-skills');
     });
 
     test('New skill keeps the draft when another writer claimed the Global name after listing', async () => {

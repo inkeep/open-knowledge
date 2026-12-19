@@ -57,6 +57,7 @@ import {
 } from './skills.ts';
 
 export const LOCAL_DEVICE_SKILLS_PATH = '/v1/local/device/skills';
+export const LOCAL_DEVICE_DETECTED_SKILLS_PATH = '/v1/local/device/detected-skills';
 
 const skillPath = `${LOCAL_DEVICE_SKILLS_PATH}/{name}`;
 const filesPath = `${skillPath}/files`;
@@ -346,11 +347,11 @@ const getLocalDeviceSkillUpstream = procedure(
 const listLocalDeviceDetectedSkills = procedure(
   {
     method: 'GET',
-    path: `${LOCAL_DEVICE_SKILLS_PATH}/detected`,
-    operationId: 'local_device_skills_detected_list',
+    path: LOCAL_DEVICE_DETECTED_SKILLS_PATH,
+    operationId: 'local_device_detectedSkills_list',
     summary: 'List skills the device host detects outside Global',
     description:
-      "Lists the user-level skills a person's agents have on this computer that are not Global skills, mostly from agent plugins, reading the home folder each time. Pass back `nextCursor` as `cursor`; a malformed `cursor` answers `400`. `outsideBrain` is always true. `detected` cannot name a Global skill: creating, importing, duplicating or renaming to it answers `400`.",
+      "Lists the user-level skills a person's agents have on this computer that are not Global skills, mostly from agent plugins, reading the home folder each time. Pass back `nextCursor` as `cursor`; a malformed `cursor` answers `400`. `outsideBrain` is always true.",
     tags,
   },
   {
@@ -365,11 +366,11 @@ const listLocalDeviceDetectedSkills = procedure(
 const getLocalDeviceDetectedSkillFile = procedure(
   {
     method: 'GET',
-    path: `${LOCAL_DEVICE_SKILLS_PATH}/detected/files`,
-    operationId: 'local_device_skills_detected_files_get',
+    path: `${LOCAL_DEVICE_DETECTED_SKILLS_PATH}/files`,
+    operationId: 'local_device_detectedSkills_files_get',
     summary: 'Read a file of a skill detected outside Global',
     description:
-      'Returns the text and `etag` of one file of a read-only skill copy on this computer: `skillPath` is a skill `local_device_skills_detected_list` lists, or one of the `forks` `local_device_skills_list` lists, read before `local_device_skills_resolveFork`. `path` is `SKILL.md`, one of the `filePaths`, or another file of the fork. Anything those lists do not name now, or a link leaving the skill folder, answers `404`. A file that is not UTF-8 has a null `text`.',
+      'Returns the text and `etag` of one file of a read-only skill copy on this computer: `skillPath` is a skill `local_device_detectedSkills_list` lists, or one of the `forks` `local_device_skills_list` lists, read before `local_device_skills_resolveFork`. `path` is `SKILL.md`, one of the `filePaths`, or another file of the fork. Anything those lists do not name now, or a link leaving the skill folder, answers `404`. A file that is not UTF-8 has a null `text`.',
     tags,
   },
   read,
@@ -595,6 +596,11 @@ const moveLocalDeviceSkillScope = procedure(
   )
   .output(SkillWriteSuccessSchema);
 
+export const localDeviceDetectedSkillsContract = {
+  list: listLocalDeviceDetectedSkills,
+  files: { get: getLocalDeviceDetectedSkillFile },
+};
+
 export const localDeviceSkillsContract = {
   list: listLocalDeviceSkills,
   get: getLocalDeviceSkill,
@@ -608,10 +614,6 @@ export const localDeviceSkillsContract = {
   import: importLocalDeviceSkill,
   reimport: reimportLocalDeviceSkill,
   upstream: { get: getLocalDeviceSkillUpstream },
-  detected: {
-    list: listLocalDeviceDetectedSkills,
-    files: { get: getLocalDeviceDetectedSkillFile },
-  },
   files: {
     get: getLocalDeviceSkillFile,
     replace: putLocalDeviceSkillFile,

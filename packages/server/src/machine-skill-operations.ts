@@ -266,14 +266,6 @@ function invalid(title: string, detail?: string): MachineSkillRefusal {
   };
 }
 
-export function globalNameRefusal(name: string): MachineSkillRefusal | undefined {
-  return name === 'detected'
-    ? invalid(
-        'A Global skill cannot be named "detected", because the list of detected skills is read at that name.',
-      )
-    : undefined;
-}
-
 function invalidCode(title: string, code: string): MachineSkillRefusal {
   return { ...invalid(title, code), detailIsCode: true };
 }
@@ -647,8 +639,6 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
     if (existing && body.replace !== true) {
       return occupied(`A skill named ${name} already exists.`);
     }
-    const unusable = existing ? undefined : globalNameRefusal(name);
-    if (unusable) return unusable;
     const rootRel = existing ? dirname(existing.dir) : AGENTS_SKILLS_ROOT;
     const root = resolve(home, rootRel);
     if (!insideRealHome(home, root)) {
@@ -1116,8 +1106,6 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
   ): Promise<MachineSkillDuplicate> => {
     if (!wellFormedSkillName(name) || !wellFormedSkillName(toName) || isReservedSkillName(toName))
       return invalid('Invalid skill name.');
-    const unusable = globalNameRefusal(toName);
-    if (unusable) return unusable;
     const selected = select(name, host);
     if (!selected) return { ...missing('Skill not found.'), detail: 'SOURCE_NOT_FOUND' };
     const sourceDir = resolve(home, selected.row.dir);
@@ -1201,8 +1189,6 @@ export function createMachineSkillOperations(shared: MachineSkillCatalog): Machi
       isReservedSkillName(toName)
     )
       return invalid('Invalid skill name.');
-    const unusable = globalNameRefusal(toName);
-    if (unusable) return unusable;
     const selected = select(fromName, host);
     if (selected === undefined) return missing('Skill not found.');
     const { row, preferred } = selected;

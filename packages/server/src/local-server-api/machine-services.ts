@@ -23,7 +23,9 @@ export const MACHINE_STORE_BACKED_OPERATIONS: ReadonlySet<string> = new Set([
 
 export const MACHINE_STORE_BACKED_OPERATIONS_WITH_SKILL_STORES: ReadonlySet<string> = new Set([
   ...MACHINE_STORE_BACKED_OPERATIONS,
-  ...listPublicApiProcedures(localApiContract.skills).map(({ route }) => route.operationId),
+  ...[localApiContract.skills, localApiContract.detectedSkills].flatMap((family) =>
+    listPublicApiProcedures(family).map(({ route }) => route.operationId),
+  ),
 ]);
 
 export const SKILL_WRITE_NOT_YET_VISIBLE_WARNING =

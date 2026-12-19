@@ -9,6 +9,10 @@ export function deviceSkills(): LocalEndpointClient['device']['skills'] | null {
   return thisComputerClients()?.api.device.skills ?? null;
 }
 
+export function deviceDetectedSkills(): LocalEndpointClient['device']['detectedSkills'] | null {
+  return thisComputerClients()?.api.device.detectedSkills ?? null;
+}
+
 export function machineSkillsHidden(): boolean {
   return deviceSkills() === null;
 }

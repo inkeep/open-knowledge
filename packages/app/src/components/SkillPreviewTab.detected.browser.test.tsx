@@ -72,11 +72,11 @@ const viewerText = () => screen.queryByTestId('skill-md-viewer')?.textContent ??
 test("a detected Global skill's preview shows each file's text from the detected file read", async () => {
   const endpoint = serveDeviceSkills();
   const reads: string[] = [];
-  endpoint.answerLocal('device.skills.detected.list', () => ({
+  endpoint.answerLocal('device.detectedSkills.list', () => ({
     items: [detected],
     nextCursor: null,
   }));
-  endpoint.answerLocal('device.skills.detected.files.get', (request) => fileRead(request, reads));
+  endpoint.answerLocal('device.detectedSkills.files.get', (request) => fileRead(request, reads));
 
   preview({ source: PLUGIN_SKILL, name: 'review', level: 'global', path: 'references/guide.md' });
 
@@ -99,12 +99,12 @@ test("a detected brain skill's preview shows its text from the brain's detected 
       const request =
         input instanceof Request ? input : new Request(new URL(String(input), location.href));
       const { pathname } = new URL(request.url);
-      if (pathname === '/v1/local/skills/detected')
+      if (pathname === '/v1/local/detected-skills')
         return Response.json({
           items: [{ ...detected, path: BRAIN_PLUGIN_SKILL }],
           nextCursor: null,
         });
-      if (pathname === '/v1/local/skills/detected/files')
+      if (pathname === '/v1/local/detected-skills/files')
         return Response.json(fileRead(request, reads));
       return Response.json({ message: 'Not in this fixture' }, { status: 404 });
     }),
@@ -127,7 +127,7 @@ test('the other copy of a forked Global skill opens with its own text, read by t
     }),
   ]);
   const reads: string[] = [];
-  endpoint.answerLocal('device.skills.detected.files.get', (request) => {
+  endpoint.answerLocal('device.detectedSkills.files.get', (request) => {
     const read = fileRead(request, reads);
     return { ...read, text: 'The Codex copy says this.\n' };
   });
@@ -143,7 +143,7 @@ test('the other copy of a forked Global skill opens with its own text, read by t
 test('a skill that is no longer detected shows no text', async () => {
   const endpoint = serveDeviceSkills();
   const reads: string[] = [];
-  endpoint.answerLocal('device.skills.detected.files.get', (request) => fileRead(request, reads));
+  endpoint.answerLocal('device.detectedSkills.files.get', (request) => fileRead(request, reads));
 
   preview({ source: '/home/.ssh', name: 'id_rsa', level: 'global' });
 

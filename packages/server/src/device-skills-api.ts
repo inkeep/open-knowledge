@@ -69,7 +69,6 @@ import { getLogger } from './logger.ts';
 import { createMachineSkillCatalog } from './machine-skill-catalog.ts';
 import {
   createMachineSkillOperations,
-  globalNameRefusal,
   insideRealHome,
   insideRealSkill,
   isAdmittedMachineSkillPath,
@@ -560,9 +559,13 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
     };
   };
 
-  const api = implement({ device: { skills: localEndpointContract.device.skills } }).$context<
-    Record<never, never>
-  >().device.skills;
+  const deviceApi = implement({
+    device: {
+      skills: localEndpointContract.device.skills,
+      detectedSkills: localEndpointContract.device.detectedSkills,
+    },
+  }).$context<Record<never, never>>().device;
+  const api = deviceApi.skills;
 
   const moveScope = async (
     input: Inputs['moveScope'],
@@ -842,8 +845,6 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
               }
               if (dir === null && isReservedSkillName(name))
                 throw operationProblem(400, 'invalid-request', 'Invalid skill name.');
-              const unusable = dir === null ? globalNameRefusal(name) : undefined;
-              if (unusable) throw refusal(unusable);
               const rootRel = dir === null ? AGENTS_SKILLS_ROOT : dirname(dir);
               if (!insideRealHome(home, resolve(home, rootRel)))
                 throw operationProblem(400, 'invalid-request', 'Invalid skill file path.');
@@ -1210,8 +1211,6 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
                 const name = readSkillDirMeta(pick.dir)?.name ?? pick.upstreamSkill;
                 if (!isValidAgentSkillName(name) || isReservedForSource(name, input.source))
                   throw operationProblem(400, 'invalid-request', 'Invalid skill name.');
-                const unusable = find(name) === undefined ? globalNameRefusal(name) : undefined;
-                if (unusable) throw refusal(unusable);
                 const imported = await changing(() =>
                   importer.runSkillImport({
                     acquiredDir: pick.dir,
@@ -1323,52 +1322,6 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
             }),
           ),
         },
-        detected: {
-          list: api.detected.list.handler(({ input, errors }) => {
-            const read = readLocalListCursor(input.cursor, z.string());
-            if (read.kind === 'malformed')
-              throw errors.BAD_REQUEST({
-                message: 'This cursor is not a nextCursor from the detected skill list.',
-              });
-            const all = detected();
-            return {
-              ...localListPage(
-                all,
-                { after: read.after, limit: input.limit },
-                { position: ({ path }) => path, compare: (a, b) => (a < b ? -1 : a > b ? 1 : 0) },
-              ),
-              ...(input.includeTotalCount ? { totalCount: all.length } : {}),
-            };
-          }),
-          files: {
-            get: api.detected.files.get.handler(({ input, errors }) =>
-              runOperation(errors, async () => {
-                const item = detected().find((skill) => skill.path === input.skillPath);
-                const fork =
-                  item === undefined
-                    ? skillRecords(await entries(false))
-                        .flatMap((skill) => skill.forks)
-                        .find((copy) => copy.path === input.skillPath)
-                    : undefined;
-                const forkDir = fork && resolve(home, dirname(fork.path));
-                const file = await readListedSkillFile(
-                  item
-                    ? { dir: item.path, filePaths: item.filePaths }
-                    : forkDir
-                      ? {
-                          dir: forkDir,
-                          filePaths: ['SKILL.md', ...listSkillBundledFilePaths(forkDir)],
-                        }
-                      : undefined,
-                  input.path,
-                );
-                if (file === undefined)
-                  throw operationProblem(404, 'not-found', 'Skill file not found.');
-                return file;
-              }),
-            ),
-          },
-        },
         files: {
           get: api.files.get.handler(({ input, errors }) =>
             runOperation(errors, () => skillFile(input.name, input.path)),
@@ -1472,6 +1425,52 @@ export function createDeviceSkillsApi(options: DeviceSkillsApiOptions): DeviceSk
           ),
         },
         moveScope: api.moveScope.handler(({ input, errors }) => moveScope(input, errors)),
+      },
+      detectedSkills: {
+        list: deviceApi.detectedSkills.list.handler(({ input, errors }) => {
+          const read = readLocalListCursor(input.cursor, z.string());
+          if (read.kind === 'malformed')
+            throw errors.BAD_REQUEST({
+              message: 'This cursor is not a nextCursor from the detected skill list.',
+            });
+          const all = detected();
+          return {
+            ...localListPage(
+              all,
+              { after: read.after, limit: input.limit },
+              { position: ({ path }) => path, compare: (a, b) => (a < b ? -1 : a > b ? 1 : 0) },
+            ),
+            ...(input.includeTotalCount ? { totalCount: all.length } : {}),
+          };
+        }),
+        files: {
+          get: deviceApi.detectedSkills.files.get.handler(({ input, errors }) =>
+            runOperation(errors, async () => {
+              const item = detected().find((skill) => skill.path === input.skillPath);
+              const fork =
+                item === undefined
+                  ? skillRecords(await entries(false))
+                      .flatMap((skill) => skill.forks)
+                      .find((copy) => copy.path === input.skillPath)
+                  : undefined;
+              const forkDir = fork && resolve(home, dirname(fork.path));
+              const file = await readListedSkillFile(
+                item
+                  ? { dir: item.path, filePaths: item.filePaths }
+                  : forkDir
+                    ? {
+                        dir: forkDir,
+                        filePaths: ['SKILL.md', ...listSkillBundledFilePaths(forkDir)],
+                      }
+                    : undefined,
+                input.path,
+              );
+              if (file === undefined)
+                throw operationProblem(404, 'not-found', 'Skill file not found.');
+              return file;
+            }),
+          ),
+        },
       },
     },
   };

@@ -19,6 +19,7 @@ import { ResourceIdSchemas } from '../resource-ids.ts';
 import { localServer } from './admission.ts';
 
 const tags = ['Skills'];
+const detectedSkillsTags = ['Detected skills'];
 
 const SkillOpenExternalRequestSchema = z.strictObject({
   name: z.string().meta({ description: 'Skill name.' }),
@@ -73,9 +74,10 @@ const DetectedSkillSchema = z.strictObject({
     .nullable()
     .meta({ description: "The skill's description, or null when its SKILL.md gives none." }),
   path: z.string().meta({ description: 'Absolute path of the skill folder.' }),
-  hosts: z
-    .array(z.string())
-    .meta({ description: 'The agents that load the skill, such as `claude`.' }),
+  hosts: z.array(z.string()).meta({
+    description:
+      'Where the skill was found: the agents whose skill folders hold it, such as `claude`, or `agent-plugins` for a skill from a plugin manifest.',
+  }),
   filePaths: z.array(z.string()).meta({
     description:
       "Paths of the skill's scripts and reference files, relative to the skill folder, excluding `SKILL.md`.",
@@ -135,12 +137,12 @@ export const DetectedSkillsRequestSchema = z.strictObject({
 const listDetectedSkills = procedure(
   {
     method: 'GET',
-    path: '/v1/local/skills/detected',
-    operationId: 'local_skills_detected_list',
+    path: '/v1/local/detected-skills',
+    operationId: 'local_detectedSkills_list',
     summary: 'List skills the local brain server detects for this brain',
     description:
-      'Lists skills agents load for this brain but the brain does not manage. Plugin files can live outside the brain folder (`outsideBrain: true`). Pass `nextCursor` as `cursor` for the next page. Returns `404` if the brain is not stored in a folder on this computer.',
-    tags,
+      'Lists skills found in agent skill folders and plugins for this brain that the brain does not manage. Finding a skill does not mean an agent has loaded it. Plugin files can live outside the brain folder (`outsideBrain: true`). Pass `nextCursor` as `cursor` for the next page. Returns `404` if the brain is not stored in a folder on this computer.',
+    tags: detectedSkillsTags,
   },
   {
     defaultOrder: { kind: 'fields', keys: [{ field: 'path', direction: 'asc' }] },
@@ -223,12 +225,12 @@ const moveSkillScope = procedure(
 const getDetectedSkillFile = procedure(
   {
     method: 'GET',
-    path: '/v1/local/skills/detected/files',
-    operationId: 'local_skills_detected_files_get',
+    path: '/v1/local/detected-skills/files',
+    operationId: 'local_detectedSkills_files_get',
     summary: 'Read a file of a skill detected around the brain',
     description:
-      'Returns the text and `etag` of one file of a read-only skill `local_skills_detected_list` lists: `skillPath` is a listed skill’s `path` as it is now, and `path` is `SKILL.md` or one of its `filePaths`. Anything else, or a link leaving the skill folder, answers `404`. A file that is not UTF-8 has a null `text`.',
-    tags,
+      'Returns the text and `etag` of one file of a read-only skill `local_detectedSkills_list` lists: `skillPath` is a listed skill’s `path` as it is now, and `path` is `SKILL.md` or one of its `filePaths`. Anything else, or a link leaving the skill folder, answers `404`. A file that is not UTF-8 has a null `text`.',
+    tags: detectedSkillsTags,
   },
   { permission: localServer('ingress'), stability: 'stable', effect: 'read' },
 )
@@ -236,8 +238,12 @@ const getDetectedSkillFile = procedure(
   .input(DetectedSkillFileRequestSchema)
   .output(SkillFileSchema);
 
+export const localDetectedSkillsContract = {
+  list: listDetectedSkills,
+  files: { get: getDetectedSkillFile },
+};
+
 export const localMachineSkillsContract = {
-  detected: { list: listDetectedSkills, files: { get: getDetectedSkillFile } },
   openExternal: editExternalSkill,
   moveScope: moveSkillScope,
 };

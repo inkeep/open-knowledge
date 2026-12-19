@@ -115,6 +115,11 @@ export const LOCAL_API_TAGS = [
     description: 'Local skill folders, install locations, import sources and version history.',
   },
   {
+    name: 'Detected skills',
+    description:
+      'Skills found in agent skill folders and plugins for this brain that the brain does not manage.',
+  },
+  {
     name: FOLDER_SYNC_TAG,
     description:
       'Sync status and Git branch selection for the local folder, and the check that reports this server runs no cloud folder sync operations.',

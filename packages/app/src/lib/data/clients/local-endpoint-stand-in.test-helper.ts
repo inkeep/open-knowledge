@@ -424,7 +424,7 @@ export function createLocalEndpointStandIn(): LocalEndpointStandIn {
     return new Response(error.body, { status: error.status, headers: error.headers });
   });
   answers.set('local:device.skills.list', () => ({ items: [], etag: null, hostAliases: {} }));
-  answers.set('local:device.skills.detected.list', () => ({ items: [] }));
+  answers.set('local:device.detectedSkills.list', () => ({ items: [] }));
   answers.set('local:device.startAtLogin.get', () => ({ chosen: 'off', system: 'not_registered' }));
   answers.set('local:device.settings.get', () => device.read({ canChange: true }));
   answers.set('local:device.settings.update', async (request) => {
