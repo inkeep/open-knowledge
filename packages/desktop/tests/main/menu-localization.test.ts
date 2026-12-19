@@ -18,6 +18,7 @@ function makeDeps(overrides: Partial<MenuDeps> = {}): MenuDeps {
     getRecentProjects: () => [],
     clearRecentProjects: vi.fn(),
     openExternalUrl: vi.fn(),
+    onZoom: vi.fn(),
     ...overrides,
   };
 }
@@ -53,7 +54,7 @@ describe('every role item carries an explicit label', () => {
     const roles = walk(buildMenuTemplate(makeDeps()))
       .map((item) => item.role)
       .filter(Boolean);
-    expect(roles.length).toBeGreaterThan(13);
+    expect(roles.length).toBeGreaterThan(10);
   });
 
   test('no item in the editable-content context menu has a role without a label', () => {
@@ -176,7 +177,7 @@ describe('an injected translator reaches every label', () => {
     );
     expect(byRole.get('copy')).toBe('«Copy»');
     expect(byRole.get('selectAll')).toBe('«Select All»');
-    expect(byRole.get('resetZoom')).toBe('«Actual Size»');
+    expect(byRole.get('togglefullscreen')).toBe('«Toggle Full Screen»');
     if (process.platform === 'darwin') {
       expect(byRole.get('quit')).toBe('«Quit OpenKnowledge»');
       expect(byRole.get('hide')).toBe('«Hide OpenKnowledge»');

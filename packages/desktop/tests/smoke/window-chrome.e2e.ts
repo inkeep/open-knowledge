@@ -312,21 +312,51 @@ test.describe('Windows/Linux window chrome smoke', () => {
     console.log(`[window-chrome] windowControlsOverlay: ${JSON.stringify(overlay)}`);
     expect(overlay.supported).toBe(true);
 
-    if (process.platform === 'win32') {
-      expect(overlay.visible).toBe(true);
-      await expect(main).toHaveURL(/\/this-device\/?$/, { timeout: BOOT_LOG_CAP_MS });
-      await expect(main.locator('header[data-app-header]')).toBeVisible();
-      const heights = await main.evaluate(() => {
+    await expect(main).toHaveURL(/\/this-device\/?$/, { timeout: BOOT_LOG_CAP_MS });
+    await expect(main.locator('header[data-app-header]')).toBeVisible();
+    await expect
+      .poll(() =>
+        main.evaluate(
+          () =>
+            (navigator as Navigator & { windowControlsOverlay?: { visible: boolean } })
+              .windowControlsOverlay?.visible === true,
+        ),
+      )
+      .toBe(true);
+    const readHeights = () =>
+      main.evaluate(() => {
         const wco = (
           navigator as Navigator & { windowControlsOverlay?: { getTitlebarAreaRect(): DOMRect } }
         ).windowControlsOverlay;
         const header = document.querySelector('header[data-app-header]');
-        return {
-          titlebarArea: wco?.getTitlebarAreaRect().height ?? null,
-          appHeader: header?.getBoundingClientRect().height ?? null,
-        };
+        const titlebarArea = wco?.getTitlebarAreaRect().height ?? Number.NaN;
+        const appHeader = header?.getBoundingClientRect().height ?? Number.NaN;
+        return { titlebarArea, appHeader, fits: Math.abs(titlebarArea - appHeader) <= 1 };
       });
-      expect(heights.titlebarArea).toBe(heights.appHeader);
+    const zoomedSteps: Array<{ zoom: 'zoomOut' | 'zoomIn' | 'resetZoom'; level: number }> = [
+      { zoom: 'zoomOut', level: -0.5 },
+      { zoom: 'resetZoom', level: 0 },
+      { zoom: 'zoomIn', level: 0.5 },
+      { zoom: 'resetZoom', level: 0 },
+    ];
+    expect(await readHeights()).toEqual({ titlebarArea: 44, appHeader: 44, fits: true });
+    for (const { zoom, level } of zoomedSteps) {
+      await main.evaluate((role) => window.okDesktop?.menu?.dispatch({ kind: 'role', role }), zoom);
+      await expect
+        .poll(() => winHandle.evaluate((win: Electron.BrowserWindow) => win.webContents.zoomLevel))
+        .toBe(level);
+      await expect
+        .poll(readHeights, {
+          message: `the window controls should stay the height of the header after ${zoom}`,
+        })
+        .toMatchObject({ fits: true })
+        .catch(async (error: unknown) => {
+          throw new Error(
+            `the window controls did not match the header after ${zoom}: ${JSON.stringify(await readHeights())}`,
+            { cause: error },
+          );
+        });
+      console.log(`[window-chrome] after ${zoom}: ${JSON.stringify(await readHeights())}`);
     }
   });
 });

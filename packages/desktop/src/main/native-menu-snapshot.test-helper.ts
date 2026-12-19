@@ -45,6 +45,7 @@ function brainWindowDeps(window: NativeMenuWindowState): MenuDeps {
     onCheckForUpdates: window.canCheckForUpdates ? noop : undefined,
     onUninstall: undefined,
     onReload: noop,
+    onZoom: noop,
     onNavigateBack: noop,
     onNavigateForward: noop,
     noteWindow: false,

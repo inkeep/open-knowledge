@@ -133,6 +133,7 @@ describe('runBootstrap order-of-operations', () => {
         dialog: {} as MenuDeps['dialog'],
         errorDialogParent: () => null,
         openExternalUrl() {},
+        onZoom() {},
         spellCheckEnabled: settings.read('spelling.checkWhileTyping').value,
       });
       const edit = menu.find((item) => item.label === 'Edit');
