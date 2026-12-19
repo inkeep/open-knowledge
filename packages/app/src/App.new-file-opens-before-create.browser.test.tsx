@@ -24,6 +24,7 @@ import { rememberBrowserLocalBrainId } from '@/lib/brain-scope';
 import { clearDocRefusedForStorage, markDocRefusedForStorage } from '@/lib/brain-storage-store';
 import { queryClient } from '@/lib/data/query-client';
 import type { SettingsApiFake } from '@/lib/data/settings-api.test-helper';
+import { rememberNewDocumentIntent } from '@/lib/new-doc-intent';
 import { presentPendingBrain } from '@/lib/pending-brain-presentation';
 import { setBrainRuntime } from '@/lib/runtime-profile';
 import { toast } from '@/lib/toast';
@@ -287,7 +288,7 @@ function heldCreate(index: number): Promise<HeldCreate> {
   });
 }
 
-async function renderApp(): Promise<void> {
+function renderAppShell(): void {
   renderWithI18n(
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
@@ -297,6 +298,10 @@ async function renderApp(): Promise<void> {
       </TooltipProvider>
     </QueryClientProvider>,
   );
+}
+
+async function renderApp(): Promise<void> {
+  renderAppShell();
   await waitFor(() => expect(window.document.querySelector('.ProseMirror')).not.toBeNull(), {
     timeout: 10_000,
   });
@@ -376,6 +381,19 @@ describe('the New file shortcut', () => {
     (await heldCreate(0)).answer(createdAs('notes/untitled.md'));
     await waitFor(() => expect(window.location.hash).toBe('#/notes/untitled.md'));
     expect(visibleEditorTexts()).toContain('Written while the create is out');
+  });
+
+  test('an .mdx page named on Home opens for typing before the server has answered the create', async () => {
+    rememberNewDocumentIntent(window.location.pathname, 'plan.mdx');
+    window.history.replaceState(null, '', `${window.location.pathname}#new-doc`);
+
+    await renderApp();
+
+    const create = await heldCreate(0);
+    expect(create.path).toMatch(/(^|\/)plan\.mdx$/);
+    await waitFor(() => expect(window.location.hash).toBe(`#/${create.path}`));
+    await waitFor(() => expect(focusedEditor()).not.toBeNull());
+    expect(screen.queryByRole('heading', { name: 'Page not found' })).toBeNull();
   });
 
   test('moves the open page and what was typed to the next free name when the name is taken', async () => {
@@ -782,6 +800,25 @@ describe('the New file shortcut', () => {
     expect(window.location.hash).toBe('#/notes/page-a.md');
     (await heldCreate(0)).answer(createdAs('notes/untitled.md'));
     await waitFor(() => expect(window.location.hash).toBe('#/notes/untitled.md'));
+  });
+
+  test('in a brain that did not finish opening, a refused create from Home reopens New file with the name it tried', async () => {
+    showListing(listingOf([OPEN_PAGE, 'Meeting notes.md', 'notes/Meeting notes.md']));
+    act(() => setBrainOpenState(FAILED_OPEN));
+    rememberNewDocumentIntent(window.location.pathname, 'Meeting notes.md');
+    window.history.replaceState(null, '', `${window.location.pathname}#new-doc`);
+    renderAppShell();
+
+    const create = await heldCreate(0);
+    expect(create.path).toMatch(/(^|\/)Meeting notes-2\.md$/);
+    create.answer(publicApiError(403, 'FORBIDDEN', 'Project access denied', {}));
+
+    const dialog = await screen.findByRole('dialog', { name: 'New file' }, { timeout: 10_000 });
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'File name' }).value,
+      ).toBe('Meeting notes-2.md'),
+    );
   });
 
   test('in a brain that did not finish opening, an unconfirmed create says so and the tab does not open', async () => {

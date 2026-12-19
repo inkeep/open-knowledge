@@ -1,30 +1,31 @@
 export const NEW_DOC_HASH = '#new-doc';
 
-const NEW_DOC_INTENT_KEY = 'ok-new-doc-intent';
+interface StoredNewDocumentIntent {
+  readonly brainHref: string;
+  readonly fileName: string | undefined;
+}
+
+export interface NewDocumentIntent {
+  readonly fileName: string | undefined;
+}
+
+// precedent #project-scope-as-one-unit app-wide: a new file asked for on Home or in New brain, kept through the switch into that brain and taken once there.
+let pending: StoredNewDocumentIntent | null = null;
 
 export function newDocumentHref(brainHref: string): string {
   return `${brainHref}${NEW_DOC_HASH}`;
 }
 
-export function rememberNewDocumentIntent(brainHref: string): void {
-  try {
-    window.sessionStorage.setItem(NEW_DOC_INTENT_KEY, brainHref);
-  } catch {}
+export function rememberNewDocumentIntent(brainHref: string, fileName?: string): void {
+  pending = { brainHref, fileName };
 }
 
-export function takeNewDocumentIntent(pathname: string): boolean {
-  try {
-    const intended = window.sessionStorage.getItem(NEW_DOC_INTENT_KEY);
-    window.sessionStorage.removeItem(NEW_DOC_INTENT_KEY);
-    return intended === pathname;
-  } catch {
-    return false;
-  }
+export function takeNewDocumentIntent(pathname: string): NewDocumentIntent | null {
+  const intended = pending;
+  pending = null;
+  return intended?.brainHref === pathname ? { fileName: intended.fileName } : null;
 }
 
 export function forgetNewDocumentIntent(brainHref: string): void {
-  try {
-    if (window.sessionStorage.getItem(NEW_DOC_INTENT_KEY) === brainHref)
-      window.sessionStorage.removeItem(NEW_DOC_INTENT_KEY);
-  } catch {}
+  if (pending?.brainHref === brainHref) pending = null;
 }

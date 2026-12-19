@@ -135,6 +135,7 @@ import { announceSearchOpen } from '@/lib/cloud-search-open';
 import { subscribeToCreateUntitledFile } from '@/lib/create-file-events';
 import {
   createPageErrorMessage,
+  nextFreePagePath,
   nextUntitledPagePath,
   openCreatedPage,
   registerCreatedPage,
@@ -739,7 +740,7 @@ function NavigationHandler({
                 filePaths,
               })
             : undefined;
-        const pageAddress: PageAddress =
+        const listedAddress: PageAddress =
           textDocument === undefined
             ? resolvePageAddress(
                 address,
@@ -750,6 +751,13 @@ function NavigationHandler({
                 kind: 'open',
                 target: { kind: 'doc', target: textDocument, documentPath: textDocument },
               };
+        const pageAddress: PageAddress =
+          listedAddress.kind === 'not-found' && awaitingCreate !== undefined
+            ? {
+                kind: 'open',
+                target: { kind: 'doc', target: awaitingCreate, documentPath: awaitingCreate },
+              }
+            : listedAddress;
         if (pageAddress.kind === 'awaiting-listing') {
           mark('ok/nav/hash-change', { documentPath: addressName, kind: 'deferred-listing' });
           markPageAddressAwaitingListing(route);
@@ -968,6 +976,7 @@ function NewItemShortcutHandler() {
   const { activeTarget, panes, focusPane, providerPool, remapTabIds } = useDocumentContext();
   const { pages, addPage, loading: pagesLoading } = usePageList();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogName, setDialogName] = useState<string | undefined>();
   const initialDir = createDirForNavigationTarget(activeTarget);
   const createInFlightRef = useRef(false);
   const newDocIntentConsumedRef = useRef(false);
@@ -976,10 +985,15 @@ function NewItemShortcutHandler() {
     pagesRef.current = pages;
   }, [pages]);
 
-  const createAfterAnswer = (dir: string, pane: EditorPaneState | undefined) => {
+  const createAfterAnswer = (
+    dir: string,
+    pane: EditorPaneState | undefined,
+    fileName: string | undefined,
+  ) => {
     if (createInFlightRef.current) return;
     createInFlightRef.current = true;
-    const treePath = nextUntitledPagePath(dir, pages);
+    const treePath = nextFreePagePath(dir, pages, fileName);
+    const triedName = fileName === undefined ? undefined : treePath.slice(dir ? dir.length + 1 : 0);
     const row = holdPendingTreeCreate('file', treePath);
     const createStartedInScopeGeneration = getBrainScopeGeneration();
     void createPageRequest({ path: treePath })
@@ -994,8 +1008,10 @@ function NewItemShortcutHandler() {
               result.error.kind === 'http' &&
               (result.error.brainOpenFailed === true || result.error.outOfStorage === true)
             )
-          )
+          ) {
+            setDialogName(triedName);
             setDialogOpen(true);
+          }
           return;
         }
         if (pane !== undefined && getBrainScopeGeneration() === createStartedInScopeGeneration)
@@ -1006,6 +1022,7 @@ function NewItemShortcutHandler() {
       .catch((err: unknown) => {
         row.release();
         console.warn('[NewItemShortcutHandler] create tail failed:', err);
+        setDialogName(triedName);
         setDialogOpen(true);
       })
       .finally(() => {
@@ -1025,6 +1042,7 @@ function NewItemShortcutHandler() {
     documentPath: DocumentPath,
     pool: ProviderPool,
     createKey: NewPageCreateKey,
+    fileName?: string,
   ) => {
     const brainPath = getBrainScope().brainPath;
     const dir = documentPathDir(documentPath);
@@ -1095,7 +1113,7 @@ function NewItemShortcutHandler() {
           signal: AbortSignal.timeout(NEW_PAGE_CREATE_ATTEMPT_MS),
         });
       },
-      freeName: (tried) => nextUntitledPagePath(dir, takenNames(pool, tried)),
+      freeName: (tried) => nextFreePagePath(dir, takenNames(pool, tried), fileName),
       rename: moveHeldPage,
       created: (sentPath, createdPath, documentId) => {
         if (createdPath !== sentPath && !moveHeldPage(sentPath, createdPath)) return false;
@@ -1113,9 +1131,9 @@ function NewItemShortcutHandler() {
     );
   };
 
-  const openBeforeCreate = (dir: string, pool: ProviderPool) => {
+  const openBeforeCreate = (dir: string, pool: ProviderPool, fileName: string | undefined) => {
     const brainPath = getBrainScope().brainPath;
-    const documentPath = nextUntitledPagePath(dir, takenNames(pool));
+    const documentPath = nextFreePagePath(dir, takenNames(pool), fileName);
     if (!pool.holdUntilCreated(documentPath)) return;
     const generation = getBrainScopeGeneration();
     notePageCreatedHere(documentPath);
@@ -1124,7 +1142,7 @@ function NewItemShortcutHandler() {
       pool.releaseCreated(documentPath);
       return;
     }
-    driveHeldCreate(documentPath, pool, { kind: 'new' });
+    driveHeldCreate(documentPath, pool, { kind: 'new' }, fileName);
   };
 
   const resumeHeldCreate = useEffectEvent(
@@ -1148,7 +1166,7 @@ function NewItemShortcutHandler() {
     });
   }, [providerPool]);
 
-  const createUntitledOrPrompt = useEffectEvent((paneId?: string) => {
+  const createUntitledOrPrompt = useEffectEvent((paneId?: string, fileName?: string) => {
     const pane = paneId === undefined ? undefined : panes.find((each) => each.id === paneId);
     if (pane !== undefined) focusPane(pane.id);
     const dir = pane === undefined ? initialDir : createDirForNavigationTarget(pane.activeTarget);
@@ -1158,8 +1176,8 @@ function NewItemShortcutHandler() {
       !brainOpenAllowsEditing() ||
       storageLimitRefusing('createDocuments') !== null
     )
-      createAfterAnswer(dir, pane);
-    else openBeforeCreate(dir, providerPool);
+      createAfterAnswer(dir, pane, fileName);
+    else openBeforeCreate(dir, providerPool, fileName);
   });
 
   useEffect(() => {
@@ -1167,7 +1185,8 @@ function NewItemShortcutHandler() {
     if (pagesLoading) return;
     newDocIntentConsumedRef.current = true;
     dropDialogRoute();
-    if (takeNewDocumentIntent(window.location.pathname)) createUntitledOrPrompt();
+    const intent = takeNewDocumentIntent(window.location.pathname);
+    if (intent !== null) createUntitledOrPrompt(undefined, intent.fileName);
   }, [pagesLoading]);
 
   useEffect(
@@ -1206,6 +1225,7 @@ function NewItemShortcutHandler() {
       onOpenChange={setDialogOpen}
       kind="file"
       initialDir={initialDir}
+      suggestedName={dialogName}
     />
   );
 }

@@ -7,6 +7,7 @@ import {
   createPageErrorMessage,
   createPageFromSeedAndUpdate,
   createPagePathFromSeed,
+  nextFreePagePath,
   nextUntitledPagePath,
   openCreatedPage,
 } from './create-page';
@@ -102,6 +103,17 @@ describe('nextUntitledPagePath', () => {
 
   it('counts a page with the other page extension as taken, since the server refuses the pair', () => {
     expect(nextUntitledPagePath('', new Set(['untitled.mdx']))).toBe('untitled-2.md');
+  });
+});
+
+describe('nextFreePagePath', () => {
+  it('uses the name a person typed', () => {
+    expect(nextFreePagePath('', new Set(), 'Meeting notes.md')).toBe('Meeting notes.md');
+  });
+
+  it('numbers a taken name from 2, keeping its page extension', () => {
+    expect(nextFreePagePath('', new Set(['plan.mdx']), 'plan.mdx')).toBe('plan-2.mdx');
+    expect(nextFreePagePath('', new Set(['plan.md', 'plan-2.md']), 'plan.md')).toBe('plan-3.md');
   });
 });
 

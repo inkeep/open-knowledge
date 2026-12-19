@@ -114,7 +114,7 @@ describe('New file on workspace Home', () => {
   afterEach(() => {
     cleanup();
     queryClient.clear();
-    sessionStorage.clear();
+    takeNewDocumentIntent('');
     const fake = installed;
     installed = undefined;
     fake?.uninstall();
@@ -153,7 +153,9 @@ describe('New file on workspace Home', () => {
     expect(await screen.findByRole('heading', { name: 'Project page' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/acme/handbook/');
     expect(router.state.location.hash).toBe('new-doc');
-    expect(takeNewDocumentIntent(router.state.location.pathname)).toBe(true);
+    expect(takeNewDocumentIntent(router.state.location.pathname)).toEqual({
+      fileName: 'untitled.md',
+    });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 

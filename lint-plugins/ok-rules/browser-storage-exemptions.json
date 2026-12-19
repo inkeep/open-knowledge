@@ -11,7 +11,6 @@
   "packages/app/src/lib/doc-panel-width-store.ts": 3,
   "packages/app/src/lib/dock-arrangement-store.ts": 1,
   "packages/app/src/lib/dock-session-persistence.ts": 2,
-  "packages/app/src/lib/new-doc-intent.ts": 5,
   "packages/app/src/lib/sidebar-pin-store.ts": 2,
   "packages/app/src/lib/sidebar-side-store.ts": 3,
   "packages/app/src/lib/terminal-new-tab-store.ts": 4,

@@ -1,6 +1,7 @@
 import { foldCase } from '@inkeep/openknowledge-core/case-fold';
 import {
   type DocExtension,
+  docExtensionOf,
   wikiLinkStem,
 } from '@inkeep/openknowledge-core/constants/doc-extensions';
 import { hasTextDocumentExtension } from '@inkeep/openknowledge-core/constants/upload';
@@ -152,11 +153,21 @@ export function nextFreeName<Name extends string>(
   }
 }
 
-export function nextUntitledPagePath(dir: string, takenPaths: ReadonlySet<string>): DocumentPath {
+export function nextFreePagePath(
+  dir: string,
+  takenPaths: ReadonlySet<string>,
+  fileName: string = newPagePath('untitled'),
+): DocumentPath {
   const prefix = dir ? `${dir}/` : '';
+  const extension = docExtensionOf(fileName);
+  const base = wikiLinkStem(fileName);
   const stem = nextFreeName(
     [...takenPaths].map(wikiLinkStem),
-    (attempt) => `${prefix}untitled${attempt === 1 ? '' : `-${attempt}`}`,
+    (attempt) => `${prefix}${base}${attempt === 1 ? '' : `-${attempt}`}`,
   );
-  return newPagePath(stem);
+  return newPagePath(stem, extension === '' ? undefined : extension);
+}
+
+export function nextUntitledPagePath(dir: string, takenPaths: ReadonlySet<string>): DocumentPath {
+  return nextFreePagePath(dir, takenPaths);
 }
