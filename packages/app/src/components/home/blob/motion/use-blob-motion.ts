@@ -1,7 +1,9 @@
 import { type RefObject, useEffect, useRef } from 'react';
+import { MASCOT_OUTLINE_PATH } from '@/components/mascot-outline';
 import type { Say } from '../speech/use-blob-speech';
 import type { HomeBlob } from '../use-home-blob';
 import { BlobBody, type Bounds, type Perch } from './blob-body';
+import { BACKDROP_PATH, deformedSkin } from './blob-skin';
 import {
   boundsWithin,
   clientRectOf,
@@ -52,6 +54,8 @@ export function useBlobMotion({
   const stage = useRef<HTMLDivElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const figure = useRef<HTMLDivElement>(null);
+  const outline = useRef<SVGPathElement>(null);
+  const backdrop = useRef<SVGPathElement>(null);
   const bubble = useRef<HTMLDivElement>(null);
   const rig = useRef<BlobRig | null>(null);
   const latest = useRef(blob);
@@ -125,11 +129,34 @@ export function useBlobMotion({
       if (body.hopTo(perch, x) && ++hops > 1) say('hop', null, 0.35);
     };
 
+    let deformed = false;
+    const restoreSkin = () => {
+      if (!deformed) return;
+      outline.current?.setAttribute('d', MASCOT_OUTLINE_PATH);
+      backdrop.current?.setAttribute('d', BACKDROP_PATH);
+      deformed = false;
+    };
+
     const paint = (bounds: Bounds) => {
-      if (shell.current !== null)
-        shell.current.style.transform = `translate(${body.x - half}px, ${body.y - size}px)`;
+      const height = 1 + body.squash;
+      if (shell.current !== null) {
+        const angle = (body.tilt * Math.PI) / 180;
+        const shift = half * height * Math.sin(angle);
+        const width = half * Math.hypot(Math.cos(angle) / height, Math.sin(angle) * height);
+        const left = bounds.left + Math.max(0, width - half - shift);
+        const right = bounds.right - Math.max(0, width - half + shift);
+        const x = body.heading || body.perch ? body.x : Math.max(left, Math.min(right, body.x));
+        shell.current.style.transform = `translate(${x - half}px, ${body.y - size}px)`;
+      }
       if (figure.current !== null)
-        figure.current.style.transform = `rotate(${body.tilt}deg) scale(${1 - body.squash * 0.7}, ${1 + body.squash})`;
+        figure.current.style.transform = `rotate(${body.tilt}deg) scale(${1 / height}, ${height})`;
+      const skin = deformedSkin(body);
+      if (skin === null) restoreSkin();
+      else {
+        outline.current?.setAttribute('d', skin.outline);
+        backdrop.current?.setAttribute('d', skin.backdrop);
+        deformed = true;
+      }
       const bubbleElement = bubble.current;
       if (bubbleElement === null) return;
       const width = bubbleElement.offsetWidth;
@@ -202,9 +229,10 @@ export function useBlobMotion({
     return () => {
       cancelAnimationFrame(frame);
       rig.current = null;
+      restoreSkin();
       for (const element of painted) if (element !== null) element.style.transform = '';
     };
   }, [enabled, half, size, hovered, say]);
 
-  return { stage, shell, figure, bubble, rig };
+  return { stage, shell, figure, outline, backdrop, bubble, rig };
 }

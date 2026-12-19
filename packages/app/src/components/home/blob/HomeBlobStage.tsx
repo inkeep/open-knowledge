@@ -1,10 +1,12 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { useRageStreak } from '@/components/blob-run/use-rage-streak';
+import { MASCOT_OUTLINE_PATH } from '@/components/mascot-outline';
 import { OkBlob } from '@/components/OkBlob';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useBlobDrag } from './gestures/use-blob-drag';
 import { useDoubleTap } from './gestures/use-double-tap';
 import { HOME_BLOB_SIZE } from './home-blob-size';
+import { BACKDROP_PATH } from './motion/blob-skin';
 import { PERCH_ATTRIBUTE } from './motion/perches';
 import { useBlobMotion } from './motion/use-blob-motion';
 import { BlobRunPanel } from './run/BlobRunPanel';
@@ -31,7 +33,7 @@ export function HomeBlobStage({
   const { line, say } = useBlobSpeech();
   const onRage = useRageStreak(onRageStreak);
   const doubleTap = useDoubleTap(blob.goHome);
-  const { stage, shell, figure, bubble, rig } = useBlobMotion({
+  const { stage, shell, figure, outline, backdrop, bubble, rig } = useBlobMotion({
     blob,
     size: HOME_BLOB_SIZE,
     enabled: out && !reduced,
@@ -94,7 +96,12 @@ export function HomeBlobStage({
                   doubleTap.cancel();
                   onRage();
                 }}
-                solid
+                skin={
+                  <>
+                    <path ref={backdrop} d={BACKDROP_PATH} className="ok-blob-backdrop" />
+                    <path ref={outline} d={MASCOT_OUTLINE_PATH} className="ok-blob-body" />
+                  </>
+                }
               />
             </div>
           </div>
