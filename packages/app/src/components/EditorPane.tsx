@@ -37,7 +37,6 @@ import {
 import { VIEW_IN_SOURCE_EVENT, type ViewInSourceDetail } from '@/editor/view-in-source-event';
 import { useInstalledClis } from '@/hooks/use-installed-clis';
 import { useNarrowViewport } from '@/hooks/use-narrow-viewport';
-import { useHostsAgentChats } from '@/lib/acp/agent-host';
 import { isAgentSetupShortcut, useOffersAgentSetup } from '@/lib/acp/agent-setup';
 import { LAUNCHER_KIND_PANE } from '@/lib/acp/launcher-selection';
 import { type PassageNote, passageAttachment } from '@/lib/acp/passage-attachment';
@@ -124,6 +123,7 @@ import {
   type TerminalLaunchIntent,
   terminalLaunchIntent,
 } from './handoff/terminal-launch-events';
+import { useAgentChatsAvailable } from './use-agent-chats-available';
 import { useDocumentEditorKind } from './use-document-editor-kind';
 
 const EDITOR_PANE_MENU_ACTIONS = [
@@ -537,8 +537,7 @@ export function EditorPane() {
   const readOnly = useDocumentContext().readOnlyDocument !== undefined;
   const localFolder = useHasLocalFs();
   const linkGraph = useHasLinkGraph();
-  const agentChatsHosted = useHostsAgentChats();
-  const chatsAvailable = !readOnly && agentChatsHosted;
+  const chatsAvailable = useAgentChatsAvailable();
   const offersAgentSetup = useOffersAgentSetup() && !readOnly;
   const agentsAvailable = chatsAvailable || offersAgentSetup;
   const askAiPassageCards = useAskAiPassageCards();

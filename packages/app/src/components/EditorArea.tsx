@@ -56,6 +56,7 @@ import {
   SECONDARY_PANEL_SURFACE_CLASS,
 } from '@/components/ui/pane-card';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
+import { useAgentChatsAvailable } from '@/components/use-agent-chats-available';
 import { useDocumentEditorKind } from '@/components/use-document-editor-kind';
 import {
   isBlobRunnerNewTabId,
@@ -78,7 +79,6 @@ import { useDocumentStats } from '@/hooks/use-document-stats';
 import { useNarrowViewport } from '@/hooks/use-narrow-viewport';
 import { usePhoneLayout } from '@/hooks/use-phone-layout';
 import { useSelectionStats } from '@/hooks/use-selection-stats';
-import { useHostsAgentChats } from '@/lib/acp/agent-host';
 import { useOffersAgentSetup } from '@/lib/acp/agent-setup';
 import { currentRoute, pushRoute, useCurrentRoute } from '@/lib/app-route';
 import { isCloudHost } from '@/lib/brain-capabilities';
@@ -621,7 +621,7 @@ function EditorAreaInner({
 
   const [embeddedHost] = useState(() => detectEmbeddedHostFromBrowser());
   const isEmbedded = embeddedHost !== null;
-  const composerAllowed = useHostsAgentChats() && !isEmbedded;
+  const composerAllowed = useAgentChatsAvailable() && !isEmbedded;
   const panelRef = usePanelRef();
   const [initialRightCollapsed] = useState(
     () => !readSidePanelOpen('right', embeddedHost, window.innerWidth),
