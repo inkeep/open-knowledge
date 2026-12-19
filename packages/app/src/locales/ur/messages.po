@@ -3436,6 +3436,9 @@ msgstr "چیٹ کی سرگزشت لوڈ نہیں ہو سکی۔ چیٹ کی سر�
 msgid "Chat name"
 msgstr "چیٹ کا نام"
 
+msgid "Chat width"
+msgstr "چیٹ کی چوڑائی"
+
 msgid "Chat with Claude Code or Codex next to your files."
 msgstr "اپنی فائلوں کے ساتھ ہی Claude Code یا Codex سے چیٹ کریں۔"
 
@@ -3894,6 +3897,10 @@ msgstr "تنازع {0} کی دونوں تبدیلیاں یکجا کریں"
 
 msgid "Come back online to repair"
 msgstr "درست کرنے کے لیے دوبارہ آن لائن ہوں"
+
+msgctxt "chat width"
+msgid "Comfortable"
+msgstr "آرام دہ"
 
 msgid "Coming from an earlier OpenKnowledge? <0>Read the upgrade guide</0>"
 msgstr "OpenKnowledge کے پچھلے ورژن سے آ رہے ہیں؟ <0>اپ گریڈ گائیڈ پڑھیں</0>"
@@ -7079,6 +7086,10 @@ msgstr "دماغ سے"
 
 msgid "From Windows"
 msgstr "Windows سے"
+
+msgctxt "chat width"
+msgid "Full"
+msgstr "پوری چوڑائی"
 
 msgid "Full details"
 msgstr "مکمل تفصیلات"
@@ -17789,6 +17800,13 @@ msgstr "{label} پر توجہ دینے کی وجہ"
 
 msgid "Why folder sync is paused"
 msgstr "فولڈر کی مطابقت پذیری کیوں رکی ہوئی ہے"
+
+msgctxt "chat width"
+msgid "Wide"
+msgstr "چوڑی"
+
+msgid "Width"
+msgstr "چوڑائی"
 
 msgid "Width and height can't be negative."
 msgstr "چوڑائی اور اونچائی منفی نہیں ہو سکتیں۔"

@@ -384,7 +384,7 @@ describe('SessionsHost: a chat opened from the new chat button', () => {
 
       if (focus === 'deliberate return') {
         await userEvent.tab();
-        expect(screen.getByRole('button', { name: 'Chat history' })).toHaveFocus();
+        expect(screen.getByRole('button', { name: 'Chat width' })).toHaveFocus();
         await userEvent.tab({ shift: true });
         expect(landing).toHaveFocus();
       }

@@ -3436,6 +3436,9 @@ msgstr "No se pudo cargar el historial del chat. Intenta abrir el chat de nuevo 
 msgid "Chat name"
 msgstr "Nombre del chat"
 
+msgid "Chat width"
+msgstr "Ancho del chat"
+
 msgid "Chat with Claude Code or Codex next to your files."
 msgstr "Chatea con Claude Code o Codex junto a tus archivos."
 
@@ -3894,6 +3897,10 @@ msgstr "Combinar ambos cambios para el conflicto {0}"
 
 msgid "Come back online to repair"
 msgstr "Vuelve a estar en línea para repararlo"
+
+msgctxt "chat width"
+msgid "Comfortable"
+msgstr "Cómodo"
 
 msgid "Coming from an earlier OpenKnowledge? <0>Read the upgrade guide</0>"
 msgstr "¿Vienes de una versión anterior de OpenKnowledge? <0>Lee la guía de actualización</0>"
@@ -7079,6 +7086,10 @@ msgstr "Del cerebro"
 
 msgid "From Windows"
 msgstr "De Windows"
+
+msgctxt "chat width"
+msgid "Full"
+msgstr "Ancho completo"
 
 msgid "Full details"
 msgstr "Detalles completos"
@@ -17789,6 +17800,13 @@ msgstr "Por qué «{label}» requiere atención"
 
 msgid "Why folder sync is paused"
 msgstr "Por qué está en pausa la sincronización de carpeta"
+
+msgctxt "chat width"
+msgid "Wide"
+msgstr "Amplio"
+
+msgid "Width"
+msgstr "Ancho"
 
 msgid "Width and height can't be negative."
 msgstr "El ancho y el alto no pueden ser negativos."

@@ -23,6 +23,7 @@ import {
 import { createPortal } from 'react-dom';
 import { type ThreadAgentChoice, ThreadAgentChoiceContext } from '@/components/acp/AgentChoiceSub';
 import { ChatHistorySideMenuItem } from '@/components/acp/ChatHistorySideMenuItem';
+import { ChatWidthMenu } from '@/components/acp/ChatWidthMenu';
 import { ChatThreadView, preloadThreadView } from '@/components/acp/lazy-thread-view';
 import {
   ThreadHistoryPanel,
@@ -2741,12 +2742,15 @@ export function SessionsHost({
     ) : null;
 
   const historyToggle = hostThreads ? (
-    <ThreadHistoryToggle
-      open={historyOpen}
-      panelId={historyPanelId}
-      triggerRef={historyToggleRef}
-      onOpenChange={setHistoryOpenForPane}
-    />
+    <div className="flex items-center gap-1">
+      <ChatWidthMenu />
+      <ThreadHistoryToggle
+        open={historyOpen}
+        panelId={historyPanelId}
+        triggerRef={historyToggleRef}
+        onOpenChange={setHistoryOpenForPane}
+      />
+    </div>
   ) : null;
 
   const showStrip = sessions.length > 0 || (visible && !isWindow);

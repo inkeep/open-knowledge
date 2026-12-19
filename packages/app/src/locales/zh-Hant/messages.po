@@ -3436,6 +3436,9 @@ msgstr "無法載入聊天記錄。請嘗試從「聊天記錄」重新開啟此
 msgid "Chat name"
 msgstr "對話名稱"
 
+msgid "Chat width"
+msgstr "對話寬度"
+
 msgid "Chat with Claude Code or Codex next to your files."
 msgstr "在檔案旁與 Claude Code 或 Codex 聊天。"
 
@@ -3894,6 +3897,10 @@ msgstr "合併衝突 {0} 的兩項變更"
 
 msgid "Come back online to repair"
 msgstr "請重新連線後再修復"
+
+msgctxt "chat width"
+msgid "Comfortable"
+msgstr "舒適"
 
 msgid "Coming from an earlier OpenKnowledge? <0>Read the upgrade guide</0>"
 msgstr "從早期版本的 OpenKnowledge 升級？<0>閱讀升級指南</0>"
@@ -7079,6 +7086,10 @@ msgstr "來自大腦"
 
 msgid "From Windows"
 msgstr "來自 Windows"
+
+msgctxt "chat width"
+msgid "Full"
+msgstr "全寬"
 
 msgid "Full details"
 msgstr "完整詳細資料"
@@ -17789,6 +17800,13 @@ msgstr "為何「{label}」需要注意"
 
 msgid "Why folder sync is paused"
 msgstr "資料夾同步暫停的原因"
+
+msgctxt "chat width"
+msgid "Wide"
+msgstr "寬"
+
+msgid "Width"
+msgstr "寬度"
 
 msgid "Width and height can't be negative."
 msgstr "寬度和高度不能為負數。"
