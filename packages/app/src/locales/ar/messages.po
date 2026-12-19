@@ -1340,8 +1340,8 @@ msgstr "يتضمن {plugin} {0} مهارات أخرى"
 msgid "{position} / {count}"
 msgstr "{position} / {count}"
 
-msgid "{privateFromOthers, plural, one {# private comment from someone else will be visible only to you.} other {# private comments from other people will be visible only to you.}}"
-msgstr "{privateFromOthers, plural, zero {لا توجد تعليقات خاصة من آخرين.} one {سيظهر تعليق خاص واحد من شخص آخر لك وحدك.} two {سيظهر تعليقان خاصان من أشخاص آخرين لك وحدك.} few {ستظهر # تعليقات خاصة من أشخاص آخرين لك وحدك.} many {سيظهر # تعليقًا خاصًا من أشخاص آخرين لك وحدك.} other {سيظهر # تعليق خاص من أشخاص آخرين لك وحدك.}}"
+msgid "{privateFromOthers, plural, one {OpenKnowledge couldn't confirm you wrote # private comment. Only you will see it in the cloud.} other {OpenKnowledge couldn't confirm you wrote # private comments. Only you will see them in the cloud.}}"
+msgstr "{privateFromOthers, plural, zero {لم يتمكن OpenKnowledge من التأكد من أنك كتبت # تعليق خاص. لن يراه سواك في السحابة.} one {لم يتمكن OpenKnowledge من التأكد من أنك كتبت # تعليق خاص. لن يراه سواك في السحابة.} two {لم يتمكن OpenKnowledge من التأكد من أنك كتبت تعليقين خاصين (#). لن يراهما سواك في السحابة.} few {لم يتمكن OpenKnowledge من التأكد من أنك كتبت # تعليقات خاصة. لن يراها سواك في السحابة.} many {لم يتمكن OpenKnowledge من التأكد من أنك كتبت # تعليقًا خاصًا. لن يراها سواك في السحابة.} other {لم يتمكن OpenKnowledge من التأكد من أنك كتبت # تعليق خاص. لن يراها سواك في السحابة.}}"
 
 msgid "{propertyCount, plural, one {# property} other {# properties}}"
 msgstr "{propertyCount, plural, zero {# خاصية} one {خاصية واحدة} two {خاصيتان} few {# خصائص} many {# خاصية} other {# خاصية}}"

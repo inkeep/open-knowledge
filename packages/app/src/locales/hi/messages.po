@@ -1340,8 +1340,8 @@ msgstr "{plugin} में {0} अन्य स्किलें शामि�
 msgid "{position} / {count}"
 msgstr "{position} / {count}"
 
-msgid "{privateFromOthers, plural, one {# private comment from someone else will be visible only to you.} other {# private comments from other people will be visible only to you.}}"
-msgstr "{privateFromOthers, plural, one {किसी और की # निजी टिप्पणी सिर्फ़ आपको दिखेगी।} other {दूसरे लोगों की # निजी टिप्पणियाँ सिर्फ़ आपको दिखेंगी।}}"
+msgid "{privateFromOthers, plural, one {OpenKnowledge couldn't confirm you wrote # private comment. Only you will see it in the cloud.} other {OpenKnowledge couldn't confirm you wrote # private comments. Only you will see them in the cloud.}}"
+msgstr "{privateFromOthers, plural, one {OpenKnowledge पुष्टि नहीं कर सका कि आपने # निजी टिप्पणी लिखी है। क्लाउड में यह सिर्फ़ आपको दिखेगी।} other {OpenKnowledge पुष्टि नहीं कर सका कि आपने # निजी टिप्पणियाँ लिखी हैं। क्लाउड में ये सिर्फ़ आपको दिखेंगी।}}"
 
 msgid "{propertyCount, plural, one {# property} other {# properties}}"
 msgstr "{propertyCount, plural, one {# प्रॉपर्टी} other {# प्रॉपर्टी}}"

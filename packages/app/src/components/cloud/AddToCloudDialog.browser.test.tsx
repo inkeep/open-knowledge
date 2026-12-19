@@ -532,6 +532,20 @@ test('an ignored-documents row opens to its files grouped by folder with whole-f
   );
 });
 
+test('the move review explains who can see a private comment when authorship is uncertain', async () => {
+  const { bridge } = destinationBridge({ preview: { privateCommentsFromOthers: 1 } });
+  renderDialog(bridge);
+  await goToReview();
+
+  const comments = within(screen.getByTestId('add-to-cloud-move-comments'));
+  expect(comments.getByText('3')).toBeVisible();
+  const note = comments.getByTestId('add-to-cloud-comments-about');
+  expect(note).toBeVisible();
+  expect(note.textContent).toBe(
+    "OpenKnowledge couldn't confirm you wrote 1 private comment. Only you will see it in the cloud.",
+  );
+});
+
 test('the move review lists comments without a note when none are private to other people', async () => {
   const bridge = movePickerBridge(READY_PREVIEW.workspaces);
   bridge.cloud.convertPreview.mockResolvedValue({
@@ -789,7 +803,7 @@ test.for(['alone', 'with a workspace closed by role'])(
   'an unfamiliar workspace %s calls for an update to check brain creation',
   async (scenario) => {
     runOnPlatform('darwin');
-    const bridge = pickerBridge([
+    const bridge = movePickerBridge([
       {
         workspaceId: 'ws-acme',
         name: 'Acme',
@@ -1155,8 +1169,12 @@ test('the move names its destination workspace and sends every category to conve
   );
   expect(screen.queryByTestId('add-to-cloud-move-summary')).toBeNull();
   expect(screen.getByTestId('add-to-cloud-move-history')).toBeVisible();
-  expect(screen.getByTestId('add-to-cloud-comments-about').textContent).toBe(
-    '3 private comments from other people will be visible only to you.',
+  const comments = within(screen.getByTestId('add-to-cloud-move-comments'));
+  expect(comments.getByText('3')).toBeVisible();
+  const note = comments.getByTestId('add-to-cloud-comments-about');
+  expect(note).toBeVisible();
+  expect(note.textContent).toBe(
+    "OpenKnowledge couldn't confirm you wrote 3 private comments. Only you will see them in the cloud.",
   );
   expect(screen.getByTestId('add-to-cloud-stays-too-large-file').textContent).toBe(
     'Files larger than 100 MiB3',

@@ -1340,8 +1340,8 @@ msgstr "{plugin} menyertakan {0} keterampilan lain"
 msgid "{position} / {count}"
 msgstr "{position} / {count}"
 
-msgid "{privateFromOthers, plural, one {# private comment from someone else will be visible only to you.} other {# private comments from other people will be visible only to you.}}"
-msgstr "{privateFromOthers, plural, other {# komentar pribadi dari orang lain hanya akan terlihat oleh Anda.}}"
+msgid "{privateFromOthers, plural, one {OpenKnowledge couldn't confirm you wrote # private comment. Only you will see it in the cloud.} other {OpenKnowledge couldn't confirm you wrote # private comments. Only you will see them in the cloud.}}"
+msgstr "{privateFromOthers, plural, other {OpenKnowledge tidak dapat memastikan apakah Anda yang menulis # komentar pribadi. Di cloud, hanya Anda yang dapat melihatnya.}}"
 
 msgid "{propertyCount, plural, one {# property} other {# properties}}"
 msgstr "{propertyCount, plural, other {# properti}}"
