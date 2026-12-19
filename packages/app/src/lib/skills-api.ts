@@ -1001,18 +1001,22 @@ export async function moveSkillScope(
   }
 }
 
-export async function moveSkill(input: {
-  scope: SkillScope;
-  fromName: string;
-  toName: string;
-  host?: string;
-  frontmatter?: SkillFrontmatter;
-  body?: string;
-}): Promise<
+export async function moveSkill(
+  input: {
+    scope: SkillScope;
+    fromName: string;
+    toName: string;
+    host?: string;
+    frontmatter?: SkillFrontmatter;
+    body?: string;
+  },
+  requestScope?: BrainRequestScope,
+): Promise<
   | { ok: true; outcome: 'renamed'; committed: boolean; warnings: string[]; to?: string }
   | { ok: true; outcome: 'unfinished'; noticeTitle: ReactElement; warnings: string[]; to?: string }
   | { ok: false; error: string; noticeTitle: ReactElement; noticeDescription?: string }
 > {
+  const projectRequestScope = input.scope === 'project' ? requestScope : undefined;
   const reservedDestination =
     (input.scope === 'global' || isCloudBrain()) && isReservedSkillName(input.toName);
   const outcome = (descriptor: MessageDescriptor, description?: string) => {
@@ -1028,7 +1032,10 @@ export async function moveSkill(input: {
   const refused = (reason?: string) =>
     outcome(msg({ message: "Couldn't rename {oldName} to {newName}." }), reason);
   try {
-    const res = await callSkills('move', input.scope, { body: input });
+    const res = await callSkills('move', input.scope, {
+      body: input,
+      requestScope: projectRequestScope,
+    });
     if (!res.ok) {
       const problem: unknown = await res.json().catch(() => null);
       if (readField(problem, 'committed') === true) {
@@ -1040,7 +1047,7 @@ export async function moveSkill(input: {
                 'Only some copies of {oldName} were renamed to {newName}. The others kept the old name.',
             }),
           );
-        emitSkillsChanged();
+        if (!projectRequestScope?.signal.aborted) emitSkillsChanged();
         const to = firstRenamedFolder(problem);
         return {
           ok: true,
@@ -1079,7 +1086,7 @@ export async function moveSkill(input: {
     }
     const payload: unknown = await res.json().catch(() => null);
     const to = readField(payload, 'to');
-    emitSkillsChanged();
+    if (!projectRequestScope?.signal.aborted) emitSkillsChanged();
     return {
       ok: true,
       outcome: 'renamed',

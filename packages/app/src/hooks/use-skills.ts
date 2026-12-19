@@ -351,17 +351,21 @@ export function whenSkillsListContains(
   scope: SkillsListEntry['scope'],
   name: string,
   timeoutMs = 15_000,
+  signal?: AbortSignal,
 ): Promise<void> {
   return whenSkillsListShows(
     (skills) => skills.some((s) => s.scope === scope && s.name === name),
     timeoutMs,
+    signal,
   );
 }
 
 export function whenSkillsListShows(
   matches: (skills: readonly SkillsListEntry[]) => boolean,
   timeoutMs = 15_000,
+  signal?: AbortSignal,
 ): Promise<void> {
+  if (signal?.aborted) return Promise.resolve();
   const hit = () => lastKnownSkills !== null && matches(lastKnownSkills);
   if (hit()) return Promise.resolve();
   void fetchSkillsShared().catch(() => {});
@@ -370,15 +374,18 @@ export function whenSkillsListShows(
     const settle = () => {
       clearInterval(timer);
       unsub();
+      signal?.removeEventListener('abort', settle);
       resolve();
     };
     const timer = setInterval(() => {
       if (hit() || Date.now() >= deadline) settle();
     }, 250);
     const unsub = subscribeToSkillsChanged(() => {
+      if (signal?.aborted) return;
       void fetchSkillsShared().catch(() => {});
       if (hit()) settle();
     });
+    signal?.addEventListener('abort', settle, { once: true });
   });
 }
 

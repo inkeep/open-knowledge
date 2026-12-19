@@ -22,6 +22,7 @@ import {
   endSkillWrite,
 } from '@/lib/documents-events';
 import { parseBrainSkillContentPath, skillLivePath } from '@/lib/managed-artifact-doc-name';
+import { takeBrainRequestScope } from '@/lib/public-api-client';
 import { skillCopyHost, skillEntryFor } from '@/lib/skill-scope';
 import { SKILL_MD_PATH } from '@/lib/skill-sort';
 import { moveSkill } from '@/lib/skills-api';
@@ -117,24 +118,37 @@ export function useRenameSkill(): (
         (skill.scope === 'project' &&
           parseBrainSkillContentPath(activePath) === skill.name &&
           (skill.host === undefined || locateServedSkillPath(activePath)?.host === skill.host)));
+    const requestScope = skill.scope === 'project' ? takeBrainRequestScope() : undefined;
+    const signal = requestScope?.signal;
     beginSkillRelocation(skill.scope, skill.name);
     beginSkillWrite(skill.scope, next);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      signal?.removeEventListener('abort', release);
+      endSkillRelocation(skill.scope, skill.name);
+      endSkillWrite(skill.scope, next);
+    };
+    signal?.addEventListener('abort', release, { once: true });
     let result: Awaited<ReturnType<typeof moveSkill>>;
     try {
-      result = await moveSkill({
-        scope: skill.scope,
-        fromName: skill.name,
-        toName: next,
-        ...(skill.host === undefined ? {} : { host: skill.host }),
-      });
+      result = await moveSkill(
+        {
+          scope: skill.scope,
+          fromName: skill.name,
+          toName: next,
+          ...(skill.host === undefined ? {} : { host: skill.host }),
+        },
+        requestScope,
+      );
     } catch (err) {
-      endSkillRelocation(skill.scope, skill.name);
-      endSkillWrite(skill.scope, next);
+      release();
       throw err;
     }
+    if (signal?.aborted) return result;
     if (!result.ok) {
-      endSkillRelocation(skill.scope, skill.name);
-      endSkillWrite(skill.scope, next);
+      release();
       toast.show({
         title: result.noticeTitle,
         description: result.noticeDescription,
@@ -176,10 +190,7 @@ export function useRenameSkill(): (
     } catch (err) {
       console.error('[skill-rename] retarget failed after a successful rename', err);
     }
-    void whenSkillsListContains(skill.scope, next).then(() => {
-      endSkillRelocation(skill.scope, skill.name);
-      endSkillWrite(skill.scope, next);
-    });
+    void whenSkillsListContains(skill.scope, next, undefined, signal).then(release);
     return result;
   };
 }
