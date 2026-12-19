@@ -114,7 +114,13 @@ export async function managedSlidevShell(brain: DeviceBrain, registry?: Registry
     deviceOrigin: (device) => (device.brainId === brain.brainId ? brain.origin : null),
     deviceUnreachable: () => undefined,
     endpoint: async (url) => {
-      const deck = cloudDecks.get(url.searchParams.get('documentId') ?? '');
+      const requested = url.pathname.match(
+        /^\/v1\/brains\/([^/]+)\/documents\/([^/]+)\/slide-source$/,
+      );
+      const deck =
+        requested?.[1] === encodeURIComponent(CLOUD.projectId) && requested[2] !== undefined
+          ? cloudDecks.get(decodeURIComponent(requested[2]))
+          : undefined;
       if (deck === undefined) return new Response(null, { status: 404 });
       return Response.json({
         subject: 'alice',

@@ -2,7 +2,7 @@
   "info": {
     "title": "OpenKnowledge local API",
     "version": "1.0.0",
-    "description": "The `/v1/local` endpoints run on this computer. Check **Required permissions** to find the host for each operation.\n\n- **Local brain server.** Start it with `openknowledge start` or the desktop app. Use it for server diagnostics, local files and agent metrics.\n- **Desktop background process.** The desktop app uses these endpoints for account and device settings. They do not serve brain content.\n\nThe cloud API at `/v1/openapi.json` excludes these endpoints.\n\n## Folder sync\n\n`/v1/brains/{brainId}/folder-sync/capabilities` takes `local` or the brain ID and returns an empty `operations` list, because only a cloud brain runs folder sync.\n\n## Errors and limits\n\nThe local server uses the JSON error format and `x-request-id` header described in `/v1/openapi.json`. See **Local server** and **Errors and limits** for other responses.\n\n- `403` indicates an invalid origin, host, client address or forwarding header.\n- `421` means the request targets a different brain.\n- `503` can mean the server is reloading files or shutting down. If you retry, follow `Retry-After` when present.\n- `504` means a read timed out.\n\n**Desktop background process.** An invalid host returns `421`. An invalid origin or capability returns `403`. Neither response includes a body or CORS headers. When present, the `openknowledge-local-state` header explains the error.\n\n| Status | State |\n| --- | --- |\n| `401` | `signed_out` |\n| `503` | `cloud_unreachable` |\n| `504` | `outcome_unknown` |\n\nFor `409 SETTINGS_UNREADABLE` on a device or personal settings change, `data.reasons` includes `settings_unreadable`. Fix the file at `data.location`. A read reports a blocked group in the setting’s `problem` and a whole-file error in `unreadable`.\n\n## Connecting\n\nConnect to the local brain server from this computer. You don’t need an access token. The desktop background process is for the OpenKnowledge desktop app.\n\nThe local server accepts only its own HTTP origin (same host and port) and the OpenKnowledge desktop app’s origin. Requests from other sites can return `403` even without an `Origin` header.\n\n## Local MCP headers\n\nThe background process serves MCP to agents on this computer at `/mcp`, outside this document’s operations. `openknowledge mcp` sends these headers for you. Always send `Authorization`, `Content-Type` and `Accept`. Newer MCP versions also require the `Mcp` headers marked below.\n\n| Header | Meaning |\n| --- | --- |\n| `Authorization` | `Bearer` and the background process’s token. A missing or wrong token returns `401`. |\n| `Content-Type` | `application/json`. Any other value returns `415`. |\n| `Accept` | `application/json, text/event-stream`. Versions before `2026-07-28` return `406` unless it lists both. |\n| `openknowledge-client-cwd` | The agent’s working folder, as an absolute path. A relative path is ignored. |\n| `openknowledge-brain` | The brain to use, by percent-encoded name. An empty or malformed value returns `400`. |\n| `openknowledge-pinned-brain-id` | The brain to use, by ID. |\n| `openknowledge-connection-type` | How the agent connected. An unlisted value, `browser`, `desktop` or `folder_sync` returns `400`. |\n| `openknowledge-session-id` | Identifies the agent’s connection. |\n| `openknowledge-session-name` | The agent’s display name. |\n| `MCP-Protocol-Version` | The MCP version. Required from `2026-07-28`. |\n| `Mcp-Method` | The method in the request body. Required from `2026-07-28`. |\n| `Mcp-Name` | The tool, prompt or resource in the request body. Required from `2026-07-28` when the method names one. |\n| `mcp-session-id` | Versions before `2026-07-28` only. The value the server gave you when you connected. |\n\n## Stability\n\nCheck `x-stability-level` for each operation. Within a major app version, `beta` and `stable` operations, parameters and fields remain compatible. Removal requires deprecation in an earlier release. Expect breaking changes in `draft` and `alpha` operations.\n\nIgnore unfamiliar response fields. An `x-extensible-enum` can gain values beyond those in `examples`. Follow the field’s guidance or treat new values as unknown. Adding a value to an `x-openknowledge-closed-enum` is a breaking change.\n\nA union marked `x-openknowledge-open-union` can gain a branch with a new `kind`. If your client does not recognize the `kind`, treat the object as unknown and keep it in place. For grouped alternatives, use the outer union’s marker. On a `beta` or `stable` operation, adding a branch to a union marked `x-openknowledge-closed-union` requires a declared breaking change."
+    "description": "The `/v1/local` endpoints run on this computer. Check **Required permissions** to find the host for each operation.\n\n- **Local brain server.** Start it with `openknowledge start` or the desktop app. Use it for server diagnostics, local files and agent metrics.\n- **Desktop background process.** The desktop app uses these endpoints for account and device settings. They do not serve brain content.\n\nThe cloud API at `/v1/openapi.json` excludes these endpoints.\n\n## Folder sync\n\n`/v1/brains/{brainId}/folder-sync/capabilities` takes `local` or the brain ID and returns an empty `operations` list, because only a cloud brain runs folder sync.\n\n## Errors and limits\n\nThe local server uses the JSON error format and `x-request-id` header described in `/v1/openapi.json`. See **Local server** and **Errors and limits** for other responses.\n\n- `403` indicates an invalid origin, host, client address or forwarding header.\n- `421` means the request targets a different brain.\n- `503` can mean the server is reloading files or shutting down. If you retry, follow `Retry-After` when present.\n- `504` means a read timed out.\n\n**Desktop background process.** An invalid host returns `421`. An invalid origin or capability returns `403`. Neither response includes a body or CORS headers. When present, the `openknowledge-local-state` header explains the error.\n\n| Status | State |\n| --- | --- |\n| `401` | `signed_out` |\n| `503` | `cloud_unreachable` |\n| `504` | `outcome_unknown` |\n\nFor `409 SETTINGS_UNREADABLE` on a device or personal settings change, `data.reasons` includes `settings_unreadable`. Fix the file at `data.location`. A read reports a blocked group in the setting’s `problem` and a whole-file error in `unreadable`.\n\n## Connecting\n\nConnect to the local brain server from this computer. You don’t need an access token. The desktop background process is for the OpenKnowledge desktop app.\n\nThe local server accepts only its own HTTP origin (same host and port) and the OpenKnowledge desktop app’s origin. Requests from other sites can return `403` even without an `Origin` header.\n\n## Local MCP headers\n\nThe background process serves MCP to agents on this computer at `/mcp`, outside this document’s operations. `openknowledge mcp` sends these headers for you. Always send `Authorization`, `Content-Type` and `Accept`. Newer MCP versions also require the `Mcp` headers marked below.\n\n| Header | Meaning |\n| --- | --- |\n| `Authorization` | `Bearer` and the background process’s token. A missing or wrong token returns `401`. |\n| `Content-Type` | `application/json`. Any other value returns `415`. |\n| `Accept` | `application/json, text/event-stream`. Versions before `2026-07-28` return `406` unless it lists both. |\n| `openknowledge-client-cwd` | The agent’s working folder, as an absolute path. A relative path is ignored. |\n| `openknowledge-brain` | The brain to use, by percent-encoded name. An empty or malformed value returns `400`. |\n| `openknowledge-pinned-brain-id` | The brain to use, by ID. |\n| `openknowledge-connection-type` | How the agent connected. An unlisted value, `browser`, `desktop` or `folder_sync` returns `400`. |\n| `openknowledge-session-id` | Identifies the agent’s connection. |\n| `openknowledge-session-name` | The agent’s display name. |\n| `MCP-Protocol-Version` | The MCP version. Required from `2026-07-28`. |\n| `Mcp-Method` | The method in the request body. Required from `2026-07-28`. |\n| `Mcp-Name` | The tool, prompt or resource in the request body. Required from `2026-07-28` when the method names one. |\n| `mcp-session-id` | Versions before `2026-07-28` only. The value the server gave you when you connected. |\n\n## Stability\n\nCheck `x-stability-level` for each operation. Within a major app version, `beta` and `stable` operations, parameters and fields remain compatible. Removal requires deprecation in an earlier release. Expect breaking changes in `draft` and `alpha` operations.\n\nA model shared by a request and its reply can allow extra fields in the schema that the server rejects in the request. Preserve extension keys where explicitly allowed, such as in a custom theme’s `scheme`. Ignore unfamiliar response fields. An `x-extensible-enum` can gain values beyond those in `examples`. Follow the field’s guidance or treat new values as unknown. Adding a value to an `x-openknowledge-closed-enum` is a breaking change.\n\nA union marked `x-openknowledge-open-union` can gain a branch with a new `kind`. If your client does not recognize the `kind`, treat the object as unknown and keep it in place. For grouped alternatives, use the outer union’s marker. On a `beta` or `stable` operation, adding a branch to a union marked `x-openknowledge-closed-union` requires a declared breaking change."
   },
   "servers": [
     {
@@ -71,10 +71,6 @@
       "description": "Desktop app compatibility with the cloud service."
     },
     {
-      "name": "Cloud slide source",
-      "description": "A Cloud deck’s slide source, for a local preview."
-    },
-    {
       "name": "Me",
       "description": "Account settings and themes. When signed out, you use this computer’s settings."
     }
@@ -98,7 +94,6 @@
         "Account",
         "Brains",
         "Cloud release",
-        "Cloud slide source",
         "Me"
       ]
     }
@@ -157,6 +152,16 @@
         "required": ["path", "message"],
         "additionalProperties": {},
         "description": "A request value that failed validation."
+      },
+      "LocalServerDiagnostics": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "type": "boolean",
+            "description": "Whether this server records new local diagnostics."
+          }
+        },
+        "required": ["record"]
       },
       "CommentMentionCandidates": {
         "type": "object",
@@ -2213,74 +2218,6 @@
         "required": ["kind"],
         "description": "The Cloud release record could not be read."
       },
-      "SlideSourceRefused": {
-        "title": "SlideSourceRefused",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "SLIDE_SOURCE_REFUSED",
-            "description": "`SLIDE_SOURCE_REFUSED` corresponds to HTTP `400`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "diagnostic": {
-                "type": "object",
-                "properties": {
-                  "code": {
-                    "type": "string",
-                    "enum": [
-                      "frontmatter",
-                      "syntax",
-                      "asset",
-                      "limit",
-                      "capacity",
-                      "runtime",
-                      "access",
-                      "toolchain",
-                      "outdated"
-                    ],
-                    "description": "Kind of problem preventing the slide preview."
-                  },
-                  "line": {
-                    "description": "Line in the deck source, starting at one.",
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "column": {
-                    "description": "Position on that line, starting at one.",
-                    "type": "integer",
-                    "exclusiveMinimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  "field": {
-                    "description": "Frontmatter key that needs correction.",
-                    "type": "string",
-                    "pattern": "^[A-Za-z_][A-Za-z0-9_-]{0,127}$"
-                  },
-                  "clearedBy": {
-                    "description": "Changing an image may resolve the problem without editing the deck.",
-                    "type": "string",
-                    "const": "image"
-                  }
-                },
-                "required": ["code"],
-                "description": "Why the deck cannot be previewed and where to look."
-              }
-            },
-            "required": ["diagnostic"],
-            "description": "Error details for `SLIDE_SOURCE_REFUSED`."
-          }
-        },
-        "required": ["code", "message", "data"],
-        "description": "The slide preview cannot show this deck. `diagnostic` says why. Retrying the same request does not help.",
-        "additionalProperties": false
-      },
       "LocalDeviceSettings": {
         "type": "object",
         "properties": {
@@ -2961,7 +2898,8 @@
             "description": "What starts at login: `off` nothing; `background` the menu bar or tray icon with no window, keeping folders syncing and agents served, or the app's window without a tray; `app` the app. `background` needs `background.showIcon` on."
           }
         },
-        "required": ["chosen"]
+        "required": ["chosen"],
+        "additionalProperties": false
       },
       "LocalDeviceBrainSettings": {
         "type": "object",
@@ -5037,7 +4975,7 @@
             "description": "Version of the custom theme format. Always `1`."
           },
           "name": {
-            "description": "Overrides `scheme.name` for the saved name and generated theme ID. Length limits apply after trimming.",
+            "description": "Overrides `scheme.name` for the saved name and generated theme ID. Names differing only in case or punctuation share an ID, and a renamed theme keeps its ID. Use 1–200 characters after trimming, including a non-whitespace character.",
             "type": "string",
             "minLength": 1,
             "maxLength": 200
@@ -5079,6 +5017,40 @@
         "required": ["schemaVersion", "scheme"],
         "additionalProperties": false,
         "description": "New custom theme. Its ID is generated from the saved name."
+      },
+      "AccountLimit": {
+        "title": "AccountLimit",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "ACCOUNT_LIMIT",
+            "description": "`ACCOUNT_LIMIT` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": "string",
+                "description": "The account limit reached, such as `themes`. Treat an unknown value as an account limit."
+              },
+              "maximum": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "How many items of this kind the account can store."
+              }
+            },
+            "required": ["limit", "maximum"],
+            "description": "Error details for `ACCOUNT_LIMIT`."
+          }
+        },
+        "required": ["code", "message", "data"],
+        "description": "You reached an account limit. Delete an item before adding another. `limit` names the resource and `maximum` the allowed count. Retrying the same request does not help.",
+        "additionalProperties": false
       },
       "LocalSettingsThemeDeleted": {
         "oneOf": [
@@ -6128,7 +6100,7 @@
           }
         }
       },
-      "DeleteAndGetAndMoveScopeNotFound": {
+      "DeleteAndGetAndSkillsNotFound": {
         "description": "Not Found",
         "content": {
           "application/json": {
@@ -7214,14 +7186,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "record": {
-                      "type": "boolean",
-                      "description": "Whether this server records new local diagnostics."
-                    }
-                  },
-                  "required": ["record"]
+                  "$ref": "#/components/schemas/LocalServerDiagnostics"
                 }
               }
             }
@@ -7256,14 +7221,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "record": {
-                    "type": "boolean",
-                    "description": "Whether this server records new local diagnostics."
-                  }
-                },
-                "required": ["record"]
+                "$ref": "#/components/schemas/LocalServerDiagnostics"
               }
             }
           }
@@ -10513,7 +10471,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/DeleteAndGetAndMoveScopeNotFound"
+            "$ref": "#/components/responses/DeleteAndGetAndSkillsNotFound"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -10592,7 +10550,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/DeleteAndGetAndMoveScopeNotFound"
+            "$ref": "#/components/responses/DeleteAndGetAndSkillsNotFound"
           },
           "409": {
             "description": "Conflict",
@@ -11210,200 +11168,6 @@
             "$ref": "#/components/parameters/IfMatch"
           }
         ]
-      }
-    },
-    "/v1/local/cloud-slide-source": {
-      "get": {
-        "operationId": "local_cloudSlideSource_get",
-        "summary": "Read a Cloud deck’s slide source",
-        "description": "Fetches the deck with the signed-in account and returns the cloud response. A `200` includes the source and its `ETag`. A `304` means your copy is current. Check `data.diagnostic` for decks the preview refuses.\n\nThe local endpoint checks access, requires a brain ID and a document ID (`400`), and reports local errors in `openknowledge-local-state`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
-        "tags": ["Cloud slide source"],
-        "parameters": [
-          {
-            "in": "query",
-            "name": "brainId",
-            "schema": {
-              "type": "string",
-              "description": "Cloud brain ID only. Use the ID of the brain containing the deck."
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true,
-            "required": true
-          },
-          {
-            "in": "query",
-            "name": "documentId",
-            "schema": {
-              "type": "string",
-              "description": "The deck’s document ID."
-            },
-            "allowEmptyValue": true,
-            "allowReserved": true,
-            "required": true
-          },
-          {
-            "in": "header",
-            "name": "if-none-match",
-            "description": "ETag of your cached source. If it still matches, the server returns `304` with no body.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "openknowledge-slide-assets",
-            "description": "Send the previous `assetTag` to reuse cached images. The response omits unchanged images and includes `assetsReused`.",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {},
-                  "additionalProperties": {},
-                  "description": "Unmodified cloud response. See `SlideSourceSnapshotSchema` in `@inkeep/openknowledge-core/slides-preview`."
-                }
-              }
-            },
-            "headers": {
-              "etag": {
-                "required": true,
-                "schema": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "ETag of the deck and its images for this reader."
-                }
-              }
-            }
-          },
-          "304": {
-            "description": "The cached deck and its images are current. No body.",
-            "headers": {
-              "etag": {
-                "required": true,
-                "schema": {
-                  "type": "string",
-                  "minLength": 1,
-                  "description": "ETag of the deck and its images for this reader."
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Bad Request",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/BadRequest"
-                        },
-                        {
-                          "type": "object",
-                          "properties": {
-                            "data": {
-                              "type": "object",
-                              "properties": {
-                                "field": {
-                                  "description": "Header or field that failed validation.",
-                                  "type": "string"
-                                },
-                                "detail": {
-                                  "description": "How to correct the request."
-                                }
-                              },
-                              "description": "For validation errors, each entry in `issues` includes a `path` and `message`. Other `400` responses may include `type`, `field` or `detail`."
-                            }
-                          }
-                        }
-                      ]
-                    },
-                    {
-                      "$ref": "#/components/schemas/SlideSourceRefused"
-                    },
-                    {
-                      "allOf": [
-                        {
-                          "$ref": "#/components/schemas/ErrorBody"
-                        },
-                        {
-                          "not": {
-                            "required": ["code"],
-                            "properties": {
-                              "code": {
-                                "enum": ["BAD_REQUEST", "SLIDE_SOURCE_REFUSED"]
-                              }
-                            }
-                          }
-                        }
-                      ],
-                      "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Status403"
-          },
-          "404": {
-            "$ref": "#/components/responses/DeleteAndGetAndMoveScopeNotFound"
-          },
-          "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
-          },
-          "421": {
-            "$ref": "#/components/responses/Status421"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailableWithOpenknowledgeLocalState"
-          },
-          "504": {
-            "$ref": "#/components/responses/GatewayTimeout"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          }
-        },
-        "security": [
-          {
-            "OkLocalCapability": []
-          }
-        ],
-        "x-stability-level": "stable",
-        "x-openknowledge": {
-          "effect": "read",
-          "permission": {
-            "requires": {
-              "kind": "local-endpoint",
-              "states": ["signed_out", "cloud_unreachable", "outcome_unknown"]
-            },
-            "text": "Requires the desktop background process. The local brain server returns `404`."
-          }
-        }
       }
     },
     "/v1/local/device/settings": {
@@ -14278,7 +14042,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/DeleteAndGetAndMoveScopeNotFound"
+            "$ref": "#/components/responses/DeleteAndGetAndSkillsNotFound"
           },
           "409": {
             "description": "Conflict",
@@ -15087,7 +14851,7 @@
       "post": {
         "operationId": "local_me_settings_themes_create",
         "summary": "Create a custom theme",
-        "description": "Creates a theme from its name and color scheme. Returns `201` with the theme, or `409` (`NAME_TAKEN`) when the name’s ID is in use.\n\nThemes are local when signed out and in the Cloud when signed in. A failed local folder write returns `503`.\n\nSigned in, `503` (`cloud_unreachable`) means nothing was sent or the first read timed out, `504` (`outcome_unknown`) means the theme may already exist, so list your themes before retrying, and `401` (`signed_out`) leaves local themes unchanged.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Returns the created theme (`201`) or `409` when the name or its ID is taken (`NAME_TAKEN`) or the signed-in account’s theme limit is reached (`ACCOUNT_LIMIT`).\n\nThemes are local when signed out and in the Cloud when signed in. A failed local folder write returns `503`.\n\nSigned in, `503` (`cloud_unreachable`) means nothing was sent or the first read timed out, `504` (`outcome_unknown`) means the theme may already exist, so list your themes before retrying, and `401` (`signed_out`) leaves local themes unchanged.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Me"],
         "responses": {
           "201": {
@@ -15118,6 +14882,9 @@
               "application/json": {
                 "schema": {
                   "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AccountLimit"
+                    },
                     {
                       "allOf": [
                         {
@@ -15150,7 +14917,7 @@
                             "required": ["code"],
                             "properties": {
                               "code": {
-                                "enum": ["NAME_TAKEN", "SETTINGS_UNREADABLE"]
+                                "enum": ["ACCOUNT_LIMIT", "NAME_TAKEN", "SETTINGS_UNREADABLE"]
                               }
                             }
                           }

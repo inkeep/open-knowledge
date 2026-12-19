@@ -131,11 +131,6 @@ export function localEndpointCloud(
       auth.frontDoor.onSignedInAccountChange((origin) => {
         if (origin === cloudOrigin) listener();
       }),
-    slideSourceAddress: ({ brainId, documentId }) =>
-      new URL(
-        `/v1/brains/${encodeURIComponent(brainId)}/documents/${encodeURIComponent(documentId)}/slide-source`,
-        cloudOrigin,
-      ),
     forward: (call) => forwarding.forward(reportingDeletion(call, onBrainDeleted)),
     relay: (upgrade) => relaying.relay(upgrade),
     get simulatedOffline() {

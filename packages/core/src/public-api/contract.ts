@@ -629,7 +629,7 @@ export const createMySettingsTheme = procedure(
     effect: 'create',
   },
 )
-  .errors(causes('NAME_TAKEN', 'ACCOUNT_LIMIT', 'SETTINGS_UNREADABLE'))
+  .errors(causes('NAME_TAKEN', 'ACCOUNT_LIMIT'))
   .input(SettingsThemeCreateInputSchema)
   .output(SettingsThemeSchema);
 
@@ -674,7 +674,6 @@ export const replaceMySettingsTheme = procedure(
   .errors({
     NOT_FOUND: {},
     PRECONDITION_FAILED: { data: SettingsThemeCurrentEtagSchema },
-    ...causes('SETTINGS_UNREADABLE'),
   })
   .input(themeInputs.replace)
   .output(SettingsThemeSchema);
@@ -702,7 +701,6 @@ export const deleteMySettingsTheme = procedure(
   .errors({
     NOT_FOUND: {},
     PRECONDITION_FAILED: { data: SettingsThemeCurrentEtagSchema },
-    ...causes('SETTINGS_UNREADABLE'),
   })
   .input(themeInputs.deleteInput)
   .output(SettingsThemeDeletedSchema);

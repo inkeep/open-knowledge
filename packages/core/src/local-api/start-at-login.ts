@@ -45,7 +45,7 @@ export const StartAtLoginSchema = z
 export type StartAtLogin = z.infer<typeof StartAtLoginSchema>;
 
 export const StartAtLoginChangeSchema = z
-  .object({ chosen: StartAtLoginChoiceSchema })
+  .strictObject({ chosen: StartAtLoginChoiceSchema })
   .meta({ id: 'LocalStartAtLoginChange' });
 
 export const getLocalStartAtLogin = procedure(

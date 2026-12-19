@@ -5,6 +5,7 @@ import { Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CONNECTION_TYPE_HEADER } from '@inkeep/openknowledge-core/client-version';
+import { CLOUD_REQUEST_HEADER } from '@inkeep/openknowledge-core/cloud-request-headers';
 import { LOCAL_ENDPOINT_HOST } from '@inkeep/openknowledge-core/local-api';
 import { classifyPublicApiError } from '@inkeep/openknowledge-core/public-api';
 import { SLIDE_ASSET_LIMITS } from '@inkeep/openknowledge-core/slides-preview';
@@ -802,11 +803,12 @@ test('reads the source through the local endpoint with no credential, fences vie
     expect(new URL(opened.session.previewUrl).hostname).toMatch(/\.preview\.localhost$/);
     const [url, init] = f.fetcher.mock.calls[0] ?? [];
     expect(String(url)).toBe(
-      `https://${LOCAL_ENDPOINT_HOST}/v1/local/cloud-slide-source?brainId=${f.spec.projectId}&documentId=deck`,
+      `https://${LOCAL_ENDPOINT_HOST}/v1/brains/${f.spec.projectId}/documents/deck/slide-source`,
     );
     const sent = new Headers(init?.headers);
     expect([sent.get('authorization'), sent.get('cookie')]).toEqual([null, null]);
     expect(sent.get(CONNECTION_TYPE_HEADER)).toBe('desktop');
+    expect(sent.get(CLOUD_REQUEST_HEADER.expectedPrincipalId)).toBe('account-a');
     expect(init?.method).toBe('GET');
     expect(init?.body).toBeUndefined();
     f.fetcher.mockClear();

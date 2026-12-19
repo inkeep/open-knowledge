@@ -187,13 +187,15 @@ export function createBrainPublicApiFamilies(
       }),
       fileActions,
     ),
-    assetLinks: createBrainAssetLinksPublicApi({
-      ...family,
-      application,
-      ...(source.folderSyncAdmission === undefined
-        ? {}
-        : { folderSync: source.folderSyncAdmission }),
-    }),
+    ...(source.folderSync === undefined
+      ? {}
+      : {
+          assetLinks: createBrainAssetLinksPublicApi({
+            ...family,
+            application,
+            ...folderSyncPaths,
+          }),
+        }),
     search: createBrainSearchPublicApi({
       ...family,
       search: application.searchService,

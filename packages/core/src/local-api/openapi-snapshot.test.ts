@@ -308,17 +308,6 @@ describe('local API OpenAPI snapshot', () => {
       expect(operation.responses['503']).toHaveProperty('headers.Retry-After');
   });
 
-  it('returns only the current ETag when a cached slide source still matches', async () => {
-    const operations = documentOperations(await buildLocalApiDocument());
-    const slides = operations.find(
-      ({ operationId }) => operationId === 'local_cloudSlideSource_get',
-    );
-    expect(slides?.responses?.['304']).toMatchObject({
-      headers: { etag: { schema: { type: 'string' } } },
-    });
-    expect(slides?.responses?.['304']).not.toHaveProperty('content');
-  });
-
   it('asks the background process’s operations for the capability header and lists only what the endpoint answers', async () => {
     const document = await buildLocalApiDocument();
     expect(document.components?.securitySchemes).toEqual({

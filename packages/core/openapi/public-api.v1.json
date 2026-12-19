@@ -3321,7 +3321,7 @@
             "description": "Version of the custom theme format. Always `1`."
           },
           "name": {
-            "description": "Overrides `scheme.name` for the saved name and generated theme ID. Length limits apply after trimming.",
+            "description": "Overrides `scheme.name` for the saved name and generated theme ID. Names differing only in case or punctuation share an ID, and a renamed theme keeps its ID. Use 1–200 characters after trimming, including a non-whitespace character.",
             "type": "string",
             "minLength": 1,
             "maxLength": 200
@@ -3364,6 +3364,40 @@
         "additionalProperties": false,
         "description": "New custom theme. Its ID is generated from the saved name."
       },
+      "AccountLimit": {
+        "title": "AccountLimit",
+        "type": "object",
+        "properties": {
+          "code": {
+            "const": "ACCOUNT_LIMIT",
+            "description": "`ACCOUNT_LIMIT` corresponds to HTTP `409`."
+          },
+          "message": {
+            "type": "string",
+            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "limit": {
+                "type": "string",
+                "description": "The account limit reached, such as `themes`. Treat an unknown value as an account limit."
+              },
+              "maximum": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "How many items of this kind the account can store."
+              }
+            },
+            "required": ["limit", "maximum"],
+            "description": "Error details for `ACCOUNT_LIMIT`."
+          }
+        },
+        "required": ["code", "message", "data"],
+        "description": "You reached an account limit. Delete an item before adding another. `limit` names the resource and `maximum` the allowed count. Retrying the same request does not help.",
+        "additionalProperties": false
+      },
       "SettingsFileLocation": {
         "type": "object",
         "properties": {
@@ -3400,40 +3434,6 @@
         },
         "required": ["file", "line", "column"],
         "description": "Where to fix the local settings file."
-      },
-      "AccountLimit": {
-        "title": "AccountLimit",
-        "type": "object",
-        "properties": {
-          "code": {
-            "const": "ACCOUNT_LIMIT",
-            "description": "`ACCOUNT_LIMIT` corresponds to HTTP `409`."
-          },
-          "message": {
-            "type": "string",
-            "description": "A diagnostic message in English. Use the HTTP status, `code` and `data` to handle errors."
-          },
-          "data": {
-            "type": "object",
-            "properties": {
-              "limit": {
-                "type": "string",
-                "description": "The account limit reached, such as `themes`. Treat an unknown value as an account limit."
-              },
-              "maximum": {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991,
-                "description": "How many items of this kind the account can store."
-              }
-            },
-            "required": ["limit", "maximum"],
-            "description": "Error details for `ACCOUNT_LIMIT`."
-          }
-        },
-        "required": ["code", "message", "data"],
-        "description": "You reached an account limit. Delete an item before adding another. `limit` names the resource and `maximum` the allowed count. Retrying the same request does not help.",
-        "additionalProperties": false
       },
       "SettingsUnreadable": {
         "title": "SettingsUnreadable",
@@ -24173,71 +24173,6 @@
           }
         }
       },
-      "ConflictOrPrincipalMismatchOrSettingsUnreadable": {
-        "description": "Conflict",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/Conflict"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "code": {
-                          "enum": ["PRINCIPAL_MISMATCH"],
-                          "x-enumDescriptions": {
-                            "PRINCIPAL_MISMATCH": "The request expected a different account than the one its credential signs in. Sign in again as the expected account, or drop the expected-account header. Retrying the same request does not help."
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
-                },
-                {
-                  "$ref": "#/components/schemas/SettingsUnreadable"
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["CONFLICT", "PRINCIPAL_MISMATCH", "SETTINGS_UNREADABLE"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        },
-        "headers": {
-          "openknowledge-min-app-version": {
-            "description": "Minimum app version required to make changes. Included with `client-outdated`.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          "openknowledge-auth-error": {
-            "$ref": "#/components/headers/OpenknowledgeAuthError"
-          }
-        }
-      },
       "ConflictResponseWithOpenknowledgeAuthErrorAndOpenknowledgeMinAppVersion": {
         "description": "Conflict",
         "content": {
@@ -32927,9 +32862,6 @@
                       "description": "An error this operation lists whose `data` has no fields of its own. `code` is one of the values below."
                     },
                     {
-                      "$ref": "#/components/schemas/SettingsUnreadable"
-                    },
-                    {
                       "allOf": [
                         {
                           "$ref": "#/components/schemas/ErrorBody"
@@ -32943,8 +32875,7 @@
                                   "CONFLICT",
                                   "ACCOUNT_LIMIT",
                                   "NAME_TAKEN",
-                                  "PRINCIPAL_MISMATCH",
-                                  "SETTINGS_UNREADABLE"
+                                  "PRINCIPAL_MISMATCH"
                                 ]
                               }
                             }
@@ -33245,7 +33176,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictOrPrincipalMismatchOrSettingsUnreadable"
+            "$ref": "#/components/responses/ConflictOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/MeSettingsThemesPreconditionFailed"
@@ -33416,7 +33347,7 @@
             "$ref": "#/components/responses/NotFound"
           },
           "409": {
-            "$ref": "#/components/responses/ConflictOrPrincipalMismatchOrSettingsUnreadable"
+            "$ref": "#/components/responses/ConflictOrPrincipalMismatch"
           },
           "412": {
             "$ref": "#/components/responses/MeSettingsThemesPreconditionFailed"

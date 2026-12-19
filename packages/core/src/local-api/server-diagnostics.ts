@@ -6,9 +6,11 @@ import { localServer } from './admission.ts';
 export const SERVER_DIAGNOSTICS_PATH = '/v1/local/server/diagnostics';
 export const INSTANCE_SECRET_HEADER = 'openknowledge-retire-secret';
 
-const recording = z.object({
-  record: diagnosticsRecord.schema.describe('Whether this server records new local diagnostics.'),
-});
+const recording = z
+  .strictObject({
+    record: diagnosticsRecord.schema.describe('Whether this server records new local diagnostics.'),
+  })
+  .meta({ id: 'LocalServerDiagnostics' });
 
 export const updateServerDiagnostics = procedure(
   {

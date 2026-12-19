@@ -9,7 +9,6 @@ import {
   LOCAL_ACCOUNT_PATH,
   LOCAL_BRAINS_PATH,
   LOCAL_CLOUD_RELEASE_PATH,
-  LOCAL_CLOUD_SLIDE_SOURCE_PATH,
   LOCAL_DEVICE_BRAIN_SETTINGS_PATH,
   LOCAL_DEVICE_DETECTED_SKILLS_PATH,
   LOCAL_DEVICE_SETTINGS_PATH,
@@ -25,8 +24,6 @@ import {
   LocalBrainDeleteQuerySchema,
   type LocalBrains,
   LocalBrainsQuerySchema,
-  type LocalCloudSlideSourceQuery,
-  LocalCloudSlideSourceQuerySchema,
   type LocalEndpointEventType,
   type LocalEndpointHandlerOutputs,
   type LocalEndpointState,
@@ -44,7 +41,6 @@ import {
   parseBrainKey,
 } from '@inkeep/openknowledge-core/names';
 import { PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE } from '@inkeep/openknowledge-core/public-api';
-import { isSafePathSegment } from '@inkeep/openknowledge-core/resource-ids';
 import {
   admitLocalEndpointRequest,
   admitLocalEndpointUpgrade,
@@ -229,7 +225,6 @@ export interface LocalEndpointCloud {
   readonly origin: string;
   account(): Promise<LocalAccount | 'cloud_unreachable'>;
   cloudRelease(): Promise<LocalCloudRelease>;
-  slideSourceAddress(query: LocalCloudSlideSourceQuery): URL;
   onAccountChange(listener: () => void): () => void;
   forward(call: ForwardedCall): void;
   relay(upgrade: RelayedUpgrade): void;
@@ -309,7 +304,7 @@ type EndpointRoute =
       readonly address: URL;
       readonly resendable: boolean;
     }
-  | { readonly kind: 'bad-request'; readonly detail?: string }
+  | { readonly kind: 'bad-request'; readonly detail: string }
   | { readonly kind: 'not-found' };
 
 type UpgradeRoute =
@@ -524,20 +519,6 @@ function routeOf(
     return { kind: 'account', cloud };
   if (method === 'GET' && address.pathname === LOCAL_CLOUD_RELEASE_PATH)
     return { kind: 'cloud-release', cloud };
-  if (method === 'GET' && address.pathname === LOCAL_CLOUD_SLIDE_SOURCE_PATH) {
-    const query = LocalCloudSlideSourceQuerySchema.safeParse(
-      Object.fromEntries(address.searchParams),
-    );
-    return query.success && Object.values(query.data).every(isSafePathSegment)
-      ? {
-          kind: 'forward',
-          cloud,
-          method,
-          address: cloud.slideSourceAddress(query.data),
-          resendable: true,
-        }
-      : { kind: 'bad-request' };
-  }
   if (isForwardedPublicApiOperation(method, address.pathname))
     return { kind: 'forward', cloud, method, address, resendable: true };
   if (isUploadPartRoute(method, address.pathname))
@@ -1524,9 +1505,7 @@ export async function startLocalEndpoint(options: {
       route.kind === 'bad-request'
         ? publicApiErrorEnvelope(
             'BAD_REQUEST',
-            route.detail === undefined
-              ? 'The request’s query does not fit this operation.'
-              : `The request’s query does not fit this operation: ${route.detail}`,
+            `The request’s query does not fit this operation: ${route.detail}`,
           )
         : publicApiErrorEnvelope('NOT_FOUND', PUBLIC_API_ROUTE_NOT_FOUND_MESSAGE);
     answer(response, refusal.status, { ...refusal.headers, ...ANSWER_GRANT }, refusal.body);

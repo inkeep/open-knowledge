@@ -16,6 +16,7 @@ import {
   LocalEndpointEventSchema,
   type LocalListedBrain,
   localEndpointSubprotocols,
+  type StartAtLoginChoice,
 } from '@inkeep/openknowledge-core/local-api';
 import {
   certificateFingerprint256,
@@ -359,6 +360,38 @@ describe('deleting a local brain', () => {
       await closing;
     }
     expect(release).toHaveBeenCalledOnce();
+  });
+});
+
+test('Start at login rejects undeclared fields before changing the registration', async () => {
+  let registration: StartAtLoginChoice = 'off';
+  const host = await startLocalEndpoint({
+    event: () => undefined,
+    listBrains: async () => [],
+    deviceSettings: NO_DEVICE_SETTINGS_CALLS,
+    mySettings: NO_SETTINGS_CALLS,
+    startAtLogin: {
+      read: async () => ({ chosen: registration, system: 'not_registered' }),
+      change: async (chosen) => {
+        registration = chosen;
+        return { kind: 'changed', answer: { chosen, system: 'registered' } };
+      },
+    },
+  });
+  onTestFinished(() => host.close());
+  const session = await openPageSession(host.value);
+  onTestFinished(() => session.close());
+  const answer = await session.request({
+    method: 'PUT',
+    path: '/v1/local/device/start-at-login',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chosen: 'app', extra: true }),
+  });
+  expect.soft(registration).toBe('off');
+  expect(answer.status).toBe(400);
+  expect(JSON.parse(answer.body)).toMatchObject({
+    code: 'BAD_REQUEST',
+    data: { issues: [{ path: [], message: expect.stringContaining('extra') }] },
   });
 });
 
@@ -769,7 +802,6 @@ describe('closing the endpoint', () => {
       origin: 'http://127.0.0.1:9',
       account: async () => 'cloud_unreachable',
       cloudRelease: async () => ({ kind: 'unavailable' }),
-      slideSourceAddress: () => new URL('http://127.0.0.1:9'),
       onAccountChange: () => () => undefined,
       forward: (call) => {
         forwarded += 1;

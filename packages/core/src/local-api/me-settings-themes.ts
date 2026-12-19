@@ -157,7 +157,7 @@ export const createLocalMySettingsTheme = procedure(
     path: LOCAL_ME_SETTINGS_THEMES_PATH,
     operationId: 'local_me_settings_themes_create',
     summary: 'Create a custom theme',
-    description: `Creates a theme from its name and color scheme. Returns \`201\` with the theme, or \`409\` (\`NAME_TAKEN\`) when the name’s ID is in use.\n\n${WHERE_THEMES_ARE} ${LOCAL_WRITE_FAILED}\n\n${signedInWrite('the theme may already exist')}`,
+    description: `Returns the created theme (\`201\`) or \`409\` when the name or its ID is taken (\`NAME_TAKEN\`) or the signed-in account’s theme limit is reached (\`ACCOUNT_LIMIT\`).\n\n${WHERE_THEMES_ARE} ${LOCAL_WRITE_FAILED}\n\n${signedInWrite('the theme may already exist')}`,
     tags: ['Me'],
     successStatus: 201,
   },
@@ -168,7 +168,7 @@ export const createLocalMySettingsTheme = procedure(
     earlierAnswer: themeFilledIn,
   },
 )
-  .errors({ ...causes('NAME_TAKEN', 'SETTINGS_UNREADABLE'), GATEWAY_TIMEOUT: {} })
+  .errors({ ...causes('NAME_TAKEN', 'ACCOUNT_LIMIT', 'SETTINGS_UNREADABLE'), GATEWAY_TIMEOUT: {} })
   .input(SettingsThemeCreateInputSchema)
   .output(LocalSettingsThemeResourceSchema);
 
