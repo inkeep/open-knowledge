@@ -153,21 +153,28 @@ describe('the app session and the one way to make an app window', () => {
     expect(rewritten).toEqual({ requestHeaders: { Accept: '*/*', Referer: EMBED_REFERER } });
   });
 
-  it('refuses every request on the app session to hand an address to the system and grants every other permission', () => {
-    const { record } = rig();
-    const decide = (permission: string) => {
-      const decisions: boolean[] = [];
-      for (const handler of record.permissionHandlers) {
-        handler({}, permission, (granted) => decisions.push(granted));
-      }
-      return decisions;
-    };
+  it.for([
+    { isMainFrame: true, requestingUrl: APP_ROOT_URL },
+    { isMainFrame: false, requestingUrl: 'https://example.com/video' },
+  ])(
+    'refuses openExternal and notifications but allows fullscreen requests from $requestingUrl',
+    (details) => {
+      const { record } = rig();
+      const decide = (permission: string) => {
+        const decisions: boolean[] = [];
+        for (const handler of record.permissionHandlers) {
+          handler({}, permission, (granted) => decisions.push(granted), details);
+        }
+        return decisions;
+      };
 
-    expect(decide('openExternal')).toEqual([false]);
-    expect(decide('media')).toEqual([true]);
-    expect(decide('notifications')).toEqual([true]);
-    expect(decide('clipboard-sanitized-write')).toEqual([true]);
-  });
+      expect(decide('openExternal')).toEqual([false]);
+      expect(decide('notifications')).toEqual([false]);
+      expect(decide('fullscreen')).toEqual([true]);
+      expect(decide('media')).toEqual([true]);
+      expect(decide('clipboard-sanitized-write')).toEqual([true]);
+    },
+  );
 
   it('makes a window on the session with its kind, registers it and only then loads the app', () => {
     const { appWindows, session, windows } = rig();
