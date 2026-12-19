@@ -407,6 +407,26 @@ test('with the shared MCP address unavailable, its problem row opens Agent conne
   ]);
 });
 
+test('signed out of Cloud, Sign In… opens the app at its sign-in, not just the app', async () => {
+  const t = rig('linux', {
+    replies: [
+      reply(
+        model({
+          attention: {
+            tone: 'red',
+            needs: [{ kind: 'sign-in', folder: null }],
+            offline: false,
+          },
+        }),
+      ),
+    ],
+  });
+  t.controller.show();
+  await t.controller.refresh(false);
+  press(t.tray().contextMenu, 'Sign In… · Signed out of Cloud');
+  expect(t.opened).toEqual([['openknowledge-cloud://screen?name=sign-in']]);
+});
+
 test('a brain row opens that brain in the app', async () => {
   const t = rig('linux', { replies: [reply(model())] });
   t.controller.show();

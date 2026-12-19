@@ -96,7 +96,8 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
   private func perform(_ action: MenuLayoutAction) {
     switch action {
     case .openLink(let link): openLink(link)
-    case .openApp, .signIn: openMainApp()
+    case .openApp: openMainApp()
+    case .signIn: openAppScreen("Sign In") { Configuration.signInLink(scheme: $0) }
     case .openSettings(let section):
       openAppScreen("Settings") { Configuration.settingsLink(scheme: $0, section: section) }
     case .reportProblem: openAppScreen("Report a Problem") { Configuration.reportBugLink(scheme: $0) }

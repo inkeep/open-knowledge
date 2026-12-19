@@ -61,7 +61,8 @@ interface InstallRigOptions {
   readonly loneFileOpening?: Promise<void>;
   readonly folders?: Readonly<Record<string, string>>;
   readonly synced?: Readonly<Record<string, Readonly<Record<string, string>>>>;
-  readonly reportBug?: () => void;
+  readonly reportBug?: (window: AppWindowId) => void;
+  readonly signIn?: (window: AppWindowId) => void;
 }
 
 function installRig(options: InstallRigOptions = {}) {
@@ -81,7 +82,10 @@ function installRig(options: InstallRigOptions = {}) {
   let recentsChanged = 0;
   let nextId = 1;
 
-  const openPage = (kind: 'main' | 'note' | 'lone-file', target: WindowTarget | null) => {
+  const openPage = (
+    kind: 'main' | 'note' | 'lone-file' | 'terminal',
+    target: WindowTarget | null,
+  ) => {
     const page = pageWindow(nextId, events);
     nextId += 1;
     pages.set(page.id, page);
@@ -173,6 +177,7 @@ function installRig(options: InstallRigOptions = {}) {
       },
       signInAgents: () => true,
       reportBug: options.reportBug ?? (() => undefined),
+      signIn: options.signIn ?? (() => undefined),
       revealApp: () => undefined,
     },
     onRecentsChanged: () => {
@@ -389,6 +394,79 @@ describe('the start', () => {
     });
     expect(r.opened()).toEqual([null]);
     expect(windowsAtReport).toEqual([1]);
+  });
+
+  test('a sign-in link at a cold launch opens one window before asking it to sign in', async () => {
+    const windowsAtSignIn: number[] = [];
+    const r = installRig({ signIn: () => windowsAtSignIn.push(r.opened().length) });
+    await r.landing.start({
+      waitForLaunchLinks: async () => undefined,
+      drainQueuedLinks: () => r.landing.routeLink({ kind: 'sign-in' }),
+    });
+    expect(r.opened()).toEqual([null]);
+    expect(windowsAtSignIn).toEqual([1]);
+  });
+
+  test('a sign-in link while only a lone file is open opens a main window and signs in there, not in the file', async () => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'ok-landing-install-')));
+    const file = join(root, 'todo.md');
+    writeFileSync(file, '# Todo\n');
+    const signedInWindows: AppWindowId[] = [];
+    const r = installRig({
+      initial: setSavedWindows(emptyState(), [{ kind: 'lone-file', path: file, bounds: null }]),
+      signIn: (window) => signedInWindows.push(window),
+    });
+    await r.landing.start({
+      waitForLaunchLinks: async () => undefined,
+      drainQueuedLinks: () => r.landing.routeLink({ kind: 'sign-in' }),
+    });
+    expect(r.loneFilesOpened).toEqual([file]);
+    expect(r.opened()).toEqual([null]);
+    expect(signedInWindows).toEqual([r.id(2)]);
+  });
+
+  test('a sign-in link with a pop-out terminal focused signs in from the main window', async () => {
+    const signedInWindows: AppWindowId[] = [];
+    const r = installRig({ signIn: (window) => signedInWindows.push(window) });
+    await r.landing.start({
+      waitForLaunchLinks: async () => undefined,
+      drainQueuedLinks: () => undefined,
+    });
+    const terminal = r.openPage('terminal', null);
+    r.setFocusedWindow(terminal.id);
+    r.landing.routeLink({ kind: 'sign-in' });
+    await vi.waitFor(() => expect(signedInWindows).toEqual([r.id(1)]));
+    expect(r.opened()).toEqual([null]);
+  });
+
+  test('a sign-in link with no window focused goes to the main window used last, not the first one opened', async () => {
+    const signedInWindows: AppWindowId[] = [];
+    const r = installRig({ signIn: (window) => signedInWindows.push(window) });
+    await r.landing.start({
+      waitForLaunchLinks: async () => undefined,
+      drainQueuedLinks: () => undefined,
+    });
+    r.openPage('main', null);
+    r.report(1, THIS_COMPUTER_HOME);
+    r.report(2, THIS_COMPUTER_HOME);
+    r.focus(1);
+    r.focus(2);
+    r.landing.routeLink({ kind: 'sign-in' });
+    await vi.waitFor(() => expect(signedInWindows).toEqual([r.id(2)]));
+  });
+
+  test('a report-problem link with a pop-out terminal focused reports from the main window', async () => {
+    const reportedWindows: AppWindowId[] = [];
+    const r = installRig({ reportBug: (window) => reportedWindows.push(window) });
+    await r.landing.start({
+      waitForLaunchLinks: async () => undefined,
+      drainQueuedLinks: () => undefined,
+    });
+    const terminal = r.openPage('terminal', null);
+    r.setFocusedWindow(terminal.id);
+    r.landing.routeLink({ kind: 'report-bug' });
+    await vi.waitFor(() => expect(reportedWindows).toEqual([r.id(1)]));
+    expect(r.opened()).toEqual([null]);
   });
 
   test('a link still being routed is waited for before deciding to open a window', async () => {

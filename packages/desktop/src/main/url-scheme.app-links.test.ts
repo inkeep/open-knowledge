@@ -54,6 +54,7 @@ describe('an app link names what it opens', () => {
       { kind: 'settings', section: 'agent-connections' },
     ],
     ['the bug report', 'openknowledge://screen?name=report-bug', { kind: 'report-bug' }],
+    ['the sign-in', 'openknowledge://screen?name=sign-in', { kind: 'sign-in' }],
     ['a malformed link', 'openknowledge://open?path=plans.md', null],
     [
       'a page named under doc',

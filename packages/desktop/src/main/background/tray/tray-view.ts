@@ -301,6 +301,10 @@ export function trayReportBugLink(protocolScheme: string): string {
   return `${protocolScheme}://screen?name=report-bug`;
 }
 
+export function traySignInLink(protocolScheme: string): string {
+  return `${protocolScheme}://screen?name=sign-in`;
+}
+
 export function trayLinkArgs(link: string, protocolScheme: string): string[] | null {
   if (parseScreenUrl(link, protocolScheme) !== null) return [link];
   const home = parseHomeChatUrl(link, protocolScheme);

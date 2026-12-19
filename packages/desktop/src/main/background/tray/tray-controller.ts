@@ -20,6 +20,7 @@ import {
   trayMenuHost,
   trayReportBugLink,
   traySettingsLink,
+  traySignInLink,
 } from './tray-view.ts';
 
 export interface TrayHandle<Menu, Image> {
@@ -124,8 +125,10 @@ export function createTrayController<Menu, Image extends TrayImage>(
         openLink(action.link);
         break;
       case 'open-app':
-      case 'sign-in':
         deps.openApp([]);
+        break;
+      case 'sign-in':
+        openLink(traySignInLink(deps.protocolScheme));
         break;
       case 'open-settings':
         openLink(traySettingsLink(deps.protocolScheme, action.section));

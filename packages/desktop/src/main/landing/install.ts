@@ -118,7 +118,8 @@ export interface LandingInstallDeps<Id> {
     readonly judgeBrainFile: AppLinkDeps<Id>['judgeBrainFile'];
     readonly refuseFile: AppLinkDeps<Id>['refuseFile'];
     readonly signInAgents: () => boolean;
-    readonly reportBug: () => void;
+    readonly reportBug: (window: Id) => void;
+    readonly signIn: (window: Id) => void;
     readonly revealApp: () => void;
   };
   readonly onRecentsChanged: () => void;
@@ -318,6 +319,25 @@ export function installLanding<Id>(deps: LandingInstallDeps<Id>): Landing<Id> {
     return true;
   };
 
+  const windowThatCan = (accepts: (kind: OkDesktopWindowKind) => boolean): Id => {
+    const focused = deps.mainWindows.focused();
+    const recent = deps.views.windows().map(({ window }) => window);
+    const rank = (id: Id) => {
+      const at = recent.indexOf(id);
+      return at === -1 ? recent.length : at;
+    };
+    const found =
+      focused !== undefined && accepts(focused.kind)
+        ? focused
+        : deps.registry
+            .windows()
+            .filter((window) => accepts(window.kind))
+            .sort((a, b) => rank(a.id) - rank(b.id))[0];
+    if (found === undefined) return core.openNewWindow();
+    deps.mainWindows.bringToFront(found.id);
+    return found.id;
+  };
+
   let restored: Promise<void> = Promise.resolve();
   const router = createAppLinkRouter<Id>({
     land: (target, landing) => core.land(target, landing),
@@ -339,8 +359,11 @@ export function installLanding<Id>(deps: LandingInstallDeps<Id>): Landing<Id> {
     signInAgents: deps.links.signInAgents,
     reportBug: async () => {
       await restored;
-      if (deps.registry.windows().length === 0) core.openNewWindow();
-      deps.links.reportBug();
+      deps.links.reportBug(windowThatCan((kind) => kind !== 'terminal'));
+    },
+    signIn: async () => {
+      await restored;
+      deps.links.signIn(windowThatCan((kind) => kind === 'main'));
     },
     logger: deps.logger,
   });

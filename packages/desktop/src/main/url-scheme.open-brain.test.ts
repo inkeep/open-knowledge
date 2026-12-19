@@ -116,6 +116,7 @@ function appShowing(views: readonly WindowView[]) {
     openSettings: () => undefined,
     signInAgents: () => true,
     reportBug: () => undefined,
+    signIn: () => undefined,
     logger: { warn: () => undefined },
   });
   const routing: Promise<void>[] = [];

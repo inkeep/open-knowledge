@@ -14,6 +14,7 @@ export const APP_RESERVED_IDS = new Map<string, string>([
   ['version-history', 'deferred Project menu — not yet a shipped command anywhere'],
   ['focus-search', 'focus-routing id, not a user-facing command'],
   ['focus-command-palette', 'focus-routing id; self-referential inside the palette'],
+  ['sign-in', 'sent by the menu bar or tray Sign In… row; the window starts its own Cloud sign-in'],
   ['undo', 'Edit menu history; a text field or the file tree takes it, not a palette row'],
   ['redo', 'Edit menu history; a text field or the file tree takes it, not a palette row'],
 ]);

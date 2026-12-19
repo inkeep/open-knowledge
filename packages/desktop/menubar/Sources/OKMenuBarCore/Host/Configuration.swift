@@ -119,4 +119,8 @@ public struct Configuration {
   public static func reportBugLink(scheme: String) -> URL? {
     URL(string: "\(scheme)://screen?name=report-bug")
   }
+
+  public static func signInLink(scheme: String) -> URL? {
+    URL(string: "\(scheme)://screen?name=sign-in")
+  }
 }

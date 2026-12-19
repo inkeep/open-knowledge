@@ -213,7 +213,7 @@ function absoluteFilePath(file: string): string | null {
   return resolve(file);
 }
 
-const SCREEN_TARGETS = ['settings', 'report-bug'] as const;
+const SCREEN_TARGETS = ['settings', 'report-bug', 'sign-in'] as const;
 export type ScreenTarget = (typeof SCREEN_TARGETS)[number];
 
 export type ScreenSection = MenuSettingsSection;
@@ -276,6 +276,7 @@ export type AppLink =
   | { readonly kind: 'file'; readonly path: string }
   | { readonly kind: 'settings'; readonly section?: ScreenSection }
   | { readonly kind: 'report-bug' }
+  | { readonly kind: 'sign-in' }
   | { readonly kind: 'agent-sign-in' }
   | { readonly kind: 'reveal' }
   | { readonly kind: 'new-window' };
@@ -356,6 +357,7 @@ export function parseAppLink(
   const screen = parseScreenUrl(input, protocolScheme);
   if (screen !== null) {
     if (screen.name === 'report-bug') return { kind: 'report-bug' };
+    if (screen.name === 'sign-in') return { kind: 'sign-in' };
     return screen.section === undefined
       ? { kind: 'settings' }
       : { kind: 'settings', section: screen.section };
@@ -532,6 +534,7 @@ export function registerProtocolHandler(deps: ProtocolHandlerDeps): ProtocolHand
       case 'cloud-page':
       case 'settings':
       case 'report-bug':
+      case 'sign-in':
       case 'agent-sign-in':
       case 'reveal':
       case 'new-window':
