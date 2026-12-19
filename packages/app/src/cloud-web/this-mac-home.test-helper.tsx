@@ -31,6 +31,7 @@ export function thisMacHomeInputs(overrides: Partial<ThisMacHomeInputs> = {}): T
     dismissArrival: vi.fn<() => void>(),
     openBrain: vi.fn<(brainId: string) => void>(),
     openBrainSettings: vi.fn<(brainId: string) => void>(),
+    deleteMissingBrain: vi.fn<(brainId: string) => void>(),
     revealBrainFolder: vi.fn<RevealBrainFolder>(async () => 'revealed'),
     openInNewWindow: vi.fn<(brainId: string) => void>(),
     newFileIn: vi.fn<(brainId: string) => void>(),

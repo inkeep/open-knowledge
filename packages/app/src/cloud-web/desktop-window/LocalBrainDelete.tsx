@@ -20,6 +20,7 @@ import { urlNamesAnotherBrain } from '@/lib/doc-hash';
 import { trashNounLabel } from '@/lib/platform-labels';
 import { renderLocalizedMessage } from '@/lib/render-localized-message';
 import { toast } from '@/lib/toast';
+import { triggerOrArrivalHeading } from '@/settings/kit/arrival-focus';
 import { DeletionDialog } from '@/settings/kit/deletion-dialog';
 import { requestArrivalFocus } from '../brain-switch';
 import { localBrainPath, THIS_COMPUTER_HOME_PATH } from '../this-computer-paths';
@@ -66,14 +67,24 @@ async function deleteBrain(
   return { kind: 'deleted', folder: null };
 }
 
-export function LocalBrainDelete(target: Target) {
+export function LocalBrainDelete({
+  requested = false,
+  ...target
+}: Target & { readonly requested?: boolean }) {
   const { t } = useLingui();
-  const [chosen, setChosen] = useState<Target | null>(null);
+  const [chosen, setChosen] = useState<Target | null>(requested ? target : null);
+  const [lastRequested, setLastRequested] = useState(requested);
+  if (requested !== lastRequested) {
+    setLastRequested(requested);
+    if (requested) setChosen(target);
+  }
+  const trigger = useRef<HTMLButtonElement>(null);
   const deleting = useIsMutating({ mutationKey: deletionKey(target.brainId) }) > 0;
   return (
     <>
       {target.folder === null ? (
         <Button
+          ref={trigger}
           variant="destructive"
           aria-haspopup="dialog"
           // oxlint-disable-next-line shadcn/no-restyle -- The missing-folder action needs the destructive variant but stays neutral at rest in both themes. Forced colors hide the focus ring.
@@ -85,6 +96,7 @@ export function LocalBrainDelete(target: Target) {
         </Button>
       ) : (
         <Button
+          ref={trigger}
           variant="destructive"
           size="sm"
           aria-label={t`Delete brain`}
@@ -94,12 +106,24 @@ export function LocalBrainDelete(target: Target) {
           <Trans>Delete</Trans>
         </Button>
       )}
-      {chosen === null ? null : <LocalBrainDeletion {...chosen} close={() => setChosen(null)} />}
+      {chosen === null ? null : (
+        <LocalBrainDeletion
+          {...chosen}
+          close={() => setChosen(null)}
+          returnFocus={() => triggerOrArrivalHeading(trigger.current)}
+        />
+      )}
     </>
   );
 }
 
-function LocalBrainDeletion({ brainId, name, folder, close }: Target & { close: () => void }) {
+function LocalBrainDeletion({
+  brainId,
+  name,
+  folder,
+  close,
+  returnFocus,
+}: Target & { close: () => void; returnFocus: () => HTMLElement | null }) {
   const { t } = useLingui();
   const router = useRouter();
   const hold = use(LocalBrainDeletionHold);
@@ -260,6 +284,7 @@ function LocalBrainDeletion({ brainId, name, folder, close }: Target & { close: 
         }
         actionLabel={t`Delete brain`}
         copyLabel={t`Copy brain name`}
+        finalFocus={returnFocus}
         pending={pending}
         failure={failure}
         available={!unknown && refusal?.reason !== 'not-on-this-computer'}

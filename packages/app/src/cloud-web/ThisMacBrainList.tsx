@@ -45,6 +45,7 @@ export function ThisMacBrainList({
   openBrain,
   newBrain,
   openBrainSettings,
+  deleteMissingBrain,
   openInNewWindow,
   revealBrainFolder,
   platform,
@@ -52,6 +53,7 @@ export function ThisMacBrainList({
   const { t } = useLingui();
   const menuForBrain = useThisMacBrainMenu({
     openBrainSettings,
+    deleteMissingBrain,
     openInNewWindow,
     revealBrainFolder,
     platform,
@@ -168,6 +170,7 @@ export function ThisMacBrainList({
                       {group.map((item) => (
                         <DropdownMenuItem
                           key={item.label}
+                          variant={item.destructive ? 'destructive' : 'default'}
                           onClick={() => {
                             close();
                             item.onSelect();

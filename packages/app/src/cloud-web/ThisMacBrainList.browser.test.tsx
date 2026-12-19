@@ -102,6 +102,7 @@ function listInputs(overrides: Partial<ThisMacBrainListInputs> = {}) {
     currentBrainId: null,
     openBrain: vi.fn<(brainId: string, arrival?: { readonly focus: 'files' | 'stay' }) => void>(),
     openBrainSettings: vi.fn<(brainId: string) => void>(),
+    deleteMissingBrain: vi.fn<(brainId: string) => void>(),
     openInNewWindow: vi.fn<(brainId: string) => void>(),
     revealBrainFolder: vi.fn<RevealBrainFolder>(async () => 'revealed'),
     platform: 'darwin',
@@ -695,7 +696,7 @@ test('Copy path from a row copies that brain folder and closes the menu', async 
   expect(inputs.openBrain).not.toHaveBeenCalled();
 });
 
-test('a row whose folder cannot be found offers only Copy path', async () => {
+test('a row whose folder cannot be found offers Copy path and Delete brain', async () => {
   const desktop = openDesktopWindow();
   desktop.answerBrains([
     atlas,
@@ -703,7 +704,8 @@ test('a row whose folder cannot be found offers only Copy path', async () => {
       availability: { kind: 'unavailable', reason: 'folder-missing' },
     }),
   ]);
-  renderList(desktop, listInputs());
+  const inputs = listInputs();
+  renderList(desktop, inputs);
   const row = sidebarBrainRowLocator('Missing');
 
   await userEvent.click(row, { button: 'right' });
@@ -713,8 +715,13 @@ test('a row whose folder cannot be found offers only Copy path', async () => {
     within(menu)
       .getAllByRole('menuitem')
       .map((item) => item.textContent),
-  ).toEqual(['Copy path']);
-  expect(within(menu).queryAllByRole('separator')).toHaveLength(0);
+  ).toEqual(['Copy path', 'Delete brain']);
+  expect(within(menu).queryAllByRole('separator')).toHaveLength(1);
+
+  await userEvent.click(within(menu).getByRole('menuitem', { name: 'Delete brain' }));
+
+  expect(inputs.deleteMissingBrain).toHaveBeenCalledExactlyOnceWith('brn_missing');
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 });
 
 test('Shift+F10 on a focused row opens its menu and keyboard selection opens its settings', async () => {

@@ -25,6 +25,7 @@ export function ThisMacBrainCard({
   now,
   openBrain,
   openBrainSettings,
+  deleteMissingBrain,
   revealBrainFolder,
   openInNewWindow,
   homeDirectory,
@@ -36,6 +37,7 @@ export function ThisMacBrainCard({
 }) {
   const menuForBrain = useThisMacBrainMenu({
     openBrainSettings,
+    deleteMissingBrain,
     revealBrainFolder,
     openInNewWindow,
     platform,

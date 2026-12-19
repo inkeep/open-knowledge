@@ -1,7 +1,7 @@
 import type { LocalListedBrain } from '@inkeep/openknowledge-core/local-api';
 import { msg } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react/macro';
-import { Copy, ExternalLink, FolderOpen, SettingsIcon } from 'lucide-react';
+import { Copy, ExternalLink, FolderOpen, SettingsIcon, Trash2 } from 'lucide-react';
 import { renderEntityName } from '@/components/entity-name';
 import type { BrainCardMenu, BrainCardMenuItem } from '@/components/home/BrainCard';
 import { copyFullPathWithToast } from '@/lib/copy-text-with-toast';
@@ -14,6 +14,7 @@ import type { ThisMacBrainMenuActions } from './this-mac-home-inputs';
 
 export function useThisMacBrainMenu({
   openBrainSettings,
+  deleteMissingBrain,
   revealBrainFolder,
   openInNewWindow,
   platform,
@@ -73,7 +74,18 @@ export function useThisMacBrainMenu({
               },
             },
           ];
-    if (folderMissing) return [copyPath];
+    const deleteItem: BrainCardMenuItem[] =
+      deleteMissingBrain === undefined
+        ? []
+        : [
+            {
+              label: t`Delete brain`,
+              icon: <Trash2 aria-hidden="true" />,
+              destructive: true,
+              onSelect: () => deleteMissingBrain(brainId),
+            },
+          ];
+    if (folderMissing) return [copyPath, deleteItem];
     if (folder === null) return [[settingsItem, ...openInNewWindowItem]];
     return [[settingsItem], [...revealItem, ...copyPath], openInNewWindowItem];
   };

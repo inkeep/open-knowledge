@@ -30,6 +30,7 @@ export function DeletionDialog({
   available = true,
   unavailableReason = null,
   unavailableDescribedBy,
+  finalFocus,
 }: {
   readonly name: string;
   readonly description: ReactNode;
@@ -42,6 +43,7 @@ export function DeletionDialog({
   readonly available?: boolean;
   readonly unavailableReason?: string | null;
   readonly unavailableDescribedBy?: string;
+  readonly finalFocus?: () => HTMLElement | null;
 }) {
   const { t } = useLingui();
   const reasonId = useId();
@@ -50,7 +52,7 @@ export function DeletionDialog({
   const matches = typed === name;
   const confirmable = matches && available;
   return (
-    <AlertDialogContent initialFocus={confirmInput} className="z-70">
+    <AlertDialogContent initialFocus={confirmInput} finalFocus={finalFocus} className="z-70">
       <AlertDialogHeader>
         <AlertDialogTitle>
           {renderLocalizedMessage(msg({ message: 'Delete {name}?' }), {
