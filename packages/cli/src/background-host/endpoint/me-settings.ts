@@ -246,10 +246,10 @@ export function createThisComputersSettings(options: {
     return { kind: 'written', status, value };
   };
   return {
-    readForSignIn: () => service.read({ canChange: true }),
+    readForSignIn: () => service.read(),
     read: async () => ({
       kind: 'settings',
-      settings: withThemesInUse(await service.read({ canChange: true }), themes),
+      settings: withThemesInUse(await service.read(), themes),
     }),
     change: async (change) => {
       const outcome = await service.change(change);

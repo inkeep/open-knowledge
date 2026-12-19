@@ -204,8 +204,8 @@ test('a blocked hidden-files choice gives the focused item its repair reason and
         'files.showHidden': {
           value: false,
           source: 'unusable',
-          canChange: true,
-          changeBlocked: { file: '/test/settings.yml', line: 3, column: 5, message: 'files' },
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          problem: { file: '/test/settings.yml', line: 3, column: 5, message: 'files' },
         },
       },
     }),
@@ -247,7 +247,13 @@ test.each([
     const fixture = filesSettingsFixture();
     fixture.endpoint.answerLocal('device.brains.settings.get', () =>
       Response.json({
-        settings: { 'files.showHidden': { value: false, source, canChange: true } },
+        settings: {
+          'files.showHidden': {
+            value: false,
+            source,
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
+        },
       }),
     );
     await mountSidebar(fixture);
@@ -271,7 +277,13 @@ test('an unusable sort order keeps the checked choice named by its label and des
   const fixture = filesSettingsFixture();
   fixture.endpoint.answerLocal('device.brains.settings.get', () =>
     Response.json({
-      settings: { 'files.sortOrder': { value: 'default', source: 'unusable', canChange: true } },
+      settings: {
+        'files.sortOrder': {
+          value: 'default',
+          source: 'unusable',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
+      },
     }),
   );
   await mountSidebar(fixture);

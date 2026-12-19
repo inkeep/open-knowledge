@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import * as z from 'zod';
+import { BrainSettingsAnswerSchema } from '../public-api/families/settings.ts';
 import {
   ACCOUNT_SETTINGS,
   BRAIN_SETTINGS,
@@ -10,7 +11,7 @@ import {
   WINDOWS_TERMINAL_SHELL_CHOICES,
   WINDOWS_TERMINAL_SHELLS,
 } from './list.ts';
-import { settingsAnswerSchema, settingsChangeSchema } from './wire.ts';
+import { settingsChangeSchema } from './wire.ts';
 
 describe('the settings each place keeps', () => {
   test('an account keeps the eight personal settings and nothing else', () => {
@@ -117,17 +118,13 @@ describe('the Broken internal links setting', () => {
     expect(z.toJSONSchema(settingsChangeSchema(BRAIN_SETTINGS), { io: 'input' })).toMatchObject({
       properties: { set: { properties: { 'validation.links': { enum: ['off', 'on'] } } } },
     });
-    expect(z.toJSONSchema(settingsAnswerSchema(BRAIN_SETTINGS), { io: 'output' })).toMatchObject({
+    expect(
+      z.toJSONSchema(BrainSettingsAnswerSchema.shape.settings.shape['validation.links'], {
+        io: 'output',
+      }),
+    ).toMatchObject({
       properties: {
-        settings: {
-          properties: {
-            'validation.links': {
-              properties: {
-                value: { 'x-extensible-enum': ['off', 'on'], examples: ['off', 'on'] },
-              },
-            },
-          },
-        },
+        value: { 'x-extensible-enum': ['off', 'on'], examples: ['off', 'on'] },
       },
     });
   });
@@ -136,12 +133,11 @@ describe('the Broken internal links setting', () => {
     const reading = {
       value: 'errors-only',
       source: 'chosen',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     };
-    expect(
-      settingsAnswerSchema(BRAIN_SETTINGS).parse({ settings: { 'validation.links': reading } }),
-    ).toEqual({ settings: { 'validation.links': reading } });
+    expect(BrainSettingsAnswerSchema.parse({ settings: { 'validation.links': reading } })).toEqual({
+      settings: { 'validation.links': reading },
+    });
     expect(
       settingsChangeSchema(BRAIN_SETTINGS).safeParse({ set: { 'validation.links': 'errors-only' } })
         .success,
@@ -152,13 +148,12 @@ describe('the Broken internal links setting', () => {
     'answers the retired level %s as on, keeping its source and whether it can change',
     (retired) => {
       expect(
-        settingsAnswerSchema(BRAIN_SETTINGS).parse({
+        BrainSettingsAnswerSchema.parse({
           settings: {
             'validation.links': {
               value: retired,
               source: 'chosen',
-              canChange: false,
-              changeBlocked: null,
+              capabilities: { change: { allowed: false, reasons: ['insufficient_role'] } },
             },
           },
         }),
@@ -167,8 +162,7 @@ describe('the Broken internal links setting', () => {
           'validation.links': {
             value: 'on',
             source: 'chosen',
-            canChange: false,
-            changeBlocked: null,
+            capabilities: { change: { allowed: false, reasons: ['insufficient_role'] } },
           },
         },
       });
@@ -177,12 +171,7 @@ describe('the Broken internal links setting', () => {
 });
 
 describe('saved theme IDs in use', () => {
-  const reading = (value: string) => ({
-    value,
-    source: 'chosen',
-    canChange: true,
-    changeBlocked: null,
-  });
+  const reading = (value: string) => ({ value });
 
   test('an answer without colour settings names no saved themes', () => {
     expect(savedThemeIdsInUse({})).toEqual([]);

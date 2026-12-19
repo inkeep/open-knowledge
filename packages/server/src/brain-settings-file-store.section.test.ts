@@ -41,12 +41,12 @@ test('set and reset address one literal brain key and preserve the bytes of sibl
   const note = '        other:   "hand edited" # kept\n';
   const before = `validation.links: on\nbrains:\n${first}    ${key}:\n${note}        validation.links: off\n${last}`;
   await writeFile(path, before);
-  expect((await service.read({ canChange: true })).settings[links]).toMatchObject({
+  expect((await service.read()).settings[links]).toMatchObject({
     value: 'on',
     source: 'misplaced',
   });
   expect(await service.change({ set: { [links]: 'off' } })).toMatchObject({ kind: 'stored' });
-  expect((await service.read({ canChange: true })).settings[links]).toMatchObject({
+  expect((await service.read()).settings[links]).toMatchObject({
     value: 'off',
     source: 'chosen',
   });
@@ -60,7 +60,7 @@ test('set and reset address one literal brain key and preserve the bytes of sibl
   );
 
   expect(await service.change({ reset: [links] })).toMatchObject({ kind: 'stored' });
-  expect((await service.read({ canChange: true })).settings[links]).toMatchObject({
+  expect((await service.read()).settings[links]).toMatchObject({
     value: 'on',
     source: 'default',
   });
@@ -72,7 +72,7 @@ test('set and reset address one literal brain key and preserve the bytes of sibl
 test('the first choice creates a missing section and resetting its last choice removes it', async () => {
   const before = 'validation: {links:   off} # device choice\n';
   await writeFile(path, before);
-  expect((await service.read({ canChange: true })).settings[links]).toMatchObject({
+  expect((await service.read()).settings[links]).toMatchObject({
     source: 'default',
     value: 'on',
   });
@@ -91,14 +91,14 @@ test('a reset keeps a section that still holds comments', async () => {
   const after = await readFile(path, 'utf8');
   expect(parseDocument(after).getIn(['brains', key], true)).toBeDefined();
   expect(after).toContain('# local note');
-  expect((await service.read({ canChange: true })).settings[links].source).toBe('default');
+  expect((await service.read()).settings[links].source).toBe('default');
 });
 
 test('an unusable value stays in its section through another save and can be replaced', async () => {
   const unusable = '    validation: {links:  7} # hand edited\n';
   const before = `brains:\n  ${key}:\n${unusable}`;
   await writeFile(path, before);
-  expect((await service.read({ canChange: true })).settings[links]).toMatchObject({
+  expect((await service.read()).settings[links]).toMatchObject({
     source: 'unusable',
     value: 'on',
   });
@@ -106,7 +106,7 @@ test('an unusable value stays in its section through another save and can be rep
   expect(await service.change({ set: { [folder]: './assets' } })).toMatchObject({ kind: 'stored' });
   expect(await readFile(path, 'utf8')).toContain(unusable);
   expect(await service.change({ set: { [links]: 'off' } })).toMatchObject({ kind: 'stored' });
-  expect((await service.read({ canChange: true })).settings[links]).toMatchObject({
+  expect((await service.read()).settings[links]).toMatchObject({
     source: 'chosen',
     value: 'off',
   });
@@ -160,10 +160,11 @@ test.each([
   async (_case, before, line, column, source, value) => {
     await writeFile(path, before);
     const place = { file: path, line, column };
-    expect((await service.read({ canChange: true })).settings[links]).toMatchObject({
+    expect((await service.read()).settings[links]).toMatchObject({
       source,
       value,
-      changeBlocked: place,
+      problem: place,
+      capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
     });
     expect(await service.change({ set: { [links]: 'on' } })).toMatchObject({
       kind: 'unreadable',
@@ -199,10 +200,11 @@ test.each([
   async (_case, before, line, column) => {
     await writeFile(path, before);
     const place = { file: path, line, column };
-    expect((await service.read({ canChange: true })).settings[links]).toMatchObject({
+    expect((await service.read()).settings[links]).toMatchObject({
       source: 'chosen',
       value: 'off',
-      changeBlocked: place,
+      problem: place,
+      capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
     });
     expect(await service.change({ set: { [links]: 'on' } })).toMatchObject({
       kind: 'unreadable',
@@ -219,11 +221,11 @@ test.each([
 test('an anchor in the section that no alias names stays writable', async () => {
   const before = `brains:\n  ${key}: &solo\n    validation:\n      links: off\n`;
   await writeFile(path, before);
-  const read = (await service.read({ canChange: true })).settings[links];
+  const read = (await service.read()).settings[links];
   expect(read).toMatchObject({ source: 'chosen', value: 'off' });
-  expect(read.changeBlocked).toBeNull();
+  expect(read.problem).toBeUndefined();
   expect(await service.change({ set: { [links]: 'on' } })).toMatchObject({ kind: 'stored' });
-  expect((await service.read({ canChange: true })).settings[links]).toMatchObject({
+  expect((await service.read()).settings[links]).toMatchObject({
     source: 'chosen',
     value: 'on',
   });
@@ -232,13 +234,21 @@ test('an anchor in the section that no alias names stays writable', async () => 
 test('a syntax error outside the section makes its saved choices unreadable and refuses changes', async () => {
   const valid = `brains:\n  ${key}:\n    validation: {links: off}\n    content: {attachmentFolderPath: ./media}\n`;
   await writeFile(path, valid);
-  expect((await service.read({ canChange: true })).settings[links].value).toBe('off');
+  expect((await service.read()).settings[links].value).toBe('off');
   const broken = `${valid}other: [\n`;
   await writeFile(path, broken);
-  expect(await service.read({ canChange: true })).toMatchObject({
+  expect(await service.read()).toMatchObject({
     settings: {
-      [links]: { value: 'on', source: 'default', canChange: false },
-      [folder]: { value: './{{filename}}.assets', source: 'default', canChange: false },
+      [links]: {
+        value: 'on',
+        source: 'unreadable',
+        capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+      },
+      [folder]: {
+        value: './{{filename}}.assets',
+        source: 'unreadable',
+        capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+      },
     },
     unreadable: { file: path },
   });

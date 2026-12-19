@@ -86,7 +86,7 @@ export function entryWithPendingChoice<N extends SettingName>(
     pending === undefined ||
     reading === undefined ||
     served === undefined ||
-    served.changeBlocked !== null ||
+    served.problem !== undefined ||
     Object.is(pending.value, storedChoice(reading, name))
   )
     return answered;
@@ -94,13 +94,11 @@ export function entryWithPendingChoice<N extends SettingName>(
     ? {
         value: settingDefault(name),
         source: 'default',
-        canChange: served.canChange,
-        changeBlocked: null,
+        capabilities: served.capabilities,
       }
     : {
         value: pending.value as SettingValue<N>,
         source: 'chosen',
-        canChange: served.canChange,
-        changeBlocked: null,
+        capabilities: served.capabilities,
       };
 }

@@ -8,7 +8,6 @@ import {
 import { documentLinkHash } from '@inkeep/openknowledge-core/doc-route';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
 import {
-  accountSettingsRows,
   type BrainAction,
   BrainActionDeniedError,
   type BrainActionPermission,
@@ -27,7 +26,7 @@ import {
   brainPermissionRefusal,
   brainRoleMutationActions,
   brainRoleMutationPermission,
-  brainSettingsAnswer,
+  brainSettingCapabilities,
   CAUSES,
   type CloudBrain,
   can,
@@ -56,7 +55,6 @@ import {
   parseWorkspaceRoles,
   planLimitOf,
   publicApiContract,
-  readableBrainSettings,
   readWorkspaceCapabilities,
   refusalData,
   type SoleOwnedBrain,
@@ -2135,7 +2133,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
     serverNow: () => Date.now(),
     accountSettings: async () => {
       const state = accountState(signedIn());
-      const answer = await state.service.read({ canChange: true });
+      const answer = await state.service.read();
       return { ...answer, savedThemesInUse: themesFor(state, answer) };
     },
     changeAccountSettings: async (set = {}, reset = []) => {
@@ -2668,7 +2666,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       case 'me.settings.get': {
         const answer = await fake.accountSettings();
         return ok({
-          settings: accountSettingsRows(answer),
+          settings: answer.settings,
           savedThemesInUse: answer.savedThemesInUse,
         });
       }
@@ -2787,7 +2785,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         if (outcome.kind === 'invalid')
           return refusal(operation, 'BAD_REQUEST', 'Invalid settings change');
         return ok({
-          settings: accountSettingsRows(outcome.answer),
+          settings: outcome.answer.settings,
           savedThemesInUse: themesFor(state, outcome.answer),
         });
       }
@@ -3972,10 +3970,12 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       case 'brains.settings.get': {
         const brainId = params.brainId ?? '';
         if (!brainKnown(brainId)) return refusal(operation, 'NOT_FOUND', 'Brain not found');
-        const answer = await brainSettingsService(brainSettingsState(brainId)).read({
-          canChange: true,
-        });
-        return ok(brainSettingsAnswer(answer, settingAccess(brainId)));
+        const access = settingAccess(brainId);
+        return ok(
+          await brainSettingsService(brainSettingsState(brainId)).read((facts) =>
+            brainSettingCapabilities({ ...access, ...facts }),
+          ),
+        );
       }
       case 'brains.documents.delete':
       case 'brains.assets.delete': {
@@ -4170,7 +4170,7 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
         switch (outcome.kind) {
           case 'stored':
           case 'unchanged':
-            return ok(readableBrainSettings(outcome.answer, { kind: 'admitted' }));
+            return ok(outcome.answer);
           case 'invalid':
             return refusal(operation, 'BAD_REQUEST', 'Input validation failed', {
               issues: outcome.issues.map(({ path, message }) => ({ path: [...path], message })),

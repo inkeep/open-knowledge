@@ -107,8 +107,8 @@ describe('NotInSidebarIndicator', () => {
           'files.showHidden': {
             value: false,
             source: 'unusable',
-            canChange: true,
-            changeBlocked: { file: '/test/settings.yml', line: 3, column: 5, message: 'files' },
+            capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+            problem: { file: '/test/settings.yml', line: 3, column: 5, message: 'files' },
           },
         },
       }),

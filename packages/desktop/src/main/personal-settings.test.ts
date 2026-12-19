@@ -226,8 +226,8 @@ test('a lost write reply holds Off until a fresh read from the replacement endpo
     .poll(() => settings.read('spelling.checkWhileTyping').answeredEntry?.source)
     .toBe('unusable');
   expect(settings.read('spelling.checkWhileTyping').answeredEntry).toMatchObject({
-    canChange: true,
-    changeBlocked: { file, line: 1, column: 1 },
+    capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+    problem: { file, line: 1, column: 1 },
   });
   expect(settings.canChangeSpelling()).toBe(false);
   expect(await settings.setSpelling(false)).toMatchObject({ status: 'refused' });

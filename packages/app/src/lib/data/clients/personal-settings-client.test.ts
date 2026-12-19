@@ -5,7 +5,7 @@ import {
 } from '@inkeep/openknowledge-core/cloud-request-headers';
 import { LOCAL_ENDPOINT_CAPABILITY_HEADER } from '@inkeep/openknowledge-core/local-api';
 import type { CloudAccountRef, CloudServer } from '@inkeep/openknowledge-core/names';
-import { createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
+import { can, createPublicApiClient } from '@inkeep/openknowledge-core/public-api';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { createLocalEndpointStandIn } from './local-endpoint-stand-in.test-helper';
 import {
@@ -26,26 +26,6 @@ const SCHEME: SavedThemeScheme = {
     BASE16_SLOTS.map((slot) => [slot, '#121212']),
   ) as SavedThemeScheme['palette'],
 };
-
-function cloudSettings(
-  answer:
-    | {
-        settings: Record<string, { value: unknown; source: string }>;
-        savedThemesInUse: readonly unknown[];
-      }
-    | Response,
-) {
-  if (answer instanceof Response) return answer;
-  return Response.json({
-    settings: Object.fromEntries(
-      Object.entries(answer.settings).map(([name, { value, source }]) => [
-        name,
-        { value, source, capabilities: { change: { allowed: true, reasons: [] } } },
-      ]),
-    ),
-    savedThemesInUse: answer.savedThemesInUse,
-  });
-}
 
 function clientOn(host: 'web' | 'desktop' = 'web') {
   const endpoint = createLocalEndpointStandIn();
@@ -91,12 +71,8 @@ function clientOn(host: 'web' | 'desktop' = 'web') {
       ? createDesktopPersonalSettingsClient(transport.fetch, transport.fetch)
       : personalSettingsClient(connections, ACCOUNT, () => {});
   if (client === null) throw new Error('The signed-in web client must exist.');
-  endpoint.answerCloud('me.settings.get', async () =>
-    cloudSettings(await endpoint.personalSettings.read()),
-  );
-  endpoint.answerCloud('me.settings.update', async (request) =>
-    cloudSettings(await endpoint.personalSettings.change(request)),
-  );
+  endpoint.answerCloud('me.settings.get', endpoint.personalSettings.read);
+  endpoint.answerCloud('me.settings.update', endpoint.personalSettings.change);
   endpoint.answerCloud('me.settings.themes.list', endpoint.personalThemes.inTheCloud.list);
   endpoint.answerCloud('me.settings.themes.create', endpoint.personalThemes.inTheCloud.create);
   endpoint.answerCloud('me.settings.themes.replace', endpoint.personalThemes.inTheCloud.update);
@@ -130,29 +106,40 @@ test('a web read without a connection holds the last answer and its read time un
   expect(held.cloudUnreachable).toEqual({ readAt: '2026-11-17T10:00:00.000Z' });
   expect(held.settings['appearance.theme']).toEqual({
     ...answer.settings['appearance.theme'],
-    canChange: false,
+    capabilities: { change: { allowed: false, reasons: ['cloud_unreachable'] } },
   });
   expect(held.settings['editor.wordWrap']).toEqual({
     ...answer.settings['editor.wordWrap'],
-    canChange: false,
+    capabilities: { change: { allowed: false, reasons: ['cloud_unreachable'] } },
   });
-  expect(Object.values(held.settings).every((entry) => entry.canChange === false)).toBe(true);
-  expect(Object.values(answer.settings).every((entry) => entry.canChange)).toBe(true);
+  expect(Object.values(held.settings).every((entry) => !can(entry.capabilities, 'change'))).toBe(
+    true,
+  );
+  expect(Object.values(answer.settings).every((entry) => can(entry.capabilities, 'change'))).toBe(
+    true,
+  );
   offline(false);
   await endpoint.personalSettings.set({ 'appearance.theme': 'light' });
   const recovered = await client.read();
   expect(recovered.cloudUnreachable).toBeUndefined();
-  expect(recovered.settings['appearance.theme']).toMatchObject({ value: 'light', canChange: true });
+  expect(recovered.settings['appearance.theme']).toMatchObject({
+    value: 'light',
+    capabilities: { change: { allowed: true, reasons: [] } },
+  });
 });
 
 test('a web read without a connection holds a value this build does not know as not changeable, like every other setting', async () => {
   const { client, endpoint, offline } = web();
-  const unknownLanguage = { value: 'de', source: 'chosen', canChange: true, changeBlocked: null };
+  const unknownLanguage = {
+    value: 'de',
+    source: 'future_source',
+    capabilities: { change: { allowed: false, reasons: ['future_policy'] } },
+  };
   endpoint.answerCloud('me.settings.get', async () => {
     const answer = await endpoint.personalSettings.read();
-    return cloudSettings({
+    return Response.json({
       ...answer,
-      settings: { ...answer.settings, 'appearance.language': { source: 'chosen', value: 'de' } },
+      settings: { ...answer.settings, 'appearance.language': unknownLanguage },
     });
   });
   const answer = await client.read();
@@ -160,11 +147,17 @@ test('a web read without a connection holds a value this build does not know as 
 
   const held = await client.read();
 
+  expect((await client.read()).unrecognized).toEqual(held.unrecognized);
   expect(answer.unrecognized).toEqual({ 'appearance.language': unknownLanguage });
   expect(held.unrecognized).toEqual({
-    'appearance.language': { ...unknownLanguage, canChange: false },
+    'appearance.language': {
+      ...unknownLanguage,
+      capabilities: { change: { allowed: false, reasons: ['future_policy', 'cloud_unreachable'] } },
+    },
   });
-  expect(Object.values(held.settings).every((entry) => entry.canChange === false)).toBe(true);
+  expect(Object.values(held.settings).every((entry) => !can(entry.capabilities, 'change'))).toBe(
+    true,
+  );
 });
 
 test('a web read with nothing held still fails without a connection', async () => {
@@ -186,8 +179,7 @@ test('an answered change supplies the values and time held by the next offline r
   expect(held.settings['editor.previewTabs']).toEqual({
     value: false,
     source: 'chosen',
-    canChange: false,
-    changeBlocked: null,
+    capabilities: { change: { allowed: false, reasons: ['cloud_unreachable'] } },
   });
   expect(held.cloudUnreachable).toEqual({ readAt: '2026-11-17T11:00:00.000Z' });
 });
@@ -202,7 +194,7 @@ test('a web read started before a change and answered after it leaves the change
     const answer = await endpoint.personalSettings.read();
     arrived.resolve();
     await released.promise;
-    return cloudSettings(answer);
+    return answer;
   });
   const late = client.read();
   await arrived.promise;
@@ -214,7 +206,10 @@ test('a web read started before a change and answered after it leaves the change
   const held = await client.read();
 
   expect(held.cloudUnreachable).toBeDefined();
-  expect(held.settings['editor.previewTabs']).toMatchObject({ value: false, canChange: false });
+  expect(held.settings['editor.previewTabs']).toMatchObject({
+    value: false,
+    capabilities: { change: { allowed: false, reasons: ['cloud_unreachable'] } },
+  });
 });
 
 test.each([

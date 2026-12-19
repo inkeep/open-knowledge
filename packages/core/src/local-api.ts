@@ -49,6 +49,7 @@ export { LOCAL_DEVICE_BRAIN_SETTINGS_PATH } from './local-api/device-brain-setti
 export {
   getLocalDeviceSettings,
   LOCAL_DEVICE_SETTINGS_PATH,
+  LocalDeviceSettingsSchema,
   updateLocalDeviceSettings,
 } from './local-api/device-settings.ts';
 export {
@@ -90,6 +91,7 @@ export {
   LOCAL_ME_SETTINGS_PATH,
   type LocalMySettings,
   LocalMySettingsSchema,
+  UpdatedLocalMySettingsSchema,
 } from './local-api/me-settings.ts';
 export {
   LOCAL_ME_SETTINGS_THEME_PATH,

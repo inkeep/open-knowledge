@@ -1,3 +1,4 @@
+import { classifySettingSource } from '@inkeep/openknowledge-core/settings';
 import { useLingui } from '@lingui/react/macro';
 import { useTheme } from 'next-themes';
 import {
@@ -139,8 +140,9 @@ export function useColorThemeAssignment(): ColorThemeAssignment {
     },
     reset() {
       const reset: ColorThemeSetting[] = [];
-      if (light.source !== 'default') reset.push('appearance.colorThemeLight');
-      if (dark.source !== 'default') reset.push('appearance.colorThemeDark');
+      if (classifySettingSource(light.source) !== 'default')
+        reset.push('appearance.colorThemeLight');
+      if (classifySettingSource(dark.source) !== 'default') reset.push('appearance.colorThemeDark');
       if (reset.length > 0) write.commit({ reset });
     },
     outcome,

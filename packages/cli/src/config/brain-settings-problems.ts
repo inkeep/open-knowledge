@@ -16,9 +16,7 @@ export interface BrainSettingsProblems {
 
 export async function readBrainSettingsProblems(folder: string): Promise<BrainSettingsProblems> {
   const file = brainSettingsFile(folder);
-  const answer = await createSettingsReader({ settings: BRAIN_SETTINGS, source: file }).read({
-    canChange: false,
-  });
+  const answer = await createSettingsReader({ settings: BRAIN_SETTINGS, source: file }).read();
   const withSource = (source: string) =>
     BRAIN_SETTINGS.filter((entry) => answer.settings[entry.name].source === source).map(
       (entry) => entry.name,

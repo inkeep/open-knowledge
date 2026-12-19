@@ -12,7 +12,12 @@ import { createQueryClient } from '@/lib/data/query-client';
 import { i18n } from '@/lib/i18n';
 import { toast } from '@/lib/toast';
 import { BrowserDeviceSettingsHost, DeviceSettingsHost } from './DeviceSettingsHost';
-import { BROWSER_CHOICE_KEYS, type DeviceChoiceName, useDeviceChoice } from './device-choices';
+import {
+  BROWSER_CHOICE_KEYS,
+  type DeviceChoiceName,
+  moveBrowserChoicesToDevice,
+  useDeviceChoice,
+} from './device-choices';
 import {
   deviceSettingsRequestMethods,
   failedDeviceSettingsReadResponse,
@@ -35,7 +40,11 @@ function thisMac() {
     ...endpoint.inputs,
   });
   installClients(connections);
-  return { endpoint, stored: connections.thisComputer.api.device.settings };
+  return {
+    endpoint,
+    stored: connections.thisComputer.api.device.settings,
+    client: connections.thisComputer.deviceSettings,
+  };
 }
 
 function openWindow(Host: typeof DeviceSettingsHost = DeviceSettingsHost) {
@@ -170,6 +179,31 @@ test('a desktop window moves browser-stored choices onto this Mac without replac
   ]);
 });
 
+test('a blocked default stays in the browser while a writable choice moves to this computer', async () => {
+  const { client, stored } = thisMac();
+  localStorage.setItem(BROWSER_CHOICE_KEYS['graph.urlNodesDocked'], 'true');
+  localStorage.setItem(BROWSER_CHOICE_KEYS['skills.dockExpanded'], 'true');
+  const current = await client.read();
+  const changed = await moveBrowserChoicesToDevice(client, {
+    settings: {
+      ...current.settings,
+      'graph.urlNodesDocked': {
+        value: false,
+        source: 'default',
+        capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+        problem: { file: 'settings.yml', message: 'Write out the graph group', line: 2, column: 1 },
+      },
+    },
+  });
+  expect(changed).toBe(true);
+  expect(await storedChoices(stored)).toMatchObject({
+    'graph.urlNodesDocked': 'default',
+    'skills.dockExpanded': true,
+  });
+  expect(localStorage.getItem(BROWSER_CHOICE_KEYS['graph.urlNodesDocked'])).toBe('true');
+  expect(localStorage.getItem(BROWSER_CHOICE_KEYS['skills.dockExpanded'])).toBeNull();
+});
+
 test('a panel height the earlier app kept as a fraction reaches this Mac as the whole pixels it showed, and a browser window reads it the same way', async () => {
   const { stored } = thisMac();
   localStorage.setItem('ok-skills-dock-height-v1', '150.4');
@@ -190,8 +224,16 @@ test('a desktop window keeps the browser choices its host does not serve or cann
   const { endpoint } = thisMac();
   const olderHostAnswer = () => ({
     settings: {
-      'graph.urlNodesDocked': { value: false, source: 'default' as const, canChange: true },
-      'skills.dockHeight': { value: null, source: 'unusable' as const, canChange: true },
+      'graph.urlNodesDocked': {
+        value: false,
+        source: 'default' as const,
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
+      'skills.dockHeight': {
+        value: null,
+        source: 'unusable' as const,
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
     },
   });
   const changes: unknown[] = [];
@@ -230,7 +272,14 @@ test('a desktop window whose move onto this Mac failed moves the browser choices
     value: false,
     source: 'default',
   };
-  const answer = () => ({ settings: { 'graph.urlNodesDocked': { ...docked, canChange: true } } });
+  const answer = () => ({
+    settings: {
+      'graph.urlNodesDocked': {
+        ...docked,
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
+    },
+  });
   const changes: unknown[] = [];
   endpoint.answerLocal('device.settings.get', answer);
   endpoint.answerLocal('device.settings.update', async (request) => {
@@ -271,12 +320,15 @@ test('a desktop window whose move onto this Mac fails after a fresh settings rea
   let announced = false;
   const answer = () => ({
     settings: {
-      'graph.urlNodesDocked': { ...docked, canChange: true },
+      'graph.urlNodesDocked': {
+        ...docked,
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
       ...(announced && {
         'graph.skillNodesFullscreen': {
           value: false,
           source: 'chosen' as const,
-          canChange: true,
+          capabilities: { change: { allowed: true, reasons: [] } },
         },
       }),
     },
@@ -341,8 +393,16 @@ test('a desktop window says which choice was not saved when this Mac cannot chan
   const { endpoint } = thisMac();
   const answer = () => ({
     settings: {
-      'skills.dockExpanded': { value: false, source: 'default' as const, canChange: false },
-      'skills.dockHeight': { value: null, source: 'default' as const, canChange: false },
+      'skills.dockExpanded': {
+        value: false,
+        source: 'default' as const,
+        capabilities: { change: { allowed: false, reasons: ['future_reason'] } },
+      },
+      'skills.dockHeight': {
+        value: null,
+        source: 'default' as const,
+        capabilities: { change: { allowed: false, reasons: ['future_reason'] } },
+      },
     },
   });
   endpoint.answerLocal('device.settings.get', answer);

@@ -62,12 +62,16 @@ function savedOnThisComputer(
     settings: DEVICE_SETTINGS,
     store: memorySettingsStore(stored),
   });
-  endpoint.answerLocal('device.settings.get', () => device.read({ canChange }));
+  endpoint.answerLocal('device.settings.get', () =>
+    device.read(
+      canChange ? undefined : () => ({ change: { allowed: false, reasons: ['future_policy'] } }),
+    ),
+  );
   endpoint.answerLocal('device.settings.update', async (request) => {
     const change: unknown = await request.json();
     changes.push(change);
     const result = await device.change(change);
-    if (result.kind === 'stored' || result.kind === 'unchanged') return device.read({ canChange });
+    if (result.kind === 'stored' || result.kind === 'unchanged') return result.answer;
     const error = publicApiErrorEnvelope('BAD_REQUEST', 'Invalid device settings change');
     return new Response(error.body, { status: error.status, headers: error.headers });
   });

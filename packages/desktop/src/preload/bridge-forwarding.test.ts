@@ -1399,7 +1399,7 @@ describe('preload cloud asset write', () => {
     };
     invokeMock.mockResolvedValueOnce({ kind: 'asset-write', result: WRITTEN } as never);
 
-    const attachmentFolder = { value: 'media', source: 'chosen', canChange: true };
+    const attachmentFolder = 'media';
     await bridge.cloud.writeAsset(new File([new Uint8Array([1])], 'diagram.png'), {
       projectUrl: 'https://cloud.example/projects/w1',
       parentPath: 'notes/page',

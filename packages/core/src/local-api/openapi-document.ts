@@ -33,6 +33,7 @@ import {
   withoutDefinedFlags,
 } from '../public-api/openapi-document-builders.ts';
 import { listCodesWithoutData } from '../public-api/openapi-error-lists.ts';
+import { LOCAL_SETTINGS_ERRORS } from '../public-api/openapi-guides.ts';
 import { composeHttpKindErrors } from '../public-api/openapi-http-kind-errors.ts';
 import {
   acceptUnknownKinds,
@@ -165,6 +166,7 @@ export async function buildLocalApiDocument(): Promise<OpenAPIDocument<'3.2.0'>>
           '## Errors and limits',
           'The local server uses the JSON error format and `x-request-id` header described in `/v1/openapi.json`. See **Local server** and **Errors and limits** for other responses.\n\n- `403` indicates an invalid origin, host, client address or forwarding header.\n- `421` means the request targets a different brain.\n- `503` can mean the server is reloading files or shutting down. If you retry, follow `Retry-After` when present.\n- `504` means a read timed out.',
           '**Desktop background process.** An invalid host returns `421`. An invalid origin or capability returns `403`. Neither response includes a body or CORS headers. When present, the `openknowledge-local-state` header explains the error.\n\n| Status | State |\n| --- | --- |\n| `401` | `signed_out` |\n| `503` | `cloud_unreachable` |\n| `504` | `outcome_unknown` |',
+          LOCAL_SETTINGS_ERRORS,
           '## Connecting',
           'Connect to the local brain server from this computer. You don’t need an access token. The desktop background process is for the OpenKnowledge desktop app.',
           LOCAL_SERVER_ORIGIN_TEXT,

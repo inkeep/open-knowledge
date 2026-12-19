@@ -1473,6 +1473,8 @@ export async function runBackgroundHost(
       fields.event === 'local-endpoint.device-settings-failed' ||
       fields.event === 'local-endpoint.my-themes-failed' ||
       fields.event === 'local-endpoint.account-settings-unread' ||
+      fields.event === 'local-endpoint.account-settings-unusable' ||
+      fields.event === 'local-endpoint.account-settings-copy-unusable' ||
       fields.event === 'local-endpoint.account-settings-refused' ||
       fields.event === 'local-endpoint.account-theme-refused' ||
       fields.event === 'local-endpoint.account-settings-unconfirmed' ||

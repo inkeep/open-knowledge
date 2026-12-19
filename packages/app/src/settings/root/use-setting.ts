@@ -1,3 +1,4 @@
+import { can } from '@inkeep/openknowledge-core/public-api';
 import type { SettingReading, UnreadableSettings } from '@inkeep/openknowledge-core/settings';
 import {
   matchMutation,
@@ -80,9 +81,7 @@ function useNamedRead<N extends SettingName>(name: N) {
     writing: pending !== undefined,
     source: entry?.source ?? 'default',
     canChange:
-      health.availability === 'ready' &&
-      served?.changeBlocked == null &&
-      served?.canChange === true,
+      health.availability === 'ready' && served !== undefined && can(served.capabilities, 'change'),
     readHeld: () =>
       namedSettingEntry(queries.getQueryData<SettingsSnapshot>(place.options.queryKey), name),
   };
@@ -168,7 +167,7 @@ export function useSetting<N extends SettingName>(name: N, notice?: SettingsWrit
     ...reading,
     ...feedback,
     status:
-      reading.answeredEntry?.changeBlocked != null &&
+      reading.answeredEntry?.problem !== undefined &&
       feedback.failure?.kind === 'declined' &&
       feedback.failure.refusal.reason === 'settings_unreadable'
         ? 'idle'

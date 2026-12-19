@@ -9,8 +9,8 @@ import {
   type SettingsStore,
   type StoredSettings,
 } from '../../settings/service.ts';
+import { brainSettingCapabilities } from '../capabilities.ts';
 import { publicApiContract } from '../contract.ts';
-import { brainSettingsAnswer } from '../setting-answers.ts';
 
 const { get, update } = publicApiContract.brains.settings;
 const BRAIN = '00000000-0000-4000-8000-000000000000';
@@ -77,13 +77,10 @@ describe("a brain's settings on the wire", () => {
           ),
       },
     });
-    expect(
-      (await reader.read({ canChange: true })).settings['content.attachmentFolderPath'],
-    ).toEqual({
+    expect((await reader.read()).settings['content.attachmentFolderPath']).toEqual({
       value: './{{filename}}.assets',
       source: 'unusable',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
   });
 
@@ -94,11 +91,10 @@ describe("a brain's settings on the wire", () => {
         load: async (names) => storedSettingsFromText("validation.links: 'off'\n", names, FILE),
       },
     });
-    expect((await reader.read({ canChange: true })).settings['validation.links']).toEqual({
+    expect((await reader.read()).settings['validation.links']).toEqual({
       value: 'on',
       source: 'misplaced',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
   });
 
@@ -131,10 +127,9 @@ describe("a brain's settings on the wire", () => {
         settings: BRAIN_SETTINGS,
         store: staticStore(stored),
       });
-      const answer = brainSettingsAnswer(await service.read({ canChange: true }), {
-        kind: 'local',
-        gitHeld: false,
-      });
+      const answer = await service.read((facts) =>
+        brainSettingCapabilities({ ...facts, kind: 'local', gitHeld: false }),
+      );
       expect(accepted(get['~orpc'].outputSchemas?.[0], answer)).toBe(true);
       expect(accepted(update['~orpc'].outputSchemas?.[0], answer)).toBe(stored.kind === 'stored');
       const warnings = [{ code: 'capacity_near_full', detail: 'Storage is nearly full.' }];
@@ -153,9 +148,8 @@ describe("a brain's settings on the wire", () => {
       settings: {
         'validation.links': {
           value: 'on',
-          source: 'default',
-          canChange: false,
-          changeBlocked: null,
+          source: 'unreadable',
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
         },
       },
       unreadable: fileProblem,

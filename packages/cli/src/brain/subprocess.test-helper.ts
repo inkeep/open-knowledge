@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { Socket } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
@@ -117,21 +117,23 @@ const sourceArgs = [
 
 export const { runBrainCliProcess, startBrainCliProcess } = subprocesses(() => sourceArgs);
 
-export function brainCliSubprocesses() {
+export function brainCliSubprocesses(installation: 'cli' | 'app' = 'cli') {
   let entry: string | undefined;
   aroundAll(async (runSuite) => {
-    const outDir = await mkdtemp(join(cliRoot, 'test-results-project-cli-'));
+    const root = await mkdtemp(join(cliRoot, 'test-results-project-cli-'));
+    const outDir = installation === 'app' ? join(root, 'project') : root;
     try {
       const [{ build }, { default: config }] = await Promise.all([
         import('tsdown'),
         import('../../tsdown.brain.ts'),
       ]);
       await build({ ...config, config: false, cwd: cliRoot, outDir, logLevel: 'silent' });
+      if (installation === 'app') await writeFile(join(root, 'app.asar'), '');
       entry = join(outDir, 'openknowledge.mjs');
       await runSuite();
     } finally {
       entry = undefined;
-      await rm(outDir, { recursive: true, force: true });
+      await rm(root, { recursive: true, force: true });
     }
   });
 

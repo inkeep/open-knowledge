@@ -39,6 +39,7 @@ import {
   isProtectedUploadSource,
   SECRET_FILE_HEAD_BYTES,
 } from '@inkeep/openknowledge-core/secret-paths';
+import { attachmentFolderPathSchema } from '@inkeep/openknowledge-core/settings';
 import {
   normalizeUploadLimits,
   OUT_OF_SCOPE_NAME_REFUSALS,
@@ -68,7 +69,6 @@ import {
   logDiskRefusal,
 } from './asset-publish.ts';
 import { recordAssetStaged, recordAssetWriteRefusal } from './asset-write-telemetry.ts';
-import { attachmentFolderOf, attachmentFolderReading } from './attachment-folder-setting.ts';
 import { isRecordWithKeys } from './strict-record.ts';
 
 export interface AssetWriteHandoff {
@@ -224,9 +224,7 @@ export function createAssetWriter(deps: AssetWriterDeps): AssetWriter {
       dropTargetFolder: request.target.folder,
       attachmentFolderPath: deps.rememberAttachmentFolder(
         brainUrl,
-        request.target.attachmentFolder === undefined
-          ? undefined
-          : attachmentFolderOf(request.target.attachmentFolder),
+        request.target.attachmentFolder,
       ),
     });
     if (folder === undefined || !isFolderInside(folder)) return refused('path-escape');
@@ -531,6 +529,8 @@ function parseSource(raw: unknown): CloudAssetWriteSource | null {
   return null;
 }
 
+const attachmentFolderInput = attachmentFolderPathSchema.optional();
+
 function parseTarget(raw: unknown): CloudAssetWriteTarget | null {
   if (!isRecordWithKeys(raw, TARGET_KEYS) || typeof raw.parentPath !== 'string') return null;
   const {
@@ -555,9 +555,8 @@ function parseTarget(raw: unknown): CloudAssetWriteTarget | null {
   if (listedAssets !== undefined && !isListedAssetList(listedAssets)) return null;
   const limits = normalizeUploadLimits(uploadLimits);
   if (limits === null) return null;
-  const folderReading =
-    attachmentFolder === undefined ? undefined : attachmentFolderReading(attachmentFolder);
-  if (attachmentFolder !== undefined && folderReading === undefined) return null;
+  const path = attachmentFolderInput.safeParse(attachmentFolder);
+  if (!path.success) return null;
   return {
     projectUrl: brainUrl,
     parentPath,
@@ -569,7 +568,7 @@ function parseTarget(raw: unknown): CloudAssetWriteTarget | null {
     ...(linkedAssetPaths === undefined ? {} : { linkedAssetPaths }),
     ...(listedAssets === undefined ? {} : { listedAssets }),
     uploadLimits: limits,
-    ...(folderReading === undefined ? {} : { attachmentFolder: folderReading }),
+    ...(path.data === undefined ? {} : { attachmentFolder: path.data }),
   };
 }
 

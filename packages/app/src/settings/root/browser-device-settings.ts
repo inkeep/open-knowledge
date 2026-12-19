@@ -33,7 +33,11 @@ export function createBrowserDeviceSettings(queries: QueryClient) {
     const previous = current?.settings[name];
     if (current !== undefined && previous?.source === source && previous.value === value)
       return current;
-    return { settings: { [name]: { value, source, canChange: true, changeBlocked: null } } };
+    return {
+      settings: {
+        [name]: { value, source, capabilities: { change: { allowed: true, reasons: [] } } },
+      },
+    };
   }
 
   function read() {

@@ -5,6 +5,7 @@ import {
   createSettingsService,
   type SettingsReadings,
   type StoredValues,
+  settingsUnreadableData,
   type UnreadableSettings,
 } from '@inkeep/openknowledge-core/settings';
 import type { LocalSettingsThemeResource } from '@inkeep/openknowledge-core/user-settings-api';
@@ -35,7 +36,13 @@ export function personalSettingsStandIn(
     },
   });
   async function read() {
-    const answer = await service.read({ canChange: cloudUnreachable === undefined });
+    const answer = await service.read(
+      cloudUnreachable === undefined
+        ? undefined
+        : () => ({
+            change: { allowed: false, reasons: ['cloud_unreachable'] },
+          }),
+    );
     return {
       ...answer,
       savedThemesInUse: themesInUse(answer.settings),
@@ -56,12 +63,22 @@ export function personalSettingsStandIn(
         });
       }
       const outcome = await service.change(await request.json());
-      if (outcome.kind === 'stored' || outcome.kind === 'unchanged') return read();
+      if (outcome.kind === 'stored' || outcome.kind === 'unchanged')
+        return { ...outcome.answer, savedThemesInUse: themesInUse(outcome.answer.settings) };
+      if (outcome.kind === 'invalid')
+        return Response.json(
+          {
+            code: 'BAD_REQUEST',
+            message: 'Input validation failed',
+            data: { issues: outcome.issues },
+          },
+          { status: 400 },
+        );
       const error = publicApiErrorEnvelope(
-        outcome.kind === 'unreadable' ? 'CONFLICT' : 'BAD_REQUEST',
-        'Settings change refused',
+        'SETTINGS_UNREADABLE',
+        outcome.unreadable.message,
         undefined,
-        outcome.kind === 'unreadable' ? { reason: 'settings_unreadable' } : undefined,
+        settingsUnreadableData(outcome.unreadable),
       );
       return new Response(error.body, { status: error.status, headers: error.headers });
     },

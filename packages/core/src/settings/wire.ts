@@ -1,30 +1,31 @@
 import * as z from 'zod';
-import { nullFilledIn } from '../public-api/answer.ts';
+import { type Capabilities, whyNot } from '../public-api/capability-list.ts';
+import type { CapabilityDecisionSchema } from '../public-api/capability-list-schema.ts';
+import type { ReasonOf } from '../public-api/reasons.ts';
+import { type OpenEnum, responseEnum } from '../public-api/response-enum.ts';
 import { refuseRepeatedEntries } from '../schemas/collection-changes.ts';
 import type { SettingEntry, SettingKeptPer, SettingName, SettingsList } from './entry.ts';
+import type { AccountSettingsList } from './list.ts';
 
-export const SETTING_SOURCES = ['default', 'chosen', 'unusable', 'misplaced'] as const;
+export const FILE_SETTING_SOURCES = [
+  'default',
+  'chosen',
+  'unusable',
+  'misplaced',
+  'unreadable',
+] as const;
 
-export type KnownSettingSource = (typeof SETTING_SOURCES)[number];
+export type KnownSettingSource = (typeof FILE_SETTING_SOURCES)[number];
+export type SettingSource = OpenEnum<KnownSettingSource>;
 
-export type SettingSource = KnownSettingSource | (string & {});
+export function classifySettingSource(source: SettingSource): 'chosen' | 'broken' | 'default' {
+  if (source === 'chosen') return 'chosen';
+  return source === 'unusable' || source === 'misplaced' ? 'broken' : 'default';
+}
 
-const SOURCE_MEANINGS: { readonly [Source in KnownSettingSource]: string } = {
-  default: 'no saved override.',
-  chosen: 'explicitly saved.',
-  unusable: 'saved value is invalid, using default.',
-  misplaced: 'saved under an ungrouped key, using default.',
-};
-
-export const SettingSourceSchema = z.string().meta({
-  description: `Source of the active value. ${SETTING_SOURCES.map(
-    (source) => `\`${source}\`: ${SOURCE_MEANINGS[source]}`,
-  ).join(' ')}`,
-});
-
-const CanChangeSchema = z.boolean().meta({
+export const SettingSourceSchema = responseEnum(FILE_SETTING_SOURCES, {
   description:
-    'Whether this request has permission to change the setting. The server checks again when you submit an update.',
+    '`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.',
 });
 
 const SETTINGS_UNREADABLE_CHANGE_DESCRIPTION =
@@ -54,11 +55,6 @@ export const SettingsFileProblemSchema = z
     description: 'A settings file error and its location.',
   });
 
-const ChangeBlockedSchema = SettingsFileProblemSchema.nullable().meta({
-  description:
-    'Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change.',
-});
-
 export const UnreadableSettingsSchema = SettingsFileProblemSchema.meta({
   description:
     'Present when the server cannot read the settings, for example because the file contains invalid YAML. All settings use their defaults and remain read-only until you fix the file.',
@@ -66,23 +62,18 @@ export const UnreadableSettingsSchema = SettingsFileProblemSchema.meta({
 
 export type UnreadableSettings = z.infer<typeof UnreadableSettingsSchema>;
 
-const placeKnownOrNull = z
-  .number()
-  .int()
-  .positive()
-  .nullish()
-  .transform((place) => place ?? null);
-
-const ReceivedFileProblemSchema = SettingsFileProblemSchema.extend({
-  line: placeKnownOrNull,
-  column: placeKnownOrNull,
-});
+export function settingsUnreadableData({ file, line, column }: UnreadableSettings) {
+  return {
+    location: { file, line, column },
+    reasons: ['settings_unreadable'] as const satisfies [ReasonOf<'deviceSetting'>],
+  };
+}
 
 export interface SettingReading<Value, Source extends SettingSource = SettingSource> {
   readonly value: Value;
   readonly source: Source;
-  readonly canChange: boolean;
-  readonly changeBlocked: z.infer<typeof ChangeBlockedSchema>;
+  readonly capabilities: Capabilities<'change'>;
+  readonly problem?: UnreadableSettings;
 }
 
 export type SettingsReadings<
@@ -92,11 +83,20 @@ export type SettingsReadings<
   readonly [E in L[number] as E['name']]: SettingReading<z.output<E['schema']>, Source>;
 };
 
+export type SettingChangeCapabilities = { change: z.input<typeof CapabilityDecisionSchema> };
+
+interface AnsweredSetting<Value, Source extends SettingSource>
+  extends SettingReading<Value, Source> {
+  readonly capabilities: SettingChangeCapabilities;
+}
+
 export interface SettingsAnswer<
   L extends SettingsList,
   Source extends SettingSource = SettingSource,
 > {
-  readonly settings: SettingsReadings<L, Source>;
+  readonly settings: {
+    readonly [E in L[number] as E['name']]: AnsweredSetting<z.output<E['schema']>, Source>;
+  };
   readonly unreadable?: UnreadableSettings;
 }
 
@@ -107,42 +107,6 @@ const VALUE_IN_EFFECT = { description: 'Active value for this setting.' } as con
 
 export function answerSchema<E extends SettingEntry>(entry: E): AnswerSchema<E> {
   return (entry.answer?.(VALUE_IN_EFFECT) ?? entry.schema.meta(VALUE_IN_EFFECT)) as AnswerSchema<E>;
-}
-
-function readingSchema<E extends SettingEntry>(entry: E) {
-  return z
-    .strictObject({
-      value: answerSchema(entry),
-      source: SettingSourceSchema,
-      canChange: CanChangeSchema,
-      changeBlocked: ChangeBlockedSchema,
-    })
-    .meta({ description: entry.description });
-}
-
-type ReadingsShape<L extends SettingsList> = {
-  [E in L[number] as E['name']]: z.ZodOptional<ReturnType<typeof readingSchema<E>>>;
-};
-
-function readingsShape<L extends SettingsList>(settings: L): ReadingsShape<L> {
-  return Object.fromEntries(
-    settings.map((entry) => [
-      entry.name,
-      readingSchema(entry).optional().meta({ 'x-openknowledge-omitted-when': 'not_supported' }),
-    ]),
-  ) as ReadingsShape<L>;
-}
-
-export function settingsAnswerSchema<L extends SettingsList>(settings: L) {
-  return z.strictObject({
-    settings: z.strictObject(readingsShape(settings)).meta({
-      description:
-        'Settings supported by this endpoint, keyed by name. Unsupported settings are omitted.',
-    }),
-    unreadable: UnreadableSettingsSchema.optional().meta({
-      'x-openknowledge-omitted-when': 'not_applicable',
-    }),
-  });
 }
 
 type SetShape<L extends SettingsList> = {
@@ -201,63 +165,31 @@ export interface SettingsReading<L extends SettingsList> {
   readonly unreadable?: UnreadableSettings;
 }
 
-function plainRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
+type ReadingRows<Values> = { [Name in keyof Values]?: SettingReading<Values[Name]> };
 
-function readingOf(value: z.ZodType) {
-  return z.object({
-    value,
-    source: SettingSourceSchema,
-    canChange: CanChangeSchema,
-    changeBlocked: z
-      .object(ReceivedFileProblemSchema.shape)
-      .nullish()
-      .transform((blocked) => blocked ?? null),
-  });
-}
-
-function unrecognizedReading(
-  entry: SettingEntry,
-  served: unknown,
-): UnrecognizedSettingReading | undefined {
-  const open = entry.answer?.(VALUE_IN_EFFECT);
-  if (open === undefined) return undefined;
-  const decoded = readingOf(open).safeParse(served);
-  if (!decoded.success) return undefined;
-  const { value, ...reading } = decoded.data;
-  return typeof value === 'string' ? { ...reading, value } : undefined;
-}
-
-export function readSettingsAnswer<L extends SettingsList>(
-  settings: L,
-  answer: unknown,
-): SettingsReading<L> {
-  const received = plainRecord(answer);
-  const entries = plainRecord(received?.settings);
-  const readings: Record<string, SettingReading<unknown>> = {};
-  const unrecognized: Record<string, UnrecognizedSettingReading> = {};
-  for (const entry of settings) {
-    if (entries === undefined || !Object.hasOwn(entries, entry.name)) continue;
-    const served = entries[entry.name];
-    const decoded = readingOf(entry.schema).safeParse(served);
-    if (decoded.success) {
-      readings[entry.name] = decoded.data;
-      continue;
-    }
-    const unknownValue = unrecognizedReading(entry, served);
-    if (unknownValue !== undefined) unrecognized[entry.name] = unknownValue;
+function markRows<Values>(rows: ReadingRows<Values>): ReadingRows<Values> {
+  const marked = { ...rows };
+  for (const name in rows) {
+    const row = rows[name];
+    if (row === undefined) continue;
+    const reasons = whyNot(row.capabilities, 'change');
+    if (reasons.includes('cloud_unreachable')) continue;
+    marked[name] = {
+      ...row,
+      capabilities: {
+        ...row.capabilities,
+        change: { allowed: false, reasons: [...reasons, 'cloud_unreachable'] },
+      },
+    };
   }
-  const unreadable = ReceivedFileProblemSchema.loose().safeParse(received?.unreadable);
+  return marked;
+}
+
+export function markSettingsCloudUnreachable(
+  reading: SettingsReading<AccountSettingsList>,
+): SettingsReading<AccountSettingsList> {
   return {
-    settings: readings as Partial<SettingsReadings<L>>,
-    ...(Object.keys(unrecognized).length > 0
-      ? { unrecognized: unrecognized as SettingsReading<L>['unrecognized'] }
-      : {}),
-    ...(unreadable.success ? { unreadable: unreadable.data } : {}),
+    settings: markRows(reading.settings),
+    ...(reading.unrecognized === undefined ? {} : { unrecognized: markRows(reading.unrecognized) }),
   };
 }
-
-export const settingsAnswerFilledIn = nullFilledIn('settings.*.changeBlocked');

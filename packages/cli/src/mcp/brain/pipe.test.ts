@@ -365,7 +365,12 @@ test('a device call from the stdio entry is relayed to an app-kind background pr
   });
   expect(result.isError).not.toBe(true);
   expect(result.structuredContent).toMatchObject({
-    settings: { 'diagnostics.record': { source: 'default', canChange: true, changeBlocked: null } },
+    settings: {
+      'diagnostics.record': {
+        source: 'default',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
+    },
   });
   expect(created.mode()).toBe('gateway');
 }, 120_000);

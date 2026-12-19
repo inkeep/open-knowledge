@@ -30,7 +30,13 @@ function StatusProbe() {
 }
 
 const answer = (value: boolean) => ({
-  settings: { 'slides.enabled': { value, source: 'chosen' as const, canChange: true } },
+  settings: {
+    'slides.enabled': {
+      value,
+      source: 'chosen' as const,
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
+  },
 });
 
 function launch(

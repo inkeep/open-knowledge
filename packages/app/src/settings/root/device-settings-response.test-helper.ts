@@ -1,14 +1,14 @@
 import { LOCAL_DEVICE_SETTINGS_PATH } from '@inkeep/openknowledge-core/local-api';
-import { refusalData } from '@inkeep/openknowledge-core/public-api';
+import { settingsUnreadableData } from '@inkeep/openknowledge-core/settings';
 import { publicApiErrorEnvelope } from '@inkeep/openknowledge-server/public-api-handler';
 import type { LocalEndpointStandIn } from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
 
 export function unreadableDeviceSettingsResponse(message: string): Response {
   const { body, headers, status } = publicApiErrorEnvelope(
-    'CONFLICT',
+    'SETTINGS_UNREADABLE',
     message,
     undefined,
-    refusalData({ reason: 'settings_unreadable' }),
+    settingsUnreadableData({ file: 'settings.yml', message, line: null, column: null }),
   );
   return new Response(body, { headers, status });
 }

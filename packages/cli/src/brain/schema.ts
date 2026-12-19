@@ -196,6 +196,14 @@ export function addSchemaOptions(command: Command, input: JsonSchema, tool: stri
     }),
   );
   const branches = kind === undefined ? [...operationBranches(input)] : [];
+  const brainHelp = () => {
+    if (tool !== 'settings') return TOOL_BRAIN_HELP;
+    if (kind === 'get_device' || kind === 'update_device')
+      return 'Omit this flag. Device settings ignore the selected brain.';
+    if (branches.some(([op]) => op === 'get_device'))
+      return 'Use name or scope/name for get and update. Device settings ignore this flag.';
+    return TOOL_BRAIN_HELP;
+  };
   const byOperation = (path: readonly string[], read: (node: JsonSchema) => string | undefined) => {
     const [root, field] = path;
     if (root !== 'op' || field === undefined || path.length !== 2) return [];
@@ -227,7 +235,7 @@ export function addSchemaOptions(command: Command, input: JsonSchema, tool: stri
       name === 'op'
         ? 'Whole op object as JSON; the subcommand flags set its fields one by one.'
         : name === BRAIN_SELECTOR
-          ? TOOL_BRAIN_HELP
+          ? brainHelp()
           : (perOperation(path) ??
             nodes.find((node) => node.description)?.description ??
             (shape || values.length ? undefined : name));

@@ -338,7 +338,7 @@ function FileSidebarInner() {
     readonly answeredEntry?: SettingReading<unknown>;
   }) => {
     if (choice.canChange) return null;
-    const blocked = choice.answeredEntry?.changeBlocked;
+    const blocked = choice.answeredEntry?.problem;
     return blocked ? t(settingFileRepairMessage(blocked)) : (repair ?? loading);
   };
   const deviceSettingsReason = hidden.state === 'not-served' ? null : reason(hidden);

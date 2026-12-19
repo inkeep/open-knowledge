@@ -542,14 +542,14 @@ function holdDeviceSettingsWrites(device: ReturnType<typeof createDeviceSettings
     store: memorySettingsStore({}),
   });
   const held: Array<(answer: 'save' | 'refuse') => void> = [];
-  device.endpoint.answerLocal('device.settings.get', () => stored.read({ canChange: true }));
+  device.endpoint.answerLocal('device.settings.get', () => stored.read());
   device.endpoint.answerLocal('device.settings.update', async (request) => {
     const change: unknown = await request.json();
     const answer = await new Promise<'save' | 'refuse'>((resolve) => held.push(resolve));
     if (answer === 'refuse')
       return unreadableDeviceSettingsResponse('The agents group is not a mapping.');
     await stored.change(change);
-    return stored.read({ canChange: true });
+    return stored.read();
   });
   return {
     held: () => held.length,
@@ -557,7 +557,7 @@ function holdDeviceSettingsWrites(device: ReturnType<typeof createDeviceSettings
     answerAll: (answer: 'save' | 'refuse') => {
       for (const resolve of held.splice(0)) resolve(answer);
     },
-    menus: async () => (await stored.read({ canChange: true })).settings['agents.inMenus']?.value,
+    menus: async () => (await stored.read()).settings['agents.inMenus']?.value,
   };
 }
 

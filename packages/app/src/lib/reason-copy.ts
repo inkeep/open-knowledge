@@ -44,6 +44,8 @@ export const REASON_COPY = {
   },
   git_operation_in_progress: (): MessageDescriptor =>
     msg`Check the Git operation or branch in this folder.`,
+  cloud_unreachable: (): MessageDescriptor =>
+    msg`You can change these settings when you reconnect.`,
   settings_unreadable: (): MessageDescriptor =>
     msg`Fix the settings file before making this change.`,
   document_share_only: (): MessageDescriptor =>

@@ -57,7 +57,7 @@ function desktopCloudWriter(): DesktopCloudWriter | null {
   }
   return {
     projectUrl: brain.projectUrl,
-    attachmentFolder: heldSettingEntry('content.attachmentFolderPath', getShownBrain()),
+    attachmentFolder: heldSettingEntry('content.attachmentFolderPath', getShownBrain())?.value,
     writeAsset,
   };
 }

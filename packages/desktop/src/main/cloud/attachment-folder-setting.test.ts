@@ -1,7 +1,6 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BRAIN_SETTINGS, createSettingsReader } from '@inkeep/openknowledge-core/settings';
 import { CLOUD_UPLOAD_LIMITS } from '@inkeep/openknowledge-core/uploads';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { createAssetPublisher } from './asset-publish.ts';
@@ -16,19 +15,6 @@ const PNG = Buffer.from(
   'base64',
 );
 const PASTED = 'pasted-20261005-123456.png';
-
-async function readingOf(attachmentFolderPath: string) {
-  const answer = await createSettingsReader({
-    settings: BRAIN_SETTINGS,
-    source: {
-      load: async () => ({
-        kind: 'stored',
-        values: { 'content.attachmentFolderPath': attachmentFolderPath },
-      }),
-    },
-  }).read({ canChange: true });
-  return answer.settings['content.attachmentFolderPath'];
-}
 
 describe('a desktop write placing a file by the attachment folder it hands', () => {
   let root: string;
@@ -80,7 +66,7 @@ describe('a desktop write placing a file by the attachment folder it hands', () 
   }
 
   test('a paste lands in the folder its write hands, and a later write that hands none lands there too', async () => {
-    await expect(paste(await readingOf('assets'))).resolves.toEqual({
+    await expect(paste('assets')).resolves.toEqual({
       ok: true,
       path: `assets/${PASTED}`,
       deduped: false,
@@ -102,9 +88,10 @@ describe('a desktop write placing a file by the attachment folder it hands', () 
   });
 
   test('a folder handed with a write naming another brain than the window shows is refused and applies to neither brain, and one handed for the window own brain applies to that brain only', async () => {
-    await expect(
-      paste(await readingOf('media'), { shown: BRAIN_URL, named: OTHER_URL }),
-    ).resolves.toEqual({ ok: false, reason: 'not-cloud-window' });
+    await expect(paste('media', { shown: BRAIN_URL, named: OTHER_URL })).resolves.toEqual({
+      ok: false,
+      reason: 'not-cloud-window',
+    });
     await expect(paste(undefined, { shown: OTHER_URL })).resolves.toMatchObject({
       ok: true,
       path: `notes/page.assets/${PASTED}`,
@@ -114,7 +101,7 @@ describe('a desktop write placing a file by the attachment folder it hands', () 
       path: 'notes/page.assets/pasted-20261005-123456-1.png',
     });
 
-    await expect(paste(await readingOf('assets'))).resolves.toMatchObject({
+    await expect(paste('assets')).resolves.toMatchObject({
       ok: true,
       path: `assets/${PASTED}`,
     });
@@ -124,10 +111,19 @@ describe('a desktop write placing a file by the attachment folder it hands', () 
     });
   });
 
-  test('a write handing a folder the setting refuses is refused, and nothing is written', async () => {
-    await expect(
-      paste({ value: '../outside', source: 'chosen', canChange: true }),
-    ).resolves.toEqual({ ok: false, reason: 'invalid-request' });
-    expect(stored.get(BRAIN_URL)).toBeUndefined();
-  });
+  test.each([
+    ['an invalid folder', '../outside'],
+    ['an empty folder', ''],
+    ['a null value', null],
+    ['a former row', { value: 'media', source: 'chosen', canChange: true, changeBlocked: null }],
+  ])(
+    'a write handing %s is refused before writing or remembering anything',
+    async (_case, value) => {
+      stored.set(BRAIN_URL, 'known');
+      await expect(paste(value)).resolves.toEqual({ ok: false, reason: 'invalid-request' });
+      expect(stored.get(BRAIN_URL)).toBe('known');
+      expect(readdirSync(folder)).toEqual([]);
+      await expect(paste()).resolves.toMatchObject({ ok: true, path: `known/${PASTED}` });
+    },
+  );
 });

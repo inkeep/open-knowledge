@@ -15,14 +15,16 @@ import {
   LocalSettingsThemeDeletedReader,
   type LocalSettingsThemeList,
   LocalSettingsThemeListSchema,
+  UpdatedLocalMySettingsSchema,
 } from '@inkeep/openknowledge-core/local-api';
-import { PAGE_LIMIT_MAX } from '@inkeep/openknowledge-core/public-api';
+import { can, PAGE_LIMIT_MAX } from '@inkeep/openknowledge-core/public-api';
 import { PUBLIC_API_CLIENT_TIMEOUT_MS } from '@inkeep/openknowledge-core/public-api/contract-client';
 import { savedThemeSchemeToSave } from '@inkeep/openknowledge-core/schemas/api';
 import {
   type AccountSettingsCopy,
   type AccountSettingsCopyRead,
   type AccountSettingsReading,
+  accountSettingsAnswerIssues,
   accountSettingsCopyPath,
   type BackgroundHostPaths,
   readAccountSettingsAnswer,
@@ -36,9 +38,8 @@ import {
   type AccountSettingsList,
   accountSettingsPollDelayMs,
   COLOUR_THEME_SETTINGS,
-  type SettingReading,
+  markSettingsCloudUnreachable,
   type SettingsReading,
-  type UnreadableSettings,
 } from '@inkeep/openknowledge-core/settings';
 import {
   deriveSavedThemeName,
@@ -125,6 +126,7 @@ type UnusedOutcome = Exclude<CloudOutcome, { readonly kind: 'another-account' }>
 const ANOTHER_ACCOUNT = { kind: 'another-account' } as const;
 
 type UsableCopy = Extract<AccountSettingsCopyRead, { readonly kind: 'copy' }>;
+type UnusableAccountCopy = Extract<AccountSettingsCopyRead, { readonly fields: readonly string[] }>;
 
 type UnsentState = typeof UNREACHABLE | typeof SIGNED_OUT;
 
@@ -378,12 +380,10 @@ function unreadReason(outcome: UnusedOutcome): string {
   }
 }
 
-function knownUnreadable(unreadable: UnreadableSettings): UnreadableSettings {
+function accountAnswer(reading: AccountSettingsReading) {
   return {
-    message: unreadable.message,
-    file: unreadable.file,
-    line: unreadable.line,
-    column: unreadable.column,
+    settings: { ...reading.settings, ...reading.unrecognized },
+    savedThemesInUse: reading.savedThemesInUse ?? [],
   };
 }
 
@@ -391,19 +391,10 @@ export function copyAnswer(
   reading: AccountSettingsReading,
   mark: { readonly readAt: string } | undefined,
 ): LocalMySettings {
-  const settings: Record<string, SettingReading<unknown>> = {};
-  for (const entry of ACCOUNT_SETTINGS) {
-    const held = reading.settings[entry.name] ?? reading.unrecognized?.[entry.name];
-    if (held !== undefined)
-      settings[entry.name] = mark === undefined ? held : { ...held, canChange: false };
-  }
+  if (mark === undefined) return LocalMySettingsSchema.parse(accountAnswer(reading));
   return LocalMySettingsSchema.parse({
-    settings,
-    ...(reading.unreadable === undefined
-      ? {}
-      : { unreadable: knownUnreadable(reading.unreadable) }),
-    savedThemesInUse: reading.savedThemesInUse ?? [],
-    ...(mark === undefined ? {} : { cloudUnreachable: { readAt: mark.readAt } }),
+    ...accountAnswer({ ...reading, ...markSettingsCloudUnreachable(reading) }),
+    cloudUnreachable: mark,
   });
 }
 
@@ -439,8 +430,13 @@ export function settingsToSendUp(
     const there = account.settings[entry.name];
     const here = thisComputer[entry.name];
     if (there === undefined || here === undefined) continue;
-    if (there.source !== 'default' || !there.canChange || here.source !== 'chosen') continue;
-    if (here.changeBlocked !== null) continue;
+    if (
+      there.source !== 'default' ||
+      !can(there.capabilities, 'change') ||
+      here.source !== 'chosen'
+    )
+      continue;
+    if (!can(here.capabilities, 'change')) continue;
     const savedTheme = savedThemeInSetting(entry.name, here.value);
     if (savedTheme === undefined) toSet[entry.name] = here.value;
     else {
@@ -459,7 +455,7 @@ function settingsToRemoveFromThisComputer(
   return ACCOUNT_SETTINGS.filter((entry) => {
     const here = thisComputer[entry.name];
     if (account.settings[entry.name] === undefined || here?.source !== 'chosen') return false;
-    if (here.changeBlocked !== null) return false;
+    if (!can(here.capabilities, 'change')) return false;
     const savedTheme = savedThemeInSetting(entry.name, here.value);
     return savedTheme === undefined || accountThemeIds.has(savedTheme);
   }).map((entry) => entry.name);
@@ -534,8 +530,10 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
       ? copy
       : undefined;
 
-  const sameAccountUnusableCopy = (copy: AccountSettingsCopyRead, accountId: string): boolean =>
-    copy.kind === 'unusable' && copy.accountId === accountId;
+  const sameAccountUnusableCopy = (
+    copy: AccountSettingsCopyRead,
+    accountId: string,
+  ): copy is UnusableAccountCopy => copy.kind === 'unusable' && copy.accountId === accountId;
 
   const sameAccountCopy = (copy: AccountSettingsCopyRead, accountId: string): boolean =>
     (copy.kind === 'copy' || copy.kind === 'unusable') && copy.accountId === accountId;
@@ -609,6 +607,25 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
       { event: 'local-endpoint.account-settings-unread', reason },
       'the background process could not read or change the account’s settings',
     );
+
+  const copyUnusable = (copy: UnusableAccountCopy) =>
+    event(
+      { event: 'local-endpoint.account-settings-copy-unusable', fields: copy.fields.join(' ') },
+      'the background process’s copy of the account’s settings did not have the shape this build reads',
+    );
+
+  const accountAnswerOf = (outcome: CloudOutcome) => {
+    const answer = settingsAnswerOf(outcome);
+    if (answer === undefined && outcome.kind === 'answered' && isSuccess(outcome.status))
+      event(
+        {
+          event: 'local-endpoint.account-settings-unusable',
+          fields: accountSettingsAnswerIssues(successBodyOf(outcome)).join(' '),
+        },
+        'the account’s settings answer did not have the shape this build reads',
+      );
+    return answer;
+  };
 
   const refused = (status: number) =>
     event(
@@ -714,8 +731,9 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
       if (stopped || cloud.simulatedOffline) return false;
       const existing = await readAccountSettingsCopy(paths);
       if (!sameAccountCopy(existing, held.accountId)) return false;
+      if (sameAccountUnusableCopy(existing, held.accountId)) copyUnusable(existing);
       const outcome = await callCloud(held.accountId, READ_SETTINGS);
-      const answer = settingsAnswerOf(outcome);
+      const answer = accountAnswerOf(outcome);
       if (answer !== undefined) return await writeCopy(held.accountId, answer.raw);
       if (
         outcome.kind !== 'another-account' &&
@@ -853,7 +871,7 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
     if (stopped || cloud.simulatedOffline) return false;
     if ((await copyOf(held.accountId)) !== undefined) return true;
     const read = await callCloud(held.accountId, READ_SETTINGS);
-    let account = settingsAnswerOf(read);
+    let account = accountAnswerOf(read);
     if (account === undefined) {
       if (read.kind !== 'another-account') unread(unreadReason(read));
       return false;
@@ -924,7 +942,7 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
         confirmedLocalThemes.push(theme);
       }
       const afterThemes = await callCloud(held.accountId, READ_SETTINGS);
-      account = settingsAnswerOf(afterThemes);
+      account = accountAnswerOf(afterThemes);
       if (account === undefined) {
         if (afterThemes.kind !== 'another-account') unread(unreadReason(afterThemes));
         return false;
@@ -947,7 +965,7 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
       );
       if (!readAgain) return writeCopy(held.accountId, answer);
       const latest = await callCloud(held.accountId, READ_SETTINGS);
-      const latestAnswer = settingsAnswerOf(latest);
+      const latestAnswer = accountAnswerOf(latest);
       if (latestAnswer !== undefined) return writeCopy(held.accountId, latestAnswer.raw);
       if (latest.kind !== 'another-account') unread(unreadReason(latest));
       return false;
@@ -955,7 +973,7 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
     if (Object.keys(toSet).length === 0) return finish(account.raw);
     if (!(await stillCurrent(held.accountId))) return false;
     const sent = await callCloud(held.accountId, changeSettings({ set: toSet }));
-    const answer = settingsAnswerOf(sent);
+    const answer = accountAnswerOf(sent);
     if (answer !== undefined) return finish(answer.raw, toRemove, confirmedLocalThemes.length > 0);
     if (sent.kind === 'another-account') return false;
     if (sent.kind === 'answered' && sent.status >= 400 && sent.status <= 499) {
@@ -1088,7 +1106,7 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
   ): Promise<MySettingsChanged> => {
     if (outcome.kind !== 'answered') return unansweredWrite(held, outcome);
     if (!isSuccess(outcome.status)) return refusedWrite(held, outcome);
-    const answer = settingsAnswerOf(outcome);
+    const answer = accountAnswerOf(outcome);
     if (answer === undefined) {
       unconfirmed(unreadReason(outcome));
       held.inDoubt = true;
@@ -1098,7 +1116,7 @@ export function createMySettingsResolver(options: MySettingsResolverOptions): My
     await writeCopy(held.accountId, answer.raw);
     return {
       kind: 'settings',
-      settings: copyAnswer(answer.reading, undefined),
+      settings: UpdatedLocalMySettingsSchema.parse(accountAnswer(answer.reading)),
     };
   };
 

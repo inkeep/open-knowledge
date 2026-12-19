@@ -42,19 +42,28 @@ describe('a tool result relayed from an earlier local server', () => {
     expect(result.content).toEqual([{ type: 'text', text: JSON.stringify(answer) }]);
   });
 
-  test('device settings relayed while the bundled tool list is advertised get a null changeBlocked', () => {
-    const result = fillRelayedBrainAnswer(
-      'settings',
-      relayed({
-        settings: { 'appearance.theme': { value: 'system', source: 'default', canChange: true } },
-      }),
-      { op: { kind: 'get_device' } },
-      { call: async () => undefined, listTools: async () => undefined },
-    );
-    expect(result.structuredContent).toMatchObject({
-      settings: { 'appearance.theme': { changeBlocked: null } },
-    });
-  });
+  test.each(['get_device', 'update_device'])(
+    'keeps the %s answer intact in both relay channels',
+    (kind) => {
+      const answer = {
+        settings: {
+          'diagnostics.record': {
+            value: true,
+            source: 'default',
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
+        },
+      };
+      const result = fillRelayedBrainAnswer(
+        'settings',
+        relayed(answer),
+        { op: { kind } },
+        { call: async () => undefined, listTools: async () => undefined },
+      );
+      expect(result.structuredContent).toEqual(answer);
+      expect(result.content).toEqual([{ type: 'text', text: JSON.stringify(answer) }]);
+    },
+  );
 
   test('a refused call is passed through unchanged', () => {
     const refused = { ...relayed({ code: 'NOT_FOUND' }), isError: true };

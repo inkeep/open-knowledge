@@ -139,11 +139,17 @@ async function stream(): Promise<SettingsStream> {
 const defaultOf = (name: string): unknown =>
   ACCOUNT_SETTINGS.find((entry) => entry.name === name)?.default;
 
-const allDefaults = (canChange: boolean) =>
+const allDefaults = (readable: boolean) =>
   Object.fromEntries(
     ACCOUNT_SETTINGS.map((entry) => [
       entry.name,
-      { value: entry.default, source: 'default', canChange, changeBlocked: null },
+      {
+        value: entry.default,
+        source: readable ? 'default' : 'unreadable',
+        capabilities: {
+          change: { allowed: readable, reasons: readable ? [] : ['settings_unreadable'] },
+        },
+      },
     ]),
   );
 
@@ -162,10 +168,13 @@ describe('your settings on this computer, with nobody signed in and no Cloud par
         'appearance.theme': {
           value: 'dark',
           source: 'chosen',
-          canChange: true,
-          changeBlocked: null,
+          capabilities: { change: { allowed: true, reasons: [] } },
         },
-        'editor.wordWrap': { value: false, source: 'chosen', canChange: true, changeBlocked: null },
+        'editor.wordWrap': {
+          value: false,
+          source: 'chosen',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
       },
       savedThemesInUse: [],
     });
@@ -183,10 +192,13 @@ describe('your settings on this computer, with nobody signed in and no Cloud par
         'appearance.theme': {
           value: defaultOf('appearance.theme'),
           source: 'unusable',
-          canChange: true,
-          changeBlocked: null,
+          capabilities: { change: { allowed: true, reasons: [] } },
         },
-        'editor.wordWrap': { value: false, source: 'chosen', canChange: true, changeBlocked: null },
+        'editor.wordWrap': {
+          value: false,
+          source: 'chosen',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
       },
       savedThemesInUse: [],
     });
@@ -241,20 +253,17 @@ describe('your settings on this computer, with nobody signed in and no Cloud par
       'appearance.theme': {
         value: defaultOf('appearance.theme'),
         source: 'default',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       },
       'appearance.language': {
         value: 'es',
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       },
       'editor.previewTabs': {
         value: false,
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       },
     });
     const text = readFileSync(settingsPath, 'utf8');
@@ -266,8 +275,7 @@ describe('your settings on this computer, with nobody signed in and no Cloud par
     expect((await mySettingsOf(window)).settings['editor.previewTabs']).toEqual({
       value: false,
       source: 'chosen',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
   });
 
@@ -303,8 +311,8 @@ describe('your settings on this computer, with nobody signed in and no Cloud par
     expect(read.settings['appearance.theme']).toMatchObject({
       value: 'dark',
       source: 'chosen',
-      canChange: true,
-      changeBlocked: { file: settingsPath, line: 2, column: 1 },
+      capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+      problem: { file: settingsPath, line: 2, column: 1 },
     });
   });
 
@@ -329,7 +337,10 @@ describe('your settings on this computer, with nobody signed in and no Cloud par
     expect(change.json).toEqual({
       code: 'SETTINGS_UNREADABLE',
       message: read.unreadable?.message,
-      data: { location: { file: settingsPath, line: 3, column: 1 } },
+      data: {
+        location: { file: settingsPath, line: 3, column: 1 },
+        reasons: ['settings_unreadable'],
+      },
     });
     expect(readFileSync(settingsPath, 'utf8')).toBe(broken);
   });
@@ -344,8 +355,7 @@ describe('your settings on this computer, with nobody signed in and no Cloud par
     expect((await mySettingsOf(window)).settings['appearance.language']).toEqual({
       value: 'fr',
       source: 'chosen',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
   });
 
@@ -379,8 +389,7 @@ describe('your settings on this computer, with nobody signed in and no Cloud par
       expect((await mySettingsOf(window)).settings['appearance.theme']).toEqual({
         value: 'light',
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       });
     },
   );
@@ -393,8 +402,7 @@ test('startup reads device values from the file alongside the account copy and r
   expect(missing.device.settings['spelling.checkWhileTyping']).toEqual({
     value: true,
     source: 'default',
-    canChange: true,
-    changeBlocked: null,
+    capabilities: { change: { allowed: true, reasons: [] } },
   });
   const device = createDeviceSettings({
     settings: DEVICE_SETTINGS,
@@ -471,8 +479,7 @@ describe('the Windows terminal shell on this computer', () => {
     expect((await thisComputersShell().read()).settings[NAME]).toEqual({
       value: 'git_bash',
       source: 'chosen',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
     const atStart = readSettingsAtStart(paths, [NAME]);
     expect(atStart.values).toEqual({ [NAME]: 'git_bash' });
@@ -489,8 +496,7 @@ describe('the Windows terminal shell on this computer', () => {
       expect((await thisComputersShell().read()).settings[NAME]).toEqual({
         value: current,
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       });
       const atStart = readSettingsAtStart(paths, [NAME]);
       expect(atStart.values).toEqual({ [NAME]: current });
@@ -531,13 +537,12 @@ describe('the Windows terminal shell on this computer', () => {
       settings: BRAIN_SETTINGS,
       store: brainSettingsFileStore(folder),
     });
-    expect(Object.keys((await brain.read({ canChange: true })).settings)).not.toContain(NAME);
+    expect(Object.keys((await brain.read()).settings)).not.toContain(NAME);
     expect((await brain.change({ set: { [NAME]: 'git_bash' } })).kind).toBe('invalid');
     expect((await thisComputersShell().read()).settings[NAME]).toEqual({
       value: 'automatic',
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
     expect(readSettingsAtStart(paths, [NAME]).values).toEqual({ [NAME]: 'automatic' });
     expect((await thisComputersShell().change({ set: { [NAME]: 'cmd' } })).kind).toBe('stored');
@@ -1094,8 +1099,7 @@ test('a stored or unchanged device choice answers the chosen value from this com
         [DEVICE_SETTING.name]: {
           value: true,
           source: 'chosen',
-          canChange: true,
-          changeBlocked: null,
+          capabilities: { change: { allowed: true, reasons: [] } },
         },
       },
     },
@@ -1106,17 +1110,15 @@ test('a stored or unchanged device choice answers the chosen value from this com
 });
 
 test.each([
-  { text: 'appearance: [\n', source: 'default', canChange: false, reason: 'not valid YAML' },
+  { text: 'appearance: [\n', source: 'unreadable', reason: 'not valid YAML' },
   {
     text: 'appearance: broken\n',
     source: 'unusable',
-    canChange: true,
-    changeBlocked: null,
     reason: 'appearance',
   },
 ])(
-  'a device change preserves the file when the reading is $source and canChange is $canChange',
-  async ({ text, source, canChange, reason }) => {
+  'a device change preserves the file when the reading is $source',
+  async ({ text, source, reason }) => {
     writeFileSync(settingsPath, text);
     const window = await page();
     const read = await deviceRequest(window);
@@ -1126,13 +1128,11 @@ test.each([
         [DEVICE_SETTING.name]: {
           value: DEVICE_SETTING.default,
           source,
-          canChange,
-          ...(source === 'unusable'
-            ? { changeBlocked: { file: settingsPath, line: 1, column: 1 } }
-            : {}),
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          ...(source === 'unusable' ? { problem: { file: settingsPath, line: 1, column: 1 } } : {}),
         },
       },
-      ...(canChange
+      ...(source === 'unusable'
         ? {}
         : { unreadable: { file: settingsPath, message: expect.stringContaining(reason) } }),
     });
@@ -1144,6 +1144,10 @@ test.each([
       status: 409,
       json: {
         code: 'SETTINGS_UNREADABLE',
+        data: {
+          location: { file: settingsPath, line: source === 'unusable' ? 1 : 2, column: 1 },
+          reasons: ['settings_unreadable'],
+        },
         message: expect.stringContaining(reason),
       },
     });
@@ -1175,20 +1179,26 @@ test('a fresh brain reads the four Files tree defaults on this computer', async 
   const brainId = DeviceBrainIdSchema.parse('brn_01jcx3r7m8e9fq2v5w6yz0abcd');
   const answer = await settingsFor({ host: 'device', brainId }).read();
   expect(answer.settings).toEqual({
-    'files.showHidden': { value: false, source: 'default', canChange: true, changeBlocked: null },
+    'files.showHidden': {
+      value: false,
+      source: 'default',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
     'files.sortOrder': {
       value: 'default',
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
     'files.nameOrder': {
       value: 'default',
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
-    'files.sortReverse': { value: false, source: 'default', canChange: true, changeBlocked: null },
+    'files.sortReverse': {
+      value: false,
+      source: 'default',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
   });
 });
 
@@ -1296,8 +1306,7 @@ test('a brain key containing a dot, slash and percent escape round-trips as one 
         [BRAIN_SETTING.name]: {
           value: true,
           source: 'chosen',
-          canChange: true,
-          changeBlocked: null,
+          capabilities: { change: { allowed: true, reasons: [] } },
         },
       },
     },
@@ -1315,8 +1324,7 @@ test('a brain key containing a dot, slash and percent escape round-trips as one 
         [BRAIN_SETTING.name]: {
           value: false,
           source: 'default',
-          canChange: true,
-          changeBlocked: null,
+          capabilities: { change: { allowed: true, reasons: [] } },
         },
       },
     },
@@ -1366,7 +1374,14 @@ test.each([
       await brainSettingsRequest(window, LOCAL_KEY, { set: { [BRAIN_SETTING.name]: true } }),
     ).toMatchObject({
       status: 409,
-      json: { code: 'SETTINGS_UNREADABLE', message: expect.stringContaining(reason) },
+      json: {
+        code: 'SETTINGS_UNREADABLE',
+        message: expect.stringContaining(reason),
+        data: {
+          location: { file: settingsPath, line: _problem === 'invalid YAML' ? 2 : 1, column: 1 },
+          reasons: ['settings_unreadable'],
+        },
+      },
     });
     expect(readFileSync(settingsPath, 'utf8')).toBe(original);
   },

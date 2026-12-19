@@ -1,5 +1,3 @@
-import { accountSettingsRows } from '@inkeep/openknowledge-core/public-api';
-import type { AccountSettingsList, SettingsReadings } from '@inkeep/openknowledge-core/settings';
 import { screen, within } from '@testing-library/react';
 import { expect, onTestFinished, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
@@ -96,7 +94,7 @@ test.each(PERSONAL_PAGE_HOSTS)(
       .toMatchTextContent('español');
     if (host === 'Cloud web') {
       const answer = await h.fake.accountSettings();
-      const settings = accountSettingsRows(answer);
+      const settings = answer.settings;
       h.fake.replaceEveryAnswer('me.settings.get', {
         savedThemesInUse: [],
         settings: {
@@ -112,7 +110,10 @@ test.each(PERSONAL_PAGE_HOSTS)(
         ...answer,
         settings: {
           ...answer.settings,
-          'appearance.language': { ...answer.settings['appearance.language'], canChange: false },
+          'appearance.language': {
+            ...answer.settings['appearance.language'],
+            capabilities: { change: { allowed: false, reasons: ['future_reason'] } },
+          },
         },
       }));
     await h.refresh();
@@ -149,9 +150,12 @@ test.each(PERSONAL_PAGE_HOSTS)(
         settings: Object.fromEntries(
           Object.entries(answer.settings).map(([name, entry]) => [
             name,
-            { ...entry, canChange: false },
+            {
+              ...entry,
+              capabilities: { change: { allowed: false, reasons: ['cloud_unreachable'] } },
+            },
           ]),
-        ) as SettingsReadings<AccountSettingsList>,
+        ) as typeof answer.settings,
       }));
     await h.refresh();
     const time = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(
@@ -246,6 +250,9 @@ test('a signed-out desktop window shows this device values with no account line 
   expect(screen.getByRole('switch', { name: 'Word wrap' })).not.toBeChecked();
   expect(screen.getByRole('switch', { name: 'Preview tabs' })).not.toBeChecked();
   expect(screen.getByRole('main').innerText.toLowerCase()).not.toContain('account');
+  expect(
+    screen.queryByText("The saved value can't be used, so the default is in effect."),
+  ).toBeNull();
   await h.user.click(screen.getByRole('radio', { name: 'Light' }));
   await h.settled();
   expect(screen.getByRole('radio', { name: 'Light' })).toBeChecked();
@@ -283,6 +290,9 @@ test('a signed-out desktop window names an unreadable device file and shows view
   expect(screen.queryByRole('combobox')).toBeNull();
   expect(screen.getByRole('switch')).toHaveAccessibleName("Follow the agent's edits");
   expect(screen.getByRole('main').innerText.toLowerCase()).not.toContain('account');
+  expect(
+    screen.queryByText("The saved value can't be used, so the default is in effect."),
+  ).toBeNull();
 });
 
 test('a partial editor settings answer shows the answered switch and Follow the agent’s edits', async () => {
@@ -307,7 +317,11 @@ test('a signed-out desktop window shows how to nest a misplaced editor setting',
     ...answer,
     settings: {
       ...answer.settings,
-      'editor.wordWrap': { value: true, source: 'misplaced', canChange: true },
+      'editor.wordWrap': {
+        value: true,
+        source: 'misplaced',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
     },
   }));
   await h.refresh();

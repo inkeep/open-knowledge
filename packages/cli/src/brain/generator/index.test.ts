@@ -131,9 +131,17 @@ test('an app-kind command adds device settings while the default command does no
     deviceSettings: deviceSettingsTool(),
   });
   expect(app.command.commands.map((entry) => entry.name())).toContain('settings');
-  const help = app.command.commands.find((entry) => entry.name() === 'settings')?.helpInformation();
-  expect(help).toContain('get_device');
-  expect(help).toContain('update_device');
+  const settings = app.command.commands.find((entry) => entry.name() === 'settings');
+  const help = settings?.helpInformation().replace(/\s+/g, ' ');
+  expect(help).toContain(
+    '--brain <value> Use name or scope/name for get and update. Device settings ignore this flag.',
+  );
+  for (const kind of ['get_device', 'update_device']) {
+    const device = settings?.commands.find((entry) => entry.name() === kind);
+    expect(device?.helpInformation().replace(/\s+/g, ' ')).toContain(
+      '--brain <value> Omit this flag. Device settings ignore the selected brain.',
+    );
+  }
 
   const cli = createBrainCommand({
     name: 'test-ok',

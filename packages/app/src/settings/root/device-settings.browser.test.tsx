@@ -18,7 +18,9 @@ import { useSetting, useSettingsRead, useSettingValue } from './use-setting';
 const notice = { setting: 'Slidev', location: 'Plugins', open: () => {} };
 const name = 'slides.enabled';
 const answered = (value: boolean) => ({
-  settings: { [name]: { value, source: 'chosen', canChange: true } },
+  settings: {
+    [name]: { value, source: 'chosen', capabilities: { change: { allowed: true, reasons: [] } } },
+  },
 });
 
 function setup(prepare: (endpoint: ReturnType<typeof createLocalEndpointStandIn>) => void) {
@@ -152,7 +154,13 @@ test('a malformed wire entry is unserved, with no reset for a stored value', asy
   const { view } = setup((endpoint) =>
     endpoint.answerLocal('device.settings.get', () =>
       Response.json({
-        settings: { [name]: { value: 'off', source: 'unusable', canChange: true } },
+        settings: {
+          [name]: {
+            value: 'off',
+            source: 'unusable',
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
+        },
       }),
     ),
   );

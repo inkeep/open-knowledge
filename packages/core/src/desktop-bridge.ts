@@ -53,7 +53,6 @@ import type { FileOpsCapabilities } from './schemas/api/_envelope.ts';
 import type { AcpCatalogSuccess } from './schemas/api/acp-catalog.ts';
 import type { UploadIntake, UploadLimits, UploadPlacement } from './schemas/api/uploads.ts';
 import type { BrainSettingValue, WindowsTerminalShell } from './settings/list.ts';
-import type { SettingReading } from './settings/wire.ts';
 import type {
   BrainCreateAnswer,
   BrainCreateCheckAnswer,
@@ -2446,7 +2445,7 @@ export interface CloudAssetWriteTarget {
   readonly linkedAssetPaths?: readonly string[];
   readonly listedAssets?: readonly CloudAssetWriteListedAsset[];
   readonly uploadLimits: UploadLimits;
-  readonly attachmentFolder?: SettingReading<BrainSettingValue<'content.attachmentFolderPath'>>;
+  readonly attachmentFolder?: BrainSettingValue<'content.attachmentFolderPath'>;
 }
 
 const LISTED_FILE_KINDS: ReadonlySet<unknown> = new Set(['asset', 'file']);

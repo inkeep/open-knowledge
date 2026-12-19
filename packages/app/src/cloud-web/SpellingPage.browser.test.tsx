@@ -211,7 +211,11 @@ test('removing one chosen language keeps the other as the explicit device choice
       const answer = (value: string[]) =>
         Response.json({
           settings: {
-            'spelling.languages': { value, source: 'chosen', canChange: true },
+            'spelling.languages': {
+              value,
+              source: 'chosen',
+              capabilities: { change: { allowed: true, reasons: [] } },
+            },
           },
         });
       endpoint.answerLocal('device.settings.get', () => answer(['en-US', 'vi']));
@@ -241,8 +245,16 @@ test('a malformed spelling group explains the unused language value and reports 
       endpoint.answerLocal('device.settings.get', () =>
         Response.json({
           settings: {
-            'spelling.checkWhileTyping': { value: true, source: 'unusable', canChange: true },
-            'spelling.languages': { value: [], source: 'unusable', canChange: true },
+            'spelling.checkWhileTyping': {
+              value: true,
+              source: 'unusable',
+              capabilities: { change: { allowed: true, reasons: [] } },
+            },
+            'spelling.languages': {
+              value: [],
+              source: 'unusable',
+              capabilities: { change: { allowed: true, reasons: [] } },
+            },
           },
         }),
       );
@@ -278,7 +290,11 @@ test('a failed first device read can be retried from Spelling', async () => {
           ? failedDeviceSettingsReadResponse()
           : Response.json({
               settings: {
-                'spelling.checkWhileTyping': { value: false, source: 'chosen', canChange: true },
+                'spelling.checkWhileTyping': {
+                  value: false,
+                  source: 'chosen',
+                  capabilities: { change: { allowed: true, reasons: [] } },
+                },
               },
             }),
       );
@@ -304,8 +320,16 @@ test('an unreadable device file names the file once and shows read-only spelling
       endpoint.answerLocal('device.settings.get', () =>
         Response.json({
           settings: {
-            'spelling.checkWhileTyping': { value: true, source: 'default', canChange: false },
-            'spelling.languages': { value: [], source: 'default', canChange: false },
+            'spelling.checkWhileTyping': {
+              value: true,
+              source: 'unreadable',
+              capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+            },
+            'spelling.languages': {
+              value: [],
+              source: 'unreadable',
+              capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+            },
           },
           unreadable: { file: 'settings.yml', message: 'Invalid YAML', line: 2, column: 3 },
         }),
@@ -317,6 +341,9 @@ test('an unreadable device file names the file once and shows read-only spelling
   expect(await section.findByText(/American English|English \(United States\)/)).toBeVisible();
   expect(section.queryByRole('combobox')).toBeNull();
   expect(section.queryByRole('switch')).toBeNull();
+  expect(
+    section.queryByText("The saved value can't be used, so the default is in effect."),
+  ).toBeNull();
 });
 
 test('resetting an unusable spelling language from the keyboard focuses the languages input', async () => {
@@ -324,7 +351,13 @@ test('resetting an unusable spelling language from the keyboard focuses the lang
   let source: 'unusable' | 'default' = 'unusable';
   const answer = () =>
     Response.json({
-      settings: { 'spelling.languages': { value: [], source, canChange: true } },
+      settings: {
+        'spelling.languages': {
+          value: [],
+          source,
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
+      },
     });
   await openLanguagePicker(
     {

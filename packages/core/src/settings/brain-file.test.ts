@@ -220,14 +220,14 @@ describe("a folder brain's settings file", () => {
       settings: ACCOUNT_SETTINGS,
       source: brainSettingsFile(folder),
     });
-    const { settings } = await reader.read({ canChange: true });
+    const { settings } = await reader.read();
     const alias = { file, line: 2, column: 1, message: expect.stringContaining('"appearance"') };
     const scalar = { file, line: 3, column: 1, message: expect.stringContaining('"editor"') };
     expect(settings['appearance.theme']).toEqual({
       value: 'dark',
       source: 'chosen',
-      canChange: true,
-      changeBlocked: alias,
+      capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+      problem: alias,
     });
     for (const name of [
       'appearance.language',
@@ -236,17 +236,18 @@ describe("a folder brain's settings file", () => {
     ] as const)
       expect(settings[name]).toMatchObject({
         source: 'default',
-        canChange: true,
-        changeBlocked: alias,
+        capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+        problem: alias,
       });
     for (const name of ['editor.wordWrap', 'editor.previewTabs'] as const)
       expect(settings[name]).toEqual({
         value: true,
         source: 'unusable',
-        canChange: true,
-        changeBlocked: scalar,
+        capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+        problem: scalar,
       });
-    expect(settings['agents.newChats'].changeBlocked).toBeNull();
+    expect(settings['agents.newChats'].problem).toBeUndefined();
+    expect(settings['agents.newChats'].capabilities.change).toEqual({ allowed: true, reasons: [] });
   });
 
   test.each(['warning', 'error'])(
@@ -257,23 +258,20 @@ describe("a folder brain's settings file", () => {
       const fromText = settingsAnswerFromStore(
         BRAIN_SETTINGS,
         storedSettingsFromText(text, NAMES, path),
-        { canChange: true },
       );
       expect(fromText.settings['validation.links']).toEqual({
         value: 'on',
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       });
       const reader = createSettingsReader({
         settings: BRAIN_SETTINGS,
         source: brainSettingsFile(folder),
       });
-      expect((await reader.read({ canChange: true })).settings['validation.links']).toEqual({
+      expect((await reader.read()).settings['validation.links']).toEqual({
         value: 'on',
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       });
       expect(await reader.value('validation.links')).toBe('on');
       expect(readFileSync(path, 'utf8')).toBe(text);

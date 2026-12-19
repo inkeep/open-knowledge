@@ -35,13 +35,14 @@ interface ProbeHandlers {
 }
 
 function usePersonalProbe(place: SettingsWritePlace) {
-  const { entry, answeredEntry, status, canChange, set, reset } = useSetting(
+  const { entry, answeredEntry, unrecognized, status, canChange, set, reset } = useSetting(
     'appearance.theme',
     place,
   );
   return {
     entry,
     answeredEntry,
+    served: answeredEntry ?? unrecognized,
     status,
     canChange,
     change: (intent: 'set' | 'reset', handlers?: ProbeHandlers) =>
@@ -52,6 +53,7 @@ function usePersonalProbe(place: SettingsWritePlace) {
 function useBrainProbe(place: SettingsWritePlace) {
   const {
     answeredEntry: entry,
+    unrecognized,
     status,
     canChange,
     set,
@@ -60,6 +62,7 @@ function useBrainProbe(place: SettingsWritePlace) {
   return {
     entry,
     answeredEntry: entry,
+    served: entry ?? unrecognized,
     status,
     canChange,
     change: (intent: 'set' | 'reset', handlers?: ProbeHandlers) =>
@@ -153,13 +156,17 @@ async function mountSettings(
 
 for (const kind of ['personal', 'brain'] as const) {
   test.each([
-    ['reset', 'omitted'],
-    ['reset', 'unreadable'],
-    ['set', 'omitted'],
-    ['set', 'unreadable'],
+    ['reset', 'omitted', false, undefined],
+    ['reset', 'unreadable', false, 'unreadable'],
+    ['reset', 'from an unfamiliar source', true, 'future-source'],
+    ['reset', 'an unfamiliar value from an unfamiliar source', true, 'future-source'],
+    ['set', 'omitted', false, undefined],
+    ['set', 'unreadable', false, 'unreadable'],
+    ['set', 'from an unfamiliar source', true, 'future-source'],
+    ['set', 'an unfamiliar value from an unfamiliar source', true, 'future-source'],
   ] as const)(
     `${kind} leaves an unanswered %s unconfirmed when the named setting is %s`,
-    async (intent, condition) => {
+    async (intent, condition, editable, source) => {
       const { answerRead, loseChange, submit, saved, result } = await mountSettings(
         kind,
         NOTICE,
@@ -168,14 +175,43 @@ for (const kind of ['personal', 'brain'] as const) {
       answerRead(
         condition === 'omitted'
           ? emptySettings(kind)
-          : unchangeableAnswer(kind, 'an unreadable file'),
+          : condition === 'unreadable'
+            ? unchangeableAnswer(kind, 'an unreadable file')
+            : servedAnswer(kind, condition !== 'from an unfamiliar source', 'future-source'),
       );
       loseChange();
       await submit(intent);
-      expect(result.current.status).toBe('unconfirmed');
+      await vi.waitFor(() =>
+        expect({
+          status: result.current.status,
+          canChange: result.current.canChange,
+          source: result.current.served?.source,
+        }).toEqual({ status: 'unconfirmed', canChange: editable, source }),
+      );
       expect(saved()).toEqual([]);
     },
   );
+
+  test(`${kind} reports an unanswered reset as not saved when a later read still holds an unfamiliar chosen value`, async () => {
+    const { answerRead, loseChange, submit, saved, result } = await mountSettings(kind);
+    answerRead(servedAnswer(kind, true, 'chosen'));
+    loseChange();
+    await submit('reset');
+    await vi.waitFor(() =>
+      expect({
+        status: result.current.status,
+        canChange: result.current.canChange,
+        value: result.current.served?.value,
+        source: result.current.served?.source,
+      }).toEqual({
+        status: 'not-saved',
+        canChange: true,
+        value: kind === 'personal' ? 'future-dark' : 'future-off',
+        source: 'chosen',
+      }),
+    );
+    expect(saved()).toEqual([]);
+  });
 }
 
 for (const kind of ['personal', 'brain'] as const) {
@@ -211,6 +247,21 @@ for (const kind of ['personal', 'brain'] as const) {
   });
 }
 
+function servedAnswer(kind: 'personal' | 'brain', unfamiliarValue: boolean, source: string) {
+  const personal = kind === 'personal';
+  const value = personal ? 'dark' : 'off';
+  return {
+    settings: {
+      [personal ? 'appearance.theme' : 'validation.links']: {
+        value: unfamiliarValue ? `future-${value}` : value,
+        source,
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
+    },
+    ...(personal ? { savedThemesInUse: [] } : {}),
+  };
+}
+
 type Unchangeable = 'a group that blocks changes' | 'an unreadable file';
 
 function emptySettings(kind: 'personal' | 'brain') {
@@ -221,45 +272,22 @@ function unchangeableAnswer(kind: 'personal' | 'brain', cause: Unchangeable) {
   const personal = kind === 'personal';
   const name = personal ? 'appearance.theme' : 'validation.links';
   const file = 'settings.yml';
-  if (cause === 'an unreadable file') {
-    const problem = { file, message: 'Cannot read settings', line: null, column: null };
-    return personal
-      ? {
-          settings: {
-            [name]: { value: 'system', source: 'default', canChange: false, changeBlocked: null },
-          },
-          unreadable: problem,
-          savedThemesInUse: [],
-        }
-      : {
-          settings: {
-            [name]: {
-              value: 'on',
-              source: 'unreadable',
-              capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
-            },
-          },
-          unreadable: problem,
-        };
-  }
-  const problem = { message: 'The settings group is an alias', file, line: 2, column: 1 };
-  return personal
-    ? {
-        settings: {
-          [name]: { value: 'light', source: 'chosen', canChange: true, changeBlocked: problem },
-        },
-        savedThemesInUse: [],
-      }
-    : {
-        settings: {
-          [name]: {
-            value: 'on',
-            source: 'chosen',
-            capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
-            problem,
-          },
-        },
-      };
+  const wholeFile = cause === 'an unreadable file';
+  const problem = wholeFile
+    ? { file, message: 'Cannot read settings', line: null, column: null }
+    : { message: 'The settings group is an alias', file, line: 2, column: 1 };
+  return {
+    settings: {
+      [name]: {
+        value: personal ? (wholeFile ? 'system' : 'light') : 'on',
+        source: wholeFile ? 'unreadable' : 'chosen',
+        capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+        ...(wholeFile ? {} : { problem }),
+      },
+    },
+    ...(wholeFile ? { unreadable: problem } : {}),
+    ...(personal ? { savedThemesInUse: [] } : {}),
+  };
 }
 
 function errorNotices(calls: readonly [Notice][]) {
@@ -281,9 +309,11 @@ for (const kind of ['personal', 'brain'] as const) {
       await queries.refetchQueries({ queryKey: key, exact: true });
     });
     await vi.waitFor(() =>
-      expect(result.current.answeredEntry?.changeBlocked).toMatchObject({ file: 'settings.yml' }),
+      expect(result.current.answeredEntry?.problem).toMatchObject({ file: 'settings.yml' }),
     );
-    expect(result.current.answeredEntry?.canChange).toBe(kind === 'personal');
+    expect(result.current.answeredEntry?.capabilities).toEqual({
+      change: { allowed: false, reasons: ['settings_unreadable'] },
+    });
     const before = updates();
     let taken: boolean[] = [];
     act(() => {
@@ -395,7 +425,10 @@ test('a late settings reply keeps the newer account answer when the settling rea
   settle.release();
   await vi.waitFor(() => expect(queries.isMutating()).toBe(0));
   await vi.waitFor(() =>
-    expect(result.current.entry).toMatchObject({ value: 'system', canChange: false }),
+    expect(result.current.entry).toMatchObject({
+      value: 'system',
+      capabilities: { change: { allowed: false, reasons: ['cloud_unreachable'] } },
+    }),
   );
   expect(saved()).toHaveLength(1);
 });

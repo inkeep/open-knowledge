@@ -1,3 +1,4 @@
+import { classifySettingSource } from '@inkeep/openknowledge-core/settings';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
@@ -148,7 +149,7 @@ function SpellcheckLanguagesRow({
               <>
                 <ResetSpellingButton
                   label={label}
-                  disabled={write.saving || handle.source === 'default'}
+                  disabled={write.saving || classifySettingSource(handle.source) === 'default'}
                   reset={reset}
                 />
                 <Combobox

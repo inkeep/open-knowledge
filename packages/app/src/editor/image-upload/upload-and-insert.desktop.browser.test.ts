@@ -171,7 +171,7 @@ describe('the Desktop paste and drop doors', () => {
       source: {
         load: async () => ({ kind: 'stored', values: { 'content.attachmentFolderPath': 'media' } }),
       },
-    }).read({ canChange: true });
+    }).read(() => ({ change: { allowed: false, reasons: ['insufficient_role'] } }));
     onTestFinished(() => queryClient.clear());
 
     dispatchPaste(editor, {}, [png()]);
@@ -183,10 +183,7 @@ describe('the Desktop paste and drop doors', () => {
     dispatchPaste(editor, {}, [png()]);
     await vi.waitFor(() => expect(host.writes).toHaveLength(2));
 
-    expect(host.writes.map((write) => write.target.attachmentFolder)).toEqual([
-      undefined,
-      reading.settings['content.attachmentFolderPath'],
-    ]);
+    expect(host.writes.map((write) => write.target.attachmentFolder)).toEqual([undefined, 'media']);
   });
 
   test('a drop the Desktop refuses because its window no longer shows the brain it was made in fails, and the page uploads nothing itself', async () => {

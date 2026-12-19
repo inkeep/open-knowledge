@@ -1,6 +1,5 @@
 import { isPublicApiAnswerObject } from '@inkeep/openknowledge-core/public-api';
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import { deviceSettingsEarlierAnswer } from '../device-settings.ts';
 import { fillRelayedAssetVersionTimes } from '../generated/extras/asset-version-times.ts';
 import { fillRelayedRecordIds, withAnswerMirror } from '../generated/extras/record-ids.ts';
 import { apiOperationsOf, chosenApiOperation } from '../generated/tools/operations.ts';
@@ -14,9 +13,7 @@ function fillRelayedEarlierAnswer(
 ): CallToolResult {
   const ops = apiOperationsOf(name);
   const operation = ops.length === 1 ? ops[0] : chosenApiOperation({ name, ops }, args);
-  const fill =
-    operation?.operation.meta.earlierAnswer ??
-    (name === 'settings' ? deviceSettingsEarlierAnswer(args) : undefined);
+  const fill = operation?.operation.meta.earlierAnswer;
   if (fill === undefined || !isPublicApiAnswerObject(result.structuredContent)) return result;
   const filled = fill(result.structuredContent);
   if (!isPublicApiAnswerObject(filled)) return result;

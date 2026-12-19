@@ -1,4 +1,9 @@
-import { type SettingReading, settingNestedForm } from '@inkeep/openknowledge-core/settings';
+import { can } from '@inkeep/openknowledge-core/public-api';
+import {
+  classifySettingSource,
+  type SettingReading,
+  settingNestedForm,
+} from '@inkeep/openknowledge-core/settings';
 import { useLingui } from '@lingui/react/macro';
 import { type ReactNode, useState } from 'react';
 import type { FieldPathByValue, FieldValues } from 'react-hook-form';
@@ -35,8 +40,10 @@ export function settingPick<Value>(
   defaultPick: string,
   pick: (value: Value) => string,
 ): string {
-  if (entry === undefined || entry.source === 'default') return defaultPick;
-  return entry.source === 'chosen' ? pick(entry.value) : UNUSABLE_PICK;
+  if (entry === undefined) return defaultPick;
+  const source = classifySettingSource(entry.source);
+  if (source === 'default') return defaultPick;
+  return source === 'chosen' ? pick(entry.value) : UNUSABLE_PICK;
 }
 
 export function settingFieldPick(
@@ -53,12 +60,15 @@ export function useSettingNote(
   onReset?: () => void,
 ): ReactNode {
   const { t } = useLingui();
-  if (entry?.changeBlocked != null)
-    return (
-      <BlockedSettingNote place={entry.changeBlocked} unusable={entry.source === 'unusable'} />
-    );
+  if (entry?.problem !== undefined)
+    return <BlockedSettingNote place={entry.problem} unusable={entry.source === 'unusable'} />;
   if (entry?.source === 'unusable')
-    return <UnusableSettingNote label={label} onReset={entry.canChange ? onReset : undefined} />;
+    return (
+      <UnusableSettingNote
+        label={label}
+        onReset={can(entry.capabilities, 'change') ? onReset : undefined}
+      />
+    );
   if (entry?.source === 'misplaced') {
     const nested = settingNestedForm(setting);
     return t`${setting} is written as one key, so it isn't read. Write it nested instead: ${nested}`;
@@ -228,13 +238,13 @@ function NamedTextEditRow<N extends SettingName>({
     if (editing) setEditing(false);
     return <SettingUnanswered handle={handle} />;
   }
-  const place = handle.answeredEntry.changeBlocked;
+  const place = handle.answeredEntry.problem;
   return (
     <SettingsTextEditRowBody
       {...row}
       note={sourceNote === 'here' ? note : undefined}
       blockedMessage={
-        place === null
+        place === undefined
           ? undefined
           : i18n._(settingFileRepairMessage({ ...place, file: isolatePath(place.file) }))
       }

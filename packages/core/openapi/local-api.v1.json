@@ -2,7 +2,7 @@
   "info": {
     "title": "OpenKnowledge local API",
     "version": "1.0.0",
-    "description": "The `/v1/local` endpoints run on this computer. Check **Required permissions** to find the host for each operation.\n\n- **Local brain server.** Start it with `openknowledge start` or the desktop app. Use it for server diagnostics, local files and agent metrics.\n- **Desktop background process.** The desktop app uses these endpoints for account and device settings. They do not serve brain content.\n\nThe cloud API at `/v1/openapi.json` excludes these endpoints.\n\n## Folder sync\n\n`/v1/brains/{brainId}/folder-sync/capabilities` takes `local` or the brain ID and returns an empty `operations` list, because only a cloud brain runs folder sync.\n\n## Errors and limits\n\nThe local server uses the JSON error format and `x-request-id` header described in `/v1/openapi.json`. See **Local server** and **Errors and limits** for other responses.\n\n- `403` indicates an invalid origin, host, client address or forwarding header.\n- `421` means the request targets a different brain.\n- `503` can mean the server is reloading files or shutting down. If you retry, follow `Retry-After` when present.\n- `504` means a read timed out.\n\n**Desktop background process.** An invalid host returns `421`. An invalid origin or capability returns `403`. Neither response includes a body or CORS headers. When present, the `openknowledge-local-state` header explains the error.\n\n| Status | State |\n| --- | --- |\n| `401` | `signed_out` |\n| `503` | `cloud_unreachable` |\n| `504` | `outcome_unknown` |\n\n## Connecting\n\nConnect to the local brain server from this computer. You don’t need an access token. The desktop background process is for the OpenKnowledge desktop app.\n\nThe local server accepts only its own HTTP origin (same host and port) and the OpenKnowledge desktop app’s origin. Requests from other sites can return `403` even without an `Origin` header.\n\n## Local MCP headers\n\nThe background process serves MCP to agents on this computer at `/mcp`, outside this document’s operations. `openknowledge mcp` sends these headers for you. Always send `Authorization`, `Content-Type` and `Accept`. Newer MCP versions also require the `Mcp` headers marked below.\n\n| Header | Meaning |\n| --- | --- |\n| `Authorization` | `Bearer` and the background process’s token. A missing or wrong token returns `401`. |\n| `Content-Type` | `application/json`. Any other value returns `415`. |\n| `Accept` | `application/json, text/event-stream`. Versions before `2026-07-28` return `406` unless it lists both. |\n| `openknowledge-client-cwd` | The agent’s working folder, as an absolute path. A relative path is ignored. |\n| `openknowledge-brain` | The brain to use, by percent-encoded name. An empty or malformed value returns `400`. |\n| `openknowledge-pinned-brain-id` | The brain to use, by ID. |\n| `openknowledge-connection-type` | How the agent connected. An unlisted value, `browser`, `desktop` or `folder_sync` returns `400`. |\n| `openknowledge-session-id` | Identifies the agent’s connection. |\n| `openknowledge-session-name` | The agent’s display name. |\n| `MCP-Protocol-Version` | The MCP version. Required from `2026-07-28`. |\n| `Mcp-Method` | The method in the request body. Required from `2026-07-28`. |\n| `Mcp-Name` | The tool, prompt or resource in the request body. Required from `2026-07-28` when the method names one. |\n| `mcp-session-id` | Versions before `2026-07-28` only. The value the server gave you when you connected. |\n\n## Stability\n\nCheck `x-stability-level` for each operation. Within a major app version, `beta` and `stable` operations, parameters and fields remain compatible. Removal requires deprecation in an earlier release. Expect breaking changes in `draft` and `alpha` operations.\n\nIgnore unfamiliar response fields. An `x-extensible-enum` can gain values beyond those in `examples`. Follow the field’s guidance or treat new values as unknown. Adding a value to an `x-openknowledge-closed-enum` is a breaking change.\n\nA union marked `x-openknowledge-open-union` can gain a branch with a new `kind`. If your client does not recognize the `kind`, treat the object as unknown and keep it in place. For grouped alternatives, use the outer union’s marker. On a `beta` or `stable` operation, adding a branch to a union marked `x-openknowledge-closed-union` requires a declared breaking change."
+    "description": "The `/v1/local` endpoints run on this computer. Check **Required permissions** to find the host for each operation.\n\n- **Local brain server.** Start it with `openknowledge start` or the desktop app. Use it for server diagnostics, local files and agent metrics.\n- **Desktop background process.** The desktop app uses these endpoints for account and device settings. They do not serve brain content.\n\nThe cloud API at `/v1/openapi.json` excludes these endpoints.\n\n## Folder sync\n\n`/v1/brains/{brainId}/folder-sync/capabilities` takes `local` or the brain ID and returns an empty `operations` list, because only a cloud brain runs folder sync.\n\n## Errors and limits\n\nThe local server uses the JSON error format and `x-request-id` header described in `/v1/openapi.json`. See **Local server** and **Errors and limits** for other responses.\n\n- `403` indicates an invalid origin, host, client address or forwarding header.\n- `421` means the request targets a different brain.\n- `503` can mean the server is reloading files or shutting down. If you retry, follow `Retry-After` when present.\n- `504` means a read timed out.\n\n**Desktop background process.** An invalid host returns `421`. An invalid origin or capability returns `403`. Neither response includes a body or CORS headers. When present, the `openknowledge-local-state` header explains the error.\n\n| Status | State |\n| --- | --- |\n| `401` | `signed_out` |\n| `503` | `cloud_unreachable` |\n| `504` | `outcome_unknown` |\n\nFor `409 SETTINGS_UNREADABLE` on a device or personal settings change, `data.reasons` includes `settings_unreadable`. Fix the file at `data.location`. A read reports a blocked group in the setting’s `problem` and a whole-file error in `unreadable`.\n\n## Connecting\n\nConnect to the local brain server from this computer. You don’t need an access token. The desktop background process is for the OpenKnowledge desktop app.\n\nThe local server accepts only its own HTTP origin (same host and port) and the OpenKnowledge desktop app’s origin. Requests from other sites can return `403` even without an `Origin` header.\n\n## Local MCP headers\n\nThe background process serves MCP to agents on this computer at `/mcp`, outside this document’s operations. `openknowledge mcp` sends these headers for you. Always send `Authorization`, `Content-Type` and `Accept`. Newer MCP versions also require the `Mcp` headers marked below.\n\n| Header | Meaning |\n| --- | --- |\n| `Authorization` | `Bearer` and the background process’s token. A missing or wrong token returns `401`. |\n| `Content-Type` | `application/json`. Any other value returns `415`. |\n| `Accept` | `application/json, text/event-stream`. Versions before `2026-07-28` return `406` unless it lists both. |\n| `openknowledge-client-cwd` | The agent’s working folder, as an absolute path. A relative path is ignored. |\n| `openknowledge-brain` | The brain to use, by percent-encoded name. An empty or malformed value returns `400`. |\n| `openknowledge-pinned-brain-id` | The brain to use, by ID. |\n| `openknowledge-connection-type` | How the agent connected. An unlisted value, `browser`, `desktop` or `folder_sync` returns `400`. |\n| `openknowledge-session-id` | Identifies the agent’s connection. |\n| `openknowledge-session-name` | The agent’s display name. |\n| `MCP-Protocol-Version` | The MCP version. Required from `2026-07-28`. |\n| `Mcp-Method` | The method in the request body. Required from `2026-07-28`. |\n| `Mcp-Name` | The tool, prompt or resource in the request body. Required from `2026-07-28` when the method names one. |\n| `mcp-session-id` | Versions before `2026-07-28` only. The value the server gave you when you connected. |\n\n## Stability\n\nCheck `x-stability-level` for each operation. Within a major app version, `beta` and `stable` operations, parameters and fields remain compatible. Removal requires deprecation in an earlier release. Expect breaking changes in `draft` and `alpha` operations.\n\nIgnore unfamiliar response fields. An `x-extensible-enum` can gain values beyond those in `examples`. Follow the field’s guidance or treat new values as unknown. Adding a value to an `x-openknowledge-closed-enum` is a breaking change.\n\nA union marked `x-openknowledge-open-union` can gain a branch with a new `kind`. If your client does not recognize the `kind`, treat the object as unknown and keep it in place. For grouped alternatives, use the outer union’s marker. On a `beta` or `stable` operation, adding a branch to a union marked `x-openknowledge-closed-union` requires a declared breaking change."
   },
   "servers": [
     {
@@ -2297,25 +2297,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether spelling is checked while typing on this device."
               },
               "spelling.languages": {
@@ -2332,25 +2333,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Languages used to check spelling on Windows and Linux. An empty list uses the system language. On macOS the system chooses the languages."
               },
               "diagnostics.record": {
@@ -2363,25 +2365,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether OpenKnowledge records local diagnostics on this device."
               },
               "updates.mode": {
@@ -2396,25 +2399,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "`automatic` checks for updates, downloads them and installs them. `manual` only checks on request and never downloads updates."
               },
               "slides.enabled": {
@@ -2427,25 +2431,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Enables slide previews and presentations. Enabling this plugin downloads Slidev to the device."
               },
               "terminal.windowsShell": {
@@ -2466,25 +2471,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Default shell for new Windows terminal tabs. `automatic` tries PowerShell 7 (`pwsh`), Windows PowerShell (`windows_powershell`) and Command Prompt (`cmd`) in order. Choose `git_bash` for Git Bash. If the selected shell is unavailable, OpenKnowledge uses `automatic`. macOS and Linux use `SHELL`."
               },
               "background.showIcon": {
@@ -2497,25 +2503,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether to show the menu bar or system tray icon. With the icon visible, OpenKnowledge keeps running after you close all windows."
               },
               "links.trustedComputers": {
@@ -2532,25 +2539,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Other computers whose files and folders open from links without asking first, on Windows. Ticking **Always open files and folders from** a computer when asked adds it. Remove a name to be asked again."
               },
               "agents.inMenus": {
@@ -2570,25 +2578,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Which agents appear in the chat composer and **Open with AI**, keyed `in-app:<source>:<id>` for chat agents, `terminal:<cli>` for CLIs and `desktop:<target>` for apps: `true` shows, `false` hides. Installed agents appear by default."
               },
               "agents.skipSetupPrompt": {
@@ -2626,25 +2635,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "External apps that skip the connection setup prompt when opened from OpenKnowledge on this device."
               },
               "agents.trustedBrains": {
@@ -2665,25 +2675,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Keyed by Cloud brain ID: whether Claude Code chats in the synced folder of that brain on this device run the hooks, MCP servers and settings it holds. A brain without an answer asks the first time it holds any."
               },
               "graph.urlNodesDocked": {
@@ -2696,25 +2707,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether the docked Graph shows a node for each external URL linked from a document."
               },
               "graph.urlNodesFullscreen": {
@@ -2727,25 +2739,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether the full-screen Graph shows a node for each external URL linked from a document."
               },
               "graph.skillNodesFullscreen": {
@@ -2758,25 +2771,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether the full-screen Graph shows skill nodes on this device."
               },
               "skills.dockExpanded": {
@@ -2789,25 +2803,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether the Skills Studio panel under the Files sidebar is open on this device."
               },
               "skills.dockHeight": {
@@ -2829,38 +2844,70 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Height of the open Skills Studio panel in pixels. Use `null` to fit its contents."
               }
             },
-            "description": "Settings supported by this endpoint, keyed by name. Unsupported settings are omitted."
+            "description": "Current values for supported settings."
           },
           "unreadable": {
             "x-openknowledge-omitted-when": "not_applicable",
-            "description": "Present when the server cannot read the settings, for example because the file contains invalid YAML. All settings use their defaults and remain read-only until you fix the file.",
+            "description": "When the entire file cannot be read, every setting uses its default with `source: \"unreadable\"` and cannot be changed. Successful updates omit this field.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           }
         },
         "required": ["settings"],
         "description": "Settings kept on this device, shared by everyone using the app here."
+      },
+      "LocalDeviceSettingCapabilities": {
+        "type": "object",
+        "properties": {
+          "change": {
+            "description": "Whether you can set or reset this setting now. Reasons: `settings_unreadable`.",
+            "$ref": "#/components/schemas/CapabilityDecision"
+          }
+        },
+        "required": ["change"],
+        "additionalProperties": {},
+        "description": "What you can do with this setting; ignore unknown actions. Reasons: `settings_unreadable`: see `problem` or `unreadable`."
+      },
+      "CapabilityDecision": {
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "description": "`false` exactly when `reasons` is not empty. The action is checked again when you take it."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Why you cannot take the action now, the one about your access first. Empty when `allowed` is `true`."
+          }
+        },
+        "required": ["allowed", "reasons"],
+        "description": "Whether you can take an action, and why not."
       },
       "SettingsFileProblem": {
         "type": "object",
@@ -3021,25 +3068,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether the Files tree shows names starting with a dot. For a synced cloud brain, the desktop app also shows hidden files and folders stored only on this device. This setting does not affect syncing."
               },
               "files.sortOrder": {
@@ -3068,25 +3116,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Sort order for files and folders in the Files tree."
               },
               "files.nameOrder": {
@@ -3101,25 +3150,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "How the Files tree compares names when sorting each folder."
               },
               "files.sortReverse": {
@@ -3132,33 +3182,34 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether to reverse the sort order in each folder."
               }
             },
-            "description": "Settings supported by this endpoint, keyed by name. Unsupported settings are omitted."
+            "description": "Current values for supported settings."
           },
           "unreadable": {
             "x-openknowledge-omitted-when": "not_applicable",
-            "description": "Present when the server cannot read the settings, for example because the file contains invalid YAML. All settings use their defaults and remain read-only until you fix the file.",
+            "description": "When the entire file cannot be read, every setting uses its default with `source: \"unreadable\"` and cannot be changed. Successful updates omit this field.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           }
         },
@@ -4492,25 +4543,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Interface theme. Choose `light` or `dark`. The default, `system`, follows the operating system."
               },
               "appearance.language": {
@@ -4557,25 +4609,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Interface language code. The default, `system`, follows browser or operating system preferences. Changing this setting leaves documents unchanged."
               },
               "appearance.colorThemeLight": {
@@ -4589,25 +4642,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Light mode palette ID. Use `default` or the ID of a built-in palette or saved theme. IDs accept 1 to 32 lowercase letters, digits or hyphens. Unknown IDs display the default palette."
               },
               "appearance.colorThemeDark": {
@@ -4621,25 +4675,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Dark mode palette ID. Use `default` or the ID of a built-in palette or saved theme. IDs accept 1 to 32 lowercase letters, digits or hyphens. Unknown IDs display the default palette."
               },
               "editor.wordWrap": {
@@ -4652,25 +4707,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether the source editor soft-wraps long lines."
               },
               "editor.previewTabs": {
@@ -4683,25 +4739,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether single clicks in the Files and Skills sidebars reuse a preview tab."
               },
               "agents.newChats": {
@@ -4760,25 +4817,26 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Defaults for new chats with each agent: ACP `configOptions` and `mode`, and `contextWindow: largest` for the model’s largest context. Omit a setting or use `null` for the agent’s default. Saving never changes the agent’s own settings files."
               },
               "emails.subscribedToMarketing": {
@@ -4791,33 +4849,34 @@
                   },
                   "source": {
                     "type": "string",
-                    "description": "Source of the active value. `default`: no saved override. `chosen`: explicitly saved. `unusable`: saved value is invalid, using default. `misplaced`: saved under an ungrouped key, using default."
-                  },
-                  "canChange": {
-                    "type": "boolean",
-                    "description": "Whether this request has permission to change the setting. The server checks again when you submit an update."
-                  },
-                  "changeBlocked": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/SettingsFileProblem"
-                      },
-                      {
-                        "type": "null"
-                      }
+                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                    "x-extensible-enum": [
+                      "default",
+                      "chosen",
+                      "unusable",
+                      "misplaced",
+                      "unreadable"
                     ],
-                    "description": "Where a value or YAML alias replaces this setting’s group; fix it before changing the setting. `null` when nothing blocks the change."
+                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+                  },
+                  "capabilities": {
+                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
+                  },
+                  "problem": {
+                    "x-openknowledge-omitted-when": "not_applicable",
+                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                    "$ref": "#/components/schemas/SettingsFileProblem"
                   }
                 },
-                "required": ["value", "source", "canChange", "changeBlocked"],
+                "required": ["value", "source", "capabilities"],
                 "description": "Whether you signed up for marketing emails in OpenKnowledge. Unsubscribing by email leaves this value unchanged. Editing it does not change your mailing list subscription."
               }
             },
-            "description": "Settings supported by this endpoint, keyed by name. Unsupported settings are omitted."
+            "description": "Current values for supported settings."
           },
           "unreadable": {
             "x-openknowledge-omitted-when": "not_applicable",
-            "description": "Present when the server cannot read the settings, for example because the file contains invalid YAML. All settings use their defaults and remain read-only until you fix the file.",
+            "description": "When the entire file cannot be read, every setting uses its default with `source: \"unreadable\"` and cannot be changed. Successful updates omit this field.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           },
           "savedThemesInUse": {
@@ -4834,6 +4893,18 @@
         },
         "required": ["settings", "savedThemesInUse"],
         "description": "Settings for the signed-in account, or local settings when signed out."
+      },
+      "LocalMySettingCapabilities": {
+        "type": "object",
+        "properties": {
+          "change": {
+            "description": "Whether you can set or reset this setting now. Reasons: `cloud_unreachable`, `settings_unreadable`.",
+            "$ref": "#/components/schemas/CapabilityDecision"
+          }
+        },
+        "required": ["change"],
+        "additionalProperties": {},
+        "description": "What you can do with this setting; ignore unknown actions. Reasons: `cloud_unreachable`: this computer is showing a saved copy it could not refresh or confirm; a change checks the connection itself. `settings_unreadable`: see `problem` or `unreadable`."
       },
       "LocalSettingsThemeResource": {
         "type": "object",
@@ -5017,11 +5088,11 @@
           "readAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the device last retrieved these settings from the account. An ISO 8601 UTC timestamp."
+            "description": "When this computer last fetched the settings in this copy. An ISO 8601 UTC timestamp."
           }
         },
         "required": ["readAt"],
-        "description": "Settings are read-only and reflect the last saved account values. This can happen when the cloud is unreachable, the device cannot save updates or read the session, or **Simulate Offline** is on."
+        "description": "This computer is showing a saved copy it could not refresh or confirm. `readAt` is the last fetch time. A change checks the connection independently. Successful updates omit this field."
       },
       "LocalSettingsThemeList": {
         "type": "object",
@@ -11467,7 +11538,7 @@
       "get": {
         "operationId": "local_device_settings_get",
         "summary": "Get device settings",
-        "description": "Returns settings shared by everyone on this device. Each entry includes its value, source and whether you can change it. An `unusable` setting uses its default. If the file is unreadable, all settings use read-only defaults. Check `unreadable` for details.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Returns settings shared by everyone on this device. Check `capabilities.change` before editing. A blocked group has a `problem`. If the whole file is `unreadable`, every setting uses its default and cannot be changed.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "responses": {
           "200": {
@@ -11527,7 +11598,7 @@
       "patch": {
         "operationId": "local_device_settings_update",
         "summary": "Set or reset device settings",
-        "description": "Applies all changes together and returns the updated settings. Resetting removes the saved value. Invalid changes return `400`. An unreadable settings file returns `SETTINGS_UNREADABLE`. Neither error changes the file.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Applies all changes together and returns the updated settings. Resetting removes the saved value. Invalid changes return `400`. An unreadable file or blocked group returns `409` (`SETTINGS_UNREADABLE`). Neither error changes the file.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "responses": {
           "200": {
@@ -11961,7 +12032,7 @@
       "get": {
         "operationId": "local_device_brains_settings_get",
         "summary": "Read settings for one brain on this computer",
-        "description": "Returns this brain’s settings on this device for all accounts. Unset settings use their defaults. An invalid brain key returns `400`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Returns this brain’s settings on this device for all accounts. Check `capabilities.change` before editing. A blocked group has a `problem`. If the file is `unreadable`, every setting uses its default. An invalid brain key returns `400`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -12072,7 +12143,7 @@
       "patch": {
         "operationId": "local_device_brains_settings_update",
         "summary": "Set or reset settings for one brain on this computer",
-        "description": "Applies all changes together and returns the updated settings. An invalid brain key or setting returns `400`. An unreadable settings file returns `409` (`SETTINGS_UNREADABLE`). Neither error changes the file.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Applies all changes together and returns the updated settings. An invalid brain key or setting returns `400`. An unreadable file or blocked group returns `409` (`SETTINGS_UNREADABLE`). Neither error changes the file.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Device"],
         "parameters": [
           {
@@ -14773,7 +14844,7 @@
       "get": {
         "operationId": "local_me_settings_get",
         "summary": "Get your settings",
-        "description": "Returns each setting’s value, `source` and `canChange`. When signed in, you get the latest cached account settings. Otherwise, you get local settings.\n\n- Offline, the cached settings are read-only. `cloudUnreachable` shows when they were last fetched. If the first fetch after sign-in times out, the API returns `503` (`cloud_unreachable`).\n- An `unusable` setting uses its default. If the settings file is unreadable, all settings use read-only defaults. Check `unreadable` for details.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "description": "Returns each value, its `source` and `capabilities.change`. Signed out, check `problem` for a blocked group or `unreadable` for a file error.\n\nSigned in, `cloudUnreachable.readAt` marks the last fetch time of a copy this computer could not refresh or confirm. A PATCH checks independently and can still succeed. Without a usable copy, the API returns `503` (`cloud_unreachable`).\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
         "tags": ["Me"],
         "responses": {
           "200": {

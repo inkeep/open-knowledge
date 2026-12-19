@@ -167,6 +167,7 @@ export {
   brainMemberChangeDenial,
   brainMemberWithoutNamedRoleCapabilities,
   brainPermissionReasons,
+  brainSettingCapabilities,
   DOCUMENT_ACTIONS,
   DocumentCapabilitiesSchema,
   type DocumentCapability,
@@ -737,11 +738,6 @@ export {
   SearchRefusedError,
 } from './public-api/search-refused.ts';
 export { publicApiAnswerEndsSession } from './public-api/session-answer.ts';
-export {
-  accountSettingsRows,
-  brainSettingsAnswer,
-  readableBrainSettings,
-} from './public-api/setting-answers.ts';
 export {
   EmailDomainSchema,
   emailDomainSchema,
