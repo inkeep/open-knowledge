@@ -76,7 +76,7 @@ const sections: ResourceSection[] = [
   },
 ];
 
-const WHATS_NEW_HREF = `${GITHUB_REPO_URL}/releases`;
+const WHATS_NEW_HREF = `${DOCS_URL}/changelog`;
 
 function formatStarCount(count: number): string {
   if (count < 1000) return String(count);
@@ -166,7 +166,6 @@ export const HelpPopover: FC<{ resourcesOnly?: boolean }> = ({ resourcesOnly = f
   const bridge = typeof window !== 'undefined' ? (window.okDesktop ?? null) : null;
   const offersDownload = !ISOLATED_PROFILE && bridge == null && !isMobileBrowser(navigator);
   const appVersion = bridge?.appVersion;
-  const whatsNewHref = about?.releasesUrl ?? WHATS_NEW_HREF;
 
   useEffect(() => {
     if (
@@ -300,7 +299,7 @@ export const HelpPopover: FC<{ resourcesOnly?: boolean }> = ({ resourcesOnly = f
                       />
                     )}
                     <ResourceLinkRow
-                      link={{ label: msg`What's new`, href: whatsNewHref, icon: Megaphone }}
+                      link={{ label: msg`What's new`, href: WHATS_NEW_HREF, icon: Megaphone }}
                     />
                     {bridge && about?.updateChecks === 'available' ? (
                       <ActionRow

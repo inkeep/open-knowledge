@@ -8,7 +8,6 @@ import { BannerToaster, closeBannerToasts } from './header-banner-toast.test-hel
 const CLOUD_ABOUT = {
   productName: 'OpenKnowledge Cloud',
   version: '0.89.7-cloud.14000',
-  releasesUrl: 'https://example.test/releases',
   releaseNotesUrl: 'https://example.test/notes',
 } as const;
 

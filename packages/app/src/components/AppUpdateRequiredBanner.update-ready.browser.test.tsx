@@ -21,7 +21,6 @@ import { UpdateNoticeToasts } from './UpdateNoticeToasts';
 const CLOUD_ABOUT = {
   productName: 'OpenKnowledge Cloud',
   version: '0.89.7-cloud.14000',
-  releasesUrl: 'https://example.test/releases',
   releaseNotesUrl: 'https://example.test/notes',
   updateChecks: 'available',
 } as const;

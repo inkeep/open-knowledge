@@ -144,7 +144,7 @@ describe('HelpPopover runtime behavior', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Product updates' });
     const whatsNew = within(nav).getByRole('link', { name: "What's new" });
-    expect(whatsNew.getAttribute('href')).toBe('https://github.com/inkeep/openknowledge/releases');
+    expect(whatsNew.getAttribute('href')).toBe('https://openknowledge.com/docs/changelog');
 
     const subscribe = within(nav).getByRole('button', { name: 'Subscribe' });
     expect(subscribe).not.toBeNull();
@@ -224,7 +224,6 @@ describe('HelpPopover version and updates on the desktop app', () => {
     return {
       productName: 'OpenKnowledge Beta',
       version: '0.83.0-beta.8',
-      releasesUrl: 'https://example.test/releases',
       releaseNotesUrl: 'https://example.test/releases/tag/v0.83.0-beta.8',
       updateChecks,
     };
@@ -245,13 +244,11 @@ describe('HelpPopover version and updates on the desktop app', () => {
     return { checkNow, query, snapshot };
   }
 
-  async function waitForAboutData() {
-    const nav = screen.getByRole('navigation', { name: 'Product updates' });
-    await waitFor(() =>
-      expect(within(nav).getByRole('link', { name: "What's new" }).getAttribute('href')).toBe(
-        'https://example.test/releases',
-      ),
-    );
+  async function waitForAboutData(query: ReturnType<typeof installBridge>['query']) {
+    await waitFor(() => expect(query).toHaveBeenCalled());
+    await act(async () => {
+      await query.mock.results.at(-1)?.value;
+    });
   }
 
   afterEach(() => {
@@ -269,18 +266,23 @@ describe('HelpPopover version and updates on the desktop app', () => {
     expect(checkNow).toHaveBeenCalledTimes(1);
   });
 
-  test('What’s new follows the release page the installed build names', async () => {
-    installBridge('available');
+  test('What’s new opens the docs changelog, not the release page the installed build names', async () => {
+    const { query } = installBridge('available');
     await renderOpenHelpPopover();
 
-    await waitForAboutData();
+    await waitForAboutData(query);
+    const nav = screen.getByRole('navigation', { name: 'Product updates' });
+    expect(await within(nav).findByRole('button', { name: 'Check for updates' })).not.toBeNull();
+    expect(within(nav).getByRole('link', { name: "What's new" }).getAttribute('href')).toBe(
+      'https://openknowledge.com/docs/changelog',
+    );
   });
 
   test('Check for updates is absent when the updater did not start', async () => {
-    installBridge('unavailable');
+    const { query } = installBridge('unavailable');
     await renderOpenHelpPopover();
 
-    await waitForAboutData();
+    await waitForAboutData(query);
     expect(screen.getByRole('button', { name: 'v0.83.0-beta.8 About & updates' })).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull();
   });
@@ -288,7 +290,7 @@ describe('HelpPopover version and updates on the desktop app', () => {
   test('reopening the popover picks up an updater that finished booting', async () => {
     const { query, snapshot } = installBridge('unavailable');
     await renderOpenHelpPopover();
-    await waitForAboutData();
+    await waitForAboutData(query);
     expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull();
 
     query.mockResolvedValue(snapshot('available'));
@@ -336,7 +338,7 @@ describe('HelpPopover version and updates on the desktop app', () => {
     expect(screen.getByRole('button', { name: 'v0.83.0-beta.8 About & updates' })).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull();
     expect(screen.getByRole('link', { name: "What's new" }).getAttribute('href')).toBe(
-      'https://github.com/inkeep/openknowledge/releases',
+      'https://openknowledge.com/docs/changelog',
     );
   });
 
