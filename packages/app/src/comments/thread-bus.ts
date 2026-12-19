@@ -7,9 +7,11 @@ import { StepRunner } from '@/lib/machines/step-runner';
 import {
   activeThreadOf,
   cardFocusRequestOf,
+  linkedCommentOf,
   openThreadOf,
   stepThreadSelection,
   THREAD_SELECTION_CLOSED,
+  type ThreadCardFocusRequest,
   type ThreadPointerSource,
   type ThreadSelectionEvent,
   type ThreadSelectionEventKind,
@@ -134,8 +136,17 @@ export function subscribeLinkedThreadShown(onShown: (threadId: string) => void):
 
 const CARD_FOCUS_REQUEST_MS = 3 * COMMENT_REVEAL_WAIT_MS;
 
-export function requestThreadCardFocus(threadId: string): void {
-  select({ kind: 'focus-requested', threadId, until: Date.now() + CARD_FOCUS_REQUEST_MS });
+export function requestThreadCardFocus(threadId: string, messageId: string | null = null): void {
+  select({
+    kind: 'focus-requested',
+    threadId,
+    messageId,
+    until: Date.now() + CARD_FOCUS_REQUEST_MS,
+  });
+}
+
+export function getLinkedComment(threadId: string): ThreadCardFocusRequest | null {
+  return linkedCommentOf(selection.snapshot(), threadId, Date.now());
 }
 
 export function getThreadCardFocusRequest({ includeExpired = false } = {}): string | null {

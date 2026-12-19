@@ -397,6 +397,12 @@ export function locateCommentThreadRanges(
   return placed;
 }
 
+export function commentThreadLocator(
+  thread: CommentThread,
+): (doc: PMNode) => CommentThreadRange | null {
+  return (doc) => locateCommentThreadRanges(doc, [thread])[0] ?? null;
+}
+
 export function locateQuotedCommentRange(
   doc: PMNode,
   thread: CommentThread,

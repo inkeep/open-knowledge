@@ -62,7 +62,7 @@ describe('Cloud web page addresses', () => {
       );
       expect(address.split('#').length).toBeLessThanOrEqual(2);
       const route = parseDocRoute(routeOfBrainAddress(BRAIN, addressParts(address)));
-      expect(route).toEqual({ kind: 'doc', path, anchor, thread: null });
+      expect(route).toEqual({ kind: 'doc', path, anchor, thread: null, message: null });
     },
   );
 

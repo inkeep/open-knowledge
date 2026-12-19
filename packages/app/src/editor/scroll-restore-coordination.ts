@@ -229,6 +229,9 @@ export function runScrollNavigation(
 }
 
 function clearScrollRestoreCoordination(): void {
+  for (const owners of landingScrollOwners.values()) {
+    for (const owner of owners) owner.supersede();
+  }
   for (const timer of navigationHoldTimers) clearTimeout(timer);
   navigationHoldTimers.clear();
   markedDeclines.clear();

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import {
   activeThreadOf,
   cardFocusRequestOf,
+  linkedCommentOf,
   stepThreadSelection,
   THREAD_SELECTION_CLOSED,
   THREAD_SELECTION_TRANSITIONS,
@@ -14,7 +15,7 @@ import {
 } from './thread-selection-machine';
 import { EVENTS, REQUEST, STATES } from './thread-selection-machine.test-helper';
 
-const LINKED = { threadId: 'linked', until: 9_000 };
+const LINKED = { threadId: 'linked', messageId: 'linked-reply', until: 9_000 };
 
 const EXPECTED: Record<
   ThreadSelectionEventKind,
@@ -182,7 +183,9 @@ describe('thread selection machine', () => {
   });
 
   test('a card focus request is honoured once, before its deadline, for the thread it names', () => {
-    const requested = run([{ kind: 'focus-requested', threadId: 't1', until: 1_000 }]);
+    const requested = run([
+      { kind: 'focus-requested', threadId: 't1', messageId: null, until: 1_000 },
+    ]);
 
     expect(cardFocusRequestOf(requested, 1_000)).toBe('t1');
     expect(cardFocusRequestOf(requested, 1_001)).toBeNull();
@@ -192,9 +195,26 @@ describe('thread selection machine', () => {
     expect(cardFocusRequestOf(taken, 500)).toBeNull();
   });
 
+  test('a link names its reply until its deadline, and until the card shows once the card took it', () => {
+    const requested = run([
+      { kind: 'focus-requested', threadId: 't1', messageId: 'm2', until: 1_000 },
+      { kind: 'opened', threadId: 't1' },
+    ]);
+
+    expect(linkedCommentOf(requested, 't1', 1_000)?.messageId).toBe('m2');
+    expect(linkedCommentOf(requested, 't1', 1_001)).toBeNull();
+    expect(linkedCommentOf(requested, 't2', 500)).toBeNull();
+    const awaitingDisplay = stepThreadSelection(requested, {
+      kind: 'focus-taken',
+      threadId: 't1',
+      waitForDisplay: true,
+    }).next;
+    expect(linkedCommentOf(awaitingDisplay, 't1', 1_001)?.messageId).toBe('m2');
+  });
+
   test('opening another thread drops a card focus request that was never taken', () => {
     const state = run([
-      { kind: 'focus-requested', threadId: 't1', until: 1_000 },
+      { kind: 'focus-requested', threadId: 't1', messageId: null, until: 1_000 },
       { kind: 'opened', threadId: 't2' },
     ]);
 
@@ -216,7 +236,7 @@ describe('thread selection machine', () => {
 
     const other = run([
       { kind: 'opened', threadId: 'kept' },
-      { kind: 'focus-requested', threadId: 'gone', until: 1_000 },
+      { kind: 'focus-requested', threadId: 'gone', messageId: null, until: 1_000 },
     ]);
     expect(threadLeftEvents(other, 'gone').map((event) => event.kind)).toEqual([
       'released',

@@ -7,6 +7,7 @@ export interface ThreadPointer {
 
 export interface ThreadCardFocusRequest {
   readonly threadId: string;
+  readonly messageId: string | null;
   readonly until: number | null;
 }
 
@@ -28,7 +29,12 @@ export type ThreadSelectionEvent =
   | { readonly kind: 'reset' }
   | { readonly kind: 'pointed'; readonly source: ThreadPointerSource; readonly threadId: string }
   | { readonly kind: 'released'; readonly source: ThreadPointerSource; readonly threadId: string }
-  | { readonly kind: 'focus-requested'; readonly threadId: string; readonly until: number }
+  | {
+      readonly kind: 'focus-requested';
+      readonly threadId: string;
+      readonly messageId: string | null;
+      readonly until: number;
+    }
   | { readonly kind: 'focus-taken'; readonly threadId: string; readonly waitForDisplay?: boolean }
   | { readonly kind: 'focus-dropped'; readonly threadId: string };
 
@@ -89,10 +95,10 @@ function focusRequestAfter(
 ): ThreadCardFocusRequest | null {
   switch (event.kind) {
     case 'focus-requested':
-      return { threadId: event.threadId, until: event.until };
+      return { threadId: event.threadId, messageId: event.messageId, until: event.until };
     case 'focus-taken':
       if (request?.threadId !== event.threadId) return request;
-      return event.waitForDisplay ? { threadId: request.threadId, until: null } : null;
+      return event.waitForDisplay ? { ...request, until: null } : null;
     case 'focus-dropped':
     case 'left':
       return request?.threadId === event.threadId ? null : request;
@@ -146,6 +152,16 @@ export function activeThreadOf(state: ThreadSelectionState): string | null {
 export function cardFocusRequestOf(state: ThreadSelectionState, now: number): string | null {
   const request = state.focusRequest;
   return request?.until != null && now <= request.until ? request.threadId : null;
+}
+
+export function linkedCommentOf(
+  state: ThreadSelectionState,
+  threadId: string,
+  now: number,
+): ThreadCardFocusRequest | null {
+  const request = state.focusRequest;
+  if (request?.threadId !== threadId) return null;
+  return request.until !== null && now > request.until ? null : request;
 }
 
 export type ThreadToggle = 'close' | 'open';

@@ -2,6 +2,7 @@ import type { EditorView } from '@codemirror/view';
 import { findQuoteRange } from '@inkeep/openknowledge-core/comments/anchor-search';
 import type { ComposeSelection } from '@inkeep/openknowledge-core/handoff';
 import type { Editor } from '@tiptap/core';
+import type { Node as PMNode } from '@tiptap/pm/model';
 import { findScrollContainer, scrollAnchorIntoView } from '@/comments/scroll-to-anchor';
 import { getVisibleEditorForDoc, subscribeEditorRegistry } from '@/editor/active-editor';
 import {
@@ -58,11 +59,7 @@ function revealInSource(
   });
 }
 
-function revealInRichText(editor: Editor, documentPath: string, range: TextRange | null): void {
-  if (range !== null) {
-    scrollAnchorIntoView(editor, range, documentPath, { seam: 'passage-card' });
-    return;
-  }
+function revealTopOfRichText(editor: Editor, documentPath: string): void {
   const container = findScrollContainer(getEditorView(editor)?.dom ?? null);
   if (container === null) return;
   runScrollNavigation(documentPath, 'passage-card', () => container.scrollTo({ top: 0 }));
@@ -78,9 +75,11 @@ function land(passage: PassageLocation, settleAtTop: boolean): boolean {
   }
   const editor = getVisibleEditorForDoc(passage.documentPath);
   if (editor === null) return false;
-  const range = findQuoteRange(editor.state.doc, passage.text);
-  if (range === null && !settleAtTop) return false;
-  revealInRichText(editor, passage.documentPath, range);
+  const locate = (doc: PMNode) => findQuoteRange(doc, passage.text);
+  const found = locate(editor.state.doc) !== null;
+  if (!found && !settleAtTop) return false;
+  if (found) scrollAnchorIntoView(editor, locate, passage.documentPath, { seam: 'passage-card' });
+  else revealTopOfRichText(editor, passage.documentPath);
   return true;
 }
 

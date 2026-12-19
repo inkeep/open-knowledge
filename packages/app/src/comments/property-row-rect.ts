@@ -18,8 +18,14 @@ export function propertyRowRect(key: string): DOMRect | null {
   return rect.height === 0 && rect.width === 0 ? null : rect;
 }
 
-export function scrollPropertyRowIntoView(key: string): HTMLElement | null {
+export function scrollPropertyRowIntoView(
+  key: string,
+  { instant = false }: { readonly instant?: boolean } = {},
+): HTMLElement | null {
   const row = findPropertyRow(key);
-  row?.scrollIntoView({ block: 'center', behavior: smoothScrollBehavior() });
+  row?.scrollIntoView({
+    block: 'center',
+    behavior: instant ? 'auto' : smoothScrollBehavior(),
+  });
   return row;
 }

@@ -3,6 +3,7 @@ import { type DocumentPath, DocumentPathSchema } from './document-path.ts';
 import { hasControlCharacter } from './util/doc-name.ts';
 
 export const COMMENT_THREAD_LINK_PARAM = 'thread';
+const COMMENT_MESSAGE_LINK_PARAM = 'message';
 
 export const DOC_ROUTE_NAME_MAX_LENGTH = 4096;
 export const DOC_ROUTE_ANCHOR_MAX_LENGTH = 1024;
@@ -31,10 +32,16 @@ export type DocRouteTarget =
   | { readonly kind: 'skill-file'; readonly segments: readonly string[] }
   | { readonly kind: 'skill-preview'; readonly segments: readonly string[] };
 
-export type DocRoute = DocRouteTarget & {
-  readonly thread: string | null;
-  readonly anchor: string | null;
-};
+type DocRouteComment =
+  | { readonly thread: string; readonly message: string | null }
+  | { readonly thread: null; readonly message: null };
+
+export type DocRoute = DocRouteTarget & DocRouteComment & { readonly anchor: string | null };
+
+type DocRouteOptions = (
+  | { readonly thread: string; readonly message?: string | null }
+  | { readonly thread?: null; readonly message?: null }
+) & { readonly anchor?: string | null };
 
 export function encodeDocRouteSegment(value: string): string {
   return encodeURIComponent(value.replace(LONE_SURROGATES, '�'));
@@ -144,9 +151,15 @@ export function parseDocRoute(hash: string): DocRoute | null {
   const query = suffix.startsWith('?') ? suffix.slice(1, anchorAt < 0 ? undefined : anchorAt) : '';
   const target = parseTarget(path);
   if (target === null) return null;
+  const params = new URLSearchParams(query);
+  const thread = params.get(COMMENT_THREAD_LINK_PARAM) || null;
+  const comment: DocRouteComment =
+    thread === null
+      ? { thread, message: null }
+      : { thread, message: params.get(COMMENT_MESSAGE_LINK_PARAM) || null };
   return {
     ...target,
-    thread: new URLSearchParams(query).get(COMMENT_THREAD_LINK_PARAM) || null,
+    ...comment,
     anchor: anchorAt < 0 ? null : parseAnchor(suffix.slice(anchorAt + 1)),
   };
 }
@@ -184,10 +197,13 @@ function formatTargetPath(target: DocRouteTarget): string {
 
 export function formatDocRoute(
   target: DocRouteTarget,
-  options: { readonly thread?: string | null; readonly anchor?: string | null } = {},
+  options: DocRouteOptions = {},
 ): `#/${string}` {
+  const message = options.message
+    ? `&${COMMENT_MESSAGE_LINK_PARAM}=${encodeDocRouteSegment(options.message)}`
+    : '';
   const query = options.thread
-    ? `?${COMMENT_THREAD_LINK_PARAM}=${encodeDocRouteSegment(options.thread)}`
+    ? `?${COMMENT_THREAD_LINK_PARAM}=${encodeDocRouteSegment(options.thread)}${message}`
     : '';
   const anchor = options.anchor ? `#${encodeDocRouteSegment(options.anchor)}` : '';
   return `#/${formatTargetPath(target)}${query}${anchor}`;
@@ -209,8 +225,8 @@ export function assetLinkHash(assetPath: string): `#/${string}` {
   return formatDocRoute({ kind: 'asset', assetPath });
 }
 
-export function commentThreadLinkHash(threadId: string): `#/${string}` {
-  return formatDocRoute({ kind: 'root' }, { thread: threadId });
+export function commentThreadLinkHash(threadId: string, messageId?: string | null): `#/${string}` {
+  return formatDocRoute({ kind: 'root' }, { thread: threadId, message: messageId });
 }
 
 export function isSameDocRoute(a: string, b: string): boolean {

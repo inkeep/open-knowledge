@@ -32,7 +32,7 @@ import {
   useOpenThread,
 } from './thread-bus';
 import { useMentionableAgents } from './use-mentionable-agents';
-import { locateCommentThreadRanges } from './v1-lifecycle';
+import { commentThreadLocator, locateCommentThreadRanges } from './v1-lifecycle';
 import { useCommentThreads as useV1CommentThreads } from './v1-store';
 
 const RAIL_WIDTH = 34;
@@ -310,12 +310,9 @@ function V1CommentMarginRail({
 
   function scrollToThread(threadId: string) {
     const thread = snapshot.threads.find((candidate) => candidate.id === threadId);
-    if (thread?.target.kind === 'property') {
-      scrollPropertyRowIntoView(thread.target.key);
-    } else {
-      const [range] = thread ? locateCommentThreadRanges(editor.state.doc, [thread]) : [];
-      if (range) scrollAnchorIntoView(editor, range, documentPath);
-    }
+    if (thread === undefined) return;
+    if (thread.target.kind === 'property') scrollPropertyRowIntoView(thread.target.key);
+    else scrollAnchorIntoView(editor, commentThreadLocator(thread), documentPath);
   }
 
   function jumpTo(threadId: string) {

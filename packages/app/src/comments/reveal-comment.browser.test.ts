@@ -1,5 +1,5 @@
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 
 const RETRY_MS = 80;
 const REVEAL_WAIT_MS = 10_000;
@@ -162,6 +162,21 @@ describe('revealing a comment', () => {
     expect(captured.scrolled).toBe(1);
 
     window.dispatchEvent(new Event('wheel'));
+
+    displaced = true;
+    vi.advanceTimersByTime(RETRY_MS * 4);
+    expect(captured.scrolled).toBe(1);
+  });
+
+  test('going to another address ends the settle window immediately', () => {
+    const address = window.location.href;
+    onTestFinished(() => window.history.replaceState(null, '', address));
+    editor = makeEditor('press the tofu first');
+    reveal();
+    expect(captured.scrolled).toBe(1);
+
+    window.history.replaceState(null, '', '#/recipes/stir-fry.md#shopping-list');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
 
     displaced = true;
     vi.advanceTimersByTime(RETRY_MS * 4);

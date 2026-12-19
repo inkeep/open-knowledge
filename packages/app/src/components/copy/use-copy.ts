@@ -3,7 +3,7 @@ import { scheduleClipboardWrite } from '@/lib/share/clipboard-adapter';
 
 const COPIED_RESET_MS = 1500;
 
-export type CopyText = string | (() => string);
+export type CopyText = string | (() => string | Promise<string>);
 
 export type CopyState =
   | { readonly phase: 'idle' }
@@ -54,7 +54,10 @@ function keyOf(text: CopyText): string | null {
 
 function write(text: CopyText): Promise<void> {
   try {
-    return scheduleClipboardWrite(typeof text === 'function' ? text() : text);
+    const value = typeof text === 'function' ? text() : text;
+    return typeof value === 'string'
+      ? scheduleClipboardWrite(value)
+      : value.then(scheduleClipboardWrite);
   } catch (error) {
     return Promise.reject(error);
   }
