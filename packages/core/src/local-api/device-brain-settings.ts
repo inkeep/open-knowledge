@@ -4,11 +4,7 @@ import { LocalDeviceSettingCapabilitiesSchema } from '../public-api/capabilities
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { InputValidationIssuesSchema } from '../public-api/families/shared.ts';
-import {
-  fileSettingsShape,
-  refineFileBackedAnswer,
-  updatedAnswerSchema,
-} from '../settings/answer-schema.ts';
+import { fileSettingsShape, refineFileBackedAnswer } from '../settings/answer-schema.ts';
 import { DEVICE_BRAIN_SETTINGS } from '../settings/list.ts';
 import { settingsChangeSchema } from '../settings/wire.ts';
 import { localEndpoint } from './admission.ts';
@@ -21,12 +17,27 @@ const params = z.strictObject({
     .refine((text) => parseBrainKey(text) !== undefined)
     .describe('The canonical brain key, percent-encoded as one path segment.'),
 });
+
+const { settings, unreadable } = fileSettingsShape(
+  DEVICE_BRAIN_SETTINGS,
+  LocalDeviceSettingCapabilitiesSchema,
+);
+const LocalDeviceBrainSettingValuesSchema = settings.meta({ id: 'LocalDeviceBrainSettingValues' });
+
 export const LocalDeviceBrainSettingsSchema = z
-  .strictObject(fileSettingsShape(DEVICE_BRAIN_SETTINGS, LocalDeviceSettingCapabilitiesSchema))
+  .strictObject({ settings: LocalDeviceBrainSettingValuesSchema, unreadable })
   .superRefine(refineFileBackedAnswer)
   .meta({
     id: 'LocalDeviceBrainSettings',
     description: 'Settings kept for one brain on this computer.',
+  });
+
+const UpdatedLocalDeviceBrainSettingsSchema = z
+  .strictObject({ settings: LocalDeviceBrainSettingValuesSchema })
+  .superRefine(refineFileBackedAnswer)
+  .meta({
+    id: 'UpdatedLocalDeviceBrainSettings',
+    description: 'Per-brain device settings after a successful update.',
   });
 
 export const getLocalDeviceBrainSettings = procedure(
@@ -72,4 +83,4 @@ export const updateLocalDeviceBrainSettings = procedure(
     ...causes('SETTINGS_UNREADABLE'),
   })
   .input(z.strictObject({ params, body: settingsChangeSchema(DEVICE_BRAIN_SETTINGS) }))
-  .output(updatedAnswerSchema(LocalDeviceBrainSettingsSchema, ['unreadable']));
+  .output(UpdatedLocalDeviceBrainSettingsSchema);

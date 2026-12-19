@@ -2285,598 +2285,499 @@
         "type": "object",
         "properties": {
           "settings": {
-            "type": "object",
-            "properties": {
-              "spelling.checkWhileTyping": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether spelling is checked while typing on this device."
-              },
-              "spelling.languages": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Languages used to check spelling on Windows and Linux. An empty list uses the system language. On macOS the system chooses the languages."
-              },
-              "diagnostics.record": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether OpenKnowledge records local diagnostics on this device."
-              },
-              "updates.mode": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "string",
-                    "description": "Active value for this setting.",
-                    "x-extensible-enum": ["automatic", "manual"],
-                    "examples": ["automatic", "manual"]
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "`automatic` checks for updates, downloads them and installs them. `manual` only checks on request and never downloads updates."
-              },
-              "slides.enabled": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Enables slide previews and presentations. Enabling this plugin downloads Slidev to the device."
-              },
-              "terminal.windowsShell": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "string",
-                    "description": "Active value for this setting.",
-                    "x-extensible-enum": [
-                      "automatic",
-                      "pwsh",
-                      "windows_powershell",
-                      "cmd",
-                      "git_bash"
-                    ],
-                    "examples": ["automatic", "pwsh", "windows_powershell", "cmd", "git_bash"]
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Default shell for new Windows terminal tabs. `automatic` tries PowerShell 7 (`pwsh`), Windows PowerShell (`windows_powershell`) and Command Prompt (`cmd`) in order. Choose `git_bash` for Git Bash. If the selected shell is unavailable, OpenKnowledge uses `automatic`. macOS and Linux use `SHELL`."
-              },
-              "background.showIcon": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether to show the menu bar or system tray icon. With the icon visible, OpenKnowledge keeps running after you close all windows."
-              },
-              "links.trustedComputers": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Other computers whose files and folders open from links without asking first, on Windows. Ticking **Always open files and folders from** a computer when asked adds it. Remove a name to be asked again."
-              },
-              "agents.inMenus": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "object",
-                    "propertyNames": {
-                      "type": "string",
-                      "minLength": 1
-                    },
-                    "additionalProperties": {
-                      "type": "boolean"
-                    },
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Which agents appear in the chat composer and **Open with AI**, keyed `in-app:<source>:<id>` for chat agents, `terminal:<cli>` for CLIs and `desktop:<target>` for apps: `true` shows, `false` hides. Installed agents appear by default."
-              },
-              "agents.skipSetupPrompt": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "x-extensible-enum": [
-                        "claude-code",
-                        "codex",
-                        "cursor",
-                        "copilot",
-                        "opencode",
-                        "pi",
-                        "antigravity",
-                        "openclaw",
-                        "hermes"
-                      ],
-                      "examples": [
-                        "claude-code",
-                        "codex",
-                        "cursor",
-                        "copilot",
-                        "opencode",
-                        "pi",
-                        "antigravity",
-                        "openclaw",
-                        "hermes"
-                      ]
-                    },
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "External apps that skip the connection setup prompt when opened from OpenKnowledge on this device."
-              },
-              "agents.trustedBrains": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "object",
-                    "propertyNames": {
-                      "type": "string"
-                    },
-                    "additionalProperties": {
-                      "type": "string",
-                      "x-extensible-enum": ["trusted", "declined"],
-                      "examples": ["trusted", "declined"]
-                    },
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Keyed by Cloud brain ID: whether Claude Code chats in the synced folder of that brain on this device run the hooks, MCP servers and settings it holds. A brain without an answer asks the first time it holds any."
-              },
-              "graph.urlNodesDocked": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether the docked Graph shows a node for each external URL linked from a document."
-              },
-              "graph.urlNodesFullscreen": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether the full-screen Graph shows a node for each external URL linked from a document."
-              },
-              "graph.skillNodesFullscreen": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether the full-screen Graph shows skill nodes on this device."
-              },
-              "skills.dockExpanded": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether the Skills Studio panel under the Files sidebar is open on this device."
-              },
-              "skills.dockHeight": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Height of the open Skills Studio panel in pixels. Use `null` to fit its contents."
-              }
-            },
-            "description": "Current values for supported settings."
+            "$ref": "#/components/schemas/LocalDeviceSettingValues"
           },
           "unreadable": {
             "x-openknowledge-omitted-when": "not_applicable",
-            "description": "When the entire file cannot be read, every setting uses its default with `source: \"unreadable\"` and cannot be changed. Successful updates omit this field.",
+            "description": "When the entire file cannot be read, every setting uses its default with `source: \"unreadable\"` and cannot be changed.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           }
         },
         "required": ["settings"],
         "description": "Settings kept on this device, shared by everyone using the app here."
+      },
+      "LocalDeviceSettingValues": {
+        "type": "object",
+        "properties": {
+          "spelling.checkWhileTyping": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether spelling is checked while typing on this device."
+          },
+          "spelling.languages": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Languages used to check spelling on Windows and Linux. An empty list uses the system language. On macOS the system chooses the languages."
+          },
+          "diagnostics.record": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether OpenKnowledge records local diagnostics on this device."
+          },
+          "updates.mode": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "description": "Active value for this setting.",
+                "x-extensible-enum": ["automatic", "manual"],
+                "examples": ["automatic", "manual"]
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "`automatic` checks for updates, downloads them and installs them. `manual` only checks on request and never downloads updates."
+          },
+          "slides.enabled": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Enables slide previews and presentations. Enabling this plugin downloads Slidev to the device."
+          },
+          "terminal.windowsShell": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "description": "Active value for this setting.",
+                "x-extensible-enum": ["automatic", "pwsh", "windows_powershell", "cmd", "git_bash"],
+                "examples": ["automatic", "pwsh", "windows_powershell", "cmd", "git_bash"]
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Default shell for new Windows terminal tabs. `automatic` tries PowerShell 7 (`pwsh`), Windows PowerShell (`windows_powershell`) and Command Prompt (`cmd`) in order. Choose `git_bash` for Git Bash. If the selected shell is unavailable, OpenKnowledge uses `automatic`. macOS and Linux use `SHELL`."
+          },
+          "background.showIcon": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether to show the menu bar or system tray icon. With the icon visible, OpenKnowledge keeps running after you close all windows."
+          },
+          "links.trustedComputers": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Other computers whose files and folders open from links without asking first, on Windows. Ticking **Always open files and folders from** a computer when asked adds it. Remove a name to be asked again."
+          },
+          "agents.inMenus": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "additionalProperties": {
+                  "type": "boolean"
+                },
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Which agents appear in the chat composer and **Open with AI**, keyed `in-app:<source>:<id>` for chat agents, `terminal:<cli>` for CLIs and `desktop:<target>` for apps: `true` shows, `false` hides. Installed agents appear by default."
+          },
+          "agents.skipSetupPrompt": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "x-extensible-enum": [
+                    "claude-code",
+                    "codex",
+                    "cursor",
+                    "copilot",
+                    "opencode",
+                    "pi",
+                    "antigravity",
+                    "openclaw",
+                    "hermes"
+                  ],
+                  "examples": [
+                    "claude-code",
+                    "codex",
+                    "cursor",
+                    "copilot",
+                    "opencode",
+                    "pi",
+                    "antigravity",
+                    "openclaw",
+                    "hermes"
+                  ]
+                },
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "External apps that skip the connection setup prompt when opened from OpenKnowledge on this device."
+          },
+          "agents.trustedBrains": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "x-extensible-enum": ["trusted", "declined"],
+                  "examples": ["trusted", "declined"]
+                },
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Keyed by Cloud brain ID: whether Claude Code chats in the synced folder of that brain on this device run the hooks, MCP servers and settings it holds. A brain without an answer asks the first time it holds any."
+          },
+          "graph.urlNodesDocked": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether the docked Graph shows a node for each external URL linked from a document."
+          },
+          "graph.urlNodesFullscreen": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether the full-screen Graph shows a node for each external URL linked from a document."
+          },
+          "graph.skillNodesFullscreen": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether the full-screen Graph shows skill nodes on this device."
+          },
+          "skills.dockExpanded": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether the Skills Studio panel under the Files sidebar is open on this device."
+          },
+          "skills.dockHeight": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Height of the open Skills Studio panel in pixels. Use `null` to fit its contents."
+          }
+        },
+        "description": "Current values for supported settings."
       },
       "LocalDeviceSettingCapabilities": {
         "type": "object",
@@ -2949,6 +2850,16 @@
         },
         "required": ["message", "file", "line", "column"],
         "description": "A settings file error and its location."
+      },
+      "UpdatedLocalDeviceSettings": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/LocalDeviceSettingValues"
+          }
+        },
+        "required": ["settings"],
+        "description": "Device settings after a successful update."
       },
       "SettingsFileLocation": {
         "type": "object",
@@ -3056,165 +2967,154 @@
         "type": "object",
         "properties": {
           "settings": {
-            "type": "object",
-            "properties": {
-              "files.showHidden": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether the Files tree shows names starting with a dot. For a synced cloud brain, the desktop app also shows hidden files and folders stored only on this device. This setting does not affect syncing."
-              },
-              "files.sortOrder": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "string",
-                    "description": "Active value for this setting.",
-                    "x-extensible-enum": [
-                      "default",
-                      "mixed",
-                      "files_first",
-                      "type",
-                      "modified",
-                      "folders_nests_files"
-                    ],
-                    "examples": [
-                      "default",
-                      "mixed",
-                      "files_first",
-                      "type",
-                      "modified",
-                      "folders_nests_files"
-                    ]
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Sort order for files and folders in the Files tree."
-              },
-              "files.nameOrder": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "string",
-                    "description": "Active value for this setting.",
-                    "x-extensible-enum": ["default", "upper", "lower", "unicode"],
-                    "examples": ["default", "upper", "lower", "unicode"]
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "How the Files tree compares names when sorting each folder."
-              },
-              "files.sortReverse": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether to reverse the sort order in each folder."
-              }
-            },
-            "description": "Current values for supported settings."
+            "$ref": "#/components/schemas/LocalDeviceBrainSettingValues"
           },
           "unreadable": {
             "x-openknowledge-omitted-when": "not_applicable",
-            "description": "When the entire file cannot be read, every setting uses its default with `source: \"unreadable\"` and cannot be changed. Successful updates omit this field.",
+            "description": "When the entire file cannot be read, every setting uses its default with `source: \"unreadable\"` and cannot be changed.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           }
         },
         "required": ["settings"],
         "description": "Settings kept for one brain on this computer."
+      },
+      "LocalDeviceBrainSettingValues": {
+        "type": "object",
+        "properties": {
+          "files.showHidden": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether the Files tree shows names starting with a dot. For a synced cloud brain, the desktop app also shows hidden files and folders stored only on this device. This setting does not affect syncing."
+          },
+          "files.sortOrder": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "description": "Active value for this setting.",
+                "x-extensible-enum": [
+                  "default",
+                  "mixed",
+                  "files_first",
+                  "type",
+                  "modified",
+                  "folders_nests_files"
+                ],
+                "examples": [
+                  "default",
+                  "mixed",
+                  "files_first",
+                  "type",
+                  "modified",
+                  "folders_nests_files"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Sort order for files and folders in the Files tree."
+          },
+          "files.nameOrder": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "description": "Active value for this setting.",
+                "x-extensible-enum": ["default", "upper", "lower", "unicode"],
+                "examples": ["default", "upper", "lower", "unicode"]
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "How the Files tree compares names when sorting each folder."
+          },
+          "files.sortReverse": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalDeviceSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether to reverse the sort order in each folder."
+          }
+        },
+        "description": "Current values for supported settings."
+      },
+      "UpdatedLocalDeviceBrainSettings": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/LocalDeviceBrainSettingValues"
+          }
+        },
+        "required": ["settings"],
+        "description": "Per-brain device settings after a successful update."
       },
       "BrainSkill": {
         "type": "object",
@@ -4529,354 +4429,11 @@
         "type": "object",
         "properties": {
           "settings": {
-            "type": "object",
-            "properties": {
-              "appearance.theme": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "string",
-                    "description": "Active value for this setting.",
-                    "x-extensible-enum": ["light", "dark", "system"],
-                    "examples": ["light", "dark", "system"]
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Interface theme. Choose `light` or `dark`. The default, `system`, follows the operating system."
-              },
-              "appearance.language": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "string",
-                    "description": "Active value for this setting.",
-                    "x-extensible-enum": [
-                      "system",
-                      "en",
-                      "zh-Hans",
-                      "zh-Hant",
-                      "hi",
-                      "es",
-                      "ar",
-                      "fr",
-                      "bn",
-                      "pt-BR",
-                      "id",
-                      "ur",
-                      "ko",
-                      "pl",
-                      "ru"
-                    ],
-                    "examples": [
-                      "system",
-                      "en",
-                      "zh-Hans",
-                      "zh-Hant",
-                      "hi",
-                      "es",
-                      "ar",
-                      "fr",
-                      "bn",
-                      "pt-BR",
-                      "id",
-                      "ur",
-                      "ko",
-                      "pl",
-                      "ru"
-                    ]
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Interface language code. The default, `system`, follows browser or operating system preferences. Changing this setting leaves documents unchanged."
-              },
-              "appearance.colorThemeLight": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "string",
-                    "pattern": "^[a-z0-9-]{1,32}$",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Light mode palette ID. Use `default` or the ID of a built-in palette or saved theme. IDs accept 1 to 32 lowercase letters, digits or hyphens. Unknown IDs display the default palette."
-              },
-              "appearance.colorThemeDark": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "string",
-                    "pattern": "^[a-z0-9-]{1,32}$",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Dark mode palette ID. Use `default` or the ID of a built-in palette or saved theme. IDs accept 1 to 32 lowercase letters, digits or hyphens. Unknown IDs display the default palette."
-              },
-              "editor.wordWrap": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether the source editor soft-wraps long lines."
-              },
-              "editor.previewTabs": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether single clicks in the Files and Skills sidebars reuse a preview tab."
-              },
-              "agents.newChats": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "object",
-                    "propertyNames": {
-                      "type": "string"
-                    },
-                    "additionalProperties": {
-                      "type": "object",
-                      "properties": {
-                        "configOptions": {
-                          "default": {},
-                          "description": "Maps each ACP session option ID to a value the agent supports; `null` uses the agent’s default. A chat saves a value once the agent confirms it; the composer can save it before the first chat.",
-                          "type": "object",
-                          "propertyNames": {
-                            "type": "string"
-                          },
-                          "additionalProperties": {
-                            "type": ["string", "boolean", "null"]
-                          }
-                        },
-                        "mode": {
-                          "default": null,
-                          "description": "ACP session mode ID for agents that support modes. Use `null` for the agent’s default.",
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "minLength": 1
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "contextWindow": {
-                          "default": null,
-                          "description": "Set to `largest` to start chats with the largest context window the model supports, if the agent allows it. Use `null` for the agent’s default.",
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "const": "largest"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        }
-                      },
-                      "required": ["configOptions", "mode", "contextWindow"]
-                    },
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Defaults for new chats with each agent: ACP `configOptions` and `mode`, and `contextWindow: largest` for the model’s largest context. Omit a setting or use `null` for the agent’s default. Saving never changes the agent’s own settings files."
-              },
-              "emails.subscribedToMarketing": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "boolean",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/LocalMySettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether you signed up for marketing emails in OpenKnowledge. Unsubscribing by email leaves this value unchanged. Editing it does not change your mailing list subscription."
-              }
-            },
-            "description": "Current values for supported settings."
+            "$ref": "#/components/schemas/LocalMySettingValues"
           },
           "unreadable": {
             "x-openknowledge-omitted-when": "not_applicable",
-            "description": "When the entire file cannot be read, every setting uses its default with `source: \"unreadable\"` and cannot be changed. Successful updates omit this field.",
+            "description": "When the entire file cannot be read, every setting uses its default with `source: \"unreadable\"` and cannot be changed.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           },
           "savedThemesInUse": {
@@ -4893,6 +4450,304 @@
         },
         "required": ["settings", "savedThemesInUse"],
         "description": "Settings for the signed-in account, or local settings when signed out."
+      },
+      "LocalMySettingValues": {
+        "type": "object",
+        "properties": {
+          "appearance.theme": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "description": "Active value for this setting.",
+                "x-extensible-enum": ["light", "dark", "system"],
+                "examples": ["light", "dark", "system"]
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalMySettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Interface theme. Choose `light` or `dark`. The default, `system`, follows the operating system."
+          },
+          "appearance.language": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "description": "Active value for this setting.",
+                "x-extensible-enum": [
+                  "system",
+                  "en",
+                  "zh-Hans",
+                  "zh-Hant",
+                  "hi",
+                  "es",
+                  "ar",
+                  "fr",
+                  "bn",
+                  "pt-BR",
+                  "id",
+                  "ur",
+                  "ko",
+                  "pl",
+                  "ru"
+                ],
+                "examples": [
+                  "system",
+                  "en",
+                  "zh-Hans",
+                  "zh-Hant",
+                  "hi",
+                  "es",
+                  "ar",
+                  "fr",
+                  "bn",
+                  "pt-BR",
+                  "id",
+                  "ur",
+                  "ko",
+                  "pl",
+                  "ru"
+                ]
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalMySettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Interface language code. The default, `system`, follows browser or operating system preferences. Changing this setting leaves documents unchanged."
+          },
+          "appearance.colorThemeLight": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,32}$",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalMySettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Light mode palette ID. Use `default` or the ID of a built-in palette or saved theme. IDs accept 1 to 32 lowercase letters, digits or hyphens. Unknown IDs display the default palette."
+          },
+          "appearance.colorThemeDark": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]{1,32}$",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalMySettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Dark mode palette ID. Use `default` or the ID of a built-in palette or saved theme. IDs accept 1 to 32 lowercase letters, digits or hyphens. Unknown IDs display the default palette."
+          },
+          "editor.wordWrap": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalMySettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether the source editor soft-wraps long lines."
+          },
+          "editor.previewTabs": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalMySettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether single clicks in the Files and Skills sidebars reuse a preview tab."
+          },
+          "agents.newChats": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "configOptions": {
+                      "default": {},
+                      "description": "Maps each ACP session option ID to a value the agent supports; `null` uses the agent’s default. A chat saves a value once the agent confirms it; the composer can save it before the first chat.",
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": ["string", "boolean", "null"]
+                      }
+                    },
+                    "mode": {
+                      "default": null,
+                      "description": "ACP session mode ID for agents that support modes. Use `null` for the agent’s default.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "contextWindow": {
+                      "default": null,
+                      "description": "Set to `largest` to start chats with the largest context window the model supports, if the agent allows it. Use `null` for the agent’s default.",
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "largest"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": ["configOptions", "mode", "contextWindow"]
+                },
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalMySettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Defaults for new chats with each agent: ACP `configOptions` and `mode`, and `contextWindow: largest` for the model’s largest context. Omit a setting or use `null` for the agent’s default. Saving never changes the agent’s own settings files."
+          },
+          "emails.subscribedToMarketing": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "boolean",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/LocalMySettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether you signed up for marketing emails in OpenKnowledge. Unsubscribing by email leaves this value unchanged. Editing it does not change your mailing list subscription."
+          }
+        },
+        "description": "Current values for supported settings."
       },
       "LocalMySettingCapabilities": {
         "type": "object",
@@ -5092,7 +4947,24 @@
           }
         },
         "required": ["readAt"],
-        "description": "This computer is showing a saved copy it could not refresh or confirm. `readAt` is the last fetch time. A change checks the connection independently. Successful updates omit this field."
+        "description": "This computer is showing a saved copy it could not refresh or confirm. `readAt` is the last fetch time. A change checks the connection independently."
+      },
+      "UpdatedLocalMySettings": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/LocalMySettingValues"
+          },
+          "savedThemesInUse": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocalSettingsThemeResource"
+            },
+            "description": "Custom themes used by `appearance.colorThemeLight` or `appearance.colorThemeDark`, listed once each. Unavailable themes are omitted. When signed out, the app uses local theme files. When signed in, it uses the latest cloud records with `createdAt` and without `updatedAt`."
+          }
+        },
+        "required": ["settings", "savedThemesInUse"],
+        "description": "Your settings after a successful update."
       },
       "LocalSettingsThemeList": {
         "type": "object",
@@ -11606,7 +11478,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LocalDeviceSettings"
+                  "$ref": "#/components/schemas/UpdatedLocalDeviceSettings"
                 }
               }
             }
@@ -12159,7 +12031,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LocalDeviceBrainSettings"
+                  "$ref": "#/components/schemas/UpdatedLocalDeviceBrainSettings"
                 }
               }
             }
@@ -14912,7 +14784,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/LocalMySettings"
+                  "$ref": "#/components/schemas/UpdatedLocalMySettings"
                 }
               }
             }
