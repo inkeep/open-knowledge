@@ -38,6 +38,7 @@ import {
 } from '@/components/handoff/terminal-launch-events';
 import { PANE_LABEL } from '@/components/pane-icons';
 import { TerminalPaneMount } from '@/components/TerminalPaneMount';
+import { useDismissOnCloseRequest } from '@/components/ui/dismiss-on-close-request';
 import { PANE_CARD_GAP_PX } from '@/components/ui/pane-card';
 import { useInstalledClis } from '@/hooks/use-installed-clis';
 import { useNarrowViewport } from '@/hooks/use-narrow-viewport';
@@ -141,6 +142,7 @@ function HomeAgentSetup({ page, focusPage }: { page: ReactNode; focusPage: () =>
     flushSync(() => setShown(false));
     if (focusInPanel) focusPage();
   };
+  useDismissOnCloseRequest('pane', covered, close);
   const toggle = () => (shown ? close() : open());
   useLayoutEffect(() => {
     if (covered && pageBox.current?.contains(document.activeElement)) heading.current?.focus();

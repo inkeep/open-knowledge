@@ -11,6 +11,7 @@ import {
   withAppStylesheet,
 } from '../../../tests/foundation/theme-cases.test-helper';
 import { textMeasurement } from '../../../tests/foundation/theme-contrast.test-helper';
+import { recordCloseWatchers } from './close-watcher.test-helper';
 import {
   Command,
   CommandDialog,
@@ -232,6 +233,23 @@ describe('CommandDialog returns focus to where the keyboard was', () => {
     await paletteClosed();
 
     await vi.waitFor(() => expect(document.activeElement).toBe(search));
+  });
+
+  test('Back still closes a palette reopened during its exit', async () => {
+    const requests = recordCloseWatchers();
+    renderWithI18n(<PaletteBesideShadowRow />);
+    await openPalette();
+    const palette = screen.getByRole('dialog', { name: 'Palette' });
+    const releaseExit = holdClosingDialogs();
+    await requests.sendBackGesture();
+    await vi.waitFor(() => expect(palette).toHaveAttribute('data-closed'));
+    expect(requests.liveWatchers()).toBe(0);
+    await openPalette();
+    await vi.waitFor(() => expect(palette).toHaveAttribute('data-open'));
+    await vi.waitFor(() => expect(requests.liveWatchers()).toBe(1));
+    releaseExit();
+    await requests.sendBackGesture();
+    await paletteClosed();
   });
 
   test('an ordinary button still gets focus back', async () => {
