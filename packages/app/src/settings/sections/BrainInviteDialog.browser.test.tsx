@@ -1,3 +1,4 @@
+import { INVITATION_LIFETIME_DAYS } from '@inkeep/openknowledge-core/public-api-values';
 import { act, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
@@ -497,7 +498,7 @@ describe('Invite people to a brain', () => {
   });
 
   test('an address with a pending invitation is greyed before sending, saying what can be done', async () => {
-    const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [PENDING, ELSEWHERE] }, [
+    const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [pending(), elsewhere()] }, [
       PLAYBOOK,
     ]);
     const dialog = await openInvite(h);
@@ -522,7 +523,7 @@ describe('Invite people to a brain', () => {
       ...MEMBER_OF_ACME,
       canInviteMembers: true,
       companyDomains: ['example.com'],
-      invitations: [{ ...ELSEWHERE, id: 'inv_kim', email: 'kim@example.com' }],
+      invitations: [{ ...elsewhere(), id: 'inv_kim', email: 'kim@example.com' }],
     });
     const dialog = await openInvite(h);
     await typeEmail(h, dialog, 'kim@example.com{Enter}');
@@ -543,13 +544,28 @@ describe('Invite people to a brain', () => {
       ...MEMBER_OF_ACME,
       canInviteMembers: true,
       companyDomains: ['example.com'],
-      invitations: [{ ...ONLY_DOCS, id: 'inv_kim', email: 'kim@example.com' }],
+      invitations: [{ ...onlyDocs(), id: 'inv_kim', email: 'kim@example.com' }],
     });
     const dialog = await openInvite(h);
     await typeEmail(h, dialog, 'kim@example.com');
     const option = await screen.findByRole('option', { name: /kim@example\.com/ });
     expect(option).toHaveAttribute('aria-disabled', 'true');
     expect(option.textContent).toContain('Already invited to Docs.');
+  });
+
+  test('a Member under company access can select an address someone else invited to this brain after the invitation expires', async () => {
+    const h = mountPeople(docs({ role: 'editor' }), {
+      ...MEMBER_OF_ACME,
+      canInviteMembers: true,
+      companyDomains: ['example.com'],
+      invitations: [{ ...onlyDocs(-1), id: 'inv_kim', email: 'kim@example.com' }],
+    });
+    const dialog = await openInvite(h);
+    await typeEmail(h, dialog, 'kim@example.com');
+    await screen.findByRole('option', { name: /kim@example\.com/ });
+    await h.user.keyboard('{Enter}');
+    await vi.waitFor(() => expect(row(dialog, 'kim@example.com')).toBeVisible());
+    expect(within(dialog).getByRole('button', { name: 'Invite 1 person' })).toBeEnabled();
   });
 
   test('while the invitations cannot be read, a typed email is not offered as new, and Try again reads them', async () => {
@@ -593,45 +609,56 @@ describe('Invite people to a brain', () => {
 
 type Invitation = NonNullable<SettingsApiWorkspaceSeed['invitations']>[number];
 
-const PENDING: Invitation = {
-  kind: 'workspace',
-  id: 'inv_dana',
-  email: 'dana@northwind.test',
-  role: 'member',
-  status: 'pending',
-  createdAt: '2026-11-20T12:00:00.000Z',
-  expiresAt: '2026-12-20T12:00:00.000Z',
-  brains: [
-    { brainId: DOCS_ID, role: 'editor' },
-    { brainId: PLAYBOOK_ID, role: 'viewer' },
-  ],
-};
+function invitationDates(expiresInDays: number): Pick<Invitation, 'createdAt' | 'expiresAt'> {
+  const expiresAt = Date.now() + expiresInDays * 86_400_000;
+  return {
+    createdAt: new Date(expiresAt - INVITATION_LIFETIME_DAYS * 86_400_000).toISOString(),
+    expiresAt: new Date(expiresAt).toISOString(),
+  };
+}
 
-const ONLY_DOCS: Invitation = {
-  kind: 'workspace',
-  id: 'inv_ivy',
-  email: 'ivy@harbor.test',
-  role: 'member',
-  status: 'pending',
-  createdAt: '2026-11-19T12:00:00.000Z',
-  expiresAt: '2026-12-19T12:00:00.000Z',
-  brains: [{ brainId: DOCS_ID, role: 'viewer' }],
-};
+function pending(): Invitation {
+  return {
+    kind: 'workspace',
+    id: 'inv_dana',
+    email: 'dana@northwind.test',
+    role: 'member',
+    status: 'pending',
+    ...invitationDates(2),
+    brains: [
+      { brainId: DOCS_ID, role: 'editor' },
+      { brainId: PLAYBOOK_ID, role: 'viewer' },
+    ],
+  };
+}
 
-const ELSEWHERE: Invitation = {
-  kind: 'workspace',
-  id: 'inv_lee',
-  email: 'lee@harbor.test',
-  role: 'member',
-  status: 'pending',
-  createdAt: '2026-11-20T12:00:00.000Z',
-  expiresAt: '2026-12-20T12:00:00.000Z',
-  brains: [{ brainId: PLAYBOOK_ID, role: 'viewer' }],
-};
+function onlyDocs(expiresInDays = 1): Invitation {
+  return {
+    kind: 'workspace',
+    id: 'inv_ivy',
+    email: 'ivy@harbor.test',
+    role: 'member',
+    status: 'pending',
+    ...invitationDates(expiresInDays),
+    brains: [{ brainId: DOCS_ID, role: 'viewer' }],
+  };
+}
+
+function elsewhere(): Invitation {
+  return {
+    kind: 'workspace',
+    id: 'inv_lee',
+    email: 'lee@harbor.test',
+    role: 'member',
+    status: 'pending',
+    ...invitationDates(2),
+    brains: [{ brainId: PLAYBOOK_ID, role: 'viewer' }],
+  };
+}
 
 describe('Invited, on People and access', () => {
   test('lists the pending invitations that give this brain, with the role each gives', async () => {
-    mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [PENDING, ELSEWHERE] }, [PLAYBOOK]);
+    mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [pending(), elsewhere()] }, [PLAYBOOK]);
     const invited = await screen.findByRole('table', { name: 'Invited' });
     const shown = within(invited)
       .getAllByRole('row')
@@ -649,7 +676,10 @@ describe('Invited, on People and access', () => {
       docs(),
       {
         ...OWNER_OF_ACME,
-        invitations: [PENDING, { ...ONLY_DOCS, brains: [{ brainId: DOCS_ID, role: 'commenter' }] }],
+        invitations: [
+          pending(),
+          { ...onlyDocs(), brains: [{ brainId: DOCS_ID, role: 'commenter' }] },
+        ],
       },
       [PLAYBOOK],
     );
@@ -664,7 +694,7 @@ describe('Invited, on People and access', () => {
   });
 
   test('a brain Editor who cannot invite to the workspace sees who is invited, with nothing to change', async () => {
-    mountPeople(docs({ role: 'editor' }), { ...MEMBER_OF_ACME, invitations: [PENDING] }, [
+    mountPeople(docs({ role: 'editor' }), { ...MEMBER_OF_ACME, invitations: [pending()] }, [
       PLAYBOOK,
     ]);
     const invited = await screen.findByRole('table', { name: 'Invited' });
@@ -673,7 +703,7 @@ describe('Invited, on People and access', () => {
   });
 
   test('canceling names the workspace and every brain the invitation gives, then removes it', async () => {
-    const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [PENDING] }, [PLAYBOOK]);
+    const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [pending()] }, [PLAYBOOK]);
     await screen.findByRole('table', { name: 'Invited' });
     await h.user.click(
       await screen.findByRole('button', { name: 'More actions for dana@northwind.test' }),
@@ -715,7 +745,7 @@ describe('Invited, on People and access', () => {
   });
 
   test('a canceled invitation leaves Invited as soon as the cancel is confirmed, while the brain’s invitations are still being read again', async () => {
-    const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [PENDING, ONLY_DOCS] }, [
+    const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [pending(), onlyDocs()] }, [
       PLAYBOOK,
     ]);
     const invited = await screen.findByRole('table', { name: 'Invited' });
@@ -748,7 +778,7 @@ describe('Invited, on People and access', () => {
   });
 
   test('Resend is offered only when you can share every brain the invitation gives', async () => {
-    const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [PENDING, ONLY_DOCS] }, [
+    const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [pending(), onlyDocs()] }, [
       { ...PLAYBOOK, role: 'viewer' },
     ]);
     const openMenu = async (email: string) => {
@@ -768,7 +798,7 @@ describe('Invited, on People and access', () => {
   });
 
   test('canceling before the invitation’s other brains can be read says they may go too', async () => {
-    const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [PENDING] }, [PLAYBOOK]);
+    const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [pending()] }, [PLAYBOOK]);
     h.fake.failEvery(
       'workspaces.invitations.list',
       { status: 500 },
@@ -792,7 +822,7 @@ describe('Invited, on People and access', () => {
   });
 
   test('when the invitations cannot be read, Invited says so and reads them again', async () => {
-    const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [PENDING] }, [PLAYBOOK]);
+    const h = mountPeople(docs(), { ...OWNER_OF_ACME, invitations: [pending()] }, [PLAYBOOK]);
     const stop = h.fake.failEvery(
       'workspaces.invitations.list',
       { status: 500 },
