@@ -1340,8 +1340,8 @@ msgstr "{plugin}-এ আরও {0}টি স্কিল আছে"
 msgid "{position} / {count}"
 msgstr "{position} / {count}"
 
-msgid "{privateFromOthers, plural, one {# private comment from someone else will be visible only to you.} other {# private comments from other people will be visible only to you.}}"
-msgstr "{privateFromOthers, plural, one {অন্য কারও #টি ব্যক্তিগত মন্তব্য শুধু আপনি দেখতে পাবেন।} other {অন্যদের #টি ব্যক্তিগত মন্তব্য শুধু আপনি দেখতে পাবেন।}}"
+msgid "{privateFromOthers, plural, one {OpenKnowledge couldn't confirm you wrote # private comment. Only you will see it in the cloud.} other {OpenKnowledge couldn't confirm you wrote # private comments. Only you will see them in the cloud.}}"
+msgstr "{privateFromOthers, plural, one {OpenKnowledge নিশ্চিত করতে পারেনি যে #টি ব্যক্তিগত মন্তব্য আপনি লিখেছেন। ক্লাউডে শুধু আপনিই তা দেখতে পাবেন।} other {OpenKnowledge নিশ্চিত করতে পারেনি যে #টি ব্যক্তিগত মন্তব্য আপনি লিখেছেন। ক্লাউডে শুধু আপনিই তা দেখতে পাবেন।}}"
 
 msgid "{propertyCount, plural, one {# property} other {# properties}}"
 msgstr "{propertyCount, plural, one {# প্রপার্টি} other {# প্রপার্টি}}"

@@ -1340,8 +1340,8 @@ msgstr "{plugin} 還提供另外 {0} 個技能"
 msgid "{position} / {count}"
 msgstr "{position} / {count}"
 
-msgid "{privateFromOthers, plural, one {# private comment from someone else will be visible only to you.} other {# private comments from other people will be visible only to you.}}"
-msgstr "{privateFromOthers, plural, other {其他人的 # 則私人註解將只有你看得到。}}"
+msgid "{privateFromOthers, plural, one {OpenKnowledge couldn't confirm you wrote # private comment. Only you will see it in the cloud.} other {OpenKnowledge couldn't confirm you wrote # private comments. Only you will see them in the cloud.}}"
+msgstr "{privateFromOthers, plural, other {OpenKnowledge 無法確認這 # 則私人註解是不是你寫的。移到雲端後，只有你看得到。}}"
 
 msgid "{propertyCount, plural, one {# property} other {# properties}}"
 msgstr "{propertyCount, plural, other {# 項屬性}}"

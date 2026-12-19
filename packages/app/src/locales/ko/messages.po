@@ -1340,8 +1340,8 @@ msgstr "{plugin}에 다른 스킬 {0}개가 더 있습니다"
 msgid "{position} / {count}"
 msgstr "{position} / {count}"
 
-msgid "{privateFromOthers, plural, one {# private comment from someone else will be visible only to you.} other {# private comments from other people will be visible only to you.}}"
-msgstr "{privateFromOthers, plural, other {다른 사람이 남긴 비공개 댓글 #개는 나에게만 표시됩니다.}}"
+msgid "{privateFromOthers, plural, one {OpenKnowledge couldn't confirm you wrote # private comment. Only you will see it in the cloud.} other {OpenKnowledge couldn't confirm you wrote # private comments. Only you will see them in the cloud.}}"
+msgstr "{privateFromOthers, plural, other {OpenKnowledge에서 비공개 댓글 #개를 회원님이 작성했는지 확인하지 못했습니다. 클라우드에서는 회원님만 볼 수 있습니다.}}"
 
 msgid "{propertyCount, plural, one {# property} other {# properties}}"
 msgstr "{propertyCount, plural, other {속성 #개}}"

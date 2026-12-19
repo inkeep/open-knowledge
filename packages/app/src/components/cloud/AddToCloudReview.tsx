@@ -377,8 +377,8 @@ export function AddToCloudReview({
                 >
                   <Plural
                     value={privateFromOthers}
-                    one="# private comment from someone else will be visible only to you."
-                    other="# private comments from other people will be visible only to you."
+                    one="OpenKnowledge couldn't confirm you wrote # private comment. Only you will see it in the cloud."
+                    other="OpenKnowledge couldn't confirm you wrote # private comments. Only you will see them in the cloud."
                   />
                 </span>
               ) : null}
