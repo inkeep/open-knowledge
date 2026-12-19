@@ -1,11 +1,20 @@
+import { releaseUrlFor } from '@inkeep/openknowledge-core/cloud-constants';
 import { MANUAL_CHECK_NOTICE_EXPIRY_MS } from '@inkeep/openknowledge-core/constants/manual-update-check';
-import type { OkUpdateRelaunchBlockedReason } from '@inkeep/openknowledge-core/desktop-bridge';
+import type {
+  OkUpdateDownloadProgressInfo,
+  OkUpdateRelaunchBlockedReason,
+} from '@inkeep/openknowledge-core/desktop-bridge';
 import type { MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import type { OkDesktopBridge } from '@/lib/desktop-bridge-types';
+import type { UpdateBlobMood } from './UpdateBlob';
 
 export function installFailedBody(version: string): MessageDescriptor {
-  return msg`Update to ${version} didn't install.`;
+  return msg`Couldn't install version ${version}`;
+}
+
+function stillOnBody(version: string): MessageDescriptor {
+  return msg`You're still on ${version}.`;
 }
 
 export function appendErrorDetail(body: MessageDescriptor, err: unknown) {
@@ -21,11 +30,15 @@ export function updateNoticeText(
 }
 
 export function toastABody(version: string): MessageDescriptor {
-  return msg`Version ${version} ready to install`;
+  return msg`Version ${version} is ready`;
 }
 
 export function toastBBody(version: string): MessageDescriptor {
-  return msg`Updated to Version ${version}`;
+  return msg`Updated to version ${version}`;
+}
+
+function downloadingBody(version: string): MessageDescriptor {
+  return msg`Downloading version ${version}`;
 }
 
 export function toastEBody(currentBuild: string): MessageDescriptor {
@@ -40,6 +53,7 @@ type UpdateAction =
       href: string;
       onClick?: never;
       onOpenFailure?: () => void;
+      keepOpen?: boolean;
     };
 
 export interface UpdateNotice {
@@ -47,6 +61,8 @@ export interface UpdateNotice {
   body: MessageDescriptor;
   detail?: string;
   description?: MessageDescriptor;
+  mood?: UpdateBlobMood;
+  showsDownloadProgress?: boolean;
   action?: UpdateAction;
   secondaryAction?: UpdateAction;
   onDismiss?: () => void;
@@ -59,6 +75,12 @@ export interface UpdateNotice {
 
 export interface ReadyUpdate {
   relaunch: () => void;
+}
+
+export type DownloadProgress = OkUpdateDownloadProgressInfo;
+
+function hasPublicReleaseNotes(version: string): boolean {
+  return !version.includes('-cloud.');
 }
 
 export function pickActiveNotice(notices: readonly UpdateNotice[]): UpdateNotice | null {
@@ -97,12 +119,15 @@ export function attachUpdateSubscribers(
   dismissNotice: DismissNoticeFn = () => {},
   manualCheckAutoDismissMs: number = MANUAL_CHECK_AUTO_DISMISS_MS,
   onReadyUpdate: (ready: ReadyUpdate | null) => void = () => {},
+  onDownloadProgress: (progress: DownloadProgress | null) => void = () => {},
 ): () => void {
   const unsubscribers: Array<() => void> = [];
   let relaunchPending: { recovery: InstallFailureRecovery | undefined } | null = null;
   let downloadedVersion: string | null | undefined;
   let manualRecovery: InstallFailureRecovery | undefined;
   let manualCheckAutoDismissTimer: ReturnType<typeof setTimeout> | null = null;
+  let gettingLatest = false;
+  let downloadingVersion: string | null = null;
 
   const downloadedNoticeId = 'update-downloaded';
   const noLongerPendingNoticeId = 'update-no-longer-pending';
@@ -120,6 +145,12 @@ export function attachUpdateSubscribers(
     onReadyUpdate(next === null ? null : { relaunch: () => requestRelaunch(next) });
   };
 
+  const dismissProgressNotice = (): void => {
+    gettingLatest = false;
+    downloadingVersion = null;
+    dismissNotice(downloadedNoticeId);
+  };
+
   const invalidateRecovery = (): void => {
     if (manualRecovery) dismissNotice(manualRecovery.noticeId);
     manualRecovery = undefined;
@@ -132,6 +163,8 @@ export function attachUpdateSubscribers(
       persistent: true,
       id: downloadedNoticeId,
       body: toastABody(version),
+      description: msg`Relaunch to finish.`,
+      mood: 'hop',
       priority: PRIORITY_UPDATE_DOWNLOADED,
       readyToInstall: true,
       onDismiss: () => {
@@ -144,6 +177,14 @@ export function attachUpdateSubscribers(
         label: msg`Relaunch`,
         onClick: () => requestRelaunch(version),
       },
+      ...(hasPublicReleaseNotes(version) && {
+        secondaryAction: {
+          kind: 'external',
+          label: msg`What's new`,
+          href: releaseUrlFor(version),
+          keepOpen: true,
+        },
+      }),
     });
   };
 
@@ -180,14 +221,16 @@ export function attachUpdateSubscribers(
     dismissNotice(attempt.recovery?.noticeId ?? `install-failed-${version}`);
     addNotice({
       id: downloadedNoticeId,
-      body: msg`Relaunching to install the update…`,
+      body: msg`Relaunching to update…`,
+      description: msg`Back in a few seconds.`,
+      mood: 'sleep',
       priority: PRIORITY_RELAUNCH_IN_PROGRESS,
       dismissible: false,
     });
     const failed = () => {
       const recovery = eligibleRecovery(attempt.recovery);
       const failedVersion = downloadedVersion ?? version;
-      dismissNotice(downloadedNoticeId);
+      dismissProgressNotice();
       recovery?.restore();
       armReadyNotice();
       addNotice({
@@ -208,7 +251,7 @@ export function attachUpdateSubscribers(
         if (relaunchPending !== attempt) return;
         const recovery = eligibleRecovery(attempt.recovery);
         if (result.ok) {
-          dismissNotice(downloadedNoticeId);
+          dismissProgressNotice();
           if (result.status === 'installing') return;
           relaunchPending = null;
           if (result.status === 'not-pending') {
@@ -222,7 +265,7 @@ export function attachUpdateSubscribers(
         }
         if (result.reason === 'already-installing') return;
         relaunchPending = null;
-        dismissNotice(downloadedNoticeId);
+        dismissProgressNotice();
         showBlockedNotice(downloadedVersion ?? version, result.reason, recovery);
         recovery?.restore();
         armReadyNotice();
@@ -245,16 +288,23 @@ export function attachUpdateSubscribers(
         return;
       }
       dismissNotice(noLongerPendingNoticeId);
-
+      if (!relaunchPending) {
+        gettingLatest = false;
+        downloadingVersion = null;
+      }
       armReadyNotice();
     }),
   );
 
   unsubscribers.push(
     bridge.onUpdateRelaunching(() => {
+      gettingLatest = false;
+      downloadingVersion = null;
       addNotice({
         id: downloadedNoticeId,
-        body: msg`Relaunching to install the update…`,
+        body: msg`Relaunching to update…`,
+        description: msg`Back in a few seconds.`,
+        mood: 'sleep',
         priority: PRIORITY_RELAUNCH_IN_PROGRESS,
         dismissible: false,
       });
@@ -263,9 +313,29 @@ export function attachUpdateSubscribers(
 
   unsubscribers.push(
     bridge.onUpdateFetchingLatest(() => {
+      gettingLatest = true;
+      downloadingVersion = null;
+      onDownloadProgress(null);
       addNotice({
         id: downloadedNoticeId,
         body: msg`Getting the latest version…`,
+        mood: 'look',
+        priority: PRIORITY_RELAUNCH_IN_PROGRESS,
+        dismissible: false,
+      });
+    }),
+  );
+
+  unsubscribers.push(
+    bridge.onUpdateDownloadProgress(({ version, percent }) => {
+      if (!gettingLatest) return;
+      onDownloadProgress({ version, percent });
+      if (downloadingVersion === version) return;
+      downloadingVersion = version;
+      addNotice({
+        id: downloadedNoticeId,
+        body: downloadingBody(version),
+        showsDownloadProgress: true,
         priority: PRIORITY_RELAUNCH_IN_PROGRESS,
         dismissible: false,
       });
@@ -287,7 +357,7 @@ export function attachUpdateSubscribers(
       }
       const recovery = eligibleRecovery();
       relaunchPending = null;
-      dismissNotice(downloadedNoticeId);
+      dismissProgressNotice();
       armReadyNotice();
       if (
         reason === 'cloud-recovery-held' ||
@@ -332,17 +402,17 @@ export function attachUpdateSubscribers(
             persistent: true,
             id: failedId,
             body: installFailedBody(version),
-            description,
+            description: description ?? stillOnBody(bridge.appVersion),
             variant: 'error',
             priority: PRIORITY_MANUAL_RECOVERY,
             action: {
               kind: 'retry',
-              label: msg`Retry`,
+              label: msg`Try again`,
               onClick: () => requestRelaunch(version, offeredRecovery),
             },
             secondaryAction: {
               kind: 'external',
-              label: msg`Download manually`,
+              label: msg`Download`,
               href: downloadUrl,
               onOpenFailure: () => armFailedNotice(msg`Couldn't open the link.`),
             },
@@ -370,9 +440,10 @@ export function attachUpdateSubscribers(
       addNotice({
         id: noticeId,
         body: toastBBody(version),
+        action: { kind: 'external', label: msg`What's new`, href: releaseUrl },
+        mood: 'done',
         variant: 'success',
         priority: PRIORITY_WHATS_NEW,
-        action: { kind: 'external', label: msg`Release notes`, href: releaseUrl },
         onDismiss: () => {
           void bridge.update.dismissWhatsNew(version);
         },
@@ -412,6 +483,7 @@ export function attachUpdateSubscribers(
       addNotice({
         id: manualCheckNoticeId,
         body: msg`Checking for updates…`,
+        mood: 'look',
         priority: PRIORITY_MANUAL_CHECK,
         dismissible: false,
       });

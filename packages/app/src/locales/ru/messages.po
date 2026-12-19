@@ -2961,6 +2961,9 @@ msgstr "аватар"
 msgid "Back"
 msgstr "Назад"
 
+msgid "Back in a few seconds."
+msgstr "Вернётся через несколько секунд."
+
 msgid "Back on the {offeredName} trial until {trialEnd}."
 msgstr "Пробный период тарифа {offeredName} снова действует до {trialEnd}."
 
@@ -4631,6 +4634,9 @@ msgstr "Не удалось вернуться к пробному период�
 msgid "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 msgstr "Не удалось установить обновление: в синхронизации с Cloud есть несохранённые правки. Не останавливайте фоновый процесс и восстановите доступ к локальному хранилищу, прежде чем повторить попытку."
 
+msgid "Couldn't install version {version}"
+msgstr "Не удалось установить версию {version}"
+
 msgid "Couldn't invite people. Try again."
 msgstr "Не удалось пригласить людей. Повторите попытку."
 
@@ -5800,8 +5806,8 @@ msgstr "Скачать приложение"
 msgid "Download file"
 msgstr "Скачать файл"
 
-msgid "Download manually"
-msgstr "Скачать вручную"
+msgid "Download progress"
+msgstr "Ход загрузки"
 
 msgid "Download recovery copy"
 msgstr "Скачать копию для восстановления"
@@ -5832,6 +5838,9 @@ msgstr "Скачивание: {done} из {total}"
 
 msgid "Downloading Slidev (about <0>{downloadMB} MB</0>)"
 msgstr "Скачивание Slidev (около <0>{downloadMB} МБ</0>)"
+
+msgid "Downloading version {version}"
+msgstr "Загрузка версии {version}"
 
 msgid "Draft a spec"
 msgstr "Написать спецификацию"
@@ -11823,8 +11832,14 @@ msgstr "Перезапустить"
 msgid "Relaunch failed — please restart manually"
 msgstr "Не удалось перезапустить приложение. Перезапустите его вручную"
 
+msgid "Relaunch to finish."
+msgstr "Перезапустите, чтобы завершить."
+
 msgid "Relaunching to install the update…"
 msgstr "Перезапуск для установки обновления…"
+
+msgid "Relaunching to update…"
+msgstr "Перезапуск для обновления…"
 
 msgid "Release notes"
 msgstr "Примечания к выпуску"
@@ -17116,16 +17131,13 @@ msgstr "Измените назначение и необязательный я
 msgid "Update this app to use the newer version"
 msgstr "Обновите приложение, чтобы использовать более новую версию"
 
-msgid "Update to {version} didn't install."
-msgstr "Обновление до версии {version} не установлено."
-
 msgid "Update to keep working."
 msgstr "Обновите приложение, чтобы продолжить работу."
 
 msgid "Updated {name} from {source}"
 msgstr "Навык {name} обновлён из источника {source}"
 
-msgid "Updated to Version {version}"
+msgid "Updated to version {version}"
 msgstr "Обновлено до версии {version}"
 
 msgid "Updates"
@@ -17395,8 +17407,8 @@ msgstr "Подтвердите свой адрес электронной поч
 msgid "Version"
 msgstr "Версия"
 
-msgid "Version {version} ready to install"
-msgstr "Версия {version} готова к установке"
+msgid "Version {version} is ready"
+msgstr "Версия {version} готова"
 
 msgid "Version from {0}"
 msgstr "Версия от {0}"
@@ -18265,6 +18277,9 @@ msgstr "Вы вышли из аккаунта"
 
 msgid "You're signed out of this brain. Sign in again to reconnect."
 msgstr "Вы вышли из этого мозга. Войдите снова, чтобы восстановить подключение."
+
+msgid "You're still on {version}."
+msgstr "У вас по-прежнему версия {version}."
 
 msgid "You're subscribed!"
 msgstr "Вы подписаны!"

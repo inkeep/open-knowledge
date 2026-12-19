@@ -2959,6 +2959,9 @@ msgstr "অবতার"
 msgid "Back"
 msgstr "ফিরে যান"
 
+msgid "Back in a few seconds."
+msgstr "কয়েক সেকেন্ডের মধ্যে ফিরে আসছে।"
+
 msgid "Back on the {offeredName} trial until {trialEnd}."
 msgstr "{trialEnd} পর্যন্ত আবার {offeredName} ট্রায়ালে আছেন।"
 
@@ -4629,6 +4632,9 @@ msgstr "{offered} ট্রায়ালে ফিরে যাওয়া �
 msgid "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 msgstr "ক্লাউড সিঙ্কে অসংরক্ষিত পরিবর্তন থাকায় আপডেট ইনস্টল করা যায়নি। ব্যাকগ্রাউন্ড প্রসেস চালু রাখুন এবং আবার চেষ্টা করার আগে স্থানীয় স্টোরেজে প্রবেশাধিকার পুনরুদ্ধার করুন।"
 
+msgid "Couldn't install version {version}"
+msgstr "সংস্করণ {version} ইনস্টল করা যায়নি"
+
 msgid "Couldn't invite people. Try again."
 msgstr "লোকজনকে আমন্ত্রণ জানানো যায়নি। আবার চেষ্টা করুন।"
 
@@ -5798,8 +5804,8 @@ msgstr "অ্যাপ ডাউনলোড করুন"
 msgid "Download file"
 msgstr "ফাইল ডাউনলোড করুন"
 
-msgid "Download manually"
-msgstr "ম্যানুয়ালি ডাউনলোড করুন"
+msgid "Download progress"
+msgstr "ডাউনলোডের অগ্রগতি"
 
 msgid "Download recovery copy"
 msgstr "পুনরুদ্ধার কপি ডাউনলোড করুন"
@@ -5830,6 +5836,9 @@ msgstr "{total}-এর মধ্যে {done}টি ডাউনলোড হচ
 
 msgid "Downloading Slidev (about <0>{downloadMB} MB</0>)"
 msgstr "Slidev ডাউনলোড হচ্ছে (প্রায় <0>{downloadMB} MB</0>)"
+
+msgid "Downloading version {version}"
+msgstr "সংস্করণ {version} ডাউনলোড হচ্ছে"
 
 msgid "Draft a spec"
 msgstr "একটি স্পেকের খসড়া করুন"
@@ -11821,8 +11830,14 @@ msgstr "আবার চালু করুন"
 msgid "Relaunch failed — please restart manually"
 msgstr "অ্যাপটি আবার চালু করা যায়নি। ম্যানুয়ালি চালু করুন"
 
+msgid "Relaunch to finish."
+msgstr "শেষ করতে আবার চালু করুন।"
+
 msgid "Relaunching to install the update…"
 msgstr "হালনাগাদ ইনস্টল করতে আবার চালু করা হচ্ছে…"
+
+msgid "Relaunching to update…"
+msgstr "হালনাগাদ করতে আবার চালু করা হচ্ছে…"
 
 msgid "Release notes"
 msgstr "প্রকাশের নোট"
@@ -17114,17 +17129,14 @@ msgstr "গন্তব্য ও ঐচ্ছিক বিভাগ অ্য�
 msgid "Update this app to use the newer version"
 msgstr "নতুন সংস্করণ ব্যবহার করতে এই অ্যাপটি হালনাগাদ করুন"
 
-msgid "Update to {version} didn't install."
-msgstr "{version} সংস্করণের আপডেটটি ইনস্টল হয়নি।"
-
 msgid "Update to keep working."
 msgstr "কাজ চালিয়ে যেতে আপডেট করুন।"
 
 msgid "Updated {name} from {source}"
 msgstr "{source} থেকে {name} হালনাগাদ হয়েছে"
 
-msgid "Updated to Version {version}"
-msgstr "সংস্করণ {version}-এ হালনাগাদ হয়েছে"
+msgid "Updated to version {version}"
+msgstr "সংস্করণ {version}-এ হালনাগাদ করা হয়েছে"
 
 msgid "Updates"
 msgstr "আপডেট"
@@ -17393,8 +17405,8 @@ msgstr "আপনার ইমেল ঠিকানা যাচাই কর�
 msgid "Version"
 msgstr "সংস্করণ"
 
-msgid "Version {version} ready to install"
-msgstr "{version} সংস্করণটি ইনস্টল করার জন্য প্রস্তুত"
+msgid "Version {version} is ready"
+msgstr "সংস্করণ {version} প্রস্তুত"
 
 msgid "Version from {0}"
 msgstr "{0}-এর সংস্করণ"
@@ -18263,6 +18275,9 @@ msgstr "আপনি সাইন আউট অবস্থায় আছে�
 
 msgid "You're signed out of this brain. Sign in again to reconnect."
 msgstr "আপনি এই ব্রেইন থেকে সাইন আউট হয়ে গেছেন। আবার সংযোগ করতে আবার সাইন ইন করুন।"
+
+msgid "You're still on {version}."
+msgstr "আপনি এখনও {version}-এ আছেন।"
 
 msgid "You're subscribed!"
 msgstr "আপনি সদস্য হয়েছেন!"

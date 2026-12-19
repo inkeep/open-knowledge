@@ -2959,6 +2959,9 @@ msgstr "الصورة الرمزية"
 msgid "Back"
 msgstr "رجوع"
 
+msgid "Back in a few seconds."
+msgstr "سنعود خلال ثوانٍ قليلة."
+
 msgid "Back on the {offeredName} trial until {trialEnd}."
 msgstr "عدت إلى الفترة التجريبية من {offeredName} حتى {trialEnd}."
 
@@ -4629,6 +4632,9 @@ msgstr "تعذّرت العودة إلى الفترة التجريبية من {o
 msgid "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 msgstr "تعذّر تثبيت التحديث لأن المزامنة السحابية تحتوي على تعديلات غير محفوظة. أبقِ العملية الخلفية قيد التشغيل واستعِد الوصول إلى التخزين المحلي قبل المحاولة مجددًا."
 
+msgid "Couldn't install version {version}"
+msgstr "تعذّر تثبيت الإصدار {version}"
+
 msgid "Couldn't invite people. Try again."
 msgstr "تعذّرت دعوة الأشخاص. حاول مرة أخرى."
 
@@ -5798,8 +5804,8 @@ msgstr "تنزيل التطبيق"
 msgid "Download file"
 msgstr "تنزيل الملف"
 
-msgid "Download manually"
-msgstr "تنزيل يدوي"
+msgid "Download progress"
+msgstr "تقدّم التنزيل"
 
 msgid "Download recovery copy"
 msgstr "تنزيل نسخة الاسترداد"
@@ -5830,6 +5836,9 @@ msgstr "جارٍ تنزيل {done} من {total}"
 
 msgid "Downloading Slidev (about <0>{downloadMB} MB</0>)"
 msgstr "جارٍ تنزيل Slidev (نحو <0>{downloadMB} MB</0>)"
+
+msgid "Downloading version {version}"
+msgstr "يجري تنزيل الإصدار {version}"
 
 msgid "Draft a spec"
 msgstr "صُغ مواصفات"
@@ -11821,8 +11830,14 @@ msgstr "إعادة التشغيل"
 msgid "Relaunch failed — please restart manually"
 msgstr "تعذّرت إعادة تشغيل التطبيق. أعد تشغيله يدويًا"
 
+msgid "Relaunch to finish."
+msgstr "أعد التشغيل للإنهاء."
+
 msgid "Relaunching to install the update…"
 msgstr "يجري إعادة التشغيل لتثبيت التحديث…"
+
+msgid "Relaunching to update…"
+msgstr "يجري إعادة التشغيل للتحديث…"
 
 msgid "Release notes"
 msgstr "ملاحظات الإصدار"
@@ -17114,17 +17129,14 @@ msgstr "حدّث الوجهة ومرساة القسم الاختيارية."
 msgid "Update this app to use the newer version"
 msgstr "حدّث هذا التطبيق لاستخدام الإصدار الأحدث"
 
-msgid "Update to {version} didn't install."
-msgstr "لم يُثبَّت التحديث إلى الإصدار {version}."
-
 msgid "Update to keep working."
 msgstr "حدّث التطبيق لمواصلة العمل."
 
 msgid "Updated {name} from {source}"
 msgstr "حُدِّثت {name} من {source}"
 
-msgid "Updated to Version {version}"
-msgstr "حُدِّث إلى الإصدار {version}"
+msgid "Updated to version {version}"
+msgstr "تم التحديث إلى الإصدار {version}"
 
 msgid "Updates"
 msgstr "التحديثات"
@@ -17393,8 +17405,8 @@ msgstr "تحقّق من عنوان بريدك الإلكتروني، ثم فعّ
 msgid "Version"
 msgstr "الإصدار"
 
-msgid "Version {version} ready to install"
-msgstr "الإصدار {version} جاهز للتثبيت"
+msgid "Version {version} is ready"
+msgstr "الإصدار {version} جاهز"
 
 msgid "Version from {0}"
 msgstr "نسخة {0}"
@@ -18263,6 +18275,9 @@ msgstr "لقد سجّلت الخروج"
 
 msgid "You're signed out of this brain. Sign in again to reconnect."
 msgstr "تم تسجيل خروجك من هذا الدماغ. سجّل الدخول مرة أخرى لإعادة الاتصال."
+
+msgid "You're still on {version}."
+msgstr "ما زلت على الإصدار {version}."
 
 msgid "You're subscribed!"
 msgstr "تم اشتراكك!"

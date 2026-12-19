@@ -31,6 +31,7 @@ describe('update-notices-store install-time runtime wiring', () => {
       onUpdateDownloaded: vi.fn(() => downloadedUnsub),
       onUpdateRelaunching: vi.fn(() => relaunchingUnsub),
       onUpdateFetchingLatest: vi.fn(() => fetchingLatestUnsub),
+      onUpdateDownloadProgress: vi.fn(() => () => {}),
       onUpdateRelaunchFailed: vi.fn(() => relaunchFailedUnsub),
       onWhatsNew: vi.fn(() => whatsNewUnsub),
       onWhatsNewDismissed: vi.fn(() => whatsNewDismissedUnsub),
@@ -63,6 +64,7 @@ describe('update-notices-store install-time runtime wiring', () => {
     expect(bridge.onUpdateDownloaded).toHaveBeenCalledWith(expect.any(Function));
     expect(bridge.onUpdateRelaunching).toHaveBeenCalledWith(expect.any(Function));
     expect(bridge.onUpdateFetchingLatest).toHaveBeenCalledWith(expect.any(Function));
+    expect(bridge.onUpdateDownloadProgress).toHaveBeenCalledWith(expect.any(Function));
     expect(bridge.onUpdateRelaunchFailed).toHaveBeenCalledWith(expect.any(Function));
     expect(bridge.onWhatsNew).toHaveBeenCalledWith(expect.any(Function));
     expect(bridge.onWhatsNewDismissed).toHaveBeenCalledWith(expect.any(Function));

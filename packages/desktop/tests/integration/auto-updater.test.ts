@@ -5239,14 +5239,70 @@ describe('dev-mode guard (isPackaged=false)', () => {
   });
 });
 
-describe('download-progress (log-only, no UI surface)', () => {
-  test('emits debug log without IPC dispatch or state write', () => {
+describe('download-progress', () => {
+  test('with no download in flight, only logs: no IPC dispatch or state write', () => {
     const { rig } = makeRig();
     const prevState = { ...rig.state };
     rig.updater.emit('download-progress', { percent: 50, bytesPerSecond: 1_000_000 });
     expect(rig.captured).toHaveLength(0);
     expect(rig.state).toEqual(prevState);
     expect(rig.logger.debug).toHaveBeenCalled();
+  });
+
+  test('while a download is in flight, sends whole percents to every window, skipping repeats, at most every 200ms, and always the finish', () => {
+    const { rig } = makeRig({ extraWindowCount: 1 });
+    rig.updater.emit('update-available', { version: '0.5.0' });
+    const sentTo = (win: CapturedSend[]) =>
+      win.filter((c) => c.channel === 'ok:update:download-progress').map((c) => c.payload);
+    const at = (ms: number) => {
+      rig.now = new Date(Date.parse('2026-04-21T12:00:00.000Z') + ms);
+    };
+
+    at(0);
+    rig.updater.emit('download-progress', { percent: 3.7 });
+    at(50);
+    rig.updater.emit('download-progress', { percent: 9.2 });
+    at(260);
+    rig.updater.emit('download-progress', { percent: 41.9 });
+    at(520);
+    rig.updater.emit('download-progress', { percent: 41.95 });
+    at(560);
+    rig.updater.emit('download-progress', { percent: 100 });
+
+    expect(rig.windows).toHaveLength(2);
+    for (const win of rig.windows) {
+      expect(sentTo(win)).toEqual([
+        { version: '0.5.0', percent: 3 },
+        { version: '0.5.0', percent: 41 },
+        { version: '0.5.0', percent: 100 },
+      ]);
+    }
+  });
+
+  test('a download that starts over reports from its new percent, not the old high mark', () => {
+    const { rig } = makeRig();
+    const sent = () =>
+      rig.captured.filter((c) => c.channel === 'ok:update:download-progress').map((c) => c.payload);
+    const at = (ms: number) => {
+      rig.now = new Date(Date.parse('2026-04-21T12:00:00.000Z') + ms);
+    };
+
+    rig.updater.emit('update-available', { version: '0.5.0' });
+    at(0);
+    rig.updater.emit('download-progress', { percent: 60 });
+    at(1_000);
+    rig.updater.emit('download-progress', { percent: 100 });
+    at(2_000);
+    rig.updater.emit('download-progress', { percent: 5 });
+    at(3_000);
+    rig.updater.emit('download-progress', { percent: 30 });
+
+    expect(sent()).toEqual([
+      { version: '0.5.0', percent: 60 },
+      { version: '0.5.0', percent: 100 },
+      { version: '0.5.0', percent: 5 },
+      { version: '0.5.0', percent: 30 },
+    ]);
   });
 });
 

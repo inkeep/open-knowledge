@@ -8,7 +8,10 @@ import {
   getNoticesSnapshot,
   hostUpdateNoticeToasts,
   subscribeToNotices,
+  useDownloadProgress,
 } from '@/lib/update-notices-store';
+import { UpdateBlob } from './UpdateBlob';
+import { UpdateDownloadPercent, UpdateDownloadTrack } from './UpdateDownloadTrack';
 import { pickActiveNotice, type UpdateNotice, updateNoticeText } from './UpdateNotices.shared';
 
 function pickToastedNotice(
@@ -46,6 +49,7 @@ function updateToastAction(
   if (action.kind === 'external') {
     const link = { kind: action.kind, href: action.href, label: action.label };
     const onFailure = action.onOpenFailure;
+    if (action.keepOpen) return { ...link, completion: 'keep' };
     if (!onFailure) return { ...link, onActivate: () => closeNotice(notice) };
     return {
       ...link,
@@ -71,12 +75,45 @@ function UpdateNoticeTitle({ notice }: { notice: UpdateNotice }) {
   return updateNoticeText(notice, _);
 }
 
+function DownloadTitle({ notice }: { notice: UpdateNotice }) {
+  const progress = useDownloadProgress();
+  return (
+    <span className="flex items-baseline justify-between gap-3">
+      <span className="min-w-0">
+        <UpdateNoticeTitle notice={notice} />
+      </span>
+      <UpdateDownloadPercent percent={Math.floor(progress?.percent ?? 0)} />
+    </span>
+  );
+}
+
+function DownloadDescription() {
+  const progress = useDownloadProgress();
+  return <UpdateDownloadTrack percent={Math.floor(progress?.percent ?? 0)} />;
+}
+
+function noticeMood(notice: UpdateNotice) {
+  return notice.mood ?? (notice.variant === 'error' ? 'worried' : 'idle');
+}
+
+function noticeDescription(notice: UpdateNotice) {
+  if (notice.showsDownloadProgress) return <DownloadDescription />;
+  return notice.description && renderLocalizedMessage(notice.description);
+}
+
 function showUpdateToast(notice: UpdateNotice, id?: ToastId): ToastId {
   const close = () => closeNotice(notice);
   return toast.show({
     id,
-    title: <UpdateNoticeTitle notice={notice} />,
-    description: notice.description && renderLocalizedMessage(notice.description),
+    title: notice.showsDownloadProgress ? (
+      <DownloadTitle notice={notice} />
+    ) : (
+      <UpdateNoticeTitle notice={notice} />
+    ),
+    description: noticeDescription(notice),
+    leading: notice.showsDownloadProgress
+      ? 'none'
+      : { mascot: <UpdateBlob mood={noticeMood(notice)} /> },
     tone: notice.variant,
     lifetime:
       notice.dismissible === false

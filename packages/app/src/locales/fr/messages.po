@@ -2959,6 +2959,9 @@ msgstr "avatar"
 msgid "Back"
 msgstr "Retour"
 
+msgid "Back in a few seconds."
+msgstr "De retour dans quelques secondes."
+
 msgid "Back on the {offeredName} trial until {trialEnd}."
 msgstr "Vous êtes de nouveau sur l’essai {offeredName} jusqu’au {trialEnd}."
 
@@ -4629,6 +4632,9 @@ msgstr "Impossible de revenir à l’essai {offered}. Réessayez."
 msgid "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 msgstr "Impossible d’installer la mise à jour tant que la synchronisation dans le cloud contient des modifications non enregistrées. Laissez le processus d’arrière-plan en cours d’exécution et rétablissez l’accès au stockage local avant de réessayer."
 
+msgid "Couldn't install version {version}"
+msgstr "Impossible d’installer la version {version}"
+
 msgid "Couldn't invite people. Try again."
 msgstr "Impossible d’inviter ces personnes. Réessayez."
 
@@ -5798,8 +5804,8 @@ msgstr "Télécharger l’application"
 msgid "Download file"
 msgstr "Télécharger le fichier"
 
-msgid "Download manually"
-msgstr "Télécharger manuellement"
+msgid "Download progress"
+msgstr "Progression du téléchargement"
 
 msgid "Download recovery copy"
 msgstr "Télécharger la copie de récupération"
@@ -5830,6 +5836,9 @@ msgstr "Téléchargement de {done} sur {total}"
 
 msgid "Downloading Slidev (about <0>{downloadMB} MB</0>)"
 msgstr "Téléchargement de Slidev (environ <0>{downloadMB} Mo</0>)"
+
+msgid "Downloading version {version}"
+msgstr "Téléchargement de la version {version}"
 
 msgid "Draft a spec"
 msgstr "Rédiger une spécification"
@@ -11821,8 +11830,14 @@ msgstr "Redémarrer"
 msgid "Relaunch failed — please restart manually"
 msgstr "La relance a échoué. Redémarrez l’application manuellement"
 
+msgid "Relaunch to finish."
+msgstr "Redémarrez pour terminer."
+
 msgid "Relaunching to install the update…"
 msgstr "Redémarrage pour installer la mise à jour…"
+
+msgid "Relaunching to update…"
+msgstr "Redémarrage pour la mise à jour…"
 
 msgid "Release notes"
 msgstr "Notes de version"
@@ -17114,16 +17129,13 @@ msgstr "Mettez à jour la destination et l'ancre de section facultative."
 msgid "Update this app to use the newer version"
 msgstr "Mettez à jour cette app pour utiliser la version plus récente"
 
-msgid "Update to {version} didn't install."
-msgstr "La mise à jour vers la version {version} n’a pas été installée."
-
 msgid "Update to keep working."
 msgstr "Mettez à jour pour continuer à travailler."
 
 msgid "Updated {name} from {source}"
 msgstr "{name} mise à jour depuis {source}"
 
-msgid "Updated to Version {version}"
+msgid "Updated to version {version}"
 msgstr "Mis à jour vers la version {version}"
 
 msgid "Updates"
@@ -17393,8 +17405,8 @@ msgstr "Vérifiez votre adresse e-mail, puis activez cette option dans Paramètr
 msgid "Version"
 msgstr "Version"
 
-msgid "Version {version} ready to install"
-msgstr "La version {version} est prête à être installée"
+msgid "Version {version} is ready"
+msgstr "La version {version} est prête"
 
 msgid "Version from {0}"
 msgstr "Version du {0}"
@@ -18263,6 +18275,9 @@ msgstr "Vous êtes déconnecté"
 
 msgid "You're signed out of this brain. Sign in again to reconnect."
 msgstr "Vous êtes déconnecté de ce cerveau. Reconnectez-vous pour rétablir la connexion."
+
+msgid "You're still on {version}."
+msgstr "Vous êtes toujours sur la {version}."
 
 msgid "You're subscribed!"
 msgstr "Vous êtes abonné !"

@@ -26,6 +26,7 @@ import type {
   OkOnboardingToastPayload,
   OkStateSnapshot,
   OkUpdateDownloadedInfo,
+  OkUpdateDownloadProgressInfo,
   OkUpdateFetchingLatestInfo,
   OkUpdateManualCheckInfo,
   OkUpdateRelaunchFailedInfo,
@@ -125,6 +126,7 @@ export interface DesktopBridgeStandIn {
     downloaded(info: OkUpdateDownloadedInfo): void;
     relaunching(info: OkUpdateRelaunchingInfo): void;
     fetchingLatest(info: OkUpdateFetchingLatestInfo): void;
+    downloadProgress(info: OkUpdateDownloadProgressInfo): void;
     relaunchFailed(info: OkUpdateRelaunchFailedInfo): void;
     whatsNew(info: OkWhatsNewInfo): void;
     whatsNewDismissed(info: { readonly version: string }): void;
@@ -196,6 +198,7 @@ export function installDesktopBridgeStandIn(
     downloaded: listenersOf<OkUpdateDownloadedInfo>(),
     relaunching: listenersOf<OkUpdateRelaunchingInfo>(),
     fetchingLatest: listenersOf<OkUpdateFetchingLatestInfo>(),
+    downloadProgress: listenersOf<OkUpdateDownloadProgressInfo>(),
     relaunchFailed: listenersOf<OkUpdateRelaunchFailedInfo>(),
     whatsNew: listenersOf<OkWhatsNewInfo>(),
     whatsNewDismissed: listenersOf<{ readonly version: string }>(),
@@ -239,6 +242,7 @@ export function installDesktopBridgeStandIn(
 
   const bridge: Partial<OkDesktopBridge> = {
     config: { cloudServer: parseCloudServer(location.origin) } as OkDesktopBridge['config'],
+    appVersion: '9.9.8',
     accessibility: {
       isScreenReaderActive: () => false,
       onScreenReaderChanged: () => () => {},
@@ -247,6 +251,7 @@ export function installDesktopBridgeStandIn(
     onUpdateDownloaded: updates.downloaded.subscribe,
     onUpdateRelaunching: updates.relaunching.subscribe,
     onUpdateFetchingLatest: updates.fetchingLatest.subscribe,
+    onUpdateDownloadProgress: updates.downloadProgress.subscribe,
     onUpdateRelaunchFailed: updates.relaunchFailed.subscribe,
     onWhatsNew: updates.whatsNew.subscribe,
     onWhatsNewDismissed: updates.whatsNewDismissed.subscribe,
@@ -386,6 +391,7 @@ export function installDesktopBridgeStandIn(
       downloaded: updates.downloaded.send,
       relaunching: updates.relaunching.send,
       fetchingLatest: updates.fetchingLatest.send,
+      downloadProgress: updates.downloadProgress.send,
       relaunchFailed: updates.relaunchFailed.send,
       whatsNew: updates.whatsNew.send,
       whatsNewDismissed: updates.whatsNewDismissed.send,

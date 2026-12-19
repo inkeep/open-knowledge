@@ -18,7 +18,7 @@ test('an arriving update toast preserves editor and terminal focus and stays rea
     downloadUrl: 'https://example.test/download',
   });
   const tray = page.getByRole('region', { name: 'Notifications', exact: true });
-  const failure = tray.getByRole('dialog').filter({ hasText: "Update to 9.9.9 didn't install." });
+  const failure = tray.getByRole('dialog').filter({ hasText: "Couldn't install version 9.9.9" });
   await expect.element(failure).toBeVisible();
   expect(document.activeElement).toBe(editorFocus);
   expect(before.length).toBeGreaterThan(0);

@@ -43,7 +43,12 @@ export interface Notice {
   readonly title: ReactNode;
   readonly description?: ReactNode;
   readonly tone?: NoticeTone;
-  readonly leading?: { readonly avatar: ReactNode } | 'spinner' | 'lock';
+  readonly leading?:
+    | { readonly avatar: ReactNode }
+    | { readonly mascot: ReactNode }
+    | 'spinner'
+    | 'lock'
+    | 'none';
   readonly testId?: string;
   readonly actions?: {
     readonly main: ToastAction & { readonly key?: string };

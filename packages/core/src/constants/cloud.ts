@@ -11,6 +11,7 @@ import {
   BETA_RELEASES_PAGE_URL,
   CLOUD_APP_DOWNLOAD_URL,
   PUBLIC_RELEASES_URL,
+  releaseUrlFor,
 } from './download-urls.ts';
 
 export const CLOUD_DOCUMENT_MAX_BYTES = 4 * 1024 * 1024;
@@ -169,6 +170,7 @@ export {
   BETA_RELEASES_PAGE_URL,
   CLOUD_APP_DOWNLOAD_URL,
   PUBLIC_RELEASES_URL,
+  releaseUrlFor,
 };
 
 export interface CloudRelease {

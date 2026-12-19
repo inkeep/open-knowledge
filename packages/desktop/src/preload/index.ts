@@ -70,6 +70,7 @@ import type {
   OkPtyNotice,
   OkServerRestartedInfo,
   OkUpdateDownloadedInfo,
+  OkUpdateDownloadProgressInfo,
   OkUpdateFetchingLatestInfo,
   OkUpdateManualCheckInfo,
   OkUpdateRelaunchFailedInfo,
@@ -471,6 +472,11 @@ const bridge: Omit<OkDesktopBridge, 'windowKind'> = {
     const listener = (_event: IpcRendererEvent, info: OkUpdateFetchingLatestInfo) => cb(info);
     ipcRenderer.on('ok:update:fetching-latest', listener);
     return () => ipcRenderer.removeListener('ok:update:fetching-latest', listener);
+  },
+  onUpdateDownloadProgress(cb: (info: OkUpdateDownloadProgressInfo) => void) {
+    const listener = (_event: IpcRendererEvent, info: OkUpdateDownloadProgressInfo) => cb(info);
+    ipcRenderer.on('ok:update:download-progress', listener);
+    return () => ipcRenderer.removeListener('ok:update:download-progress', listener);
   },
 
   onUpdateRelaunchFailed(cb: (info: OkUpdateRelaunchFailedInfo) => void) {

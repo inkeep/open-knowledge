@@ -2959,6 +2959,9 @@ msgstr "아바타"
 msgid "Back"
 msgstr "뒤로"
 
+msgid "Back in a few seconds."
+msgstr "몇 초 후에 돌아옵니다."
+
 msgid "Back on the {offeredName} trial until {trialEnd}."
 msgstr "{trialEnd}까지 다시 {offeredName} 체험판을 사용합니다."
 
@@ -4629,6 +4632,9 @@ msgstr "{offered} 체험판으로 돌아가지 못했습니다. 다시 시도하
 msgid "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 msgstr "클라우드 동기화에 저장되지 않은 편집 내용이 있어 업데이트를 설치하지 못했습니다. 백그라운드 프로세스를 계속 실행하고 로컬 저장소 접근을 복구한 후 다시 시도하세요."
 
+msgid "Couldn't install version {version}"
+msgstr "버전 {version}을(를) 설치할 수 없습니다"
+
 msgid "Couldn't invite people. Try again."
 msgstr "사람을 초대할 수 없습니다. 다시 시도하세요."
 
@@ -5798,8 +5804,8 @@ msgstr "앱 다운로드"
 msgid "Download file"
 msgstr "파일 다운로드"
 
-msgid "Download manually"
-msgstr "수동으로 다운로드"
+msgid "Download progress"
+msgstr "다운로드 진행률"
 
 msgid "Download recovery copy"
 msgstr "복구 사본 다운로드"
@@ -5830,6 +5836,9 @@ msgstr "{total}개 중 {done}개 다운로드 중"
 
 msgid "Downloading Slidev (about <0>{downloadMB} MB</0>)"
 msgstr "Slidev 다운로드 중(약 <0>{downloadMB}MB</0>)"
+
+msgid "Downloading version {version}"
+msgstr "버전 {version} 다운로드 중"
 
 msgid "Draft a spec"
 msgstr "사양 초안 작성"
@@ -11821,8 +11830,14 @@ msgstr "다시 시작"
 msgid "Relaunch failed — please restart manually"
 msgstr "앱을 다시 시작하지 못했습니다. 수동으로 다시 시작하세요"
 
+msgid "Relaunch to finish."
+msgstr "완료하려면 다시 시작하세요."
+
 msgid "Relaunching to install the update…"
 msgstr "업데이트를 설치하기 위해 다시 시작하는 중…"
+
+msgid "Relaunching to update…"
+msgstr "업데이트를 위해 다시 시작하는 중…"
 
 msgid "Release notes"
 msgstr "릴리스 노트"
@@ -17114,17 +17129,14 @@ msgstr "대상과 선택적 섹션 앵커를 업데이트하세요."
 msgid "Update this app to use the newer version"
 msgstr "최신 버전을 사용하려면 이 앱을 업데이트하세요"
 
-msgid "Update to {version} didn't install."
-msgstr "{version} 버전 업데이트가 설치되지 않았습니다."
-
 msgid "Update to keep working."
 msgstr "계속 작업하려면 업데이트하세요."
 
 msgid "Updated {name} from {source}"
 msgstr "{source}에서 {name}을(를) 업데이트했습니다"
 
-msgid "Updated to Version {version}"
-msgstr "버전 {version}으로 업데이트됨"
+msgid "Updated to version {version}"
+msgstr "버전 {version}(으)로 업데이트됨"
 
 msgid "Updates"
 msgstr "업데이트"
@@ -17393,8 +17405,8 @@ msgstr "이메일 주소를 인증한 후 설정 › 멤버에서 켜세요."
 msgid "Version"
 msgstr "버전"
 
-msgid "Version {version} ready to install"
-msgstr "{version} 버전을 설치할 준비가 되었습니다"
+msgid "Version {version} is ready"
+msgstr "버전 {version}이(가) 준비되었습니다"
 
 msgid "Version from {0}"
 msgstr "{0} 버전"
@@ -18263,6 +18275,9 @@ msgstr "로그아웃된 상태입니다"
 
 msgid "You're signed out of this brain. Sign in again to reconnect."
 msgstr "이 브레인에서 로그아웃되었습니다. 다시 연결하려면 다시 로그인하세요."
+
+msgid "You're still on {version}."
+msgstr "아직 {version}을(를) 사용 중입니다."
 
 msgid "You're subscribed!"
 msgstr "구독했습니다!"

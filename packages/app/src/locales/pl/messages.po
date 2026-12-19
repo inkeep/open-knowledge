@@ -2959,6 +2959,9 @@ msgstr "awatar"
 msgid "Back"
 msgstr "Wstecz"
 
+msgid "Back in a few seconds."
+msgstr "Wróci za kilka sekund."
+
 msgid "Back on the {offeredName} trial until {trialEnd}."
 msgstr "Znowu korzystasz z wersji próbnej {offeredName} do {trialEnd}."
 
@@ -4629,6 +4632,9 @@ msgstr "Nie udało się wrócić do wersji próbnej {offered}. Spróbuj ponownie
 msgid "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 msgstr "Nie można zainstalować aktualizacji, gdy synchronizacja w chmurze ma niezapisane zmiany. Pozostaw proces w tle uruchomiony i przywróć dostęp do lokalnej pamięci masowej przed ponowną próbą."
 
+msgid "Couldn't install version {version}"
+msgstr "Nie udało się zainstalować wersji {version}"
+
 msgid "Couldn't invite people. Try again."
 msgstr "Nie udało się zaprosić osób. Spróbuj ponownie."
 
@@ -5798,8 +5804,8 @@ msgstr "Pobierz aplikację"
 msgid "Download file"
 msgstr "Pobierz plik"
 
-msgid "Download manually"
-msgstr "Pobierz ręcznie"
+msgid "Download progress"
+msgstr "Postęp pobierania"
 
 msgid "Download recovery copy"
 msgstr "Pobierz kopię odzyskiwania"
@@ -5830,6 +5836,9 @@ msgstr "Pobieranie {done} z {total}"
 
 msgid "Downloading Slidev (about <0>{downloadMB} MB</0>)"
 msgstr "Pobieranie Slidev (około <0>{downloadMB} MB</0>)"
+
+msgid "Downloading version {version}"
+msgstr "Pobieranie wersji {version}"
 
 msgid "Draft a spec"
 msgstr "Napisz specyfikację"
@@ -11821,8 +11830,14 @@ msgstr "Uruchom ponownie"
 msgid "Relaunch failed — please restart manually"
 msgstr "Nie udało się ponownie uruchomić aplikacji. Uruchom ją ręcznie"
 
+msgid "Relaunch to finish."
+msgstr "Uruchom ponownie, aby dokończyć."
+
 msgid "Relaunching to install the update…"
 msgstr "Ponowne uruchamianie w celu zainstalowania aktualizacji…"
+
+msgid "Relaunching to update…"
+msgstr "Ponowne uruchamianie w celu aktualizacji…"
 
 msgid "Release notes"
 msgstr "Informacje o wydaniu"
@@ -17114,16 +17129,13 @@ msgstr "Zaktualizuj cel i opcjonalną kotwicę sekcji."
 msgid "Update this app to use the newer version"
 msgstr "Zaktualizuj tę aplikację, aby korzystać z nowszej wersji"
 
-msgid "Update to {version} didn't install."
-msgstr "Nie udało się zainstalować aktualizacji do wersji {version}."
-
 msgid "Update to keep working."
 msgstr "Zaktualizuj, aby dalej pracować."
 
 msgid "Updated {name} from {source}"
 msgstr "Zaktualizowano {name} z {source}"
 
-msgid "Updated to Version {version}"
+msgid "Updated to version {version}"
 msgstr "Zaktualizowano do wersji {version}"
 
 msgid "Updates"
@@ -17393,8 +17405,8 @@ msgstr "Zweryfikuj swój adres e-mail, a potem włącz to w Ustawienia › Czło
 msgid "Version"
 msgstr "Wersja"
 
-msgid "Version {version} ready to install"
-msgstr "Wersja {version} jest gotowa do zainstalowania"
+msgid "Version {version} is ready"
+msgstr "Wersja {version} jest gotowa"
 
 msgid "Version from {0}"
 msgstr "Wersja z {0}"
@@ -18263,6 +18275,9 @@ msgstr "Zostałeś wylogowany"
 
 msgid "You're signed out of this brain. Sign in again to reconnect."
 msgstr "Wylogowano Cię z tego mózgu. Zaloguj się ponownie, aby znów się połączyć."
+
+msgid "You're still on {version}."
+msgstr "Nadal używasz wersji {version}."
 
 msgid "You're subscribed!"
 msgstr "Masz aktywną subskrypcję!"

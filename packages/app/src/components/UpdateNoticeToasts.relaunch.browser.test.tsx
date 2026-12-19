@@ -9,14 +9,12 @@ test('a held relaunch turns the ready toast into progress and a rejected relaunc
   const opened = await openCornerWindow({ answers: { relaunchNow: () => reply.promise } });
   const stack = page.getByRole('region', { name: 'Notifications', exact: true });
   opened.bridge.updateEvents.downloaded({ version: '9.9.9' });
-  const ready = stack.getByText('Version 9.9.9 ready to install', { exact: true });
+  const ready = stack.getByText('Version 9.9.9 is ready', { exact: true });
   await expect.element(ready).toBeVisible();
   await stack.getByRole('button', { name: 'Relaunch', exact: true }).click();
-  const pending = stack.getByText('Relaunching to install the update…', { exact: true });
+  const pending = stack.getByText('Relaunching to update…', { exact: true });
   await expect.element(pending).toBeVisible();
-  const pendingCard = stack
-    .getByRole('dialog')
-    .filter({ hasText: 'Relaunching to install the update…' });
+  const pendingCard = stack.getByRole('dialog').filter({ hasText: 'Relaunching to update…' });
   expect(pendingCard.getByRole('button').elements()).toEqual(
     pendingCard.getByRole('button', { name: 'Copy message', exact: true }).elements(),
   );
