@@ -6,6 +6,8 @@ import {
 export type ReasonCarrier =
   | 'brain'
   | 'brainSetting'
+  | 'deviceSetting'
+  | 'localAccountSetting'
   | 'document'
   | 'brainRefusal'
   | 'workspace'
@@ -205,8 +207,18 @@ export const REASONS = {
     carriedBy: { brainSetting: 'finish the Git operation or align branches.' },
     refusal: lasting,
   },
+  cloud_unreachable: {
+    carriedBy: {
+      localAccountSetting:
+        'this computer is showing a saved copy it could not refresh or confirm; a change checks the connection itself.',
+    },
+  },
   settings_unreadable: {
-    carriedBy: { brainSetting: 'see `problem` or `unreadable`.' },
+    carriedBy: {
+      brainSetting: 'see `problem` or `unreadable`.',
+      deviceSetting: 'see `problem` or `unreadable`.',
+      localAccountSetting: 'see `problem` or `unreadable`.',
+    },
     refusal: lasting,
   },
   icon_off: { carriedBy: {}, refusal: lasting },

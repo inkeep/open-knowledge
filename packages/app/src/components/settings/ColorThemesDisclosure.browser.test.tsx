@@ -198,7 +198,10 @@ test.each(PERSONAL_PAGE_HOSTS)(
         settings: Object.fromEntries(
           Object.entries(answer.settings).map(([name, entry]) => [
             name,
-            { ...entry, canChange: false },
+            {
+              ...entry,
+              capabilities: { change: { allowed: false, reasons: ['cloud_unreachable'] } },
+            },
           ]),
         ) as typeof answer.settings,
       }));

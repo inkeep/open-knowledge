@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
+import { refineFileBackedAnswer, refineMarkedCopy } from '../settings/answer-schema.ts';
 import {
   readSettingsFileSync,
   type SettingsFile,
@@ -18,9 +19,13 @@ import {
   type DeviceSettingsList,
   type SETTINGS,
 } from '../settings/list.ts';
-import { readCloudAccountRows } from '../settings/public-readings.ts';
+import {
+  readCloudAccountRows,
+  settingsAnswerIssues,
+  settingsIssueFields,
+} from '../settings/public-readings.ts';
 import { settingsAnswerFromStore } from '../settings/service.ts';
-import { readSettingsAnswer, type SettingsReading } from '../settings/wire.ts';
+import { markSettingsCloudUnreachable, type SettingsReading } from '../settings/wire.ts';
 import {
   type LocalSettingsThemeResource,
   SavedThemeRecordReader,
@@ -43,9 +48,39 @@ export interface AccountSettingsReading extends SettingsReading<AccountSettingsL
   readonly savedThemesInUse?: readonly LocalSettingsThemeResource[];
 }
 
+const ServableAccountRows = z
+  .custom<Parameters<typeof refineMarkedCopy>[0]>()
+  .superRefine(refineFileBackedAnswer)
+  .superRefine(refineMarkedCopy);
+
+function servedRows(reading: SettingsReading<AccountSettingsList>, marked: boolean) {
+  const rows = marked ? markSettingsCloudUnreachable(reading) : reading;
+  return {
+    settings: { ...rows.settings, ...rows.unrecognized },
+    ...(marked ? { cloudUnreachable: {} } : {}),
+  };
+}
+
+function servableOnlineAndOffline(reading: SettingsReading<AccountSettingsList>): boolean {
+  return [false, true].every(
+    (marked) => ServableAccountRows.safeParse(servedRows(reading, marked)).success,
+  );
+}
+
 export function readAccountSettingsAnswer(answer: unknown): AccountSettingsReading | undefined {
   const reading = readCloudAccountRows(ACCOUNT_SETTINGS, answer);
-  return reading === undefined ? undefined : withSavedThemes(reading, answer);
+  if (reading === undefined || !servableOnlineAndOffline(reading)) return undefined;
+  return withSavedThemes(reading, answer);
+}
+
+export function accountSettingsAnswerIssues(answer: unknown): readonly string[] {
+  const reading = readCloudAccountRows(ACCOUNT_SETTINGS, answer);
+  if (reading === undefined) return settingsAnswerIssues('cloud-account', ACCOUNT_SETTINGS, answer);
+  return settingsIssueFields(
+    [false, true].flatMap(
+      (marked) => ServableAccountRows.safeParse(servedRows(reading, marked)).error?.issues ?? [],
+    ),
+  );
 }
 
 function withSavedThemes(
@@ -86,7 +121,8 @@ export type AccountSettingsCopy = z.infer<typeof AccountSettingsCopySchema>;
 
 export type AccountSettingsCopyRead =
   | { readonly kind: 'absent' }
-  | { readonly kind: 'unusable'; readonly accountId?: string }
+  | { readonly kind: 'unusable'; readonly accountId?: undefined }
+  | { readonly kind: 'unusable'; readonly accountId: string; readonly fields: readonly string[] }
   | {
       readonly kind: 'copy';
       readonly accountId: string;
@@ -104,7 +140,12 @@ function decodedCopy(text: string): AccountSettingsCopyRead {
   const copy = AccountSettingsCopySchema.safeParse(parsed);
   if (!copy.success) return { kind: 'unusable' };
   const reading = readAccountSettingsAnswer(copy.data.answer);
-  if (reading === undefined) return { kind: 'unusable', accountId: copy.data.accountId };
+  if (reading === undefined)
+    return {
+      kind: 'unusable',
+      accountId: copy.data.accountId,
+      fields: accountSettingsAnswerIssues(copy.data.answer),
+    };
   return {
     kind: 'copy',
     accountId: copy.data.accountId,
@@ -166,6 +207,20 @@ export interface SettingsAtStart<Names extends readonly StartupName[]> {
   readonly device: SettingsReading<DeviceSettingsList>;
 }
 
+function startupAccountSettings(
+  reading: AccountSettingsReading,
+  names: readonly StartupName[],
+): SettingsReading<AccountSettingsList> {
+  const requested = new Set<string>(names);
+  const settings = Object.fromEntries(
+    Object.entries(reading.settings).filter(([name]) => requested.has(name)),
+  );
+  const unrecognized = Object.fromEntries(
+    Object.entries(reading.unrecognized ?? {}).filter(([name]) => requested.has(name)),
+  );
+  return { settings, ...(Object.keys(unrecognized).length > 0 ? { unrecognized } : {}) };
+}
+
 export function readSettingsAtStart<const Names extends readonly StartupName[]>(
   paths: BackgroundHostPaths,
   names: Names,
@@ -181,12 +236,11 @@ export function readSettingsAtStart<const Names extends readonly StartupName[]>(
           fromFile.map((entry) => entry.name),
         )
       : { kind: 'stored' as const, values: {} };
-  const access = { canChange: true };
   const account =
     copy?.kind === 'copy'
-      ? readSettingsAnswer(accountEntries, copy.reading)
-      : settingsAnswerFromStore(accountEntries, stored, access);
-  const device = settingsAnswerFromStore(deviceEntries, stored, access);
+      ? startupAccountSettings(copy.reading, names)
+      : settingsAnswerFromStore(accountEntries, stored);
+  const device = settingsAnswerFromStore(deviceEntries, stored);
   const values = Object.fromEntries([
     ...accountEntries.map((entry) => [
       entry.name,

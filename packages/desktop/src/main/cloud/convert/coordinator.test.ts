@@ -500,11 +500,15 @@ function createFakeCloud(options: FakeCloudOptions = {}) {
       settingsChange = body;
       return json({
         settings: {
-          'validation.links': { value: 'on', source: 'chosen', canChange: true },
+          'validation.links': {
+            value: 'on',
+            source: 'chosen',
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
           'content.attachmentFolderPath': {
             value: './{{filename}}.assets',
             source: 'default',
-            canChange: true,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
         },
       });

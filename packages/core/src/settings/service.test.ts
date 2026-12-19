@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import * as z from 'zod';
+import { brainSettingCapabilities } from '../public-api/capabilities.ts';
 import { currentSettingValues, defineSetting } from './entry.ts';
 import { BRAIN_SETTINGS, DEVICE_BRAIN_SETTINGS } from './list.ts';
 import {
@@ -108,19 +109,17 @@ describe("reading a brain's settings", () => {
       'validation.links': 'off',
       'content.attachmentFolderPath': '/attachments',
     });
-    expect(await service.read({ canChange: true })).toEqual({
+    expect(await service.read()).toEqual({
       settings: {
         'validation.links': {
           value: 'off',
           source: 'chosen',
-          canChange: true,
-          changeBlocked: null,
+          capabilities: { change: { allowed: true, reasons: [] } },
         },
         'content.attachmentFolderPath': {
           value: '/attachments',
           source: 'chosen',
-          canChange: true,
-          changeBlocked: null,
+          capabilities: { change: { allowed: true, reasons: [] } },
         },
       },
     });
@@ -128,19 +127,17 @@ describe("reading a brain's settings", () => {
 
   test('a setting with nothing stored reads as its default', async () => {
     const { service } = serviceOver({});
-    expect(await service.read({ canChange: true })).toEqual({
+    expect(await service.read()).toEqual({
       settings: {
         'validation.links': {
           value: 'on',
           source: 'default',
-          canChange: true,
-          changeBlocked: null,
+          capabilities: { change: { allowed: true, reasons: [] } },
         },
         'content.attachmentFolderPath': {
           value: './{{filename}}.assets',
           source: 'default',
-          canChange: true,
-          changeBlocked: null,
+          capabilities: { change: { allowed: true, reasons: [] } },
         },
       },
     });
@@ -151,13 +148,16 @@ describe("reading a brain's settings", () => {
       'validation.links': 'loud',
       'content.attachmentFolderPath': '/attachments',
     });
-    expect((await service.read({ canChange: true })).settings).toEqual({
-      'validation.links': { value: 'on', source: 'unusable', canChange: true, changeBlocked: null },
+    expect((await service.read()).settings).toEqual({
+      'validation.links': {
+        value: 'on',
+        source: 'unusable',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
       'content.attachmentFolderPath': {
         value: '/attachments',
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       },
     });
   });
@@ -166,11 +166,10 @@ describe("reading a brain's settings", () => {
     'a broken links level of %s stored before the setting became on or off reads as on, chosen, and is not reported unusable',
     async (level) => {
       const { service, onUnusable, held } = serviceOver({ 'validation.links': level });
-      expect((await service.read({ canChange: true })).settings['validation.links']).toEqual({
+      expect((await service.read()).settings['validation.links']).toEqual({
         value: 'on',
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       });
       expect(await service.value('validation.links')).toBe('on');
       expect(onUnusable).not.toHaveBeenCalled();
@@ -180,12 +179,38 @@ describe("reading a brain's settings", () => {
 
   test("each entry says whether the caller may change it, as the caller's admission says", async () => {
     const { service } = serviceOver({ 'validation.links': 'off' });
-    const viewer = await service.read({ canChange: false });
-    expect(viewer.settings['validation.links'].canChange).toBe(false);
-    expect(viewer.settings['content.attachmentFolderPath'].canChange).toBe(false);
-    const editor = await service.read({ canChange: true });
-    expect(editor.settings['validation.links'].canChange).toBe(true);
-    expect(editor.settings['content.attachmentFolderPath'].canChange).toBe(true);
+    const viewer = await service.read((facts) =>
+      brainSettingCapabilities({
+        ...facts,
+        kind: 'role',
+        role: 'viewer',
+        workspaceReadOnly: false,
+      }),
+    );
+    expect(viewer.settings['validation.links'].capabilities.change).toEqual({
+      allowed: false,
+      reasons: ['insufficient_role'],
+    });
+    expect(viewer.settings['content.attachmentFolderPath'].capabilities.change).toEqual({
+      allowed: false,
+      reasons: ['insufficient_role'],
+    });
+    const editor = await service.read((facts) =>
+      brainSettingCapabilities({
+        ...facts,
+        kind: 'role',
+        role: 'editor',
+        workspaceReadOnly: false,
+      }),
+    );
+    expect(editor.settings['validation.links'].capabilities.change).toEqual({
+      allowed: true,
+      reasons: [],
+    });
+    expect(editor.settings['content.attachmentFolderPath'].capabilities.change).toEqual({
+      allowed: true,
+      reasons: [],
+    });
   });
 
   test('a feature reading one setting by name always gets its value in effect', async () => {
@@ -204,7 +229,7 @@ describe("reading a brain's settings", () => {
     });
     await service.value('validation.links');
     expect(onUnusable.mock.calls).toEqual([['validation.links']]);
-    await service.read({ canChange: false });
+    await service.read();
     expect(onUnusable.mock.calls).toEqual([
       ['validation.links'],
       ['validation.links'],
@@ -227,14 +252,12 @@ describe("changing a brain's settings", () => {
           'validation.links': {
             value: 'off',
             source: 'chosen',
-            canChange: true,
-            changeBlocked: null,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
           'content.attachmentFolderPath': {
             value: './{{filename}}.assets',
             source: 'default',
-            canChange: true,
-            changeBlocked: null,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
         },
       },
@@ -247,16 +270,13 @@ describe("changing a brain's settings", () => {
     expect(await service.change({ set: { 'validation.links': 'on' } })).toMatchObject({
       kind: 'stored',
     });
-    expect((await service.read({ canChange: true })).settings['validation.links']).toEqual({
+    expect((await service.read()).settings['validation.links']).toEqual({
       value: 'on',
       source: 'chosen',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
     await service.change({ reset: ['validation.links'] });
-    expect((await service.read({ canChange: true })).settings['validation.links'].source).toBe(
-      'default',
-    );
+    expect((await service.read()).settings['validation.links'].source).toBe('default');
   });
 
   test('a set replaces, and a reset removes, a stored value that could not be used', async () => {
@@ -269,13 +289,16 @@ describe("changing a brain's settings", () => {
       reset: ['content.attachmentFolderPath'],
     });
     expect(held()).toEqual({ kind: 'stored', values: { 'validation.links': 'off' } });
-    expect((await service.read({ canChange: true })).settings).toEqual({
-      'validation.links': { value: 'off', source: 'chosen', canChange: true, changeBlocked: null },
+    expect((await service.read()).settings).toEqual({
+      'validation.links': {
+        value: 'off',
+        source: 'chosen',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
       'content.attachmentFolderPath': {
         value: './{{filename}}.assets',
         source: 'default',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       },
     });
   });
@@ -290,9 +313,7 @@ describe("changing a brain's settings", () => {
         'content.attachmentFolderPath': './',
       },
     });
-    expect((await service.read({ canChange: true })).settings['validation.links'].source).toBe(
-      'unusable',
-    );
+    expect((await service.read()).settings['validation.links'].source).toBe('unusable');
   });
 
   test('setting a value a setting already has, or resetting one with nothing stored, succeeds and stores nothing', async () => {
@@ -309,14 +330,12 @@ describe("changing a brain's settings", () => {
           'validation.links': {
             value: 'off',
             source: 'chosen',
-            canChange: true,
-            changeBlocked: null,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
           'content.attachmentFolderPath': {
             value: './{{filename}}.assets',
             source: 'default',
-            canChange: true,
-            changeBlocked: null,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
         },
       },
@@ -336,14 +355,12 @@ describe("changing a brain's settings", () => {
           'validation.links': {
             value: 'off',
             source: 'chosen',
-            canChange: true,
-            changeBlocked: null,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
           'content.attachmentFolderPath': {
             value: '/attachments',
             source: 'chosen',
-            canChange: true,
-            changeBlocked: null,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
         },
       },
@@ -361,11 +378,10 @@ describe("changing a brain's settings", () => {
       const outcome = await service.change({ set: { 'validation.links': level } });
       expect(outcome.kind).toBe('stored');
       expect(held()).toEqual({ kind: 'stored', values: { 'validation.links': 'on' } });
-      expect((await service.read({ canChange: true })).settings['validation.links']).toEqual({
+      expect((await service.read()).settings['validation.links']).toEqual({
         value: 'on',
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       });
     },
   );
@@ -421,13 +437,10 @@ describe("changing a brain's settings", () => {
       ]);
       expect(refusing.held()).toEqual({ kind: 'stored', values: {} });
       const holding = serviceOver({ 'content.attachmentFolderPath': folder });
-      expect(
-        (await holding.service.read({ canChange: true })).settings['content.attachmentFolderPath'],
-      ).toEqual({
+      expect((await holding.service.read()).settings['content.attachmentFolderPath']).toEqual({
         value: './{{filename}}.assets',
         source: 'unusable',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       });
     },
   );
@@ -437,19 +450,17 @@ describe('stored settings that cannot be read as a whole', () => {
   test('every setting reads as its default and cannot be changed, and the answer says why with the file and the place', async () => {
     const { store } = storeHolding({ kind: 'unreadable', unreadable: UNREADABLE });
     const service = createSettingsService({ settings: BRAIN_SETTINGS, store });
-    expect(await service.read({ canChange: true })).toEqual({
+    expect(await service.read()).toEqual({
       settings: {
         'validation.links': {
           value: 'on',
-          source: 'default',
-          canChange: false,
-          changeBlocked: null,
+          source: 'unreadable',
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
         },
         'content.attachmentFolderPath': {
           value: './{{filename}}.assets',
-          source: 'default',
-          canChange: false,
-          changeBlocked: null,
+          source: 'unreadable',
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
         },
       },
       unreadable: UNREADABLE,
@@ -464,7 +475,7 @@ describe('stored settings that cannot be read as a whole', () => {
     const service = createSettingsService({ settings: BRAIN_SETTINGS, store, onUnreadable });
     await service.value('validation.links');
     expect(onUnreadable.mock.calls).toEqual([[stored]]);
-    await service.read({ canChange: false });
+    await service.read();
     expect(onUnreadable.mock.calls).toEqual([[stored], [stored]]);
   });
 
@@ -495,18 +506,27 @@ describe("a setting's name written as one key", () => {
     const { service } = serviceOverMisplaced({ 'content.attachmentFolderPath': '/attachments' }, [
       'validation.links',
     ]);
-    expect((await service.read({ canChange: false })).settings).toEqual({
+    expect(
+      (
+        await service.read((facts) =>
+          brainSettingCapabilities({
+            ...facts,
+            kind: 'role',
+            role: 'viewer',
+            workspaceReadOnly: false,
+          }),
+        )
+      ).settings,
+    ).toEqual({
       'validation.links': {
         value: 'on',
         source: 'misplaced',
-        canChange: false,
-        changeBlocked: null,
+        capabilities: { change: { allowed: false, reasons: ['insufficient_role'] } },
       },
       'content.attachmentFolderPath': {
         value: '/attachments',
         source: 'chosen',
-        canChange: false,
-        changeBlocked: null,
+        capabilities: { change: { allowed: false, reasons: ['insufficient_role'] } },
       },
     });
     expect(await service.value('validation.links')).toBe('on');
@@ -566,11 +586,10 @@ describe('a Files tree sort order stored with its spelling from before snake_cas
     '%s reads as %s, chosen, is not reported unusable, and stays stored as written',
     async (stored, current) => {
       const { service, onUnusable, held } = deviceBrainServiceOver({ 'files.sortOrder': stored });
-      expect((await service.read({ canChange: true })).settings['files.sortOrder']).toEqual({
+      expect((await service.read()).settings['files.sortOrder']).toEqual({
         value: current,
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       });
       expect(await service.value('files.sortOrder')).toBe(current);
       expect(onUnusable).not.toHaveBeenCalled();
@@ -604,11 +623,10 @@ describe('a Files tree sort order stored with its spelling from before snake_cas
 
   test('a sort order no release has spelled still reads as the default, marked unusable', async () => {
     const { service, onUnusable } = deviceBrainServiceOver({ 'files.sortOrder': 'FilesFirst' });
-    expect((await service.read({ canChange: true })).settings['files.sortOrder']).toEqual({
+    expect((await service.read()).settings['files.sortOrder']).toEqual({
       value: 'default',
       source: 'unusable',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
     expect(onUnusable).toHaveBeenCalledWith('files.sortOrder');
   });
@@ -638,11 +656,10 @@ describe('a value stored under the spelling an older version wrote', () => {
 
   test('reads as the value it now spells, chosen, not as the default', async () => {
     const { service, onUnusable } = renamedOver({ 'shape.corners': 'rounded-off' });
-    expect((await service.read({ canChange: true })).settings['shape.corners']).toEqual({
+    expect((await service.read()).settings['shape.corners']).toEqual({
       value: 'rounded_off',
       source: 'chosen',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
     expect(await service.value('shape.corners')).toBe('rounded_off');
     expect(onUnusable).not.toHaveBeenCalled();
@@ -672,11 +689,10 @@ describe('a value stored under the spelling an older version wrote', () => {
 
   test('a value that is neither spelling still reads as the default, marked unusable', async () => {
     const { service, onUnusable } = renamedOver({ 'shape.corners': 'rounded off' });
-    expect((await service.read({ canChange: true })).settings['shape.corners']).toEqual({
+    expect((await service.read()).settings['shape.corners']).toEqual({
       value: 'square',
       source: 'unusable',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
     expect(onUnusable).toHaveBeenCalledWith('shape.corners');
   });

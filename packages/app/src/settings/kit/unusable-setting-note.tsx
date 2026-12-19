@@ -61,7 +61,7 @@ export function UnusableSettingNote({
   );
 }
 
-type BlockedPlace = NonNullable<SettingReading<unknown>['changeBlocked']>;
+type BlockedPlace = NonNullable<SettingReading<unknown>['problem']>;
 
 export function settingFileRepairMessage({ file, line, column }: BlockedPlace) {
   return line === null || column === null

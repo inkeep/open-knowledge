@@ -1,20 +1,26 @@
+import { z } from 'zod';
+import { LocalDeviceSettingCapabilitiesSchema } from '../public-api/capabilities.ts';
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { InputValidationIssuesSchema } from '../public-api/families/shared.ts';
-import { DEVICE_SETTINGS } from '../settings/list.ts';
 import {
-  settingsAnswerFilledIn,
-  settingsAnswerSchema,
-  settingsChangeSchema,
-} from '../settings/wire.ts';
+  fileSettingsShape,
+  refineFileBackedAnswer,
+  updatedAnswerSchema,
+} from '../settings/answer-schema.ts';
+import { DEVICE_SETTINGS } from '../settings/list.ts';
+import { settingsChangeSchema } from '../settings/wire.ts';
 import { localEndpoint } from './admission.ts';
 
 export const LOCAL_DEVICE_SETTINGS_PATH = '/v1/local/device/settings';
 
-const DeviceSettingsSchema = settingsAnswerSchema(DEVICE_SETTINGS).meta({
-  id: 'LocalDeviceSettings',
-  description: 'Settings kept on this device, shared by everyone using the app here.',
-});
+export const LocalDeviceSettingsSchema = z
+  .strictObject(fileSettingsShape(DEVICE_SETTINGS, LocalDeviceSettingCapabilitiesSchema))
+  .superRefine(refineFileBackedAnswer)
+  .meta({
+    id: 'LocalDeviceSettings',
+    description: 'Settings kept on this device, shared by everyone using the app here.',
+  });
 
 export const getLocalDeviceSettings = procedure(
   {
@@ -23,16 +29,15 @@ export const getLocalDeviceSettings = procedure(
     operationId: 'local_device_settings_get',
     summary: 'Get device settings',
     description:
-      'Returns settings shared by everyone on this device. Each entry includes its value, source and whether you can change it. An `unusable` setting uses its default. If the file is unreadable, all settings use read-only defaults. Check `unreadable` for details.',
+      'Returns settings shared by everyone on this device. Check `capabilities.change` before editing. A blocked group has a `problem`. If the whole file is `unreadable`, every setting uses its default and cannot be changed.',
     tags: ['Device'],
   },
   {
     permission: localEndpoint(),
     stability: 'stable',
     effect: 'read',
-    earlierAnswer: settingsAnswerFilledIn,
   },
-).output(DeviceSettingsSchema);
+).output(LocalDeviceSettingsSchema);
 
 export const updateLocalDeviceSettings = procedure(
   {
@@ -41,14 +46,13 @@ export const updateLocalDeviceSettings = procedure(
     operationId: 'local_device_settings_update',
     summary: 'Set or reset device settings',
     description:
-      'Applies all changes together and returns the updated settings. Resetting removes the saved value. Invalid changes return `400`. An unreadable settings file returns `SETTINGS_UNREADABLE`. Neither error changes the file.',
+      'Applies all changes together and returns the updated settings. Resetting removes the saved value. Invalid changes return `400`. An unreadable file or blocked group returns `409` (`SETTINGS_UNREADABLE`). Neither error changes the file.',
     tags: ['Device'],
   },
   {
     permission: localEndpoint(),
     stability: 'stable',
     effect: 'update',
-    earlierAnswer: settingsAnswerFilledIn,
     idempotent: true,
   },
 )
@@ -57,4 +61,4 @@ export const updateLocalDeviceSettings = procedure(
     ...causes('SETTINGS_UNREADABLE'),
   })
   .input(settingsChangeSchema(DEVICE_SETTINGS))
-  .output(DeviceSettingsSchema);
+  .output(updatedAnswerSchema(LocalDeviceSettingsSchema, ['unreadable']));

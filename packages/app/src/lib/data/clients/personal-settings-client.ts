@@ -1,6 +1,5 @@
 import {
   type CloudUnreachable,
-  CloudUnreachableSchema,
   LOCAL_ENDPOINT_HOST,
   LOCAL_ENDPOINT_STATE_HEADER,
   LocalSettingsThemeDeletedReader,
@@ -17,8 +16,8 @@ import {
 } from '@inkeep/openknowledge-core/public-api';
 import { createContractClient } from '@inkeep/openknowledge-core/public-api/contract-client';
 import {
-  ACCOUNT_SETTINGS,
   type AccountSettingsList,
+  markSettingsCloudUnreachable,
   type SettingsChange,
   type SettingsReading,
 } from '@inkeep/openknowledge-core/settings';
@@ -29,7 +28,7 @@ import {
 import { publishAccountSettings } from '@/lib/account-settings-publications';
 import { APP_CONNECTION_TYPE } from '@/lib/client-version';
 import { type PageRequest, walkEveryPage } from '../page-walk';
-import { decodeAccountSettingsResponse, decodeSettingsResponse } from '../settings-reads';
+import { decodeAccountSettingsResponse, decodeLocalMySettingsResponse } from '../settings-reads';
 import type { Clients, CloudFetch } from './clients';
 
 export class ThemeListIncomplete extends Error {
@@ -99,21 +98,13 @@ const CHANGE = 'me.settings.update';
 
 function decode(
   host: 'web' | 'desktop',
-  procedure: string,
+  procedure: typeof READ | typeof CHANGE,
   answer: unknown,
 ): PersonalSettingsReading {
   const reading =
     host === 'web'
       ? decodeAccountSettingsResponse(answer, procedure)
-      : decodeSettingsResponse(ACCOUNT_SETTINGS, answer, procedure);
-  const mark = CloudUnreachableSchema.safeParse(
-    host === 'desktop' &&
-      typeof answer === 'object' &&
-      answer !== null &&
-      'cloudUnreachable' in answer
-      ? answer.cloudUnreachable
-      : undefined,
-  );
+      : decodeLocalMySettingsResponse(answer, procedure);
   const receivedThemes =
     typeof answer === 'object' && answer !== null && 'savedThemesInUse' in answer
       ? answer.savedThemesInUse
@@ -124,20 +115,7 @@ function decode(
         return parsed.success ? [parsed.data] : [];
       })
     : [];
-  return {
-    ...reading,
-    savedThemesInUse,
-    ...(mark.success ? { cloudUnreachable: mark.data } : {}),
-  };
-}
-
-function notChangeable<M extends Readonly<Record<string, { readonly canChange: boolean }>>>(
-  entries: M,
-): M {
-  const result: Record<string, { readonly canChange: boolean }> = {};
-  for (const [name, entry] of Object.entries(entries))
-    result[name] = { ...entry, canChange: false };
-  return result as M;
+  return { ...reading, savedThemesInUse };
 }
 
 function recognizingSignOut(send: CloudFetch): CloudFetch {
@@ -255,11 +233,9 @@ export function personalSettingsClient(
         const failure = classifyPublicApiError(error);
         if (held === undefined || failure.source !== 'transport' || failure.kind === 'aborted')
           throw error;
-        const { unrecognized } = held.reading;
         return {
           ...held.reading,
-          settings: notChangeable(held.reading.settings),
-          ...(unrecognized === undefined ? {} : { unrecognized: notChangeable(unrecognized) }),
+          ...markSettingsCloudUnreachable(held.reading),
           cloudUnreachable: { readAt: held.readAt },
         };
       }

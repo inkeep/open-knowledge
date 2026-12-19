@@ -230,7 +230,15 @@ describe('EditorToolbar Slidev switch on a Cloud deck', () => {
     const change = Promise.withResolvers<void>();
     endpoint.answerLocal('device.settings.update', async () => {
       await change.promise;
-      return { settings: { 'slides.enabled': { source: 'chosen', value: true, canChange: true } } };
+      return {
+        settings: {
+          'slides.enabled': {
+            source: 'chosen',
+            value: true,
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
+        },
+      };
     });
     const view = renderHook(
       () =>

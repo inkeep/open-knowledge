@@ -136,6 +136,9 @@ export const FOLDER_SYNC_GUIDE = [
     .join('\n'),
 ].join('\n\n');
 
+export const LOCAL_SETTINGS_ERRORS =
+  'For `409 SETTINGS_UNREADABLE` on a device or personal settings change, `data.reasons` includes `settings_unreadable`. Fix the file at `data.location`. A read reports a blocked group in the setting’s `problem` and a whole-file error in `unreadable`.';
+
 export const GUIDES = {
   name: 'Guides',
   tags: [

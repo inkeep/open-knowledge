@@ -2,7 +2,6 @@ import {
   type BrainAudience,
   classifyPublicApiError,
   isListingCursorRefused,
-  isPublicApiAnswerObject,
   knownRows,
   onlyCloudBrain,
   PAGE_LIMIT_DEFAULT,
@@ -16,8 +15,10 @@ import {
   BRAIN_SETTINGS,
   readBrainSettingsAnswer,
   readCloudAccountRows,
+  readLocalMySettingsAnswer,
   readSettingsAnswer,
   type SettingsList,
+  settingsAnswerIssues,
 } from '@inkeep/openknowledge-core/settings';
 import {
   type DefaultError,
@@ -56,8 +57,8 @@ type AccountClients = Pick<SettingsWriteClients, 'accountApi'>;
 const AUTHORIZED_LIST_FRESH_MS = 60_000;
 const PLAN_OFFERS_FRESH_MS = 300_000;
 
-function unreadableSettings(procedure: string): never {
-  warnUnreadablePublicApiResponse('settings', procedure, null, ['settings']);
+function unreadableSettings(procedure: string, fields: readonly string[] = ['settings']): never {
+  warnUnreadablePublicApiResponse('settings', procedure, null, fields);
   throw new Error(unreadableAnswerGuidance());
 }
 
@@ -66,24 +67,52 @@ export function decodeBrainSettingsResponse(
   procedure: 'brains.settings.get' | 'brains.settings.update',
 ) {
   const reading = readBrainSettingsAnswer(BRAIN_SETTINGS, answer);
-  if (!reading || (procedure === 'brains.settings.update' && reading.unreadable !== undefined))
+  if (!reading)
+    return unreadableSettings(procedure, settingsAnswerIssues('file', BRAIN_SETTINGS, answer));
+  if (procedure === 'brains.settings.update' && reading.unreadable !== undefined)
     return unreadableSettings(procedure);
   return reading;
 }
 
 export function decodeAccountSettingsResponse(answer: unknown, procedure: string) {
-  return readCloudAccountRows(ACCOUNT_SETTINGS, answer) ?? unreadableSettings(procedure);
+  return (
+    readCloudAccountRows(ACCOUNT_SETTINGS, answer) ??
+    unreadableSettings(procedure, settingsAnswerIssues('cloud-account', ACCOUNT_SETTINGS, answer))
+  );
+}
+
+export function decodeLocalMySettingsResponse(
+  answer: unknown,
+  procedure: 'me.settings.get' | 'me.settings.update',
+) {
+  const reading = readLocalMySettingsAnswer(ACCOUNT_SETTINGS, answer);
+  if (!reading)
+    return unreadableSettings(
+      procedure,
+      settingsAnswerIssues('local-my', ACCOUNT_SETTINGS, answer),
+    );
+  if (
+    procedure === 'me.settings.update' &&
+    (reading.unreadable !== undefined || reading.cloudUnreachable !== undefined)
+  )
+    return unreadableSettings(procedure);
+  return reading;
 }
 
 export function decodeSettingsResponse<L extends SettingsList>(
   list: L,
   answer: unknown,
-  procedure: string,
+  procedure:
+    | 'device.settings.get'
+    | 'device.settings.update'
+    | 'device.brains.settings.get'
+    | 'device.brains.settings.update',
 ) {
-  if (!isPublicApiAnswerObject(answer) || !isPublicApiAnswerObject(answer.settings)) {
+  const reading = readSettingsAnswer(list, answer);
+  if (!reading) return unreadableSettings(procedure, settingsAnswerIssues('file', list, answer));
+  if (procedure.endsWith('.update') && reading.unreadable !== undefined)
     return unreadableSettings(procedure);
-  }
-  return readSettingsAnswer(list, answer);
+  return reading;
 }
 
 export async function readAllPages<TItem>(

@@ -102,11 +102,25 @@ test.each([
   const opened = await openAbout({
     prepare(endpoint) {
       endpoint.answerLocal('device.settings.get', () => ({
-        settings: { 'updates.mode': { value: from, source: 'chosen', canChange: true } },
+        settings: {
+          'updates.mode': {
+            value: from,
+            source: 'chosen',
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
+        },
       }));
       endpoint.answerLocal('device.settings.update', async (request) => {
         received.resolve(await request.json());
-        return { settings: { 'updates.mode': { value: to, source: 'chosen', canChange: true } } };
+        return {
+          settings: {
+            'updates.mode': {
+              value: to,
+              source: 'chosen',
+              capabilities: { change: { allowed: true, reasons: [] } },
+            },
+          },
+        };
       });
     },
   });
@@ -177,8 +191,14 @@ test('an unreadable device file explains the pause and allows Check', async () =
   const opened = await openAbout({
     prepare: (endpoint) =>
       endpoint.answerLocal('device.settings.get', () => ({
-        settings: { 'updates.mode': { value: 'automatic', source: 'default', canChange: false } },
-        unreadable: { file: 'settings.yml', message: 'Invalid YAML' },
+        settings: {
+          'updates.mode': {
+            value: 'automatic',
+            source: 'unreadable',
+            capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          },
+        },
+        unreadable: { file: 'settings.yml', message: 'Invalid YAML', line: null, column: null },
       })),
     answers: { checkNow: () => {} },
   });
@@ -243,7 +263,13 @@ test('a held settings read leaves Check and release notes usable', async () => {
   expect(screen.queryByRole('switch', { name: switchLabel })).toBeNull();
   received.resolve(
     Response.json({
-      settings: { 'updates.mode': { value: 'automatic', source: 'default', canChange: true } },
+      settings: {
+        'updates.mode': {
+          value: 'automatic',
+          source: 'default',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
+      },
     }),
   );
   expect(await toggle()).toBeChecked();
@@ -253,7 +279,13 @@ test('losing device contact keeps the received value and removes editing', async
   const opened = await openAbout({
     prepare: (endpoint) =>
       endpoint.answerLocal('device.settings.get', () => ({
-        settings: { 'updates.mode': { value: 'manual', source: 'chosen', canChange: true } },
+        settings: {
+          'updates.mode': {
+            value: 'manual',
+            source: 'chosen',
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
+        },
       })),
   });
   expect(await toggle()).not.toBeChecked();
@@ -281,7 +313,13 @@ test('retrying a failed first settings read restores editing without disabling C
         readFails
           ? failedDeviceSettingsReadResponse()
           : {
-              settings: { 'updates.mode': { value: 'manual', source: 'chosen', canChange: true } },
+              settings: {
+                'updates.mode': {
+                  value: 'manual',
+                  source: 'chosen',
+                  capabilities: { change: { allowed: true, reasons: [] } },
+                },
+              },
             },
       );
     },
@@ -297,7 +335,13 @@ test('Try again restores the update switch after a reachable device refresh fail
   const opened = await openAbout({
     prepare: (endpoint) =>
       endpoint.answerLocal('device.settings.get', () => ({
-        settings: { 'updates.mode': { value: 'manual', source: 'chosen', canChange: true } },
+        settings: {
+          'updates.mode': {
+            value: 'manual',
+            source: 'chosen',
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
+        },
       })),
   });
   expect(await toggle()).not.toBeChecked();
@@ -315,7 +359,13 @@ test('Try again restores the update switch after a reachable device refresh fail
   expect(screen.getByRole('alert')).toHaveTextContent("This section couldn't be loaded.");
   expect(await check()).toBeEnabled();
   opened.endpoint.answerLocal('device.settings.get', () => ({
-    settings: { 'updates.mode': { value: 'automatic', source: 'chosen', canChange: true } },
+    settings: {
+      'updates.mode': {
+        value: 'automatic',
+        source: 'chosen',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
+    },
   }));
   await userEvent.click(retry);
   expect(await toggle()).toBeChecked();
@@ -327,12 +377,24 @@ test('resetting an unusable update choice sends a named reset and keeps the defa
   await openAbout({
     prepare(endpoint) {
       endpoint.answerLocal('device.settings.get', () => ({
-        settings: { 'updates.mode': { value: 'automatic', source: 'unusable', canChange: true } },
+        settings: {
+          'updates.mode': {
+            value: 'automatic',
+            source: 'unusable',
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
+        },
       }));
       endpoint.answerLocal('device.settings.update', async (request) => {
         received.resolve(await request.json());
         return {
-          settings: { 'updates.mode': { value: 'automatic', source: 'default', canChange: true } },
+          settings: {
+            'updates.mode': {
+              value: 'automatic',
+              source: 'default',
+              capabilities: { change: { allowed: true, reasons: [] } },
+            },
+          },
         };
       });
     },

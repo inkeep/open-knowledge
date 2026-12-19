@@ -18,10 +18,20 @@ export function testHandEditedSettingsStore(
     const store = await open('editor: false\n');
     const service = createSettingsService({ settings: ACCOUNT_SETTINGS, store });
 
-    expect(await service.read({ canChange: true })).toMatchObject({
+    expect(await service.read()).toMatchObject({
       settings: {
-        'editor.wordWrap': { value: true, source: 'unusable', canChange: true },
-        'editor.previewTabs': { value: true, source: 'unusable', canChange: true },
+        'editor.wordWrap': {
+          value: true,
+          source: 'unusable',
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          problem: { file: store.path },
+        },
+        'editor.previewTabs': {
+          value: true,
+          source: 'unusable',
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          problem: { file: store.path },
+        },
       },
     });
   });
@@ -73,10 +83,20 @@ export function testHandEditedSettingsStore(
     const store = await open(aliasedGroup);
     const service = createSettingsService({ settings: ACCOUNT_SETTINGS, store });
 
-    expect(await service.read({ canChange: true })).toMatchObject({
+    expect(await service.read()).toMatchObject({
       settings: {
-        'editor.wordWrap': { value: false, source: 'chosen', canChange: true },
-        'editor.previewTabs': { value: true, source: 'default', canChange: true },
+        'editor.wordWrap': {
+          value: false,
+          source: 'chosen',
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          problem: { file: store.path },
+        },
+        'editor.previewTabs': {
+          value: true,
+          source: 'default',
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          problem: { file: store.path },
+        },
       },
     });
   });
@@ -133,9 +153,12 @@ export function testHandEditedSettingsStore(
       const service = createSettingsService({ settings: ACCOUNT_SETTINGS, store });
       const place = { file: store.path, line: 4, column: 1 };
 
-      expect
-        .soft((await service.read({ canChange: true })).settings['editor.wordWrap'])
-        .toMatchObject({ value: false, source: 'chosen', changeBlocked: place });
+      expect.soft((await service.read()).settings['editor.wordWrap']).toMatchObject({
+        value: false,
+        source: 'chosen',
+        problem: place,
+        capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+      });
       expect.soft(await service.change(change)).toMatchObject({
         kind: 'unreadable',
         unreadable: {
@@ -218,11 +241,13 @@ export function testHandEditedSettingsStore(
       const store = await open(text);
       const service = createSettingsService({ settings, store });
       const place = { file: store.path, line, column };
-      const readings: Readonly<Record<string, unknown>> = (await service.read({ canChange: true }))
-        .settings;
+      const readings: Readonly<Record<string, unknown>> = (await service.read()).settings;
       const [name] = 'set' in change ? Object.keys(change.set) : change.reset;
 
-      expect.soft(readings[name]).toMatchObject({ changeBlocked: place });
+      expect.soft(readings[name]).toMatchObject({
+        problem: place,
+        capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+      });
       expect.soft(await service.change(change)).toMatchObject({
         kind: 'unreadable',
         unreadable: { ...place, message: expect.stringContaining('has an alias') },
@@ -237,8 +262,15 @@ export function testHandEditedSettingsStore(
     const store = await open(groupAliasedToValue);
     const service = createSettingsService({ settings: ACCOUNT_SETTINGS, store });
 
-    expect(await service.read({ canChange: true })).toMatchObject({
-      settings: { 'editor.wordWrap': { value: true, source: 'unusable', canChange: true } },
+    expect(await service.read()).toMatchObject({
+      settings: {
+        'editor.wordWrap': {
+          value: true,
+          source: 'unusable',
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          problem: { file: store.path },
+        },
+      },
     });
     expect(await service.change({ set: { 'editor.wordWrap': false } })).toMatchObject({
       kind: 'unreadable',
@@ -280,7 +312,7 @@ export function testHandEditedSettingsStore(
     const store = await open(unusableLinks);
     const service = createSettingsService({ settings: BRAIN_SETTINGS, store });
 
-    expect((await service.read({ canChange: true })).settings[LINKS].source).toBe('unusable');
+    expect((await service.read()).settings[LINKS].source).toBe('unusable');
     expect(await service.change({ reset: [LINKS] })).toMatchObject({
       kind: 'stored',
       answer: { settings: { [LINKS]: { value: 'on', source: 'default' } } },

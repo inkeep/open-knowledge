@@ -20,6 +20,7 @@ export {
   type AppWindowEntry,
   AppWindowsRequestSchema,
   acceptsGatewayService,
+  accountSettingsAnswerIssues,
   accountSettingsCopyPath,
   admitLocalEndpointRequest,
   admitLocalEndpointUpgrade,

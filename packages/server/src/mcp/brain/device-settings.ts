@@ -3,10 +3,11 @@ import {
   listPublicApiProcedures,
   type PublicApiProcedure,
 } from '@inkeep/openknowledge-core/public-api';
-import type {
-  DeviceSettingsList,
-  SettingsAnswer,
-  SettingsChangeOutcome,
+import {
+  type DeviceSettingsList,
+  type SettingsAnswer,
+  type SettingsChangeOutcome,
+  settingsUnreadableData,
 } from '@inkeep/openknowledge-core/settings';
 import { z } from 'zod';
 import { getLogger } from '../../runtime-logger.ts';
@@ -15,7 +16,12 @@ import type { RunHandWrittenOp } from './generated/extras/types.ts';
 import { assembleApiTool } from './generated/tools/assemble.ts';
 import { apiOperationsOf, chosenOpKind, operationFields } from './generated/tools/operations.ts';
 import { toolRow } from './generated/tools/registry.ts';
-import { advertisedInputJsonSchema, advertisedOutputJsonSchema } from './shared/open-output.ts';
+import {
+  advertisedInputJsonSchema,
+  advertisedOutputJsonSchema,
+  portableInput,
+} from './shared/open-output.ts';
+import { brainArg } from './shared/schemas.ts';
 import { failureMessage, toolResult } from './shared/tool-result.ts';
 
 export interface DeviceSettingsService {
@@ -26,7 +32,7 @@ export interface DeviceSettingsService {
 const GET_OP = 'get_device';
 const UPDATE_OP = 'update_device';
 const DESCRIPTION =
-  ' `get_device` reads settings kept on this computer. `update_device` changes them. Both take no brain. If an update answer is lost, the change may already be stored, so sending it again can overwrite a newer choice.';
+  'Use `get` and `update` for shared brain settings such as link highlighting and the attachment folder. Use `get_device` and `update_device` for settings shared by everyone on this computer. Check `capabilities.change` before editing. If a reply is lost, call `get_device` after `update_device` or `get` after `update` before retrying. A retry can overwrite a newer choice. For personal settings and themes use `account`. For document properties use `properties`.';
 
 const log = getLogger('mcp:device-settings');
 const localOperations = listPublicApiProcedures(localEndpointContract);
@@ -73,6 +79,7 @@ async function answerDeviceSettings(
         return toolResult({
           error: {
             code: 'invalid-request',
+            status: 400,
             message: 'Input validation failed',
             retryable: false,
             data: { issues: outcome.issues },
@@ -82,9 +89,10 @@ async function answerDeviceSettings(
         return toolResult({
           error: {
             code: 'settings-unreadable',
+            status: 409,
             message: outcome.unreadable.message,
             retryable: false,
-            data: { reason: 'settings_unreadable' },
+            data: settingsUnreadableData(outcome.unreadable),
           },
         });
     }
@@ -107,15 +115,6 @@ async function answerDeviceSettings(
   }
 }
 
-export function deviceSettingsEarlierAnswer(
-  args: Record<string, unknown>,
-): ((answer: unknown) => unknown) | undefined {
-  const kind = chosenOpKind(args);
-  if (kind === GET_OP) return localOperation('local_device_settings_get').meta.earlierAnswer;
-  if (kind === UPDATE_OP) return localOperation('local_device_settings_update').meta.earlierAnswer;
-  return undefined;
-}
-
 export function deviceSettingsTool(service?: DeviceSettingsService): FederatedDeviceSettings {
   const row = toolRow('settings');
   if (row === undefined) throw new Error('The settings tool has no row in the tool table.');
@@ -127,7 +126,7 @@ export function deviceSettingsTool(service?: DeviceSettingsService): FederatedDe
       op: GET_OP,
       branch: z
         .strictObject({ kind: z.literal(GET_OP) })
-        .describe('Read settings kept on this computer. It takes no brain.'),
+        .describe('Read this computer’s active settings. Omit `brain`.'),
       output: settingsAnswer(getOperation),
       effect: getOperation.meta.effect,
       bind: () => answer,
@@ -137,7 +136,7 @@ export function deviceSettingsTool(service?: DeviceSettingsService): FederatedDe
       branch: z
         .strictObject({ kind: z.literal(UPDATE_OP), ...changeFields(updateOperation) })
         .describe(
-          'Change or reset settings kept on this computer. It takes no brain and returns the settings after the change.',
+          'Set or reset at least one device setting, each name once. Changes apply together. Omit `brain`. If the reply is lost, call `get_device` before retrying.',
         ),
       output: settingsAnswer(updateOperation),
       effect: updateOperation.meta.effect,
@@ -145,12 +144,23 @@ export function deviceSettingsTool(service?: DeviceSettingsService): FederatedDe
     },
   ];
   const tool = assembleApiTool(
-    { ...row, description: `${row.description}${DESCRIPTION}`, extras },
+    { ...row, description: DESCRIPTION, extras },
     apiOperationsOf('settings'),
   );
+  const inputSchema = portableInput(
+    tool.config.inputSchema.extend({
+      brain: brainArg.describe(
+        'For `get` and `update`, use the brain name or `scope/name` if ambiguous. Omit it when `brains` marks one `pinned`. For `get_device` and `update_device`, omit `brain`. Both ignore it.',
+      ),
+    }),
+  );
   return {
-    definition: { name: 'settings', config: tool.config, operations: tool.operations },
-    inputJsonSchema: advertisedInputJsonSchema(tool.config.inputSchema),
+    definition: {
+      name: 'settings',
+      config: { ...tool.config, inputSchema },
+      operations: tool.operations,
+    },
+    inputJsonSchema: advertisedInputJsonSchema(inputSchema),
     outputJsonSchema: advertisedOutputJsonSchema(tool.config.outputSchema),
     handles: (args) => {
       const kind = chosenOpKind(args);

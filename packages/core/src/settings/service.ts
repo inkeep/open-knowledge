@@ -7,9 +7,9 @@ import {
 } from './entry.ts';
 import {
   type KnownSettingSource,
+  type SettingChangeCapabilities,
   type SettingReading,
   type SettingsAnswer,
-  type SettingsReadings,
   settingsChangeSchema,
   type UnreadableSettings,
 } from './wire.ts';
@@ -80,12 +80,18 @@ export function namedStoredValues(values: StoredValues, names: readonly string[]
   );
 }
 
-export interface SettingsAccess {
-  readonly canChange: boolean;
-}
+export type SettingsCapabilityResolver = (facts: {
+  readonly settingBlocked: boolean;
+}) => SettingChangeCapabilities;
+
+const fileSettingCapabilities: SettingsCapabilityResolver = ({ settingBlocked }) => ({
+  change: settingBlocked
+    ? { allowed: false, reasons: ['settings_unreadable'] }
+    : { allowed: true, reasons: [] },
+});
 
 export interface SettingsReader<L extends SettingsList> {
-  read(access: SettingsAccess): Promise<SettingsAnswer<L, KnownSettingSource>>;
+  read(resolve?: SettingsCapabilityResolver): Promise<SettingsAnswer<L, KnownSettingSource>>;
   value<N extends SettingName<L>>(name: N): Promise<SettingValue<L, N>>;
 }
 
@@ -101,7 +107,7 @@ export type SettingsChangeOutcome<L extends SettingsList> =
   | { readonly kind: 'unreadable'; readonly unreadable: UnreadableSettings };
 
 export interface SettingsService<L extends SettingsList> extends SettingsReader<L> {
-  change(request: unknown): Promise<SettingsChangeOutcome<L>>;
+  change(request: unknown, resolve?: SettingsCapabilityResolver): Promise<SettingsChangeOutcome<L>>;
 }
 
 export interface SettingsReaderOptions<L extends SettingsList> {
@@ -147,42 +153,43 @@ function changeToStore(
 function readingOf<E extends SettingEntry>(
   entry: E,
   stored: StoredSettings,
-  access: SettingsAccess,
   onUnusable: ((name: E['name']) => void) | undefined,
-): Omit<SettingReading<unknown, KnownSettingSource>, 'changeBlocked'> {
-  if (stored.kind === 'unreadable')
-    return { value: entry.default, source: 'default', canChange: false };
+): Pick<SettingReading<unknown, KnownSettingSource>, 'value' | 'source'> {
+  if (stored.kind === 'unreadable') return { value: entry.default, source: 'unreadable' };
   if (!stored.unusable?.includes(entry.name)) {
     if (!Object.hasOwn(stored.values, entry.name))
       return {
         value: entry.default,
         source: stored.misplaced?.includes(entry.name) ? 'misplaced' : 'default',
-        canChange: access.canChange,
       };
     const decoded = entry.schema.safeParse(currentSettingValue(entry, stored.values[entry.name]));
-    if (decoded.success)
-      return { value: decoded.data, source: 'chosen', canChange: access.canChange };
+    if (decoded.success) return { value: decoded.data, source: 'chosen' };
   }
   onUnusable?.(entry.name);
-  return { value: entry.default, source: 'unusable', canChange: access.canChange };
+  return { value: entry.default, source: 'unusable' };
 }
 
 export function settingsAnswerFromStore<L extends SettingsList>(
   settings: L,
   stored: StoredSettings,
-  access: SettingsAccess,
+  resolve: SettingsCapabilityResolver = fileSettingCapabilities,
   onUnusable?: (name: SettingName<L>) => void,
 ): SettingsAnswer<L, KnownSettingSource> {
   const readings = Object.fromEntries(
     settings.map((entry) => {
-      const reading = readingOf(entry, stored, access, onUnusable);
-      const changeBlocked =
-        stored.kind === 'stored' ? (stored.changeBlocked?.[entry.name] ?? null) : null;
-      return [entry.name, { ...reading, changeBlocked }];
+      const reading = readingOf(entry, stored, onUnusable);
+      const problem = stored.kind === 'stored' ? stored.changeBlocked?.[entry.name] : undefined;
+      const capabilities = resolve({
+        settingBlocked: stored.kind === 'unreadable' || problem !== undefined,
+      });
+      return [
+        entry.name,
+        { ...reading, capabilities, ...(problem === undefined ? {} : { problem }) },
+      ];
     }),
   );
   return {
-    settings: readings as SettingsReadings<L, KnownSettingSource>,
+    settings: readings as SettingsAnswer<L, KnownSettingSource>['settings'],
     ...(stored.kind === 'unreadable' ? { unreadable: stored.unreadable } : {}),
   };
 }
@@ -198,25 +205,26 @@ export function createSettingsReader<L extends SettingsList>(
     return stored;
   };
   return {
-    read: async (access) =>
-      settingsAnswerFromStore(settings, await load(names), access, onUnusable),
+    read: async (resolve) =>
+      settingsAnswerFromStore(settings, await load(names), resolve, onUnusable),
     async value<N extends SettingName<L>>(name: N) {
       const entry = settings.find((candidate) => candidate.name === name) as L[number];
       const stored = await load([name]);
-      return readingOf(entry, stored, { canChange: false }, onUnusable).value as SettingValue<L, N>;
+      return readingOf(entry, stored, onUnusable).value as SettingValue<L, N>;
     },
   };
 }
 
 export type DatabaseSettingsAnswer<L extends SettingsList> = Pick<
-  SettingsAnswer<L, Exclude<KnownSettingSource, 'misplaced'>>,
+  SettingsAnswer<L, Exclude<KnownSettingSource, 'misplaced' | 'unreadable'>>,
   'settings'
 >;
 
 export interface DatabaseSettingsService<L extends SettingsList> extends SettingsReader<L> {
-  read(access: SettingsAccess): Promise<DatabaseSettingsAnswer<L>>;
+  read(resolve?: SettingsCapabilityResolver): Promise<DatabaseSettingsAnswer<L>>;
   change(
     request: unknown,
+    resolve?: SettingsCapabilityResolver,
   ): Promise<
     | { readonly kind: 'stored' | 'unchanged'; readonly answer: DatabaseSettingsAnswer<L> }
     | Extract<SettingsChangeOutcome<L>, { kind: 'invalid' }>
@@ -236,10 +244,9 @@ export function createSettingsService<L extends SettingsList>(
   const reader = createSettingsReader({ settings, source: store, onUnusable, onUnreadable });
   const changeSchema = settingsChangeSchema(settings);
   const names = settings.map((entry) => entry.name);
-  const admitted: SettingsAccess = { canChange: true };
   return {
     ...reader,
-    async change(request: unknown): Promise<SettingsChangeOutcome<L>> {
+    async change(request, resolve): Promise<SettingsChangeOutcome<L>> {
       const parsed = changeSchema.safeParse(request);
       if (!parsed.success)
         return {
@@ -262,7 +269,7 @@ export function createSettingsService<L extends SettingsList>(
         return { kind: 'unreadable', unreadable: applied.unreadable };
       return {
         kind: applied.kind,
-        answer: settingsAnswerFromStore(settings, applied.stored, admitted, onUnusable),
+        answer: settingsAnswerFromStore(settings, applied.stored, resolve, onUnusable),
       };
     },
   };

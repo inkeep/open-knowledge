@@ -343,9 +343,21 @@ test('an unknown value or name does not discard another personal setting that th
   endpoint?.answerLocal('me.settings.get', () =>
     Response.json({
       settings: {
-        'appearance.theme': { value: 'future-theme', source: 'chosen', canChange: true },
-        'editor.wordWrap': { value: false, source: 'future-source', canChange: true },
-        'future.setting': { value: 'future-value', source: 'chosen', canChange: true },
+        'appearance.theme': {
+          value: 'future-theme',
+          source: 'chosen',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
+        'editor.wordWrap': {
+          value: false,
+          source: 'future-source',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
+        'future.setting': {
+          value: 'future-value',
+          source: 'chosen',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
       },
     }),
   );
@@ -367,7 +379,7 @@ test('an unreadable device file preserves the notice and the list defaults as no
   await expect
     .element(view.getByTestId('appearance.theme'))
     .toHaveAttribute('data-has-entry', 'true');
-  await expectReading(view, 'appearance.theme', 'system', 'default', false);
+  await expectReading(view, 'appearance.theme', 'system', 'unreadable', false);
   expect(view.queries.getQueryData(personalSettingsKey(place))).toMatchObject({ unreadable });
 });
 
@@ -448,7 +460,13 @@ test('a marked desktop reading that matches a lost change cannot confirm it', as
   });
   endpoint.answerLocal('me.settings.get', () =>
     Response.json({
-      settings: { 'appearance.theme': { value: 'dark', source: 'chosen', canChange: false } },
+      settings: {
+        'appearance.theme': {
+          value: 'dark',
+          source: 'chosen',
+          capabilities: { change: { allowed: false, reasons: ['cloud_unreachable'] } },
+        },
+      },
       cloudUnreachable: { readAt: '2026-11-17T10:00:00.000Z' },
     }),
   );

@@ -32,6 +32,7 @@ import {
   LOCAL_BRAINS_PATH,
   LOCAL_ENDPOINT_EVENTS_PATH,
   LocalBrainsSchema,
+  LocalDeviceSettingsSchema,
   LocalEndpointEventSchema,
   type LocalListedBrain,
 } from '@inkeep/openknowledge-core/local-api';
@@ -47,11 +48,7 @@ import {
   SYNC_CHILD_STOP_BUDGET_MS,
   thisComputersSettingsFile,
 } from '@inkeep/openknowledge-core/server';
-import {
-  DEFAULT_DIAGNOSTICS_RECORD,
-  DEVICE_SETTINGS,
-  settingsAnswerSchema,
-} from '@inkeep/openknowledge-core/settings';
+import { DEFAULT_DIAGNOSTICS_RECORD } from '@inkeep/openknowledge-core/settings';
 import { FolderLock } from '@inkeep/openknowledge-daemon';
 import {
   checkLocalBrainFolder,
@@ -72,9 +69,10 @@ import {
 import { lockBaseUrl, readServerLock } from '@inkeep/openknowledge-server';
 import { connectFetchMcpClient } from '@inkeep/openknowledge-server/testing';
 import Database from 'better-sqlite3';
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import type WebSocket from 'ws';
 import { holdFirstOpenCheck } from '../../../../node-sqlite-host/src/first-open-window.test-helper.ts';
+import { brainCliSubprocesses } from '../../brain/subprocess.test-helper.ts';
 import { answerBrainQuestion } from '../../brain-checks/answer.ts';
 import {
   type HeldBrainChecks,
@@ -1847,66 +1845,85 @@ test('the app host serves the device list and refuses a name outside it', async 
   });
   expect([read.status, change.status]).toEqual([200, 400]);
   const defaults = {
-    'agents.inMenus': { value: {}, source: 'default', canChange: true, changeBlocked: null },
+    'agents.inMenus': {
+      value: {},
+      source: 'default',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
     'agents.skipSetupPrompt': {
       value: [],
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
-    'agents.trustedBrains': { value: {}, source: 'default', canChange: true, changeBlocked: null },
+    'agents.trustedBrains': {
+      value: {},
+      source: 'default',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
     'background.showIcon': {
       value: false,
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
     'graph.urlNodesDocked': {
       value: false,
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
     'graph.urlNodesFullscreen': {
       value: false,
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
     'graph.skillNodesFullscreen': {
       value: true,
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
     'links.trustedComputers': {
       value: [],
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
     'skills.dockExpanded': {
       value: false,
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
-    'skills.dockHeight': { value: null, source: 'default', canChange: true, changeBlocked: null },
-    'diagnostics.record': { value: true, source: 'default', canChange: true, changeBlocked: null },
+    'skills.dockHeight': {
+      value: null,
+      source: 'default',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
+    'diagnostics.record': {
+      value: true,
+      source: 'default',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
     'spelling.checkWhileTyping': {
       value: true,
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
-    'spelling.languages': { value: [], source: 'default', canChange: true, changeBlocked: null },
-    'updates.mode': { value: 'automatic', source: 'default', canChange: true, changeBlocked: null },
-    'slides.enabled': { value: false, source: 'default', canChange: true, changeBlocked: null },
+    'spelling.languages': {
+      value: [],
+      source: 'default',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
+    'updates.mode': {
+      value: 'automatic',
+      source: 'default',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
+    'slides.enabled': {
+      value: false,
+      source: 'default',
+      capabilities: { change: { allowed: true, reasons: [] } },
+    },
     'terminal.windowsShell': {
       value: 'automatic',
       source: 'default',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     },
   };
   expect(JSON.parse(read.body)).toEqual({ settings: defaults });
@@ -1922,8 +1939,7 @@ test('the app host serves the device list and refuses a name outside it', async 
     expect(JSON.parse(answer.body).settings['diagnostics.record']).toEqual({
       value: false,
       source: 'chosen',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
   }
   const enabled = await page.request({
@@ -1940,10 +1956,13 @@ test('the app host serves the device list and refuses a name outside it', async 
       'diagnostics.record': {
         value: false,
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       },
-      'slides.enabled': { value: true, source: 'chosen', canChange: true, changeBlocked: null },
+      'slides.enabled': {
+        value: true,
+        source: 'chosen',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
     },
   });
 }, 40_000);
@@ -1966,8 +1985,7 @@ test('the app host keeps a chosen Windows terminal shell for the next start and 
   expect(JSON.parse(read.body).settings['terminal.windowsShell']).toEqual({
     value: 'git_bash',
     source: 'chosen',
-    canChange: true,
-    changeBlocked: null,
+    capabilities: { change: { allowed: true, reasons: [] } },
   });
   expect(readSettingsAtStart(started.paths, ['terminal.windowsShell'])).toMatchObject({
     values: { 'terminal.windowsShell': 'git_bash' },
@@ -2096,7 +2114,7 @@ test('the app gateway lists and serves device settings before brain resolution',
   const endpointPath = '/v1/local/device/settings';
   const endpointBefore = await page.request({ path: endpointPath });
   expect(endpointBefore.status).toBe(200);
-  const before = settingsAnswerSchema(DEVICE_SETTINGS).parse(JSON.parse(endpointBefore.body));
+  const before = LocalDeviceSettingsSchema.parse(JSON.parse(endpointBefore.body));
   const events = await eventStream(await readEndpoint(await connect(started)));
   const token = readFileSync(started.paths.tokenPath, 'utf8').trim();
   const client = await connectFetchMcpClient(`${started.url}/mcp`, (url, init) =>
@@ -2113,6 +2131,7 @@ test('the app gateway lists and serves device settings before brain resolution',
   );
   onTestFinished(() => client.close());
   const settings = (await client.listTools()).tools.find((tool) => tool.name === 'settings');
+  expect(settings?.annotations?.idempotentHint).toBe(false);
   expect(JSON.stringify(settings?.inputSchema)).toContain('get_device');
   expect(JSON.stringify(settings?.inputSchema)).toContain('update_device');
   const read = await client.callTool({
@@ -2120,7 +2139,7 @@ test('the app gateway lists and serves device settings before brain resolution',
     arguments: { brain: 'missing-brain', op: { kind: 'get_device' } },
   });
   expect(read.isError).not.toBe(true);
-  expect(settingsAnswerSchema(DEVICE_SETTINGS).parse(read.structuredContent)).toEqual(before);
+  expect(LocalDeviceSettingsSchema.parse(read.structuredContent)).toEqual(before);
   const update = await client.callTool({
     name: 'settings',
     arguments: {
@@ -2134,20 +2153,19 @@ test('the app gateway lists and serves device settings before brain resolution',
       'diagnostics.record': {
         value: false,
         source: 'chosen',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       },
     },
   });
   await vi.waitFor(() => expect(events).toContain('settings'), { timeout: 10_000 });
   const endpointAfter = await page.request({ path: endpointPath });
   expect(endpointAfter.status).toBe(200);
-  const after = settingsAnswerSchema(DEVICE_SETTINGS).parse(JSON.parse(endpointAfter.body));
+  const after = LocalDeviceSettingsSchema.parse(JSON.parse(endpointAfter.body));
   const reread = await client.callTool({
     name: 'settings',
     arguments: { op: { kind: 'get_device' } },
   });
-  expect(settingsAnswerSchema(DEVICE_SETTINGS).parse(reread.structuredContent)).toEqual(after);
+  expect(LocalDeviceSettingsSchema.parse(reread.structuredContent)).toEqual(after);
 }, 40_000);
 
 test('the app gateway keeps invalid and unreadable device changes distinct', async () => {
@@ -2171,9 +2189,10 @@ test('the app gateway keeps invalid and unreadable device changes distinct', asy
     arguments: { op: { kind: 'update_device', set: {}, reset: [] } },
   });
   expect(invalid.isError).toBe(true);
-  expect(invalid.structuredContent).toMatchObject({
+  expect.soft(invalid.structuredContent).toMatchObject({
     error: {
       code: 'invalid-request',
+      status: 400,
       message: 'Input validation failed',
       retryable: false,
       data: { issues: expect.any(Array) },
@@ -2191,12 +2210,75 @@ test('the app gateway keeps invalid and unreadable device changes distinct', asy
   expect(unreadable.structuredContent).toMatchObject({
     error: {
       code: 'settings-unreadable',
+      status: 409,
       retryable: false,
-      data: { reason: 'settings_unreadable' },
+      data: {
+        location: { file: settingsFile, line: 1, column: 15 },
+        reasons: ['settings_unreadable'],
+      },
     },
   });
+  expect(unreadable.content).toEqual([
+    { type: 'text', text: JSON.stringify(unreadable.structuredContent) },
+  ]);
   expect(readFileSync(settingsFile)).toEqual(bytesBeforeUnreadable);
 }, 40_000);
+
+describe('device changes through the app CLI', () => {
+  const { runBrainCliProcess } = brainCliSubprocesses('app');
+
+  test('an empty change exits 64 and an unreadable file exits 65 without changing the file', async () => {
+    await startAppHost();
+    const update = (set: Record<string, boolean>) =>
+      runBrainCliProcess(
+        hostHome.home,
+        [
+          'settings',
+          'update_device',
+          '--json',
+          '--args',
+          JSON.stringify({ op: { kind: 'update_device', set } }),
+        ],
+        {
+          OPENKNOWLEDGE_CHANNEL: 'cloud',
+          OK_NO_BACKGROUND_HOST: '0',
+          OK_LOCAL_DEV_PROFILE: hostHome.home,
+        },
+      );
+    const change = { 'diagnostics.record': false };
+    const saved = await update(change);
+    expect(saved.code, saved.err).toBe(0);
+    expect(JSON.parse(saved.out)).toMatchObject({
+      settings: {
+        'diagnostics.record': {
+          value: false,
+          source: 'chosen',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
+      },
+    });
+    const file = join(hostHome.paths.stateRoot, 'settings.yml');
+    const broken = 'diagnostics: [';
+    writeFileSync(file, broken);
+    const invalid = await update({});
+    expect.soft(invalid.code, invalid.err).toBe(64);
+    expect
+      .soft(JSON.parse(invalid.out))
+      .toMatchObject({ error: { code: 'invalid-request', status: 400, retryable: false } });
+    expect(readFileSync(file, 'utf8')).toBe(broken);
+    const refused = await update(change);
+    expect(refused.code, refused.err).toBe(65);
+    expect(JSON.parse(refused.out)).toMatchObject({
+      error: {
+        code: 'settings-unreadable',
+        status: 409,
+        retryable: false,
+        data: { location: { file, line: 1, column: 15 }, reasons: ['settings_unreadable'] },
+      },
+    });
+    expect(readFileSync(file, 'utf8')).toBe(broken);
+  }, 120_000);
+});
 
 test.each([
   { reading: 'unreadable', yaml: 'diagnostics: [', retains: true, warnings: 1 },

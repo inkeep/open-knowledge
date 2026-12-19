@@ -28,7 +28,7 @@ interface SettingsResourceOptions<L extends SettingsList> {
 function createSettingsResource<L extends SettingsList>(options: SettingsResourceOptions<L>) {
   const service = createSettingsService(options);
   return {
-    read: () => service.read({ canChange: true }),
+    read: () => service.read(),
     validateChange: (input: unknown) => settingsChangeSchema(options.settings).safeParse(input),
     change: async (input: unknown) => {
       const finish = options.changing?.(input);

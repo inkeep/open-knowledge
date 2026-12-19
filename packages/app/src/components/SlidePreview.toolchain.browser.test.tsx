@@ -93,7 +93,15 @@ test('a deck opens Plugins and waits for an On answer when the person returns', 
   const change = Promise.withResolvers<void>();
   endpoint.answerLocal('device.settings.update', async () => {
     await change.promise;
-    return { settings: { 'slides.enabled': { value: true, source: 'chosen', canChange: true } } };
+    return {
+      settings: {
+        'slides.enabled': {
+          value: true,
+          source: 'chosen',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
+      },
+    };
   });
   const provider = deckProvider();
   function Deck() {

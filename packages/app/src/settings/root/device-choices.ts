@@ -1,3 +1,4 @@
+import { can } from '@inkeep/openknowledge-core/public-api';
 import {
   DEVICE_SETTINGS,
   type DeviceSettingsList,
@@ -68,10 +69,16 @@ export async function moveBrowserChoicesToDevice(
   const written: DeviceChoiceName[] = [];
   for (const name of DEVICE_CHOICE_NAMES) {
     if (browserItem(name).read() === null) continue;
-    const source = namedSettingEntry(answer, name)?.source;
+    const row = namedSettingEntry(answer, name);
+    if (row === undefined) continue;
+    if (row.source === 'chosen') {
+      settled.push(name);
+      continue;
+    }
+    if (row.source !== 'default' || !can(row.capabilities, 'change')) continue;
     const value = storedBrowserChoice(name);
-    if (source === 'chosen' || (source === 'default' && value === undefined)) settled.push(name);
-    else if (source === 'default') {
+    if (value === undefined) settled.push(name);
+    else {
       set[name] = value;
       written.push(name);
     }

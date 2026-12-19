@@ -25,8 +25,7 @@ test('an imperative reader uses the mounted account for both its held entry and 
     expect(heldSettingEntry(name, null)).toEqual({
       value: 'light',
       source: 'chosen',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     }),
   );
   await fake.changeAccountSettings({ [name]: 'dark' });
@@ -56,7 +55,11 @@ test('an imperative reader finds the entry the root holds for the local brain it
     brainId: '0195ca00-0000-7000-8000-0000000000d1',
   });
   const name = 'validation.links';
-  const entry = { value: 'off', source: 'chosen', canChange: true, changeBlocked: null } as const;
+  const entry = {
+    value: 'off',
+    source: 'chosen',
+    capabilities: { change: { allowed: true, reasons: [] } },
+  } as const;
   const key = brainSettingsReadOptions({
     brain,
     connect: () => Promise.reject(new Error('The held reader opened a connection.')),
@@ -77,7 +80,13 @@ test('the desktop root holds the device answer and an imperative fresh read requ
       endpoint.answerLocal('device.settings.get', () => {
         reads += 1;
         return {
-          settings: { [name]: { source: 'chosen', value, canChange: true, changeBlocked: null } },
+          settings: {
+            [name]: {
+              source: 'chosen',
+              value,
+              capabilities: { change: { allowed: true, reasons: [] } },
+            },
+          },
         };
       });
     },

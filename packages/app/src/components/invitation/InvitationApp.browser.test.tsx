@@ -204,7 +204,13 @@ describe('a pending invitation for someone with no workspace', () => {
   const landsInWorkspace = () =>
     waitFor(() => expect(assign).toHaveBeenCalledWith('/~/workspaces/w1?arrival=invited'));
   const subscribedSettings = (value: boolean) => ({
-    settings: { 'emails.subscribedToMarketing': { value, source: 'chosen', canChange: true } },
+    settings: {
+      'emails.subscribedToMarketing': {
+        value,
+        source: 'chosen',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
+    },
   });
 
   beforeEach(() => {

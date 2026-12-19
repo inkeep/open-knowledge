@@ -2,7 +2,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { NATIVE_MENU_LABELS } from '@inkeep/openknowledge-core';
 import type { OkSpellingChange } from '@inkeep/openknowledge-core/desktop-bridge';
 import {
+  can,
   classifyPublicApiError,
+  PUBLIC_API_UNREADABLE_ANSWER,
   type PublicApiErrorKind,
   type PublicApiErrorSource,
   publicApiChangeMayHaveApplied,
@@ -13,10 +15,12 @@ import {
   type AccountSettingName,
   DEVICE_SETTINGS,
   type DeviceSettingName,
+  readLocalMySettingsAnswer,
   readSettingsAnswer,
   SETTINGS,
   type SettingsReading,
   type SettingValues,
+  settingsAnswerIssues,
 } from '@inkeep/openknowledge-core/settings';
 import {
   BACKGROUND_RECONNECT_MS,
@@ -28,6 +32,15 @@ import type { MainSettingsClient } from './endpoint-client/main-endpoint-client.
 import { sameComputer } from './link-destination-dialog.ts';
 
 type NativeName = AccountSettingName | DeviceSettingName;
+class UnreadableSettingsAnswer extends Error {
+  readonly fields: readonly string[];
+
+  constructor(message: string, fields: readonly string[]) {
+    super(message);
+    this.fields = fields;
+  }
+}
+
 const defaults = Object.fromEntries(
   SETTINGS.map((entry) => [entry.name, entry.default]),
 ) as SettingValues<typeof SETTINGS>;
@@ -97,8 +110,8 @@ export function createMainPersonalSettings(deps: {
       canChange: Boolean(
         connection?.endpoint.current() &&
           state === 'answered' &&
-          answeredEntry?.canChange &&
-          answeredEntry.changeBlocked === null &&
+          answeredEntry !== undefined &&
+          can(answeredEntry.capabilities, 'change') &&
           (name !== 'spelling.checkWhileTyping' || (!writing && !refused)),
       ),
       unreadable: place.unreadable,
@@ -156,6 +169,7 @@ export function createMainPersonalSettings(deps: {
           readonly kind: PublicApiErrorKind;
           readonly source?: PublicApiErrorSource;
           readonly status?: number;
+          readonly fields?: readonly string[];
         },
       ): OkSpellingChange => {
         getLogger('personal-settings').warn(
@@ -166,6 +180,7 @@ export function createMainPersonalSettings(deps: {
             kind: failure.kind,
             source: failure.source,
             status: failure.status,
+            fields: failure.fields,
           },
           'settings write failed',
         );
@@ -194,6 +209,7 @@ export function createMainPersonalSettings(deps: {
         const received = readSettingsAnswer(DEVICE_SETTINGS, answer);
         if (
           attempt !== writeSignal ||
+          received === undefined ||
           received.unreadable ||
           !received.settings['spelling.checkWhileTyping']
         ) {
@@ -207,6 +223,10 @@ export function createMainPersonalSettings(deps: {
           return problem('unconfirmed', {
             sent: true,
             kind: attempt !== writeSignal ? 'aborted' : 'malformed-response',
+            fields:
+              attempt === writeSignal && received === undefined
+                ? settingsAnswerIssues('file', DEVICE_SETTINGS, answer)
+                : undefined,
           });
         }
         deviceGeneration += 1;
@@ -254,7 +274,11 @@ export function createMainPersonalSettings(deps: {
       );
       const received = readSettingsAnswer(DEVICE_SETTINGS, answer);
       deviceGeneration += 1;
-      if (received.unreadable || !received.settings['links.trustedComputers']) {
+      if (
+        received === undefined ||
+        received.unreadable ||
+        !received.settings['links.trustedComputers']
+      ) {
         void rereadDevice?.();
         throw new Error('the trusted computers change was not confirmed');
       }
@@ -283,19 +307,45 @@ export function createMainPersonalSettings(deps: {
           const attempt = fresh();
           if (!peer.endpoint.current()) return;
           const request = AbortSignal.any([signal, endpointLifetime.signal]);
-          let answer: unknown;
+          let accept: () => void;
           try {
-            answer =
-              resource === 'account'
-                ? await peer.client.me.settings.get(undefined, { signal: request })
-                : await peer.client.device.settings.get(undefined, { signal: request });
+            if (resource === 'account') {
+              const answer = await peer.client.me.settings.get(undefined, { signal: request });
+              const reading = readLocalMySettingsAnswer(ACCOUNT_SETTINGS, answer);
+              if (!reading)
+                throw new UnreadableSettingsAnswer(
+                  'Invalid personal settings response',
+                  settingsAnswerIssues('local-my', ACCOUNT_SETTINGS, answer),
+                );
+              accept = () => {
+                account = reading;
+                accountLost = false;
+              };
+            } else {
+              const answer = await peer.client.device.settings.get(undefined, { signal: request });
+              const reading = readSettingsAnswer(DEVICE_SETTINGS, answer);
+              if (!reading)
+                throw new UnreadableSettingsAnswer(
+                  'Invalid device settings response',
+                  settingsAnswerIssues('file', DEVICE_SETTINGS, answer),
+                );
+              accept = () => {
+                cancelRetry();
+                device = reading;
+                deviceLost = false;
+                refused = false;
+              };
+            }
           } catch (error) {
             if (signal.aborted || attempt !== fresh()) return;
-            const { kind, status } = classifyPublicApiError(error);
+            const unreadable = error instanceof UnreadableSettingsAnswer ? error : undefined;
+            const { kind, source, status } = unreadable
+              ? PUBLIC_API_UNREADABLE_ANSWER
+              : classifyPublicApiError(error);
             if (!failingReads.has(resource)) {
               failingReads.add(resource);
               getLogger('personal-settings').warn(
-                { resource, kind, status },
+                { resource, kind, source, status, fields: unreadable?.fields },
                 'settings read failed',
               );
             }
@@ -320,17 +370,7 @@ export function createMainPersonalSettings(deps: {
           if (signal.aborted || attempt !== fresh()) return;
           if (failingReads.delete(resource))
             getLogger('personal-settings').info({ resource }, 'settings read recovered');
-          publish(() => {
-            if (resource === 'device') {
-              cancelRetry();
-              device = readSettingsAnswer(DEVICE_SETTINGS, answer);
-              deviceLost = false;
-              refused = false;
-            } else {
-              account = readSettingsAnswer(ACCOUNT_SETTINGS, answer);
-              accountLost = false;
-            }
-          });
+          publish(accept);
         }, lifetime.signal);
       }
       const accountFollower = follower('account');

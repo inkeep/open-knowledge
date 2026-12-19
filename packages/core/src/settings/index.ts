@@ -16,6 +16,7 @@ export {
   type AccountSettingName,
   type AccountSettingsList,
   type AccountSettingValue,
+  attachmentFolderPathSchema,
   BRAIN_SETTINGS,
   type BrainSettingName,
   type BrainSettingsList,
@@ -41,7 +42,14 @@ export {
   type WindowsTerminalShell,
   type WindowsTerminalShellChoice,
 } from './list.ts';
-export { readBrainSettingsAnswer, readCloudAccountRows } from './public-readings.ts';
+export {
+  readBrainSettingsAnswer,
+  readCloudAccountRows,
+  readLocalMySettingsAnswer,
+  readSettingsAnswer,
+  type SettingsAnswerShape,
+  settingsAnswerIssues,
+} from './public-readings.ts';
 export {
   type AppliedSettingsChange,
   createSettingsReader,
@@ -51,7 +59,7 @@ export {
   type DatabaseSettingsStore,
   namedStoredValues,
   type ReadStoredSettings,
-  type SettingsAccess,
+  type SettingsCapabilityResolver,
   type SettingsChangeDecision,
   type SettingsChangeIssue,
   type SettingsChangeOutcome,
@@ -67,9 +75,10 @@ export {
   type UnreadableStoredSettings,
 } from './service.ts';
 export {
+  classifySettingSource,
+  FILE_SETTING_SOURCES,
   type KnownSettingSource,
-  readSettingsAnswer,
-  SETTING_SOURCES,
+  markSettingsCloudUnreachable,
   type SettingReading,
   type SettingSource,
   SettingSourceSchema,
@@ -77,8 +86,8 @@ export {
   type SettingsChange,
   type SettingsReading,
   type SettingsReadings,
-  settingsAnswerSchema,
   settingsChangeSchema,
+  settingsUnreadableData,
   type UnreadableSettings,
   UnreadableSettingsSchema,
   type UnrecognizedSettingReading,

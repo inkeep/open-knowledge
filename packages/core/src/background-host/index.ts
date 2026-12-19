@@ -218,6 +218,7 @@ export {
   type AccountSettingsCopy,
   type AccountSettingsCopyRead,
   type AccountSettingsReading,
+  accountSettingsAnswerIssues,
   accountSettingsCopyPath,
   readAccountSettingsAnswer,
   readAccountSettingsCopy,

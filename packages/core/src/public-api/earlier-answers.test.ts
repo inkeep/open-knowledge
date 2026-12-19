@@ -11,7 +11,6 @@ const procedures = new Map(
 );
 
 const settingsAnswer = { settings: { name: { value: 1 } } };
-const settingsFilled = { settings: { name: { value: 1, changeBlocked: null } } };
 const writeAnswer = {
   summary: { value: 'Fix typo' },
   brokenLinks: [
@@ -46,16 +45,12 @@ const EARLIER_ANSWERS: readonly (readonly [string, unknown, unknown])[] = [
       ],
     },
   ],
-  ['local_device_settings_get', settingsAnswer, settingsFilled],
-  ['local_device_settings_update', settingsAnswer, settingsFilled],
-  ['local_device_brains_settings_get', settingsAnswer, settingsFilled],
-  ['local_device_brains_settings_update', settingsAnswer, settingsFilled],
   [
     'local_me_settings_get',
     { ...settingsAnswer, savedThemesInUse: [{ scheme: { name: 'Ocean' } }] },
-    { ...settingsFilled, savedThemesInUse: [{ scheme: { name: 'Ocean', author: null } }] },
+    { ...settingsAnswer, savedThemesInUse: [{ scheme: { name: 'Ocean', author: null } }] },
   ],
-  ['local_me_settings_update', settingsAnswer, { ...settingsFilled, savedThemesInUse: [] }],
+  ['local_me_settings_update', settingsAnswer, { ...settingsAnswer, savedThemesInUse: [] }],
   [
     'local_me_settings_themes_list',
     { items: [{ scheme: { name: 'Ocean' } }] },

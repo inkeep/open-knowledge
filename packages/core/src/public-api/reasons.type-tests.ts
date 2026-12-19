@@ -76,12 +76,22 @@ export type CapabilityReasonsLeaveOutTheUnavailableKind = Expect<
     CapabilityReason,
     | ReasonOf<'brain'>
     | ReasonOf<'brainSetting'>
+    | ReasonOf<'deviceSetting'>
+    | ReasonOf<'localAccountSetting'>
     | ReasonOf<'document'>
     | ReasonOf<'brainRefusal'>
     | ReasonOf<'workspace'>
     | ReasonOf<'workspaceMember'>
     | ReasonOf<'brainMember'>
   >
+>;
+
+export type DeviceSettingReasons = Expect<Equal<ReasonOf<'deviceSetting'>, 'settings_unreadable'>>;
+export type LocalAccountSettingReasons = Expect<
+  Equal<ReasonOf<'localAccountSetting'>, 'cloud_unreachable' | 'settings_unreadable'>
+>;
+export type CloudUnreachableIsNotARefusal = Expect<
+  Equal<Extract<KnownRefusalReason, 'cloud_unreachable'>, never>
 >;
 
 export type UnavailableCarriesOnlyThePendingChange = Expect<

@@ -278,7 +278,7 @@ test('a settings file that cannot be read at any known place asks to fix or dele
     },
   });
   const { Wrapper, endpoint } = filesSettingsFixture();
-  endpoint.answerLocal('device.brains.settings.get', () => settings.read({ canChange: true }));
+  endpoint.answerLocal('device.brains.settings.get', () => settings.read());
   render(
     <I18nProvider i18n={i18n}>
       <Wrapper>

@@ -125,8 +125,14 @@ test('an unreadable device file makes the Plugins row read-only and identifies t
     prepare(endpoint) {
       answerDesktopAccount(endpoint, () => false);
       endpoint.answerLocal('device.settings.get', () => ({
-        settings: { 'slides.enabled': { value: false, source: 'default', canChange: false } },
-        unreadable: { file: 'settings.yml', message: 'Invalid YAML' },
+        settings: {
+          'slides.enabled': {
+            value: false,
+            source: 'unreadable',
+            capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          },
+        },
+        unreadable: { file: 'settings.yml', message: 'Invalid YAML', line: null, column: null },
       }));
     },
   });
@@ -142,7 +148,13 @@ test('an unusable Slidev value shows the default and offers a reset', async () =
     prepare(endpoint) {
       answerDesktopAccount(endpoint, () => false);
       endpoint.answerLocal('device.settings.get', () => ({
-        settings: { 'slides.enabled': { value: false, source: 'unusable', canChange: true } },
+        settings: {
+          'slides.enabled': {
+            value: false,
+            source: 'unusable',
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
+        },
       }));
     },
   });
@@ -177,7 +189,13 @@ test('changing accounts preserves the checked switch and its pending device refr
         reads += 1;
         if (reads === 2) return held.promise;
         return {
-          settings: { 'slides.enabled': { value: true, source: 'chosen', canChange: true } },
+          settings: {
+            'slides.enabled': {
+              value: true,
+              source: 'chosen',
+              capabilities: { change: { allowed: true, reasons: [] } },
+            },
+          },
         };
       });
     },
@@ -212,7 +230,13 @@ test('changing accounts preserves the checked switch and its pending device refr
   expect(await screen.findByRole('switch', { name: /^Slidev/ })).toBeChecked();
   held.resolve(
     Response.json({
-      settings: { 'slides.enabled': { value: false, source: 'chosen', canChange: true } },
+      settings: {
+        'slides.enabled': {
+          value: false,
+          source: 'chosen',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
+      },
     }),
   );
   await vi.waitFor(() => expect(screen.getByRole('switch', { name: /^Slidev/ })).not.toBeChecked());
@@ -236,7 +260,13 @@ test('Try again restores the Slidev switch after a reachable device refresh fail
   const retry = await screen.findByRole('button', { name: 'Try again' });
   expect(screen.getByRole('alert')).toHaveTextContent("This section couldn't be loaded.");
   opened.endpoint.answerLocal('device.settings.get', () => ({
-    settings: { 'slides.enabled': { value: true, source: 'chosen', canChange: true } },
+    settings: {
+      'slides.enabled': {
+        value: true,
+        source: 'chosen',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
+    },
   }));
   await userEvent.click(retry);
   expect(await screen.findByRole('switch', { name: /^Slidev/ })).toBeChecked();
@@ -271,7 +301,13 @@ function slideTools(overrides: Partial<OkDesktopBridge['slides']> = {}): OkDeskt
 
 function enableSlidev(endpoint: LocalEndpointStandIn) {
   endpoint.answerLocal('device.settings.get', () => ({
-    settings: { 'slides.enabled': { value: true, source: 'chosen', canChange: true } },
+    settings: {
+      'slides.enabled': {
+        value: true,
+        source: 'chosen',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
+    },
   }));
 }
 
@@ -492,7 +528,13 @@ test('Plugins keeps the Slidev status hidden until the switch has an answer', as
   expect(screen.queryByRole('status', { name: 'Slidev status' })).toBeNull();
   held.resolve(
     Response.json({
-      settings: { 'slides.enabled': { value: true, source: 'chosen', canChange: true } },
+      settings: {
+        'slides.enabled': {
+          value: true,
+          source: 'chosen',
+          capabilities: { change: { allowed: true, reasons: [] } },
+        },
+      },
     }),
   );
   expect(await screen.findByText('Slidev status')).toBeVisible();
@@ -610,7 +652,13 @@ function holdWindowSetting() {
       await act(async () => {
         answer.resolve(
           Response.json({
-            settings: { 'slides.enabled': { value: true, source: 'chosen', canChange: true } },
+            settings: {
+              'slides.enabled': {
+                value: true,
+                source: 'chosen',
+                capabilities: { change: { allowed: true, reasons: [] } },
+              },
+            },
           }),
         );
         await queryClient.getQueryCache().find({ queryKey: DEVICE_SETTINGS_KEY })?.promise;

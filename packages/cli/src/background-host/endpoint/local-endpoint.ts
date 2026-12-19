@@ -55,7 +55,10 @@ import {
   type LocalEndpointValue,
   makeLocalEndpointCertificate,
 } from '@inkeep/openknowledge-core/server';
-import type { UnreadableSettings } from '@inkeep/openknowledge-core/settings';
+import {
+  settingsUnreadableData,
+  type UnreadableSettings,
+} from '@inkeep/openknowledge-core/settings';
 import type {
   BrainDeleteRefusal,
   BrainDeleteRequest,
@@ -175,6 +178,8 @@ export type LocalEndpointLogEvent =
   | { readonly event: 'local-endpoint.my-themes-failed'; readonly failure: string }
   | { readonly event: 'local-endpoint.settings-unwatched'; readonly failure: string }
   | { readonly event: 'local-endpoint.account-settings-unread'; readonly reason: string }
+  | { readonly event: 'local-endpoint.account-settings-unusable'; readonly fields: string }
+  | { readonly event: 'local-endpoint.account-settings-copy-unusable'; readonly fields: string }
   | { readonly event: 'local-endpoint.account-settings-uncopied'; readonly failure: string }
   | { readonly event: 'local-endpoint.this-computers-settings-unremoved'; readonly failure: string }
   | { readonly event: 'local-endpoint.this-computers-themes-unremoved'; readonly failure: string }
@@ -843,13 +848,16 @@ async function answerMySettingsRead(
 
 function answerSettingsUnreadable(
   response: EndpointResponse,
-  { message, file, line, column }: UnreadableSettings,
+  unreadable: UnreadableSettings,
 ): void {
   answerEnvelope(
     response,
-    publicApiErrorEnvelope('SETTINGS_UNREADABLE', message, undefined, {
-      location: { file, line, column },
-    }),
+    publicApiErrorEnvelope(
+      'SETTINGS_UNREADABLE',
+      unreadable.message,
+      undefined,
+      settingsUnreadableData(unreadable),
+    ),
   );
 }
 

@@ -263,8 +263,7 @@ test('signed out a change lands in this computer’s file under the home the pro
   await until(() => expect(existsSync(copyFile())).toBe(false));
   expect((await mySettingsOf(app.page)).settings['appearance.theme']).toMatchObject({
     source: 'default',
-    canChange: true,
-    changeBlocked: null,
+    capabilities: { change: { allowed: true, reasons: [] } },
   });
 }, 60_000);
 
@@ -331,8 +330,7 @@ test('while the saved sign-in cannot be read, a read answers the copy with every
   expect(withCopy.settings['editor.previewTabs']).toEqual({
     value: false,
     source: 'chosen',
-    canChange: false,
-    changeBlocked: null,
+    capabilities: { change: { allowed: false, reasons: ['cloud_unreachable'] } },
   });
   await stopHost();
 
@@ -367,8 +365,7 @@ test('when the sign-in ends while a read waits for the account, the read answers
   expect(settings.settings['appearance.theme']).toEqual({
     value: 'dark',
     source: 'chosen',
-    canChange: true,
-    changeBlocked: null,
+    capabilities: { change: { allowed: true, reasons: [] } },
   });
 }, 60_000);
 
@@ -421,8 +418,7 @@ test('a choice saved after signing out survives the pending sign-in pass', async
   expect((await mySettingsOf(app.page)).settings['appearance.language']).toMatchObject({
     value: 'es',
     source: 'chosen',
-    canChange: true,
-    changeBlocked: null,
+    capabilities: { change: { allowed: true, reasons: [] } },
   });
   expect(readdirSync(folder)).toEqual(['harbour-dusk.yaml']);
   expect(existsSync(copyFile())).toBe(false);

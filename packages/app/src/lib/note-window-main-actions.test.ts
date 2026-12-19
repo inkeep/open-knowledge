@@ -104,7 +104,7 @@ describe('note-window main action routing', () => {
         codex: { configOptions: { model: 'gpt' } },
       },
       source: 'chosen',
-      canChange: true,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
     const dispatch = installNoteBridge();
 
@@ -129,7 +129,7 @@ describe('note-window main action routing', () => {
     heldSettingEntry.mockReturnValue({
       value: { codex: { configOptions: { model: 'gpt' } } },
       source: 'chosen',
-      canChange: true,
+      capabilities: { change: { allowed: true, reasons: [] } },
     });
     const dispatch = installNoteBridge();
 

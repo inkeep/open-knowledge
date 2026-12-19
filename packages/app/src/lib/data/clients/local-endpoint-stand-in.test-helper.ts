@@ -19,6 +19,7 @@ import {
   LocalSettingsThemeDeleteInputSchema,
   LocalSettingsThemeReplaceSchema,
   localEndpointContract,
+  UpdatedLocalMySettingsSchema,
 } from '@inkeep/openknowledge-core/local-api';
 import {
   FILE_TRANSFER_UPLOAD_PART,
@@ -414,9 +415,7 @@ export function createLocalEndpointStandIn(): LocalEndpointStandIn {
     }
     return service;
   };
-  answers.set('local:device.brains.settings.get', (request) =>
-    brainSettings(request).read({ canChange: true }),
-  );
+  answers.set('local:device.brains.settings.get', (request) => brainSettings(request).read());
   answers.set('local:device.brains.settings.update', async (request) => {
     const outcome = await brainSettings(request).change(await request.json());
     if (outcome.kind === 'stored' || outcome.kind === 'unchanged') return outcome.answer;
@@ -426,11 +425,10 @@ export function createLocalEndpointStandIn(): LocalEndpointStandIn {
   answers.set('local:device.skills.list', () => ({ items: [], etag: null, hostAliases: {} }));
   answers.set('local:device.detectedSkills.list', () => ({ items: [] }));
   answers.set('local:device.startAtLogin.get', () => ({ chosen: 'off', system: 'not_registered' }));
-  answers.set('local:device.settings.get', () => device.read({ canChange: true }));
+  answers.set('local:device.settings.get', () => device.read());
   answers.set('local:device.settings.update', async (request) => {
     const result = await device.change(await request.json());
-    if (result.kind === 'stored' || result.kind === 'unchanged')
-      return device.read({ canChange: true });
+    if (result.kind === 'stored' || result.kind === 'unchanged') return result.answer;
     const error = publicApiErrorEnvelope('BAD_REQUEST', 'Invalid device settings change');
     return new Response(error.body, { status: error.status, headers: error.headers });
   });
@@ -447,7 +445,7 @@ export function createLocalEndpointStandIn(): LocalEndpointStandIn {
   );
   answers.set('local:me.settings.update', async (request) => {
     const answer = await personalSettings.change(request);
-    return answer instanceof Response ? answer : LocalMySettingsSchema.parse(answer);
+    return answer instanceof Response ? answer : UpdatedLocalMySettingsSchema.parse(answer);
   });
   answers.set('local:me.settings.themes.list', personalThemes.list);
   answers.set('local:me.settings.themes.create', personalThemes.create);

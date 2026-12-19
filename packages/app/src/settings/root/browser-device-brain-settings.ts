@@ -92,7 +92,7 @@ export function browserDeviceBrainSettings(brain: CloudBrainRef): DeviceBrainSet
     subscribe: (notify) => item.watch(notify),
     read: async (signal) => {
       signal?.throwIfAborted();
-      return service.read({ canChange: true });
+      return service.read();
     },
     change: (change) =>
       navigator.locks.request(name, async () => {

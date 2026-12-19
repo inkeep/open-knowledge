@@ -128,7 +128,7 @@ async function openFilePalettes(aliased: boolean) {
       }),
     },
   });
-  const reading = await reader.read({ canChange: true });
+  const reading = await reader.read();
   h.setRead(() => reading);
   await h.refresh();
 }

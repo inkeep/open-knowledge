@@ -1,8 +1,4 @@
-import {
-  accountSettingsRows,
-  listPublicApiProcedures,
-  publicApiContract,
-} from '@inkeep/openknowledge-core/public-api';
+import { listPublicApiProcedures, publicApiContract } from '@inkeep/openknowledge-core/public-api';
 import {
   ACCOUNT_SETTINGS,
   type AccountSettingsList,
@@ -48,7 +44,7 @@ export function accountSettingsInTheCloud(
     call.method === ACCOUNT_SETTINGS_CHANGE.method && call.target === ACCOUNT_SETTINGS_CHANGE.path;
   const answered = (answer: DatabaseSettingsAnswer<AccountSettingsList>): string =>
     JSON.stringify({
-      settings: accountSettingsRows(answer),
+      settings: answer.settings,
       savedThemesInUse:
         themes === undefined ? [] : themes.records(savedThemeIdsInUse(answer.settings)),
     });
@@ -62,7 +58,7 @@ export function accountSettingsInTheCloud(
         return;
       }
       if (isRead(call)) {
-        reply.send(200, answered(await service.read({ canChange: true })));
+        reply.send(200, answered(await service.read()));
         return;
       }
       if (!isChange(call)) {

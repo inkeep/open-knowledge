@@ -30,7 +30,11 @@ test('reading and changing device settings return the values in effect and any f
     const answer = procedure['~orpc'].outputSchemas?.[0];
     assert(answer instanceof z.ZodType);
     const settings = {
-      'example.enabled': { value: false, source: 'chosen', canChange: true, changeBlocked: null },
+      'example.enabled': {
+        value: false,
+        source: 'chosen',
+        capabilities: { change: { allowed: true, reasons: [] } },
+      },
     };
     expect(answer.safeParse({ settings }).success).toBe(true);
     expect(
@@ -38,14 +42,13 @@ test('reading and changing device settings return the values in effect and any f
         settings: {
           'example.enabled': {
             value: true,
-            source: 'default',
-            canChange: false,
-            changeBlocked: null,
+            source: 'unreadable',
+            capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
           },
         },
         unreadable: { file: 'settings.yml', message: 'Invalid YAML.', line: null, column: null },
       }).success,
-    ).toBe(true);
+    ).toBe(procedure === getLocalDeviceSettings);
     expect(answer.safeParse({ settings, savedThemesInUse: [] }).success).toBe(false);
     expect(
       answer.safeParse({ settings, cloudUnreachable: { readAt: '2026-01-01T00:00:00Z' } }).success,

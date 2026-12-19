@@ -22,7 +22,7 @@ import type {
   SaveFileResult,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { parseCloudBrainId, parseCloudServer } from '@inkeep/openknowledge-core/names';
-import { brainSettingsAnswer } from '@inkeep/openknowledge-core/public-api';
+import { brainSettingCapabilities } from '@inkeep/openknowledge-core/public-api';
 import { BRAIN_SETTINGS, createSettingsReader } from '@inkeep/openknowledge-core/settings';
 import { _resetAppliedWindowView, noteAppliedReport } from '@/lib/applied-window-report';
 import { _resetAssetUploadStatus } from '@/lib/asset-upload-status';
@@ -125,11 +125,14 @@ export function answerAsAnEmptyCloudBrain(
     source: { load: async () => ({ kind: 'stored', values: {} }) },
   });
   endpoint.answerCloud('brains.settings.get', async () =>
-    brainSettingsAnswer(await settings.read({ canChange: true }), {
-      kind: 'role',
-      role: 'editor',
-      workspaceReadOnly: false,
-    }),
+    settings.read((facts) =>
+      brainSettingCapabilities({
+        ...facts,
+        kind: 'role',
+        role: 'editor',
+        workspaceReadOnly: false,
+      }),
+    ),
   );
   endpoint.answerCloud('brains.files.list', () => ({
     status: 200,

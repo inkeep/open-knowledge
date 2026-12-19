@@ -351,9 +351,7 @@ function declaredForBrain(path: string): boolean {
 export async function chosenBrainSettings(
   source: SettingsSource,
 ): Promise<CloudConversionSettings> {
-  const answer = await createSettingsReader({ settings: BRAIN_SETTINGS, source }).read({
-    canChange: false,
-  });
+  const answer = await createSettingsReader({ settings: BRAIN_SETTINGS, source }).read();
   return Object.fromEntries(
     BRAIN_SETTINGS.flatMap(({ name }) => {
       const reading = answer.settings[name];

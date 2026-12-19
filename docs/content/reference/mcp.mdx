@@ -346,9 +346,9 @@ Use `update` to set or reset one or more values together. For example, these arg
 
 Omitted settings keep their values. Don't repeat a name in `set` or `reset`. For `settings-unreadable`, check `problem` or `unreadable` for the file, line and column to fix.
 
-The desktop app's local MCP also offers `get_device` and `update_device`. Omit `brain`. Device settings affect everyone using the app on this computer. For personal preferences and themes, use the hosted `account` tool.
+The desktop app's local MCP and bundled `openknowledge settings` command also offer `get_device` and `update_device`. Omit `brain` (both ignore it). Device settings affect everyone using the app on this computer and use the same `capabilities.change`, `problem`, `source: "unreadable"`, and `unreadable` fields as brain settings. On `update_device`, an empty change or repeated name returns `invalid-request` (`error.status` 400, CLI exit 64), and an unreadable file or blocked group returns `settings-unreadable` (`error.status` 409, CLI exit 65) with `error.data.location` and `error.data.reasons: ["settings_unreadable"]`. For personal preferences and themes, use the hosted `account` tool.
 
-The last change to each setting wins. If the reply gets lost, read the settings before trying again to avoid overwriting a newer choice.
+The last change to each setting wins. If the reply gets lost, call `get` (or `get_device` after `update_device`) before trying again to avoid overwriting a newer choice.
 
 ## Upload and read files in cloud brains
 

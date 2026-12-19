@@ -34,10 +34,10 @@ function accepted(schema: StandardSchemaV1 | undefined, value: unknown): boolean
 function answerOf(stored: StoredSettings) {
   const store: SettingsStore = {
     load: async () => stored,
-    apply: async () => ({ kind: 'stored' }),
+    apply: async () => (stored.kind === 'unreadable' ? stored : { kind: 'stored', stored }),
   };
   return createSettingsService({ settings: ACCOUNT_SETTINGS, store })
-    .read({ canChange: false })
+    .read()
     .then((answer) => JSON.parse(JSON.stringify({ ...answer, savedThemesInUse: [] })));
 }
 
@@ -79,14 +79,15 @@ describe('your settings on this computer, on the wire', () => {
       },
     ],
   ])(
-    'the answer for %s has one entry for each personal setting, and is a valid answer of the read and of the change',
+    'the answer for %s lists each setting and only a readable file can answer a change',
     async (_case, stored, readings = {}) => {
       const answer = await answerOf(stored);
       expect(answer.settings).toMatchObject(readings);
       expect(Object.keys(answer.settings).sort()).toEqual(
         ACCOUNT_SETTINGS.map((entry) => entry.name).sort(),
       );
-      expect(acceptedAsAnswer(answer)).toBe(true);
+      expect(accepted(get['~orpc'].outputSchemas?.[0], answer)).toBe(true);
+      expect(accepted(update['~orpc'].outputSchemas?.[0], answer)).toBe(stored.kind === 'stored');
     },
   );
 
@@ -106,7 +107,7 @@ describe('your settings on this computer, on the wire', () => {
             'agents.newChats': {
               value: { sample: { mode: 'plan' } },
               source: 'chosen',
-              canChange: true,
+              capabilities: { change: { allowed: true, reasons: [] } },
             },
           },
         }),
@@ -120,8 +121,7 @@ describe('your settings on this computer, on the wire', () => {
           'agents.newChats': {
             value: { sample: { configOptions: {}, mode: 'plan', contextWindow: null } },
             source: 'chosen',
-            canChange: true,
-            changeBlocked: null,
+            capabilities: { change: { allowed: true, reasons: [] } },
           },
         },
         savedThemesInUse: [],
@@ -136,17 +136,53 @@ describe('your settings on this computer, on the wire', () => {
         ...answer,
         settings: {
           ...answer.settings,
-          'validation.links': { value: 'on', source: 'default', canChange: false },
+          'validation.links': {
+            value: 'on',
+            source: 'default',
+            capabilities: { change: { allowed: true, reasons: [] } },
+          },
         },
       }),
     ).toBe(false);
   });
 
-  test('an answer may carry no mark, or a mark with the time the copy was read', async () => {
-    const answer = await answerOf({ kind: 'stored', values: { 'appearance.theme': 'light' } });
-    expect(acceptedAsAnswer(answer)).toBe(true);
+  test('only reads can mark a copy and every row explains the mark', () => {
+    const mark = { readAt: '2026-11-16T13:24:00.000Z' };
+    const problem = { file: FILE, line: null, column: null, message: 'Invalid YAML' };
+    const served = (source: string, ...reasons: string[]) => ({
+      value: 'dark',
+      source,
+      capabilities: { change: { allowed: reasons.length === 0, reasons } },
+    });
+    const marked = (row: unknown) => ({
+      settings: { 'appearance.theme': row },
+      savedThemesInUse: [],
+      cloudUnreachable: mark,
+    });
+    const denied = served('future_source', 'future_policy', 'cloud_unreachable');
+    const read = (value: unknown) => accepted(get['~orpc'].outputSchemas?.[0], value);
+    const written = (value: unknown) => accepted(update['~orpc'].outputSchemas?.[0], value);
+    const empty = { settings: {}, savedThemesInUse: [] };
+    for (const answer of [
+      marked(denied),
+      { ...empty, cloudUnreachable: mark },
+      { ...empty, unreadable: problem },
+    ]) {
+      expect(read(answer)).toBe(true);
+      expect(written(answer)).toBe(false);
+    }
+    expect(read({ ...empty, cloudUnreachable: mark, unreadable: problem })).toBe(false);
+    expect(read(marked(served('chosen')))).toBe(false);
+    expect(read(marked(served('misplaced', 'cloud_unreachable')))).toBe(false);
     expect(
-      acceptedAsAnswer({ ...answer, cloudUnreachable: { readAt: '2026-11-16T13:24:00.000Z' } }),
+      read(marked({ ...served('chosen', 'cloud_unreachable', 'settings_unreadable'), problem })),
+    ).toBe(false);
+    expect(acceptedAsAnswer({ ...empty, settings: { 'appearance.theme': denied } })).toBe(false);
+    expect(
+      acceptedAsAnswer({
+        ...empty,
+        settings: { 'appearance.theme': served('chosen', 'future_policy') },
+      }),
     ).toBe(true);
   });
 

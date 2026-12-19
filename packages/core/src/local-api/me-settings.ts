@@ -1,19 +1,22 @@
 import { z } from 'zod';
 import { isPublicApiAnswerObject, nullFilledIn } from '../public-api/answer.ts';
+import { LocalMySettingCapabilitiesSchema } from '../public-api/capabilities.ts';
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { AccountSettingsChangeSchema } from '../public-api/families/account-settings.ts';
 import { InputValidationIssuesSchema } from '../public-api/families/shared.ts';
-import { timestampSchema } from '../public-api/timestamps.ts';
+import {
+  CloudUnreachableSchema,
+  fileSettingsShape,
+  refineFileBackedAnswer,
+  refineMarkedCopy,
+  updatedAnswerSchema,
+} from '../settings/answer-schema.ts';
 import { ACCOUNT_SETTINGS } from '../settings/list.ts';
-import { settingsAnswerSchema } from '../settings/wire.ts';
 import { LocalSettingsThemeResourceSchema } from '../theme/settings-themes.ts';
 import { localEndpoint } from './admission.ts';
 
-const fillSettingsNulls = nullFilledIn(
-  'settings.*.changeBlocked',
-  'savedThemesInUse[].scheme.author',
-);
+const fillSettingsNulls = nullFilledIn('savedThemesInUse[].scheme.author');
 
 function accountSettingsFilledIn(answer: unknown): unknown {
   const filled = fillSettingsNulls(answer);
@@ -22,23 +25,16 @@ function accountSettingsFilledIn(answer: unknown): unknown {
 
 export const LOCAL_ME_SETTINGS_PATH = '/v1/local/me/settings';
 
-export const CloudUnreachableSchema = z
-  .strictObject({
-    readAt: timestampSchema('When the device last retrieved these settings from the account.'),
-  })
-  .meta({
-    id: 'CloudUnreachable',
-    description:
-      'Settings are read-only and reflect the last saved account values. This can happen when the cloud is unreachable, the device cannot save updates or read the session, or **Simulate Offline** is on.',
-  });
+export { CloudUnreachableSchema };
 
 export type CloudUnreachable = z.infer<typeof CloudUnreachableSchema>;
 
 const LOCAL_SAVED_THEMES_IN_USE_DESCRIPTION =
   'Custom themes used by `appearance.colorThemeLight` or `appearance.colorThemeDark`, listed once each. Unavailable themes are omitted. When signed out, the app uses local theme files. When signed in, it uses the latest cloud records with `createdAt` and without `updatedAt`.';
 
-export const LocalMySettingsSchema = settingsAnswerSchema(ACCOUNT_SETTINGS)
-  .extend({
+export const LocalMySettingsSchema = z
+  .strictObject({
+    ...fileSettingsShape(ACCOUNT_SETTINGS, LocalMySettingCapabilitiesSchema),
     savedThemesInUse: z
       .array(LocalSettingsThemeResourceSchema)
       .meta({ description: LOCAL_SAVED_THEMES_IN_USE_DESCRIPTION }),
@@ -46,10 +42,17 @@ export const LocalMySettingsSchema = settingsAnswerSchema(ACCOUNT_SETTINGS)
       'x-openknowledge-omitted-when': 'not_applicable',
     }),
   })
+  .superRefine(refineFileBackedAnswer)
+  .superRefine(refineMarkedCopy)
   .meta({
     id: 'LocalMySettings',
     description: 'Settings for the signed-in account, or local settings when signed out.',
   });
+
+export const UpdatedLocalMySettingsSchema = updatedAnswerSchema(LocalMySettingsSchema, [
+  'unreadable',
+  'cloudUnreachable',
+]);
 
 export type LocalMySettings = z.infer<typeof LocalMySettingsSchema>;
 
@@ -60,7 +63,7 @@ export const getLocalMySettings = procedure(
     operationId: 'local_me_settings_get',
     summary: 'Get your settings',
     description:
-      'Returns each setting’s value, `source` and `canChange`. When signed in, you get the latest cached account settings. Otherwise, you get local settings.\n\n- Offline, the cached settings are read-only. `cloudUnreachable` shows when they were last fetched. If the first fetch after sign-in times out, the API returns `503` (`cloud_unreachable`).\n- An `unusable` setting uses its default. If the settings file is unreadable, all settings use read-only defaults. Check `unreadable` for details.',
+      'Returns each value, its `source` and `capabilities.change`. Signed out, check `problem` for a blocked group or `unreadable` for a file error.\n\nSigned in, `cloudUnreachable.readAt` marks the last fetch time of a copy this computer could not refresh or confirm. A PATCH checks independently and can still succeed. Without a usable copy, the API returns `503` (`cloud_unreachable`).',
     tags: ['Me'],
   },
   {
@@ -95,4 +98,4 @@ export const updateLocalMySettings = procedure(
     GATEWAY_TIMEOUT: {},
   })
   .input(AccountSettingsChangeSchema)
-  .output(LocalMySettingsSchema);
+  .output(UpdatedLocalMySettingsSchema);

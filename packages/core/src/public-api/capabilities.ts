@@ -204,6 +204,22 @@ export const BrainSettingCapabilitiesSchema = capabilityObjectSchema({
   reasons: reasonMeanings('brainSetting'),
 });
 
+export const LocalDeviceSettingCapabilitiesSchema = capabilityObjectSchema({
+  id: 'LocalDeviceSetting',
+  subject: 'with this setting',
+  actions: changeSetting,
+  reasonsFor: () => reasonsCarriedBy('deviceSetting'),
+  reasons: reasonMeanings('deviceSetting'),
+});
+
+export const LocalMySettingCapabilitiesSchema = capabilityObjectSchema({
+  id: 'LocalMySetting',
+  subject: 'with this setting',
+  actions: changeSetting,
+  reasonsFor: () => reasonsCarriedBy('localAccountSetting'),
+  reasons: reasonMeanings('localAccountSetting'),
+});
+
 export const AccountSettingCapabilitiesSchema = capabilityObjectSchema({
   id: 'AccountSetting',
   subject: 'with this setting',

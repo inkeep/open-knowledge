@@ -1198,14 +1198,12 @@ describe('main’s read of the background process’s endpoint', () => {
                 'appearance.theme': {
                   value: theme,
                   source: 'chosen',
-                  canChange: true,
-                  changeBlocked: null,
+                  capabilities: { change: { allowed: true, reasons: [] } },
                 },
                 'appearance.language': {
                   value: language,
                   source: 'chosen',
-                  canChange: true,
-                  changeBlocked: null,
+                  capabilities: { change: { allowed: true, reasons: [] } },
                 },
               },
             },
@@ -1239,8 +1237,7 @@ describe('main’s read of the background process’s endpoint', () => {
               'spelling.checkWhileTyping': {
                 value: 'future',
                 source: 'chosen',
-                canChange: true,
-                changeBlocked: null,
+                capabilities: { change: { allowed: true, reasons: [] } },
               },
             },
           };

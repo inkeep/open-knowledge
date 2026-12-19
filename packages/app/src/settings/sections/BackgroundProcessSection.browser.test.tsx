@@ -909,12 +909,12 @@ test('an unreadable device file explains the view-only icon value after both row
         await read.promise;
         return {
           kind: 'unreadable',
-          unreadable: { file: 'settings.yml', message: 'Invalid YAML' },
+          unreadable: { file: 'settings.yml', message: 'Invalid YAML', line: null, column: null },
         };
       },
     },
   });
-  device.endpoint.answerLocal('device.settings.get', () => reader.read({ canChange: true }));
+  device.endpoint.answerLocal('device.settings.get', () => reader.read());
   await act(async () => {
     renderDevicePage(device);
   });

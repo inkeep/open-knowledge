@@ -1,17 +1,17 @@
 import {
   ACCOUNT_SETTINGS,
   type AccountSettingsList,
+  type SettingReading,
   type SettingsReading,
 } from '@inkeep/openknowledge-core/settings';
 import { describe, expect, test } from 'vitest';
 import { copyAnswer, settingsToSendUp } from './me-settings-resolver.ts';
 
-type Entry = {
-  readonly value: unknown;
-  readonly source: string;
-  readonly canChange: boolean;
-  readonly changeBlocked: null;
-};
+type Entry = SettingReading<unknown>;
+
+function decision(allowed: boolean) {
+  return { change: { allowed, reasons: allowed ? [] : ['future_policy'] } };
+}
 
 const defaultOf = (name: string): unknown =>
   ACCOUNT_SETTINGS.find((entry) => entry.name === name)?.default;
@@ -20,7 +20,7 @@ function everyDefault(canChange: boolean): Record<string, Entry> {
   return Object.fromEntries(
     ACCOUNT_SETTINGS.map((entry) => [
       entry.name,
-      { value: entry.default, source: 'default', canChange, changeBlocked: null },
+      { value: entry.default, source: 'default', capabilities: decision(canChange) },
     ]),
   );
 }
@@ -36,8 +36,7 @@ function here(entries: Record<string, Entry>): SettingsReading<AccountSettingsLi
 const chosen = (value: unknown, canChange = true): Entry => ({
   value,
   source: 'chosen',
-  canChange,
-  changeBlocked: null,
+  capabilities: decision(canChange),
 });
 
 test('a cached account answer from an earlier server gets complete agent settings and an empty theme list', () => {
@@ -50,6 +49,29 @@ test('a cached account answer from an earlier server gets complete agent setting
     },
     savedThemesInUse: [],
   });
+});
+
+test('marking a copy preserves unknown denials on recognized and future choices without mutating it', () => {
+  const held = {
+    settings: {
+      'editor.wordWrap': { value: true, source: 'future', capabilities: decision(false) },
+    },
+    unrecognized: {
+      'appearance.theme': { value: 'sepia', source: 'chosen', capabilities: decision(false) },
+    },
+  };
+  const mark = { readAt: '2026-11-16T13:24:00.000Z' };
+  const marked = copyAnswer(held, mark);
+  expect(marked.cloudUnreachable).toEqual(mark);
+  for (const name of ['editor.wordWrap', 'appearance.theme'] as const) {
+    expect(marked.settings[name]?.capabilities.change).toEqual({
+      allowed: false,
+      reasons: ['future_policy', 'cloud_unreachable'],
+    });
+    expect(copyAnswer(held, undefined).settings[name]?.capabilities.change.reasons).toEqual([
+      'future_policy',
+    ]);
+  }
 });
 
 describe('what goes up from this computer at a sign-in', () => {
@@ -98,8 +120,7 @@ describe('what goes up from this computer at a sign-in', () => {
     const unusable: Entry = {
       value: defaultOf('appearance.language'),
       source: 'unusable',
-      canChange: true,
-      changeBlocked: null,
+      capabilities: { change: { allowed: true, reasons: [] } },
     };
     const there = {
       ...everyDefault(true),

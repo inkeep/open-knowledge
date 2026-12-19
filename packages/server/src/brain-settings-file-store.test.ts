@@ -132,7 +132,7 @@ describe('the brain settings file, as a person edits it', () => {
       { status: 'fulfilled', value: { kind: 'stored' } },
       { status: 'fulfilled', value: { kind: 'stored' } },
     ]);
-    expect((await service.read({ canChange: true })).settings).toMatchObject({
+    expect((await service.read()).settings).toMatchObject({
       [LINKS]: { value: 'off', source: 'chosen' },
       [FOLDER]: { value: './media', source: 'chosen' },
     });
@@ -143,8 +143,14 @@ describe('the brain settings file, as a person edits it', () => {
     const target = await open('validation:\n  links: off\n');
     await symlink(dirname(target.store.path), dirname(store.path), 'junction');
     const before = await readdir(dirname(target.store.path));
-    expect(await service.read({ canChange: true })).toMatchObject({
-      settings: { [LINKS]: { value: 'on', source: 'default', canChange: false } },
+    expect(await service.read()).toMatchObject({
+      settings: {
+        [LINKS]: {
+          value: 'on',
+          source: 'unreadable',
+          capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+        },
+      },
       unreadable: { file: join(folder, '.openknowledge', 'config.yml') },
     });
     expect(await service.change({ set: { [LINKS]: 'off' } })).toMatchObject({
@@ -161,8 +167,14 @@ describe('the brain settings file, as a person edits it', () => {
       const target = await open('validation:\n  links: off\n');
       await mkdir(dirname(store.path), { recursive: true });
       await symlink(target.store.path, store.path);
-      expect(await service.read({ canChange: true })).toMatchObject({
-        settings: { [LINKS]: { value: 'on', source: 'default', canChange: false } },
+      expect(await service.read()).toMatchObject({
+        settings: {
+          [LINKS]: {
+            value: 'on',
+            source: 'unreadable',
+            capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          },
+        },
         unreadable: { file: join(folder, '.openknowledge', 'config.yml') },
       });
       expect(await service.change({ set: { [LINKS]: 'off' } })).toMatchObject({
@@ -242,7 +254,7 @@ describe('the brain settings file, as a person edits it', () => {
     await service.change({ set: { [LINKS]: 'off' } });
     const after = await readFile(store.path, 'utf8');
     expect(after).toContain('  attachmentFolderPath: ../outside # typed by hand\n');
-    expect((await service.read({ canChange: true })).settings).toMatchObject({
+    expect((await service.read()).settings).toMatchObject({
       [LINKS]: { value: 'off', source: 'chosen' },
       [FOLDER]: { value: './{{filename}}.assets', source: 'unusable' },
     });
@@ -262,11 +274,10 @@ describe('the brain settings file, as a person edits it', () => {
 
     test('a choice for it writes the nested form and removes the key, leaving the rest of the file', async () => {
       const { store, service } = await open(before);
-      expect((await service.read({ canChange: true })).settings[LINKS]).toEqual({
+      expect((await service.read()).settings[LINKS]).toEqual({
         value: 'on',
         source: 'misplaced',
-        canChange: true,
-        changeBlocked: null,
+        capabilities: { change: { allowed: true, reasons: [] } },
       });
 
       expect(await service.change({ set: { [LINKS]: 'off' } })).toMatchObject({
@@ -324,7 +335,7 @@ describe('the brain settings file, as a person edits it', () => {
         const after = await readFile(store.path, 'utf8');
         expect(commentLines(after)).toEqual(commentLines(underTheFilesComments));
         expect(after).not.toContain(LINKS);
-        expect((await service.read({ canChange: true })).settings[LINKS].source).toBe('default');
+        expect((await service.read()).settings[LINKS].source).toBe('default');
       });
 
       test.each([
@@ -365,12 +376,12 @@ describe('the brain settings file, as a person edits it', () => {
 
       await service.change({ set: { [FOLDER]: './assets' } });
       expect(await readFile(store.path, 'utf8')).toBe(before.replace('./media', './assets'));
-      expect((await service.read({ canChange: true })).settings[LINKS].source).toBe('misplaced');
+      expect((await service.read()).settings[LINKS].source).toBe('misplaced');
     });
 
     test('beside a nested value in effect, it is removed when that setting is next set', async () => {
       const { store, service } = await open('validation:\n  links: on\nvalidation.links: off\n');
-      expect((await service.read({ canChange: true })).settings[LINKS]).toMatchObject({
+      expect((await service.read()).settings[LINKS]).toMatchObject({
         value: 'on',
         source: 'chosen',
       });

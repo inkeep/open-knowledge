@@ -1,10 +1,13 @@
 import {
   type BrainSettingAccess,
-  brainSettingsAnswer,
+  brainSettingCapabilities,
   publicApiContract,
-  readableBrainSettings,
 } from '@inkeep/openknowledge-core/public-api';
-import type { BrainSettingsList, SettingsService } from '@inkeep/openknowledge-core/settings';
+import {
+  type BrainSettingsList,
+  type SettingsService,
+  settingsUnreadableData,
+} from '@inkeep/openknowledge-core/settings';
 import { implement, type ORPCErrorConstructorMap } from '@orpc/server';
 import type { BrainActionAccess } from '../brain-action-authority.ts';
 import { FolderSyncPausedError } from '../folder-sync-pause.ts';
@@ -35,7 +38,7 @@ export function brainSettingsHandlers<Context>(host: BrainSettingsHost<Context>)
   return {
     get: async ({ context }: { context: Context }) => {
       const { service, access } = await host.read(context);
-      return brainSettingsAnswer(await service.read({ canChange: true }), access);
+      return service.read((facts) => brainSettingCapabilities({ ...access, ...facts }));
     },
     update: async ({
       input,
@@ -48,7 +51,9 @@ export function brainSettingsHandlers<Context>(host: BrainSettingsHost<Context>)
     }) => {
       const service = await host.change(context);
       const outcome = await service
-        .change({ set: input.set, reset: input.reset })
+        .change({ set: input.set, reset: input.reset }, (facts) =>
+          brainSettingCapabilities({ kind: 'admitted', ...facts }),
+        )
         .catch((error: unknown) => {
           throw error instanceof FolderSyncPausedError ? operationError(errors, error) : error;
         });
@@ -56,7 +61,7 @@ export function brainSettingsHandlers<Context>(host: BrainSettingsHost<Context>)
         case 'stored':
         case 'unchanged':
           if (outcome.kind === 'stored') await host.afterStored?.(context);
-          return readableBrainSettings(outcome.answer, { kind: 'admitted' });
+          return outcome.answer;
         case 'invalid':
           throw errors.BAD_REQUEST({
             message: 'Input validation failed',
@@ -65,10 +70,9 @@ export function brainSettingsHandlers<Context>(host: BrainSettingsHost<Context>)
             },
           });
         case 'unreadable': {
-          const { message, file, line, column } = outcome.unreadable;
           throw errors.SETTINGS_UNREADABLE({
-            message,
-            data: { location: { file, line, column }, reasons: ['settings_unreadable'] },
+            message: outcome.unreadable.message,
+            data: settingsUnreadableData(outcome.unreadable),
           });
         }
       }

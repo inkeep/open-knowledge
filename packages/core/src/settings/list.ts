@@ -27,7 +27,6 @@ import {
   type SettingsList,
   type SettingValue,
 } from './entry.ts';
-import type { settingsAnswerSchema } from './wire.ts';
 
 const BROKEN_LINK_MARKS = ['off', 'on'] as const;
 
@@ -93,13 +92,15 @@ function describeAttachmentFolderPathValueIssue(issue: AttachmentFolderPathValue
   }
 }
 
+export const attachmentFolderPathSchema = z.string().superRefine((value, context) => {
+  for (const issue of attachmentFolderPathValueIssues(value))
+    context.addIssue({ code: 'custom', message: describeAttachmentFolderPathValueIssue(issue) });
+});
+
 const attachmentFolder = defineSetting({
   name: 'content.attachmentFolderPath',
   per: ['brain'],
-  schema: z.string().superRefine((value, context) => {
-    for (const issue of attachmentFolderPathValueIssues(value))
-      context.addIssue({ code: 'custom', message: describeAttachmentFolderPathValueIssue(issue) });
-  }),
+  schema: attachmentFolderPathSchema,
   default: './{{filename}}.assets',
   description:
     'Where to save files added to a document: `./` its folder, `./folder` a subfolder, `/` the content root, `/folder` or `folder` a folder under the root. `{{filename}}`, at most once per folder name, inserts the document name without extension.',
@@ -492,10 +493,9 @@ export const COLOUR_THEME_SETTINGS = [
 ] as const;
 
 export function savedThemeIdsInUse(
-  settings: Pick<
-    z.output<ReturnType<typeof settingsAnswerSchema<AccountSettingsList>>>['settings'],
-    (typeof COLOUR_THEME_SETTINGS)[number]
-  >,
+  settings: {
+    readonly [N in (typeof COLOUR_THEME_SETTINGS)[number]]?: { readonly value: unknown };
+  },
 ): string[] {
   const ids = new Set<string>();
   for (const name of COLOUR_THEME_SETTINGS) {

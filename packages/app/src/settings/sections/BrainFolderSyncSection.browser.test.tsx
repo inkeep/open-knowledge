@@ -1999,7 +1999,13 @@ test('background sync waits for the device read and appears for an off, read-onl
   await act(async () =>
     held.resolve(
       Response.json({
-        settings: { 'background.showIcon': { value: false, source: 'default', canChange: false } },
+        settings: {
+          'background.showIcon': {
+            value: false,
+            source: 'unreadable',
+            capabilities: { change: { allowed: false, reasons: ['settings_unreadable'] } },
+          },
+        },
         unreadable: { file: 'settings.yml', message: 'Invalid YAML', line: 2, column: 3 },
       }),
     ),
