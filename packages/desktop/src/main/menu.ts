@@ -26,6 +26,7 @@ import { promptForExistingMarkdownFile } from './dialog-helpers.ts';
 import { type MenuTranslator, translateEnglish } from './menu-translator.ts';
 import { NEW_WINDOW_ARGUMENT } from './url-scheme.ts';
 import type { WindowReload } from './window-reload.ts';
+import { WINDOW_ZOOM_ACCELERATORS, type WindowZoom } from './window-zoom.ts';
 
 export interface RecentBrainRow {
   readonly brain: BrainIdentity;
@@ -74,6 +75,7 @@ export interface MenuDeps {
   onMoveToTrash?(): void;
   onUndo?(): void;
   onRedo?(): void;
+  onZoom(zoom: WindowZoom): void;
   onCloseActiveTabOrWindow?(): void;
   onRevealInFinder?(): void;
   onSendToAi?(): void;
@@ -498,6 +500,11 @@ export function buildMenuTemplate(deps: MenuDeps): MenuItemConstructorOptions[] 
     return { label, accelerator, click: () => perform() };
   };
 
+  const zoomItem = (zoom: WindowZoom): MenuItemConstructorOptions => {
+    const { label } = roleItem(zoom);
+    return { label, accelerator: WINDOW_ZOOM_ACCELERATORS[zoom], click: () => deps.onZoom(zoom) };
+  };
+
   const reloadItem = (
     label: string,
     accelerator: string,
@@ -656,9 +663,9 @@ export function buildMenuTemplate(deps: MenuDeps): MenuItemConstructorOptions[] 
         { type: 'separator' },
         ...leafOf('view-tree'),
         { type: 'separator' },
-        roleItem('resetZoom'),
-        roleItem('zoomIn'),
-        roleItem('zoomOut'),
+        zoomItem('resetZoom'),
+        zoomItem('zoomIn'),
+        zoomItem('zoomOut'),
         { type: 'separator' },
         roleItem('togglefullscreen'),
       ],

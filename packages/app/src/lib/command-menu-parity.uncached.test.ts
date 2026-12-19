@@ -41,9 +41,6 @@ const OS_ROLE_EXEMPT = new Set<string>([
   'paste',
   'selectAll',
   'toggleDevTools',
-  'resetZoom',
-  'zoomIn',
-  'zoomOut',
   'togglefullscreen',
   'minimize',
   'zoom',
@@ -109,6 +106,9 @@ const APP_RESERVED_LABELS = new Map<string, string>([
     'Force Reload',
     'reloads the window from main so the Cloud close guard can repeat a held reload; window management',
   ],
+  ['Actual Size', 'zooms the window from main so its window controls follow; window management'],
+  ['Zoom In', 'zooms the window from main so its window controls follow; window management'],
+  ['Zoom Out', 'zooms the window from main so its window controls follow; window management'],
 ]);
 
 function makeFullDeps(): MenuDeps {
@@ -127,6 +127,7 @@ function makeFullDeps(): MenuDeps {
     onCheckForUpdates: noop,
     onUninstall: noop,
     onReload: noop,
+    onZoom: noop,
     onNavigateBack: noop,
     onNavigateForward: noop,
     activeTarget: { kind: 'doc', target: 'doc.md' } as MenuDeps['activeTarget'],

@@ -42,6 +42,7 @@ function makeDeps(overrides: Partial<MenuDeps> = {}): MenuDeps {
     errorDialogParent: () => null,
 
     openExternalUrl: vi.fn(() => {}),
+    onZoom: vi.fn(() => {}),
     ...overrides,
   };
 }
@@ -610,9 +611,8 @@ describe('buildMenuTemplate', () => {
       expect(findByLabel(buildMenuTemplate(deps), 'Reload')).toBeDefined();
       expect(findByLabel(buildMenuTemplate(deps), 'Force Reload')).toBeDefined();
       expect(roles).toContain('toggleDevTools');
-      expect(roles).toContain('resetZoom');
-      expect(roles).toContain('zoomIn');
-      expect(roles).toContain('zoomOut');
+      for (const zoom of ['Actual Size', 'Zoom In', 'Zoom Out'])
+        expect(findByLabel(buildMenuTemplate(deps), zoom)).toBeDefined();
       expect(roles).toContain('togglefullscreen');
     });
 
@@ -622,9 +622,8 @@ describe('buildMenuTemplate', () => {
       expect(findByLabel(buildMenuTemplate(deps), 'Reload')).toBeDefined();
       expect(findByLabel(buildMenuTemplate(deps), 'Force Reload')).toBeDefined();
       expect(roles).not.toContain('toggleDevTools');
-      expect(roles).toContain('resetZoom');
-      expect(roles).toContain('zoomIn');
-      expect(roles).toContain('zoomOut');
+      for (const zoom of ['Actual Size', 'Zoom In', 'Zoom Out'])
+        expect(findByLabel(buildMenuTemplate(deps), zoom)).toBeDefined();
       expect(roles).toContain('togglefullscreen');
     });
   });
@@ -1500,9 +1499,8 @@ describe('buildMenuTemplate — View menu visibility toggles + tree-scoped expan
     expect(view).toBeDefined();
     const sub = view?.submenu as MenuItemConstructorOptions[] | undefined;
     const roles = sub?.map((i) => i.role).filter(Boolean) ?? [];
-    expect(roles).toContain('resetZoom');
-    expect(roles).toContain('zoomIn');
-    expect(roles).toContain('zoomOut');
+    for (const zoom of ['Actual Size', 'Zoom In', 'Zoom Out'])
+      expect(findByLabel(sub ?? [], zoom)).toBeDefined();
     expect(roles).toContain('togglefullscreen');
   });
 
@@ -1519,7 +1517,7 @@ describe('buildMenuTemplate — View menu visibility toggles + tree-scoped expan
     const labels = sub?.map((i) => (i.role ? `[role:${i.role}]` : (i.label ?? '[sep]'))) ?? [];
     const showHiddenFilesIdx = labels.indexOf('Show hidden files');
     const expandAllIdx = labels.indexOf('Expand all');
-    const resetZoomIdx = labels.indexOf('[role:resetZoom]');
+    const resetZoomIdx = labels.indexOf('Actual Size');
     expect(showHiddenFilesIdx).toBeGreaterThan(-1);
     expect(resetZoomIdx).toBeGreaterThan(showHiddenFilesIdx);
     expect(resetZoomIdx).toBeGreaterThan(expandAllIdx);
@@ -1754,7 +1752,7 @@ describe('buildMenuTemplate — View → Show/Hide Terminal', () => {
     const labels = sub?.map((i) => (i.role ? `[role:${i.role}]` : (i.label ?? '[sep]'))) ?? [];
     const docPanelIdx = labels.indexOf('Hide document panel');
     const terminalIdx = labels.indexOf('Show Terminal');
-    const resetZoomIdx = labels.indexOf('[role:resetZoom]');
+    const resetZoomIdx = labels.indexOf('Actual Size');
     expect(terminalIdx).toBeGreaterThan(docPanelIdx);
     expect(resetZoomIdx).toBeGreaterThan(terminalIdx);
   });
@@ -2334,4 +2332,31 @@ describe('buildMenuTemplate — Edit menu history', () => {
     expect(onUndo).toHaveBeenCalledTimes(1);
     expect(onRedo).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('buildMenuTemplate — View menu zoom', () => {
+  test.each(['darwin', 'win32', 'linux'] as const)(
+    'on %s the zoom items send each zoom to main on the role accelerators',
+    (platform) => {
+      const onZoom = vi.fn(() => {});
+      const view = findByLabel(
+        buildMenuTemplateForPlatform(platform, makeDeps({ onZoom })),
+        'View',
+      );
+      const items = Array.isArray(view?.submenu) ? view.submenu : [];
+      const zoomItems = ['Actual Size', 'Zoom In', 'Zoom Out'].map((label) =>
+        findByLabel(items, label),
+      );
+
+      expect(
+        zoomItems.map((item) => ({ role: item?.role, accelerator: item?.accelerator })),
+      ).toEqual([
+        { role: undefined, accelerator: 'CmdOrCtrl+0' },
+        { role: undefined, accelerator: 'CmdOrCtrl+Plus' },
+        { role: undefined, accelerator: 'CmdOrCtrl+-' },
+      ]);
+      for (const item of zoomItems) (item?.click as (() => void) | undefined)?.();
+      expect(onZoom.mock.calls).toEqual([['resetZoom'], ['zoomIn'], ['zoomOut']]);
+    },
+  );
 });

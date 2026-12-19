@@ -744,6 +744,7 @@ import {
 import { editorWindowMinSize, WINDOW_MIN_SIZE } from './window-min-size.ts';
 import { resolveRestoredPlacement } from './window-placement.ts';
 import { installShellWindowMain, type ShellWindowMain } from './window-states/install.ts';
+import { type WindowZoom, zoomWebContents } from './window-zoom.ts';
 import { listWindowsTerminalShellsOnThisComputer } from './windows-terminal-shells.ts';
 import {
   sweepWindowsUpdateSurvivors,
@@ -799,11 +800,18 @@ function appRendererEntryPath(): string {
 
 let lastChromeColors: OkChromeColors | undefined;
 
+function refreshWindowChrome(win: BrowserWindow): void {
+  applyThemeToWindow(win, process.platform, nativeTheme.shouldUseDarkColors, lastChromeColors);
+}
+
 function fanOutChromeColors(): void {
   if (process.platform === 'darwin') return;
-  for (const win of BrowserWindow.getAllWindows()) {
-    applyThemeToWindow(win, process.platform, nativeTheme.shouldUseDarkColors, lastChromeColors);
-  }
+  for (const win of BrowserWindow.getAllWindows()) refreshWindowChrome(win);
+}
+
+function zoomWindow(win: BrowserWindow, zoom: WindowZoom): void {
+  zoomWebContents(win.webContents, zoom);
+  fanOutChromeColors();
 }
 
 function defaultWindowFrame(): AppWindowOptions {
@@ -2880,6 +2888,10 @@ async function runApplicationMenuRefresh(): Promise<void> {
     onMoveToTrash: () => sendMenuAction('move-to-trash'),
     onUndo: () => runEditHistory('undo'),
     onRedo: () => runEditHistory('redo'),
+    onZoom: (zoom) => {
+      const win = BrowserWindow.getFocusedWindow();
+      if (win !== null) zoomWindow(win, zoom);
+    },
     onCloseActiveTabOrWindow: () => sendMenuAction('close-active-tab-or-window'),
     onRevealInFinder: () => sendMenuAction('reveal-in-finder'),
     onSendToAi: () => sendMenuAction('send-to-ai'),
@@ -5213,6 +5225,7 @@ async function registerIpcHandlers() {
             BrowserWindow.fromWebContents(sender) ?? BrowserWindow.getFocusedWindow(),
           devToolsAllowed: !app.isPackaged || DESKTOP_VARIANT.name !== 'stable',
           reload: (win, reload) => closeGuard.reload(win, reload),
+          zoom: zoomWindow,
         });
         return undefined;
       case 'spelling-languages-query':
@@ -6261,6 +6274,9 @@ function bootPrimaryInstance(): void {
   app.on('browser-window-created', (_event, win) => {
     desktopProcessObservability?.observeWindow(win);
     editorViewMenuStates.trackWindow(win, refreshApplicationMenu);
+    if (process.platform !== 'darwin') {
+      win.webContents.on('did-finish-load', () => refreshWindowChrome(win));
+    }
     win.prependListener('closed', () => {
       if (lastFocusedWindow === win) lastFocusedWindow = null;
       editorActiveTargets.delete(win.id);
