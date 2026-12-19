@@ -42,6 +42,7 @@ import {
 } from '@inkeep/openknowledge-core/server';
 import type { BrainDestination } from '@inkeep/openknowledge-core/shell-bridge';
 import { hasControlCharacter } from '@inkeep/openknowledge-core/util/doc-name';
+import { isWindowsDriveRoot } from './windows-drive-root.ts';
 
 type OpenKnowledgeUrlTarget =
   | { readonly kind: 'doc'; readonly path: DocumentPath; readonly anchor?: string }
@@ -287,7 +288,6 @@ export type LinkLocation =
   | { readonly kind: 'computer'; readonly name: string }
   | { readonly kind: 'unrecognized' };
 
-const LOCAL_ROOT = /^(?:\\\\[?.]\\)?[A-Za-z]:[\\/]$/;
 const DEVICE_ROOT = /^\\\\[?.]\\/;
 const DEVICE_SHARE = /^\\\\[?.]\\(?:UNC|GLOBALROOT\\Device\\Mup)(?:\\;[^\\]*)?\\([^\\;][^\\]*)/i;
 const SHARE = /^\\\\(?:;[^\\]*\\)?([^\\;][^\\]*)\\[^\\]+(?:\\|$)/;
@@ -300,7 +300,7 @@ function locationToAskAbout(
   if (platform !== 'win32') return null;
   const path = link.kind === 'file' ? link.path : link.folder;
   const { root } = win32.parse(path);
-  if (LOCAL_ROOT.test(root)) return null;
+  if (isWindowsDriveRoot(root)) return null;
   const name = (DEVICE_ROOT.test(root) ? DEVICE_SHARE : SHARE)
     .exec(path)?.[1]
     ?.replace(WEB_FOLDER_SUFFIX, '');
