@@ -40,6 +40,7 @@ const message: RenderedItem = {
   text: 'hello',
   messageId: 'm1',
   turn: 1,
+  sentAt: 2,
 };
 
 function oneTurn(items: RenderedItem[]): Pick<ThreadRenderModel, 'items' | 'turns'> {

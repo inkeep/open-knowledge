@@ -1392,22 +1392,56 @@ describe('sent-message timestamps', () => {
     expect(message.sentAt).toBe(1_700_000_000_000);
   });
 
-  test('agent text carries no instant — it arrives as chunks, not a moment', () => {
+  const chunk = (
+    sessionUpdate: 'agent_message_chunk' | 'user_message_chunk',
+    messageId: string,
+    text: string,
+    ts: number,
+  ) =>
+    ev({
+      kind: 'session_update',
+      ts,
+      update: { sessionUpdate, messageId, content: { type: 'text', text } } as never,
+    });
+
+  test('an agent reply keeps the instant its last chunk was logged', () => {
     const model = buildThreadRenderModel([
-      ev({
-        kind: 'session_update',
-        ts: 3,
-        update: {
-          sessionUpdate: 'agent_message_chunk',
-          messageId: 'm1',
-          content: { type: 'text', text: 'Hello' },
-        } as never,
-      }),
+      chunk('agent_message_chunk', 'm1', 'Hel', 10),
+      chunk('agent_message_chunk', 'm1', 'lo', 20),
+      chunk('agent_message_chunk', 'm1', '!', 30),
     ]);
 
-    const message = model.items[0];
-    if (message?.kind !== 'message') throw new Error('unreachable');
-    expect(message.sentAt).toBeUndefined();
+    expect(model.items).toEqual([expect.objectContaining({ text: 'Hello!', sentAt: 30 })]);
+  });
+
+  test('each agent reply in a turn keeps its own instant', () => {
+    const model = buildThreadRenderModel([
+      ev({ kind: 'user_message', content: 'hi', ts: 1 }),
+      ev({ kind: 'turn_started', ts: 2 }),
+      chunk('agent_message_chunk', 'm1', 'First', 10),
+      chunk('agent_message_chunk', 'm2', 'Second', 40),
+      ev({ kind: 'turn_ended', stopReason: 'end_turn', ts: 50 }),
+    ]);
+
+    expect(model.items.slice(1)).toEqual([
+      expect.objectContaining({ text: 'First', sentAt: 10 }),
+      expect.objectContaining({ text: 'Second', sentAt: 40 }),
+    ]);
+  });
+
+  test('a user message replayed as chunks still carries no instant', () => {
+    const model = buildThreadRenderModel([
+      chunk('user_message_chunk', 'u1', 'hi', 5),
+      chunk('agent_message_chunk', 'm1', 'Hello', 6),
+    ]);
+
+    expect(model.items).toEqual([
+      expect.objectContaining({ role: 'user', text: 'hi' }),
+      expect.objectContaining({ role: 'agent', sentAt: 6 }),
+    ]);
+    const userMessage = model.items[0];
+    if (userMessage?.kind !== 'message') throw new Error('unreachable');
+    expect(userMessage.sentAt).toBeUndefined();
   });
 });
 
@@ -1416,13 +1450,15 @@ describe('threadHasUserMessage', () => {
     expect(threadHasUserMessage({ items: [] })).toBe(false);
     expect(
       threadHasUserMessage({
-        items: [{ kind: 'message', role: 'agent', text: 'hello', messageId: 'a1', turn: 1 }],
+        items: [
+          { kind: 'message', role: 'agent', text: 'hello', messageId: 'a1', turn: 1, sentAt: 2 },
+        ],
       }),
     ).toBe(false);
     expect(
       threadHasUserMessage({
         items: [
-          { kind: 'message', role: 'agent', text: 'hello', messageId: 'a1', turn: 1 },
+          { kind: 'message', role: 'agent', text: 'hello', messageId: 'a1', turn: 1, sentAt: 2 },
           { kind: 'message', role: 'user', text: 'hi', messageId: 'u1' },
         ],
       }),

@@ -2,9 +2,8 @@ import type { AttachmentPart } from '@inkeep/openknowledge-core/acp/thread-proto
 import { Trans, useLingui } from '@lingui/react/macro';
 import { ChevronDown, Pencil } from 'lucide-react';
 import { type ReactNode, use, useEffect, useRef, useState } from 'react';
-import { useCalendarDayNow } from '@/components/acp/calendar-day-store';
 import { RegisteredAgentIcon } from '@/components/acp/RegisteredAgentIcon';
-import { formatSentAt } from '@/components/acp/sent-at';
+import { SentAtTime } from '@/components/acp/SentAtTime';
 import { CopyButton } from '@/components/copy/CopyButton';
 import { Button } from '@/components/ui/base-button';
 import { ButtonGroup } from '@/components/ui/base-button-group';
@@ -26,7 +25,6 @@ import {
 import { useEnabledOverrides } from '@/lib/acp/enabled-agents';
 import { enabledThreadAgents } from '@/lib/acp/launcher-selection';
 import { type RegisteredAgent, useRegisteredAgents } from '@/lib/acp/registered-agents';
-import { absoluteTime } from '@/lib/time-display';
 import { cn } from '@/lib/utils';
 import { MentionRecencyContext } from './mention-recency-context';
 
@@ -47,8 +45,7 @@ export function UserMessageActions({
   restoreFocus?: boolean;
   onEdit: () => void;
 }): ReactNode {
-  const { t, i18n } = useLingui();
-  const now = useCalendarDayNow();
+  const { t } = useLingui();
   const editRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -66,14 +63,7 @@ export function UserMessageActions({
       data-testid="agent-thread-user-message-actions"
     >
       {sentAt !== undefined ? (
-        <time
-          dateTime={new Date(sentAt).toISOString()}
-          title={absoluteTime(sentAt, i18n.locale, 'shortDateTime', now) ?? undefined}
-          className="me-1 text-xs"
-          data-testid="agent-thread-user-message-sent-at"
-        >
-          {formatSentAt(sentAt, now, i18n.locale)}
-        </time>
+        <SentAtTime sentAt={sentAt} testId="agent-thread-user-message-sent-at" />
       ) : null}
       <CopyButton text={text} label={t`Copy message`} />
       <Tooltip disableHoverablePopup>

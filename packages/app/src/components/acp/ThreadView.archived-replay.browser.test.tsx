@@ -100,6 +100,42 @@ test('opening a populated archived chat displays both saved messages', async () 
   await expect.element(transcript.getByText('Blue heron ACK', { exact: true })).toBeVisible();
 });
 
+test('a reply opened from history shows the time it arrived, the same as while the chat was live', async () => {
+  const replied = Date.parse('2026-11-02T15:04:05.000Z');
+  const reply = (text: string, ts: number): ThreadEvent => ({
+    kind: 'session_update',
+    update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } },
+    ts,
+  });
+  const log: ThreadEvent[] = [
+    ...startup,
+    { kind: 'user_message', content: 'Blue heron question', ts: replied - 60_000 },
+    { kind: 'turn_started', ts: replied - 59_000 },
+    reply('Blue heron', replied - 5_000),
+    reply(' ACK', replied),
+    { kind: 'turn_ended', stopReason: 'end_turn', ts: replied + 2_000 },
+  ];
+  const replyTime = transcript.getByTestId('agent-thread-agent-reply-sent-at');
+
+  const live = echoThread({ lastSeq: log.length - 1 });
+  connectThreads([live]);
+  renderThread(live.threadId);
+  await receive({ op: 'events', threadId: live.threadId, fromSeq: 0, events: log });
+  await expect.element(replyTime).toBeInTheDocument();
+  const shownLive = replyTime.element().getAttribute('datetime');
+  resetThreadView();
+
+  const archived = openArchive(log.length - 1);
+  await receive({ op: 'subscribed', threadId: archived.threadId, fromSeq: 0, info: archived });
+  await receive({ op: 'events', threadId: archived.threadId, fromSeq: 0, events: log });
+  await expect.element(replyTime).toBeInTheDocument();
+
+  expect([shownLive, replyTime.element().getAttribute('datetime')]).toEqual([
+    '2026-11-02T15:04:05.000Z',
+    '2026-11-02T15:04:05.000Z',
+  ]);
+});
+
 test('an empty archive opened after returning to a brain settles only at acknowledgment', async () => {
   const archive = echoThread({ archived: true, status: 'exited', lastSeq: -1 });
   const working = echoThread({ status: 'running' });
