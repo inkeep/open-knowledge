@@ -2560,6 +2560,13 @@ function savedCheckShown(name: string): boolean {
   return memberRow(name).querySelector('[data-slot="settings-saved-check"][data-shown]') !== null;
 }
 
+async function expectSavedRole(name: string, role: string) {
+  await vi.waitFor(() => {
+    expect(savedCheckShown(name)).toBe(true);
+    expect(within(memberRow(name)).getByText(role)).toBeTruthy();
+  });
+}
+
 async function openRoleMenu(h: ReturnType<typeof mountMembers>, name: string) {
   await h.user.click(
     await screen.findByRole('button', { name: (label) => label.endsWith(`, role for ${name}`) }),
@@ -2906,8 +2913,7 @@ describe('WorkspaceMembersSection: role menus', () => {
 
     expect(screen.queryByRole('alertdialog')).toBeNull();
     await vi.waitFor(() => expect(roleUpdates(h.fake)).toEqual([{ role: 'admin' }]));
-    await vi.waitFor(() => expect(savedCheckShown('Noor Diaz')).toBe(true));
-    expect(within(memberRow('Noor Diaz')).getByText('Admin')).toBeTruthy();
+    await expectSavedRole('Noor Diaz', 'Admin');
     expect(await screen.findByRole('heading', { name: 'Noor Diaz is now an Admin' })).toBeTruthy();
     expect(h.fake.violations).toEqual([]);
   });
@@ -2964,8 +2970,7 @@ describe('WorkspaceMembersSection: role menus', () => {
       await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
       expect(await screen.findByRole('dialog', { name: row.done })).toBeTruthy();
       expect(roleUpdates(h.fake)).toEqual([row.sent]);
-      await vi.waitFor(() => expect(savedCheckShown(row.person)).toBe(true));
-      expect(within(memberRow(row.person)).getByText(row.shown)).toBeTruthy();
+      await expectSavedRole(row.person, row.shown);
       expect(h.fake.violations).toEqual([]);
     },
   );
@@ -3085,11 +3090,10 @@ describe('WorkspaceMembersSection: role menus', () => {
 
       expect(screen.queryByRole('alertdialog')).toBeNull();
       await vi.waitFor(() => expect(roleUpdates(h.fake)).toEqual([{ role: choose.toLowerCase() }]));
-      await vi.waitFor(() => expect(savedCheckShown('Lee Wong')).toBe(true));
+      await expectSavedRole('Lee Wong', shown);
       expect(
         h.fake.members.get(ROLES.workspaceId)?.find((m) => m.userId === 'user_lee')?.role,
       ).toBe(choose.toLowerCase());
-      expect(within(memberRow('Lee Wong')).getByText(shown)).toBeTruthy();
       expect(h.fake.violations).toEqual([]);
     },
   );
@@ -3142,8 +3146,7 @@ describe('WorkspaceMembersSection: role menus', () => {
     await h.user.click(within(dialog).getByRole('button', { name: row.action }));
 
     await vi.waitFor(() => expect(roleUpdates(h.fake)).toEqual([row.sent]));
-    await vi.waitFor(() => expect(savedCheckShown(row.person)).toBe(true));
-    expect(within(memberRow(row.person)).getByText(row.choose)).toBeTruthy();
+    await expectSavedRole(row.person, row.choose);
     expect(h.fake.violations).toEqual([]);
   });
 

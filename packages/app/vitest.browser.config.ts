@@ -197,7 +197,7 @@ const browserOptions = {
   optimizeDeps: { force: true, include: [...BROWSER_OPTIMIZE_DEPS_INCLUDE] },
   test: {
     sequence: durationSequence(new URL('./', import.meta.url), {
-      companionShare: 0.1,
+      companionShare: 0.01,
       sortByDuration: false,
     }),
     testTimeout: okVitestBase.test.testTimeout,
