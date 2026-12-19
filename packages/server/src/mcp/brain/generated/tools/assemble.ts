@@ -230,7 +230,13 @@ export function assembleApiTool(
         flat
           ? head.omit({ kind: true }).extend({ ...row.inputFields, ...project })
           : z.strictObject({
-              ...door?.fields,
+              ...(surface === 'cloud' && door !== undefined
+                ? Object.fromEntries(
+                    Object.entries(door.fields).filter(
+                      ([field]) => !row.thisMacOnlyInputFields?.includes(field),
+                    ),
+                  )
+                : door?.fields),
               op: defaultOp === undefined && door === undefined ? op : op.optional(),
               ...project,
             }),
@@ -288,6 +294,7 @@ export function cloudMcpNarrowsTool(name: string): boolean {
   return (
     cloudMcpWithheldOps(name).length > 0 ||
     row?.thisMacOnlyOutputFields !== undefined ||
+    row?.thisMacOnlyInputFields !== undefined ||
     row?.extras?.some(
       (extra) => extra.localOnly !== undefined || extra.cloudBranch !== undefined,
     ) === true

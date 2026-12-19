@@ -33229,48 +33229,6 @@
                         ],
                         "type": "object"
                       },
-                      "problem": {
-                        "properties": {
-                          "column": {
-                            "anyOf": [
-                              {
-                                "exclusiveMinimum": 0,
-                                "maximum": 9007199254740991,
-                                "type": "integer"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "file": {
-                            "type": "string"
-                          },
-                          "line": {
-                            "anyOf": [
-                              {
-                                "exclusiveMinimum": 0,
-                                "maximum": 9007199254740991,
-                                "type": "integer"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "message": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "message",
-                          "file",
-                          "line",
-                          "column"
-                        ],
-                        "type": "object",
-                        "x-openknowledge-omitted-when": "not_applicable"
-                      },
                       "source": {
                         "examples": [
                           "default",
@@ -33330,48 +33288,6 @@
                         ],
                         "type": "object"
                       },
-                      "problem": {
-                        "properties": {
-                          "column": {
-                            "anyOf": [
-                              {
-                                "exclusiveMinimum": 0,
-                                "maximum": 9007199254740991,
-                                "type": "integer"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "file": {
-                            "type": "string"
-                          },
-                          "line": {
-                            "anyOf": [
-                              {
-                                "exclusiveMinimum": 0,
-                                "maximum": 9007199254740991,
-                                "type": "integer"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "message": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "message",
-                          "file",
-                          "line",
-                          "column"
-                        ],
-                        "type": "object",
-                        "x-openknowledge-omitted-when": "not_applicable"
-                      },
                       "source": {
                         "examples": [
                           "default",
@@ -33411,48 +33327,6 @@
                   }
                 },
                 "type": "object"
-              },
-              "unreadable": {
-                "properties": {
-                  "column": {
-                    "anyOf": [
-                      {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "file": {
-                    "type": "string"
-                  },
-                  "line": {
-                    "anyOf": [
-                      {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "message": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "message",
-                  "file",
-                  "line",
-                  "column"
-                ],
-                "type": "object",
-                "x-openknowledge-omitted-when": "not_applicable"
               }
             },
             "required": [
@@ -33494,48 +33368,6 @@
                         ],
                         "type": "object"
                       },
-                      "problem": {
-                        "properties": {
-                          "column": {
-                            "anyOf": [
-                              {
-                                "exclusiveMinimum": 0,
-                                "maximum": 9007199254740991,
-                                "type": "integer"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "file": {
-                            "type": "string"
-                          },
-                          "line": {
-                            "anyOf": [
-                              {
-                                "exclusiveMinimum": 0,
-                                "maximum": 9007199254740991,
-                                "type": "integer"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "message": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "message",
-                          "file",
-                          "line",
-                          "column"
-                        ],
-                        "type": "object",
-                        "x-openknowledge-omitted-when": "not_applicable"
-                      },
                       "source": {
                         "examples": [
                           "default",
@@ -33595,48 +33427,6 @@
                         ],
                         "type": "object"
                       },
-                      "problem": {
-                        "properties": {
-                          "column": {
-                            "anyOf": [
-                              {
-                                "exclusiveMinimum": 0,
-                                "maximum": 9007199254740991,
-                                "type": "integer"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "file": {
-                            "type": "string"
-                          },
-                          "line": {
-                            "anyOf": [
-                              {
-                                "exclusiveMinimum": 0,
-                                "maximum": 9007199254740991,
-                                "type": "integer"
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "message": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "message",
-                          "file",
-                          "line",
-                          "column"
-                        ],
-                        "type": "object",
-                        "x-openknowledge-omitted-when": "not_applicable"
-                      },
                       "source": {
                         "examples": [
                           "default",
@@ -33676,48 +33466,6 @@
                   }
                 },
                 "type": "object"
-              },
-              "unreadable": {
-                "properties": {
-                  "column": {
-                    "anyOf": [
-                      {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "file": {
-                    "type": "string"
-                  },
-                  "line": {
-                    "anyOf": [
-                      {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "message": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "message",
-                  "file",
-                  "line",
-                  "column"
-                ],
-                "type": "object",
-                "x-openknowledge-omitted-when": "not_applicable"
               },
               "warnings": {
                 "items": {
@@ -47150,10 +46898,6 @@
           },
           "parentDocumentPath": {
             "pattern": "\\.[Mm][Dd][Xx]?$",
-            "type": "string"
-          },
-          "path": {
-            "minLength": 1,
             "type": "string"
           },
           "placement": {
