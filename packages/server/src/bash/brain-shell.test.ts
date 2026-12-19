@@ -1425,6 +1425,84 @@ describe('per-call limits', () => {
     expect(result.changes).toBeUndefined();
   });
 
+  test.each([
+    'wc -c',
+    'sed -n p | wc -c',
+    "awk '{ print length($0) }'",
+    "jq -R 'length'",
+    `v=$(cat); echo \${#v}`,
+    'cat | wc -c',
+  ])('7 MiB of standard input passes through %s', async (command) => {
+    const size = 7 * 1024 * 1024;
+    const result = await runBrainCommand({
+      store: memoryStore({}),
+      command,
+      stdin: 'x'.repeat(size),
+    });
+
+    expect(result.refusal).toBeUndefined();
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(result.stdout.trim()).toBe(String(size));
+  });
+
+  test('one 8 MiB shell variable leaves room for a write', async () => {
+    const result = await runBrainCommand({
+      store: memoryStore({}),
+      command: `echo staged > note.md; a=$(cat); a="$a$a"; echo \${#a}`,
+      stdin: 'x'.repeat(4 * 1024 * 1024),
+    });
+
+    expect(result.refusal).toBeUndefined();
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toBe('8388608\n');
+    expect(result.changes?.wrote).toEqual([{ path: 'note.md', op: 'create', bytes: 7 }]);
+  });
+
+  test.each([
+    [4, `v=$(cat); w=$v; x=$v; (true); printf %s "$x" | wc -c`],
+    [4, `v=$(cat); f(){ printf %s "$1" | wc -c; }; f "$v"`],
+    [4, `v=$(cat); set -- "$v"; (true); printf %s "$1" | wc -c`],
+  ])('a %i MiB captured value passes through %s', async (mebibytes, command) => {
+    const size = mebibytes * 1024 * 1024;
+    const result = await runBrainCommand({
+      store: memoryStore({}),
+      command,
+      stdin: 'x'.repeat(size),
+    });
+
+    expect(result.refusal).toBeUndefined();
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+    expect(result.stdout.trim()).toBe(String(size));
+  });
+
+  const expandedWord = `"\${a^^}"`;
+  test.each([
+    [
+      '12 scalar variables',
+      Array.from({ length: 12 }, (_, i) => `v${i}=${expandedWord}`).join('; '),
+    ],
+    ['24 array elements', `items=(${Array(24).fill(expandedWord).join(' ')})`],
+    ['30 arguments to true', `true ${Array(15).fill(`${expandedWord} "\${a,,}"`).join(' ')}`],
+    [
+      '30 for loop words',
+      `for x in ${Array(15).fill(`${expandedWord} "\${a,,}"`).join(' ')}; do :; done`,
+    ],
+  ])('8 MiB values in %s discard earlier writes', async (_, body) => {
+    const result = await runBrainCommand({
+      store: memoryStore({}),
+      command: `echo staged > note.md; a=$(cat); a="$a$a"; { ${body}; } 2>/dev/null || true; true`,
+      stdin: 'x'.repeat(4 * 1024 * 1024),
+    });
+
+    expect({
+      exitCode: result.exitCode,
+      refusal: result.refusal?.code,
+      changes: result.changes,
+    }).toEqual({ exitCode: 126, refusal: 'exec-budget-exceeded', changes: undefined });
+  });
+
   test('doubling a shell string past 10 MiB discards earlier writes even with stderr redirected', async () => {
     const result = await runBrainCommand({
       store: memoryStore({}),

@@ -1,4 +1,3 @@
-
 import { normalizeBridge } from '@inkeep/openknowledge-core';
 import { updateYFragment } from '@tiptap/y-tiptap';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
