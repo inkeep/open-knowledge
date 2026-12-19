@@ -234,7 +234,9 @@ describe('the actions on Home with brains', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
 
     expect(inputs.newFileIn).toHaveBeenCalledExactlyOnceWith('beta');
-    expect(takeNewDocumentIntent(`${THIS_MAC_HOME_PATH}/beta/`)).toBe(true);
+    expect(takeNewDocumentIntent(`${THIS_MAC_HOME_PATH}/beta/`)).toEqual({
+      fileName: 'untitled.md',
+    });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 

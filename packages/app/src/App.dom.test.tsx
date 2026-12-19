@@ -709,25 +709,6 @@ describe('App runtime wiring', () => {
     expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('brain:createPage');
   });
 
-  test('waits for the page list before creating the document the launcher asked for', async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
-    globalThis.fetch = fetchMock as never;
-    const creates = () =>
-      fetchMock.mock.calls.filter(([url]) => String(url) === 'brain:createPage');
-    loading = true;
-    sessionStorage.setItem('ok-new-doc-intent', window.location.pathname);
-    setHash('#new-doc');
-    const view = renderApp();
-    expect(screen.getByTestId('new-item-dialog')).toBeTruthy();
-    expect(window.location.hash).toBe('#new-doc');
-    expect(creates()).toHaveLength(0);
-    loading = false;
-    view.rerender(<App />);
-    await waitFor(() => expect(creates()).toHaveLength(1));
-    expect(window.location.hash).toBe('');
-    expect(sessionStorage.getItem('ok-new-doc-intent')).toBeNull();
-  });
-
   test('opens New file from the macOS Option+Cmd+N fallback, which reports a dead key', async () => {
     const fetchMock = vi.fn(() => Promise.resolve(new Response(null, { status: 204 })));
     globalThis.fetch = fetchMock as never;

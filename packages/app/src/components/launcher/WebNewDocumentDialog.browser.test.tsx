@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { BrainAudienceIcon } from '@/cloud-web/BrainAudienceIcon';
@@ -8,7 +8,7 @@ import { type NewFileBrain, WebNewDocumentDialog } from './WebNewDocumentDialog'
 
 afterEach(() => {
   cleanup();
-  sessionStorage.clear();
+  takeNewDocumentIntent('');
 });
 
 const HANDBOOK: NewFileBrain = {
@@ -98,6 +98,82 @@ describe('the New file dialog', () => {
     await dialog.getByRole('button', { name: 'Continue' }).click();
 
     expect(onChoose).toHaveBeenCalledExactlyOnceWith(ROADMAP, '/acme/roadmap/#new-doc');
-    expect(takeNewDocumentIntent('/acme/roadmap/')).toBe(true);
+    expect(takeNewDocumentIntent('/acme/roadmap/')).toEqual({ fileName: 'untitled.md' });
   });
+
+  test('opens with the file name "untitled", selected so typing replaces it', () => {
+    const dialog = renderDialog([HANDBOOK]);
+    const name = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'File name' });
+
+    expect(name.value).toBe('untitled');
+    expect(document.activeElement).toBe(name);
+    expect([name.selectionStart, name.selectionEnd]).toEqual([0, 'untitled'.length]);
+  });
+
+  test('the typed name goes with the brain to the new file', async () => {
+    const onChoose = vi.fn<(brain: NewFileBrain, href: string) => void>();
+    renderDialog([HANDBOOK], onChoose);
+    const dialog = page.getByRole('dialog', { name: 'New file' });
+
+    await dialog.getByRole('textbox', { name: 'File name' }).fill('Meeting notes');
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith(HANDBOOK, '/acme/handbook/#new-doc');
+    expect(takeNewDocumentIntent('/acme/handbook/')).toEqual({ fileName: 'Meeting notes.md' });
+  });
+
+  test('Enter in the name field continues', () => {
+    const onChoose = vi.fn<(brain: NewFileBrain, href: string) => void>();
+    const dialog = renderDialog([HANDBOOK], onChoose);
+
+    fireEvent.keyDown(within(dialog).getByRole('textbox', { name: 'File name' }), {
+      key: 'Enter',
+      keyCode: 13,
+    });
+
+    expect(onChoose).toHaveBeenCalledExactlyOnceWith(HANDBOOK, '/acme/handbook/#new-doc');
+  });
+
+  test.each([
+    ['while a composition is active', { isComposing: true, keyCode: 13 }],
+    ["that confirms Safari's composition", { isComposing: false, keyCode: 229 }],
+  ])('an Enter %s stays with the input method and the name field', (_label, composing) => {
+    const onChoose = vi.fn<(brain: NewFileBrain, href: string) => void>();
+    const dialog = renderDialog([HANDBOOK], onChoose);
+
+    const notCanceled = fireEvent.keyDown(
+      within(dialog).getByRole('textbox', { name: 'File name' }),
+      { key: 'Enter', ...composing },
+    );
+
+    expect(notCanceled).toBe(true);
+    expect(onChoose).not.toHaveBeenCalled();
+    expect(takeNewDocumentIntent('/acme/handbook/')).toBeNull();
+  });
+
+  test.each([
+    ['a slash', 'plans/q3', 'Remove the slash from the name.'],
+    ['nothing', '   ', 'Name cannot be empty'],
+    ['over 255 bytes once .md is added', 'a'.repeat(253), 'to 255 bytes or fewer.'],
+  ])(
+    'a name with %s shows why under the field and keeps the dialog open',
+    async (_label, typed, why) => {
+      const onChoose = vi.fn<(brain: NewFileBrain, href: string) => void>();
+      renderDialog([HANDBOOK], onChoose);
+      const dialog = page.getByRole('dialog', { name: 'New file' });
+      const name = dialog.getByRole('textbox', { name: 'File name' });
+
+      await name.fill(typed);
+      await dialog.getByRole('button', { name: 'Continue' }).click();
+
+      const alert = await screen.findByRole('alert');
+      const field = screen.getByRole('textbox', { name: 'File name' });
+      expect(alert.textContent).toMatch(why);
+      expect(descriptionOf(field)).toMatch(why);
+      expect(field.getAttribute('aria-invalid')).toBe('true');
+      await expect.element(dialog).toBeVisible();
+      expect(onChoose).not.toHaveBeenCalled();
+      expect(takeNewDocumentIntent('/acme/handbook/')).toBeNull();
+    },
+  );
 });
