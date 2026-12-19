@@ -68,6 +68,7 @@ import {
   installDeviceSettings,
 } from '../../brain/device-settings-route.ts';
 import { resolveAgentIdentity } from '../../brain/identity.ts';
+import { loadCliNativeConfig } from '../../commands/cli-auth.ts';
 import type { EarlyLaunch } from './early-handshake.ts';
 
 type ClosableBrains = FederatedBrains & MarksCloudUnchecked & { close(): Promise<void> };
@@ -567,6 +568,7 @@ export async function runCloudPipe(options: CloudPipeLaunch): Promise<void> {
     import('../../integrations/discovery-skill-index.ts'),
     loadFederatedTools(),
     import('./pipe-serve.ts'),
+    process.platform === 'darwin' ? loadCliNativeConfig() : undefined,
   ]);
   const deviceSettings = await installDeviceSettings(hostKindFor(process.argv[1] ?? ''));
   const mcpLog = (message: string) => process.stderr.write(`[mcp] ${message}\n`);
