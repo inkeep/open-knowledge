@@ -5,7 +5,12 @@ import type {
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import { brainFileAtAddress } from '@inkeep/openknowledge-core/utils/brain-file-address';
 import { getShownBrain } from '@/lib/brain-scope';
-import { asksForNewWindow, handToDesktop, type OpenExternal } from '@/lib/external-link';
+import {
+  asksForNewWindow,
+  handToDesktop,
+  isAllowedExternalLink,
+  type OpenExternal,
+} from '@/lib/external-link';
 
 const ADDRESSES_THE_PAGE_KEEPS: ReadonlySet<string> = new Set([
   'http:',
@@ -80,6 +85,7 @@ export function installOwnLinkHandOff(page: Document, deps: OwnLinkHandOffDeps):
     const openExternal = shell?.openExternal;
     if (openExternal === undefined) return;
     event.preventDefault();
+    if (!isAllowedExternalLink(anchor.href)) return;
     handToDesktop(openExternal, anchor.href, asksForNewWindow(event));
   };
   page.addEventListener('click', handOff);

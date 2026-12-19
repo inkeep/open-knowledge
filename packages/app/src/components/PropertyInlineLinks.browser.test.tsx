@@ -174,6 +174,16 @@ describe('PropertyInlineLinks — a download link of the shown Cloud brain', () 
     return handedOff;
   }
 
+  test('only opens the download when a property also links to a desktop app', () => {
+    const handedOff = showCloudBrain();
+    render(<PropertyInlineLinks text={`[Docs](cursor://example/notes) [Deck](${download})`} />);
+
+    screen.getByRole('link', { name: 'Docs' }).click();
+    expect(handedOff).toEqual([]);
+    screen.getByRole('link', { name: 'Deck' }).click();
+    expect(handedOff).toEqual([download]);
+  });
+
   test('a Markdown link links to and opens the path download route, keeping its fragment and label', () => {
     const handedOff = showCloudBrain();
     render(<PropertyInlineLinks text={`[deck](${download})`} />);
