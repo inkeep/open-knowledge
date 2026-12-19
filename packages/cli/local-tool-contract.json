@@ -2180,6 +2180,9 @@
                   "ambiguous-brain": {
                     "const": 64
                   },
+                  "api-blocked": {
+                    "const": 69
+                  },
                   "api-unreadable": {
                     "const": 69
                   },

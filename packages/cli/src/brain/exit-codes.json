@@ -67,6 +67,7 @@
     "storage-full": 65,
     "brain-error": 1,
     "cloud-brain-required": 64,
+    "api-blocked": 69,
     "api-unreadable": 69
   },
   "skills": {

@@ -124,7 +124,7 @@ async function fixture(
   let brains: unknown[] = [];
   let invalidList = false;
   let listError: Record<string, unknown> | undefined;
-  let callRefusal: { body: unknown; status: number } | undefined;
+  let callRefusal: Response | undefined;
   const answers = new Map<string, Record<string, unknown>>();
   const served = new Map<string, { readonly body: Uint8Array; readonly etag: string }>();
   const downloads: { url?: string; authorization?: string }[] = [];
@@ -193,8 +193,8 @@ async function fixture(
     });
     if (body.params.name === 'brains') onList?.();
     if (callRefusal !== undefined) {
-      response.writeHead(callRefusal.status, { 'content-type': 'application/json' });
-      response.end(JSON.stringify(callRefusal.body));
+      response.writeHead(callRefusal.status, Object.fromEntries(callRefusal.headers));
+      response.end(await callRefusal.clone().text());
       return;
     }
     response.writeHead(status, { 'content-type': 'application/json' });
@@ -300,8 +300,8 @@ async function fixture(
     refuseList(error: Record<string, unknown>) {
       listError = error;
     },
-    refuseCalls(body: unknown, status = 200) {
-      callRefusal = { body, status };
+    refuseCalls(response: Response) {
+      callRefusal = response;
     },
     answer(tool: string, structuredContent: Record<string, unknown>) {
       answers.set(tool, structuredContent);
@@ -573,7 +573,7 @@ test('Cloud refusing the brain list and a brain call from a too-old app gives th
     '0.90.0',
   );
   if (hosted === undefined) throw new Error('Cloud admitted an app below its floor');
-  f.refuseCalls(await hosted.json());
+  f.refuseCalls(Response.json(await hosted.json()));
   const dispatch = createBrainDispatcher(f.options);
   const refusal = {
     code: 'client-outdated',
@@ -859,13 +859,27 @@ test('malformed Cloud brain entries cannot masquerade as a healthy empty account
   ).toBe('api-unreadable');
 });
 
-test.for(['plain', 'json'])(
-  'a refused save reports the HTTP status without assigning a responder in %s output',
-  async (format, { signal }) => {
+test.for([
+  ['plain', 'brain-unavailable'],
+  ['json', 'brain-unavailable'],
+  ['plain', 'api-blocked'],
+  ['json', 'api-blocked'],
+])(
+  'a refused save reports the HTTP status without assigning a responder in %s output (%s)',
+  async ([format, code], { signal }) => {
     const f = await fixture();
     writeFederatedMcpPointer(f.home, null);
     await f.signInCli();
-    f.refuseCalls('Request refused', 403);
+    const cfRay = '0123456789abcdef-SJC';
+    const blocked = code === 'api-blocked';
+    f.refuseCalls(
+      blocked
+        ? new Response('<p>private page</p>', {
+            status: 403,
+            headers: { 'content-type': 'text/html; charset=utf-8', 'cf-ray': cfRay },
+          })
+        : Response.json('Request refused', { status: 403 }),
+    );
     const out: string[] = [];
     const err: string[] = [];
     const cli = createBrainCommand({
@@ -900,16 +914,20 @@ test.for(['plain', 'json'])(
     if (format === 'json') {
       const { error } = JSON.parse(out.join(''));
       expect(error).toMatchObject({
-        code: 'brain-unavailable',
+        code,
         retryable: false,
-        data: { appliedNothing: false },
+        data: { appliedNothing: false, ...(blocked ? { cfRay } : {}) },
       });
-      expect(diagnostic).toBe(`brain-unavailable: ${error.message}`);
+      expect(diagnostic).toBe(`${code}: ${error.message}`);
     } else {
       expect(out.join('')).toBe('');
     }
     expect(diagnostic).toContain('read the current state before trying again');
-    expect(diagnostic).toContain('brain-unavailable: The request returned HTTP 403.');
+    expect(diagnostic).toContain(`${code}: The request returned HTTP 403.`);
+    if (blocked) {
+      expect(diagnostic).toContain(cfRay);
+      expect(diagnostic).not.toContain('private page');
+    }
   },
 );
 

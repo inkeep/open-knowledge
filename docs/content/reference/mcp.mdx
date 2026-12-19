@@ -57,6 +57,7 @@ A folder brain serves tools at `/brain-mcp`. Single-file sessions don't. Tool re
 | `client-outdated` | Update the command the agent runs and restart its session. |
 | `invalid-brain` | Percent-encode the `openknowledge-brain` header or omit it. |
 | `host-mismatch` or `brain-mismatch` | Reconnect to the intended brain. Nothing ran. |
+| `api-blocked` | Check for a proxy or firewall block. If a write may have run, read the target first. |
 | `local-request-interrupted`, `brain-unavailable` or `brain-error` | Check `retryable`. If a write may have run, read the target first. |
 
 ### Which agent a call names
@@ -599,6 +600,8 @@ The table covers connection failures. Read operations include listing and gettin
 | `internal` with `error.status` | `true` | `false` | The API returned `500` or `501`. Include `error.reference` when reporting the failure. |
 
 On a change, a `false` in this table can mean the change was already applied, except `api-not-sent` and `connection-unauthorized`. So after `api-unreachable`, `api-timeout`, `api-canceled`, `api-unreadable`, `api-blocked`, `api-overloaded`, `internal`, or the last row, the message says to read the current state first.
+
+If a forwarded tool call returns an HTML 403 page, OpenKnowledge reports `api-blocked` without quoting the page. Tell the user rather than retrying. Include the Cloudflare Ray ID (`error.data.cfRay`) when reporting the block to support if present.
 
 Follow the actual `retryable` field. A brain's own endpoint can refuse retries for `429` or `503` without `Retry-After`. Keep the `x-request-id` header when reporting a failed call.
 
