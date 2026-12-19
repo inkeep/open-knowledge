@@ -13,13 +13,8 @@ const initializeMermaid = vi.fn(() => {});
 
 vi.doMock('@/lib/mermaid-renderer', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/mermaid-renderer')>();
-  return {
-    ...actual,
-    loadMermaid: async () => ({
-      initialize: initializeMermaid,
-      render: renderMermaid,
-    }),
-  };
+  const loadMermaid = async () => ({ initialize: initializeMermaid, render: renderMermaid });
+  return { ...actual, loadMermaid, loadMermaidInstance: loadMermaid };
 });
 
 type MockPanzoomInstance = {

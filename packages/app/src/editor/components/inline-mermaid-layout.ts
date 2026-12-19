@@ -55,7 +55,7 @@ interface Batch {
   users: number;
   surface?: Surface;
 }
-const batches = new Map<Document, Batch>();
+const batches = new Map<Document | HTMLElement, Batch>();
 registerBrainScopeReset(() => {
   for (const batch of batches.values()) batch.surface?.close();
   batches.clear();
@@ -95,9 +95,10 @@ function localizeReferences(svg: SVGSVGElement, locationPrefix: string) {
   }
 }
 
-export function registerFirstLayout(doc: Document) {
-  const batch: Batch = batches.get(doc) ?? { users: 0 };
-  batches.set(doc, batch);
+export function registerFirstLayout(owner: Document | HTMLElement) {
+  const doc = owner.ownerDocument === null ? owner : owner.ownerDocument;
+  const batch: Batch = batches.get(owner) ?? { users: 0 };
+  batches.set(owner, batch);
   batch.users++;
   let cold = true;
   let generation = 0;
@@ -125,7 +126,7 @@ export function registerFirstLayout(doc: Document) {
     if (--batch.users === 0) {
       batch.surface?.close();
       batch.surface = undefined;
-      if (batches.get(doc) === batch) batches.delete(doc);
+      if (batches.get(owner) === batch) batches.delete(owner);
     }
   }
   return {

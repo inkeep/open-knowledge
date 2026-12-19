@@ -8,15 +8,17 @@ import { markReadOnlyDocumentProvider } from '@/editor/read-only-document';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { MERMAID_DIAGRAM_EDIT_ORIGIN, MermaidDocEditor } from './MermaidDocEditor';
 
-vi.mock('@/lib/mermaid-renderer', () => ({
-  loadMermaid: async () => ({
+vi.mock('@/lib/mermaid-renderer', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/mermaid-renderer')>();
+  const loadMermaid = async () => ({
     initialize: () => {},
     parse: () => Promise.resolve({}),
     render: async (_id: string, code: string) => ({
       svg: `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120"><text x="8" y="40">${code.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</text></svg>`,
     }),
-  }),
-}));
+  });
+  return { ...actual, loadMermaid, loadMermaidInstance: loadMermaid };
+});
 
 const SOURCE = 'flowchart TD\n  A[Alpha] --> B[Beta]\n';
 
