@@ -8,6 +8,7 @@ import {
   test,
   waitForActiveProviderSynced,
 } from './_helpers';
+import { screenshotBrightness } from './_helpers/card-surface.ts';
 
 interface DeferredEditorMountWindow {
   __externalLinkEditorRead?: 'getter-missing' | 'pending' | 'empty' | 'mounted';
@@ -210,5 +211,82 @@ for (const { name, markdown, expected } of cueCases) {
       expected.replaceAll(/[\s↗]/gu, ''),
     );
     expect(cueText, 'one arrow at the end of each external link').toBe(expected);
+  });
+}
+
+test('the external-link cue draws a visible arrow after the link text', async ({ page, api }) => {
+  const documentPath = `test-external-link-cue-${randomUUID().slice(0, 8)}`;
+  await api.seedDocs([
+    { name: documentPath, markdown: 'Open [Linear](https://example.org/visible) today.\n' },
+  ]);
+  await page.goto(`/#/${documentPath}.md`);
+  await waitForActiveProviderSynced(page);
+
+  const link = page.locator('.ProseMirror p [data-resolution-state="external"]');
+  await expect(link).toHaveText('Linear');
+  await page.evaluate(() => document.fonts.ready);
+  for (const forcedColors of ['none', 'active'] as const) {
+    await page.emulateMedia({ forcedColors });
+    const clip = await link.evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const textEnd = Math.ceil(text.getBoundingClientRect().right);
+      const box = element.getBoundingClientRect();
+      return { x: textEnd, y: box.y, width: Math.floor(box.right) - textEnd, height: box.height };
+    });
+    const pixels = await screenshotBrightness(page, await page.screenshot({ clip }));
+    expect(
+      Math.max(...pixels) - Math.min(...pixels),
+      `ink after the link text with forced colors ${forcedColors}`,
+    ).toBeGreaterThan(40);
+  }
+});
+
+function cueLineLayout(link: Element) {
+  const paragraph = link.closest('p');
+  const text = link.lastChild;
+  const arrowBox = Array.from(link.getClientRects()).at(-1);
+  if (!paragraph || !(text instanceof Text) || !arrowBox)
+    throw new Error('external link has no paragraph, text or layout box');
+  const lastChar = document.createRange();
+  lastChar.setStart(text, text.length - 1);
+  lastChar.setEnd(text, text.length);
+  const lastCharBox = lastChar.getBoundingClientRect();
+  const paragraphBox = paragraph.getBoundingClientRect();
+  return {
+    lastCharTop: lastCharBox.top - paragraphBox.top,
+    arrowOnLastCharLine: arrowBox.top < lastCharBox.bottom,
+    width: link.getBoundingClientRect().right - paragraphBox.left,
+  };
+}
+
+for (const label of ['PRD 15346', 'release-', 'v2–']) {
+  test(`the external-link cue wraps to the next line together with the end of "${label}"`, async ({
+    page,
+    api,
+  }) => {
+    const documentPath = `test-external-link-cue-${randomUUID().slice(0, 8)}`;
+    await api.seedDocs([
+      { name: documentPath, markdown: `Wrap: tracked in [${label}](https://example.org/wrap).\n` },
+    ]);
+    await page.goto(`/#/${documentPath}.md`);
+    await waitForActiveProviderSynced(page);
+
+    const link = page.locator('.ProseMirror p [data-resolution-state="external"]');
+    await expect(link).toHaveText(label);
+    await page.evaluate(() => document.fonts.ready);
+    const oneLine = await link.evaluate(cueLineLayout);
+    expect(oneLine.arrowOnLastCharLine, 'the link and its arrow share one line').toBe(true);
+
+    await page.addStyleTag({
+      content: `.ProseMirror p:has([data-resolution-state="external"]) { inline-size: ${oneLine.width - 2}px; }`,
+    });
+    const wrapped = await link.evaluate(cueLineLayout);
+    expect(wrapped.lastCharTop, 'the last character moves to the next line').toBeGreaterThan(
+      oneLine.lastCharTop,
+    );
+    expect(wrapped.arrowOnLastCharLine, 'the arrow stays on the line of the last character').toBe(
+      true,
+    );
   });
 }

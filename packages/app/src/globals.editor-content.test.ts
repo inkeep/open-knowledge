@@ -41,6 +41,14 @@ const ALLOWED_OVERRIDES: ReadonlyMap<string, string> = new Map([
     '@container editor-document (width < 40rem) | .tiptap-editor .ProseMirror > .tableWrapper { --table-width }',
     'in a narrow editor pane a table leaves room for its controls',
   ],
+  [
+    '@supports (content: "" / "") and (mask-size: 100%) | @media screen and (forced-colors: none) | .ProseMirror [data-resolution-state="external"]::after { content }',
+    'the app draws the external link arrow as an icon, which the shared stylesheet cannot hold',
+  ],
+  [
+    '@supports (content: "" / "") and (mask-size: 100%) | @media screen and (forced-colors: none) | .ProseMirror [data-resolution-state="external"]::after { font-size }',
+    'the external link icon scales with the link text, not with the smaller text arrow',
+  ],
 ]);
 
 const SIDES = ['top', 'right', 'bottom', 'left'];
