@@ -1,8 +1,5 @@
-> [!NOTE]
-> This repo and the [docs](https://openknowledge.ai/docs) are on upcoming V1; stable desktop app downloads and the website remain on v0. For v0 docs and source, see the [`v0` branch](https://github.com/inkeep/openknowledge/tree/v0) and [v0 docs](https://github.com/inkeep/openknowledge/tree/v0/docs/content).
-
 <p>
-  <a  href="https://openknowledge.ai"><picture>
+  <a  href="https://openknowledge.com"><picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/ok-wordmark-dark.svg">
     <img src="assets/ok-wordmark.svg" alt="OpenKnowledge" width="260">
   </picture></a>
@@ -14,11 +11,11 @@
 </p>
 
 <div >
-  <a href="https://openknowledge.ai">website</a>
+  <a href="https://openknowledge.com">website</a>
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
-  <a href="https://openknowledge.ai/download">desktop app (v0)</a>
+  <a href="https://openknowledge.com/download">desktop app</a>
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
-  <a href="https://openknowledge.ai/docs">docs (v1)</a>
+  <a href="https://openknowledge.com/docs">docs</a>
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
   <a href="https://x.com/OpenKnowledge">𝕏</a>
   <span>&nbsp;&nbsp;•&nbsp;&nbsp;</span>
@@ -45,15 +42,15 @@ Highlights:
 
 ## Install
 
-Download the **v0 desktop app** from [openknowledge.ai/download](https://openknowledge.ai/download) (or grab an installer from the [latest release](https://github.com/inkeep/openknowledge/releases/latest)).
+Download the **desktop app** from [openknowledge.com/download](https://openknowledge.com/download) (or grab an installer from the [latest release](https://github.com/inkeep/openknowledge/releases/latest)).
 
 - **macOS** (Apple Silicon): open the DMG and drag **OpenKnowledge** to **Applications**.
 - **Windows 10+** (x64 / Arm64): run the Setup installer. It installs for your user account without an admin prompt.
 - **Linux** (x64 / arm64): install the deb (Debian/Ubuntu) or rpm (Fedora/RHEL) package.
 
-### Local web editor (V1)
+### Local web editor
 
-With the [V1 CLI](packages/cli/README.md#v1-cli) and [Node.js 24.2+](https://nodejs.org), run these commands in an existing Markdown folder to make it a local brain and start the editor.
+With the [CLI](packages/cli/README.md#install-the-cli) and [Node.js 24.2+](https://nodejs.org), run these commands in an existing Markdown folder to make it a local brain and start the editor.
 
 ```bash
 openknowledge brains create_local --op.source existing --op.folder .
@@ -66,7 +63,9 @@ To run the editor from source, see [Development setup](CONTRIBUTING.md#developme
 
 ## Usage
 
-Open a folder of Markdown or MDX files, such as a codebase, wiki, or Obsidian vault. The V1 desktop app can guide you through connecting detected AI tools. With the V1 CLI, configure your MCP client to run `openknowledge mcp`.
+Open a folder of Markdown or MDX files, such as a codebase, wiki, or Obsidian vault. The desktop app can guide you through connecting detected AI tools. With the CLI, configure your MCP client to run `openknowledge mcp`.
+
+From v1.0.0 onward, stored brain data is preserved and migrated across updates, while the HTTP API, CLI flags, `--json` output shapes, MCP tool schemas, and raw config keys are in beta during early v1 (including on Stable) and may change across 1.x releases (called out in release notes).
 
 ## Contributions
 

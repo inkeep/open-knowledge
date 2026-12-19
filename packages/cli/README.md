@@ -1,16 +1,18 @@
 # @inkeep/openknowledge
 
-[OpenKnowledge](https://openknowledge.ai) is a local-first, agent-friendly Markdown knowledge base with a rich editor. It is available as a desktop app for **macOS, Windows, and Linux**, or as the same local web app served from your terminal.
+[OpenKnowledge](https://openknowledge.com) is a local-first, agent-friendly Markdown knowledge base with a rich editor. It is available as a desktop app for **macOS, Windows, and Linux**, or as the same local web app served from your terminal.
 
 This package installs the cross-platform `openknowledge` CLI and bundles the web app. Use it on Linux, Windows, macOS, an Intel Mac, or a server. The macOS desktop app currently requires Apple silicon, so Intel Mac users should use this CLI and the web app.
 
-## V1 CLI
+## Install the CLI
 
-The examples below require V1 and [Node.js 24.2+](https://nodejs.org). They use `openknowledge` (Stable). For the Beta desktop app, use `openknowledge-beta`.
+The examples below require [Node.js 24.2+](https://nodejs.org). They use `openknowledge` (Stable). For the Beta desktop app, use `openknowledge-beta`.
 
-Install V1 from npm with `npm install -g @inkeep/openknowledge`, or `npm install -g @inkeep/openknowledge@beta` for the Beta release. The npm package installs only `openknowledge`, which runs as Stable unless you set `OPENKNOWLEDGE_CHANNEL=beta`; `openknowledge-beta` comes with the Beta desktop app.
+Install from npm with `npm install -g @inkeep/openknowledge`, or `npm install -g @inkeep/openknowledge@beta` for the Beta release. The npm package installs only `openknowledge`, which runs as Stable unless you set `OPENKNOWLEDGE_CHANNEL=beta`; `openknowledge-beta` comes with the Beta desktop app.
 
 To build from source, follow the [development setup](https://github.com/inkeep/openknowledge/blob/main/CONTRIBUTING.md#development-setup). In the examples below, replace `openknowledge` with `node /path/to/repo/packages/cli/dist/cli.mjs`.
+
+From v1.0.0 onward, stored brain data is preserved and migrated across updates, while CLI flags, `--json` output shapes, and MCP tool schemas are in beta during early v1 (including on Stable) and may change across 1.x releases (called out in release notes).
 
 ## Quick start
 
