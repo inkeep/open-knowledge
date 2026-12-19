@@ -7307,6 +7307,9 @@ msgstr "Обратите внимание"
 msgid "Held"
 msgstr "Отложено"
 
+msgid "Held — each sends only when you release it"
+msgstr "Отложено — каждое отправится, только когда вы его отпустите"
+
 msgid "Hello, world!"
 msgstr "Привет, мир!"
 
@@ -9964,6 +9967,9 @@ msgstr "Сохранение остановлено"
 msgid "Not sent"
 msgstr "Не отправлено"
 
+msgid "Not sent — the agent stopped. Edit or remove each message."
+msgstr "Не отправлено — агент остановился. Измените или удалите каждое сообщение."
+
 msgid "Not sent: {appName} didn't open. Send again when you're ready."
 msgstr "Не отправлено: {appName} не открылся. Отправьте снова, когда будете готовы."
 
@@ -11521,6 +11527,12 @@ msgstr "Ломает голову…"
 msgid "Queue message"
 msgstr "Поставить сообщение в очередь"
 
+msgid "Queued — held messages wait until you release them"
+msgstr "В очереди — отложенные сообщения ждут, пока вы их не отпустите"
+
+msgid "Queued — sends once the agent is running again"
+msgstr "В очереди — будет отправлено, когда агент снова заработает"
+
 msgid "Queued — sends when this run finishes"
 msgstr "В очереди — будет отправлено после завершения текущего запуска"
 
@@ -11840,6 +11852,9 @@ msgstr "Перезапуск для установки обновления…"
 
 msgid "Relaunching to update…"
 msgstr "Перезапуск для обновления…"
+
+msgid "Release (send when the agent is free)"
+msgstr "Отпустить (отправить, когда агент освободится)"
 
 msgid "Release notes"
 msgstr "Примечания к выпуску"
@@ -12930,9 +12945,6 @@ msgstr "Отправить в новый чат"
 
 msgid "Send when {agentName} is ready"
 msgstr "Отправить, когда агент {agentName} будет готов"
-
-msgid "Send when the agent is free"
-msgstr "Отправить, когда агент освободится"
 
 msgid "Send your report by email"
 msgstr "Отправьте отчёт по электронной почте"

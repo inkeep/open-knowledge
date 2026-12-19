@@ -2401,6 +2401,24 @@ describe('/collab/thread socket — queue ops', () => {
     expect(errors()[0]?.threadId).toBe('missing');
   });
 
+  test('queue_hold carries an edit pause through to the manager, and leaves it off otherwise', async () => {
+    const manager = makeManager(tmp(), tmp());
+    await manager.init();
+    const hold = vi.spyOn(manager, 'holdQueued').mockImplementation(() => true);
+    const socket = attachFakeSocket(manager);
+
+    socket.emit(
+      JSON.stringify({ op: 'queue_hold', threadId: 't1', id: 'q1', held: true, pause: 'edit' }),
+    );
+    socket.emit(JSON.stringify({ op: 'queue_hold', threadId: 't1', id: 'q1', held: false }));
+    await vi.waitFor(() => expect(hold).toHaveBeenCalledTimes(2));
+
+    expect(hold.mock.calls).toEqual([
+      ['t1', 'q1', true, 'edit'],
+      ['t1', 'q1', false, undefined],
+    ]);
+  });
+
   test('a queue_edit that lost its race answers the reqId; without one it stays silent', async () => {
     const localDir = tmp();
     writeFixtureAgent(localDir, '');

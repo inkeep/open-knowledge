@@ -7305,6 +7305,9 @@ msgstr "تنبيه"
 msgid "Held"
 msgstr "مُعلّق"
 
+msgid "Held — each sends only when you release it"
+msgstr "مُعلّق — لا تُرسَل أي رسالة إلا عندما تُطلقها"
+
 msgid "Hello, world!"
 msgstr "مرحبًا بالعالم!"
 
@@ -9962,6 +9965,9 @@ msgstr "الحفظ متوقف"
 msgid "Not sent"
 msgstr "غير مُرسل"
 
+msgid "Not sent — the agent stopped. Edit or remove each message."
+msgstr "لم تُرسَل — توقف الوكيل. عدّل كل رسالة أو أزلها."
+
 msgid "Not sent: {appName} didn't open. Send again when you're ready."
 msgstr "لم تُرسَل: لم يُفتح {appName}. أرسل مرة أخرى حين تكون جاهزًا."
 
@@ -11519,6 +11525,12 @@ msgstr "يحاول الفهم…"
 msgid "Queue message"
 msgstr "إضافة الرسالة إلى الطابور"
 
+msgid "Queued — held messages wait until you release them"
+msgstr "في الطابور — الرسائل المُعلّقة تنتظر حتى تُطلقها"
+
+msgid "Queued — sends once the agent is running again"
+msgstr "في الطابور — سيُرسل عندما يعمل الوكيل مجددًا"
+
 msgid "Queued — sends when this run finishes"
 msgstr "في الطابور — سيُرسل عند انتهاء هذا التشغيل"
 
@@ -11838,6 +11850,9 @@ msgstr "يجري إعادة التشغيل لتثبيت التحديث…"
 
 msgid "Relaunching to update…"
 msgstr "يجري إعادة التشغيل للتحديث…"
+
+msgid "Release (send when the agent is free)"
+msgstr "إطلاق (الإرسال عندما يكون الوكيل متفرغًا)"
 
 msgid "Release notes"
 msgstr "ملاحظات الإصدار"
@@ -12928,9 +12943,6 @@ msgstr "إرسال إلى محادثة جديدة"
 
 msgid "Send when {agentName} is ready"
 msgstr "إرسال عندما يصبح {agentName} جاهزًا"
-
-msgid "Send when the agent is free"
-msgstr "الإرسال عندما يكون الوكيل متفرغًا"
 
 msgid "Send your report by email"
 msgstr "أرسل تقريرك بالبريد الإلكتروني"

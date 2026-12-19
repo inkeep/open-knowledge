@@ -871,14 +871,6 @@ export function ThreadView({
     if (sendTurnRequest({ kind: 'stop-requested', turn: currentTurn }) === null) return;
     if (client.cancel(info.threadId) === 'channel-unavailable') {
       sendTurnRequest({ kind: 'stop-not-sent' });
-      return;
-    }
-    const rescued = [
-      ...(info.steer !== undefined ? [info.steer.shownAs ?? info.steer.content] : []),
-      ...(info.queue ?? []).map((message) => message.shownAs ?? message.content),
-    ];
-    if (rescued.length > 0) {
-      composerRef.current?.appendText(rescued.join('\n\n'));
     }
   };
 
@@ -4943,6 +4935,7 @@ function ThreadComposer({
           <QueuedMessageList
             threadId={info.threadId}
             queue={queue}
+            status={info.status}
             turnActive={turnActive}
             steerMode={info.steerMode}
           />
@@ -5107,27 +5100,54 @@ function ThreadComposer({
 function QueuedMessageList({
   threadId,
   queue,
+  status,
   turnActive,
   steerMode,
 }: {
   threadId: string;
   queue: readonly QueuedMessage[];
+  status: ThreadInfo['status'];
   turnActive: boolean;
   steerMode: SteerMode | undefined;
 }): ReactNode {
   const { t } = useLingui();
+  const [heldBeforeEdit, setHeldBeforeEdit] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const onEditChange = (id: string, heldBefore: boolean | null): void => {
+    setHeldBeforeEdit((current) => {
+      const next = new Map(current);
+      if (heldBefore === null) next.delete(id);
+      else next.set(id, heldBefore);
+      return next;
+    });
+  };
+  const canSend = status !== 'exited';
+  const held = queue.map((message) => heldBeforeEdit.get(message.id) ?? message.held === true);
+  const heading = !canSend
+    ? t`Not sent — the agent stopped. Edit or remove each message.`
+    : held.every(Boolean)
+      ? t`Held — each sends only when you release it`
+      : status === 'error' || status === 'auth_required'
+        ? t`Queued — sends once the agent is running again`
+        : held.some(Boolean)
+          ? t`Queued — held messages wait until you release them`
+          : t`Queued — sends when this run finishes`;
   return (
     <div className="mb-1.5 flex flex-col gap-1" data-testid="agent-thread-queue">
-      <span className="px-1 font-medium text-[10px] text-muted-foreground/70 uppercase tracking-wide">
-        {t`Queued — sends when this run finishes`}
+      <span
+        className="px-1 font-medium text-[10px] text-muted-foreground/70 uppercase tracking-wide"
+        data-testid="agent-thread-queue-heading"
+      >
+        {heading}
       </span>
       {queue.map((message) => (
         <QueuedMessageRow
           key={message.id}
           threadId={threadId}
           message={message}
+          canSend={canSend}
           turnActive={turnActive}
           steerMode={steerMode}
+          onEditChange={onEditChange}
         />
       ))}
     </div>
@@ -5137,13 +5157,17 @@ function QueuedMessageList({
 function QueuedMessageRow({
   threadId,
   message,
+  canSend,
   turnActive,
   steerMode,
+  onEditChange,
 }: {
   threadId: string;
   message: QueuedMessage;
+  canSend: boolean;
   turnActive: boolean;
   steerMode: SteerMode | undefined;
+  onEditChange: (id: string, heldBefore: boolean | null) => void;
 }): ReactNode {
   const { t } = useLingui();
   const steerCopy = useSteerCopy(steerMode);
@@ -5155,15 +5179,21 @@ function QueuedMessageRow({
   const shown = message.shownAs ?? message.content;
 
   const release = (): void => client.holdQueued(threadId, message.id, false);
+  const endEdit = (): void => client.holdQueued(threadId, message.id, false, 'edit');
 
   const startEdit = (): void => {
-    client.holdQueued(threadId, message.id, true);
+    onEditChange(message.id, held);
+    client.holdQueued(threadId, message.id, true, 'edit');
     setValue(shown);
     setEditing(true);
   };
-  const cancelEdit = (): void => {
+  const stopEditing = (): void => {
     setEditing(false);
-    release();
+    onEditChange(message.id, null);
+  };
+  const cancelEdit = (): void => {
+    stopEditing();
+    endEdit();
   };
   const save = (): void => {
     const trimmed = value.trim();
@@ -5171,9 +5201,9 @@ function QueuedMessageRow({
       cancelEdit();
       return;
     }
-    setEditing(false);
+    stopEditing();
     if (trimmed === shown) {
-      release();
+      endEdit();
       return;
     }
     void client.editQueued(threadId, message.id, trimmed).catch(() => {
@@ -5246,15 +5276,10 @@ function QueuedMessageRow({
       data-testid="agent-thread-queued"
       data-held={held ? 'true' : undefined}
     >
-      <span
-        className={cn(
-          'min-w-0 flex-1 truncate text-sm',
-          held ? 'text-muted-foreground/60' : 'text-muted-foreground',
-        )}
-      >
+      <span className={cn('min-w-0 flex-1 truncate text-sm', 'text-muted-foreground')}>
         {shown}
       </span>
-      {held ? (
+      {held && canSend ? (
         <>
           <span className="shrink-0 font-medium text-[10px] text-muted-foreground/70 uppercase tracking-wide">
             {t`Held`}
@@ -5265,7 +5290,7 @@ function QueuedMessageRow({
             variant="ghost"
             className="size-6 shrink-0 text-muted-foreground"
             onClick={release}
-            aria-label={t`Send when the agent is free`}
+            aria-label={t`Release (send when the agent is free)`}
             data-testid="agent-thread-queued-release"
           >
             <Check className="size-3.5" aria-hidden="true" />

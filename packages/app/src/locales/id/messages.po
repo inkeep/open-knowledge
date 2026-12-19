@@ -7305,6 +7305,9 @@ msgstr "Perhatian"
 msgid "Held"
 msgstr "Ditahan"
 
+msgid "Held — each sends only when you release it"
+msgstr "Ditahan — masing-masing hanya terkirim saat Anda melepasnya"
+
 msgid "Hello, world!"
 msgstr "Halo, dunia!"
 
@@ -9962,6 +9965,9 @@ msgstr "Tidak menyimpan"
 msgid "Not sent"
 msgstr "Belum terkirim"
 
+msgid "Not sent — the agent stopped. Edit or remove each message."
+msgstr "Belum terkirim — agen berhenti. Edit atau hapus setiap pesan."
+
 msgid "Not sent: {appName} didn't open. Send again when you're ready."
 msgstr "Tidak terkirim: {appName} tidak terbuka. Kirim lagi saat Anda siap."
 
@@ -11519,6 +11525,12 @@ msgstr "Memecahkan teka-teki…"
 msgid "Queue message"
 msgstr "Antrekan pesan"
 
+msgid "Queued — held messages wait until you release them"
+msgstr "Dalam antrean — pesan yang ditahan menunggu hingga Anda melepasnya"
+
+msgid "Queued — sends once the agent is running again"
+msgstr "Dalam antrean — dikirim saat agen berjalan lagi"
+
 msgid "Queued — sends when this run finishes"
 msgstr "Dalam antrean — dikirim saat proses ini selesai"
 
@@ -11838,6 +11850,9 @@ msgstr "Memulai ulang untuk memasang pembaruannya…"
 
 msgid "Relaunching to update…"
 msgstr "Memulai ulang untuk memperbarui…"
+
+msgid "Release (send when the agent is free)"
+msgstr "Lepaskan (kirim saat agen sedang senggang)"
 
 msgid "Release notes"
 msgstr "Catatan rilis"
@@ -12928,9 +12943,6 @@ msgstr "Kirim ke obrolan baru"
 
 msgid "Send when {agentName} is ready"
 msgstr "Kirim saat {agentName} siap"
-
-msgid "Send when the agent is free"
-msgstr "Kirim saat agen sedang senggang"
 
 msgid "Send your report by email"
 msgstr "Kirim laporan Anda lewat surel"

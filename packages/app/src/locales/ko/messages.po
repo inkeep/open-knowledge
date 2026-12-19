@@ -7305,6 +7305,9 @@ msgstr "알림"
 msgid "Held"
 msgstr "보류됨"
 
+msgid "Held — each sends only when you release it"
+msgstr "보류됨 — 각 메시지는 직접 해제할 때만 전송됩니다"
+
 msgid "Hello, world!"
 msgstr "안녕하세요, 여러분!"
 
@@ -9962,6 +9965,9 @@ msgstr "저장 중지됨"
 msgid "Not sent"
 msgstr "전송되지 않음"
 
+msgid "Not sent — the agent stopped. Edit or remove each message."
+msgstr "전송되지 않음. 에이전트가 중지되었습니다. 각 메시지를 편집하거나 제거하세요."
+
 msgid "Not sent: {appName} didn't open. Send again when you're ready."
 msgstr "보내지 않음: {appName}이(가) 열리지 않았습니다. 준비되면 다시 보내세요."
 
@@ -11519,6 +11525,12 @@ msgstr "퍼즐 해결 중…"
 msgid "Queue message"
 msgstr "메시지 대기열 추가"
 
+msgid "Queued — held messages wait until you release them"
+msgstr "대기 중. 보류된 메시지는 직접 해제할 때까지 대기"
+
+msgid "Queued — sends once the agent is running again"
+msgstr "대기 중. 에이전트가 다시 실행되면 전송"
+
 msgid "Queued — sends when this run finishes"
 msgstr "대기 중. 현재 실행 종료 후 전송"
 
@@ -11838,6 +11850,9 @@ msgstr "업데이트를 설치하기 위해 다시 시작하는 중…"
 
 msgid "Relaunching to update…"
 msgstr "업데이트를 위해 다시 시작하는 중…"
+
+msgid "Release (send when the agent is free)"
+msgstr "해제 (에이전트 유휴 시 전송)"
 
 msgid "Release notes"
 msgstr "릴리스 노트"
@@ -12928,9 +12943,6 @@ msgstr "새 채팅으로 전송"
 
 msgid "Send when {agentName} is ready"
 msgstr "{agentName} 준비되면 전송"
-
-msgid "Send when the agent is free"
-msgstr "에이전트 유휴 시 전송"
 
 msgid "Send your report by email"
 msgstr "이메일로 보고서 보내기"

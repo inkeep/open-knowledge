@@ -7305,6 +7305,9 @@ msgstr "Heads up"
 msgid "Held"
 msgstr "Held"
 
+msgid "Held — each sends only when you release it"
+msgstr "Held — each sends only when you release it"
+
 msgid "Hello, world!"
 msgstr "Hello, world!"
 
@@ -9962,6 +9965,9 @@ msgstr "Not saving"
 msgid "Not sent"
 msgstr "Not sent"
 
+msgid "Not sent — the agent stopped. Edit or remove each message."
+msgstr "Not sent — the agent stopped. Edit or remove each message."
+
 msgid "Not sent: {appName} didn't open. Send again when you're ready."
 msgstr "Not sent: {appName} didn't open. Send again when you're ready."
 
@@ -11519,6 +11525,12 @@ msgstr "Puzzling…"
 msgid "Queue message"
 msgstr "Queue message"
 
+msgid "Queued — held messages wait until you release them"
+msgstr "Queued — held messages wait until you release them"
+
+msgid "Queued — sends once the agent is running again"
+msgstr "Queued — sends once the agent is running again"
+
 msgid "Queued — sends when this run finishes"
 msgstr "Queued — sends when this run finishes"
 
@@ -11838,6 +11850,9 @@ msgstr "Relaunching to install the update…"
 
 msgid "Relaunching to update…"
 msgstr "Relaunching to update…"
+
+msgid "Release (send when the agent is free)"
+msgstr "Release (send when the agent is free)"
 
 msgid "Release notes"
 msgstr "Release notes"
@@ -12928,9 +12943,6 @@ msgstr "Send to a new chat"
 
 msgid "Send when {agentName} is ready"
 msgstr "Send when {agentName} is ready"
-
-msgid "Send when the agent is free"
-msgstr "Send when the agent is free"
 
 msgid "Send your report by email"
 msgstr "Send your report by email"

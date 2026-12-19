@@ -7305,6 +7305,9 @@ msgstr "注意"
 msgid "Held"
 msgstr "已挂起"
 
+msgid "Held — each sends only when you release it"
+msgstr "已挂起——每条消息仅在你放行后发送"
+
 msgid "Hello, world!"
 msgstr "你好，世界！"
 
@@ -9962,6 +9965,9 @@ msgstr "已停止保存"
 msgid "Not sent"
 msgstr "未发送"
 
+msgid "Not sent — the agent stopped. Edit or remove each message."
+msgstr "未发送——智能体已停止。请编辑或移除每条消息。"
+
 msgid "Not sent: {appName} didn't open. Send again when you're ready."
 msgstr "未发送：{appName} 没有打开。准备好后请再次发送。"
 
@@ -11519,6 +11525,12 @@ msgstr "正在解谜…"
 msgid "Queue message"
 msgstr "把消息加入队列"
 
+msgid "Queued — held messages wait until you release them"
+msgstr "已排队——已挂起的消息会等待你放行"
+
+msgid "Queued — sends once the agent is running again"
+msgstr "已排队——智能体再次运行后发送"
+
 msgid "Queued — sends when this run finishes"
 msgstr "已排队——本次运行结束后发送"
 
@@ -11838,6 +11850,9 @@ msgstr "正在重新启动以安装更新…"
 
 msgid "Relaunching to update…"
 msgstr "正在重新启动以更新…"
+
+msgid "Release (send when the agent is free)"
+msgstr "放行（智能体空闲时发送）"
 
 msgid "Release notes"
 msgstr "版本说明"
@@ -12928,9 +12943,6 @@ msgstr "发送到新对话"
 
 msgid "Send when {agentName} is ready"
 msgstr "{agentName} 就绪后发送"
-
-msgid "Send when the agent is free"
-msgstr "在智能体空闲时发送"
 
 msgid "Send your report by email"
 msgstr "通过邮件发送你的报告"

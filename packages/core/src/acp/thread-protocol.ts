@@ -563,6 +563,7 @@ export type ThreadClientFrame =
       threadId: string;
       id: string;
       held: boolean;
+      pause?: 'edit';
     }
   | {
       op: 'queue_remove';
@@ -940,6 +941,7 @@ export function parseThreadClientFrame(raw: string): ThreadClientFrame | null {
       return frame as unknown as ThreadClientFrame;
     case 'queue_hold':
       if (!str('threadId') || !str('id') || typeof frame.held !== 'boolean') return null;
+      if (frame.pause !== undefined && frame.pause !== 'edit') return null;
       return frame as unknown as ThreadClientFrame;
     case 'queue_remove':
     case 'queue_send_now':

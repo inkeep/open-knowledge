@@ -267,7 +267,7 @@ const UNDELIVERED_STEER_HOME: Readonly<Record<ThreadTurnStateKind, UndeliveredSt
   cancelling: 'queue-head-held',
   steering: 'queue-head-held',
   'unwatched-cancel-sent': 'queue-head-held',
-  'agent-gone': 'transcript',
+  'agent-gone': 'queue-head-held',
 };
 
 export function undeliveredSteerHome(

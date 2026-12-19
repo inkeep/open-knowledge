@@ -81,7 +81,7 @@ let steerAcknowledgement: Promise<void> | null = null;
 const steer = vi.fn((_threadId: string, _content: string) => {});
 let editQueuedResult: Promise<void> = Promise.resolve();
 const editQueued = vi.fn((_threadId: string, _id: string, _content: string) => editQueuedResult);
-const holdQueued = vi.fn((_threadId: string, _id: string, _held: boolean) => {});
+const holdQueued = vi.fn((_threadId: string, _id: string, _held: boolean, _pause?: 'edit') => {});
 const removeQueued = vi.fn((_threadId: string, _id: string) => {});
 const sendQueuedNow = vi.fn((_threadId: string, _id: string) => {});
 const cancel = vi.fn((_threadId: string) => {});
@@ -2112,8 +2112,8 @@ describe('ThreadView thought collapse', () => {
   });
 });
 
-describe('ThreadView queue rescue on Stop', () => {
-  test('Stop folds every queued message back into the composer', () => {
+describe('ThreadView queue on Stop', () => {
+  test('Stop leaves queued messages in the queue and the composer empty', () => {
     model = makeModel({ turnActive: true });
     render(
       <ThreadView
@@ -2131,10 +2131,15 @@ describe('ThreadView queue rescue on Stop', () => {
 
     expect(cancel).toHaveBeenCalledWith('thread-1');
     const composer = screen.getByTestId('agent-thread-composer') as HTMLTextAreaElement;
-    expect(composer.value).toBe('first correction\n\nsecond correction');
+    expect(composer.value).toBe('');
+    expect(
+      screen
+        .getAllByTestId('agent-thread-queued')
+        .map((row) => row.textContent?.includes('correction')),
+    ).toEqual([true, true]);
   });
 
-  test('the Escape cancel path rescues the queue too, appended to the draft', () => {
+  test('the Escape cancel path leaves the draft exactly as typed', () => {
     model = makeModel({ turnActive: true });
     render(
       <ThreadView
@@ -2150,18 +2155,7 @@ describe('ThreadView queue rescue on Stop', () => {
     fireEvent.keyDown(composer, { key: 'Escape' });
 
     expect(cancel).toHaveBeenCalledWith('thread-1');
-    expect(composer.value).toBe('already typing\n\nqueued fix');
-  });
-
-  test('an empty queue leaves the draft exactly as typed', () => {
-    model = makeModel({ turnActive: true });
-    render(<ThreadView info={makeInfo({ status: 'running' })} />);
-
-    const composer = screen.getByTestId('agent-thread-composer') as HTMLTextAreaElement;
-    fireEvent.change(composer, { target: { value: 'just this' } });
-    fireEvent.keyDown(composer, { key: 'Escape' });
-
-    expect(composer.value).toBe('just this');
+    expect(composer.value).toBe('already typing');
   });
 });
 
@@ -2260,7 +2254,7 @@ describe('ThreadView steer now', () => {
     expect(strip.textContent).toContain('use the other API');
   });
 
-  test('Stop rescues the parked steer ahead of the queue', () => {
+  test('Stop leaves the parked steer to the server instead of copying it into the composer', () => {
     model = makeModel({ turnActive: true });
     render(
       <ThreadView
@@ -2276,7 +2270,7 @@ describe('ThreadView steer now', () => {
 
     expect(cancel).toHaveBeenCalledWith('thread-1');
     const composer = screen.getByTestId('agent-thread-composer') as HTMLTextAreaElement;
-    expect(composer.value).toBe('the correction\n\nqueued after');
+    expect(composer.value).toBe('');
   });
 });
 
@@ -2292,28 +2286,28 @@ describe('ThreadView queued-message holds', () => {
     render(<ThreadView info={oneQueued()} />);
 
     fireEvent.click(screen.getByTestId('agent-thread-queued-edit'));
-    expect(holdQueued).toHaveBeenCalledWith('thread-1', 'q1', true);
+    expect(holdQueued).toHaveBeenCalledWith('thread-1', 'q1', true, 'edit');
   });
 
-  test('cancelling the edit releases the hold', () => {
+  test('cancelling the edit ends only the edit pause', () => {
     model = makeModel({ turnActive: true });
     render(<ThreadView info={oneQueued()} />);
 
     fireEvent.click(screen.getByTestId('agent-thread-queued-edit'));
     fireEvent.click(screen.getByTestId('agent-thread-queued-cancel-edit'));
 
-    expect(holdQueued).toHaveBeenLastCalledWith('thread-1', 'q1', false);
+    expect(holdQueued).toHaveBeenLastCalledWith('thread-1', 'q1', false, 'edit');
     expect(editQueued).not.toHaveBeenCalled();
   });
 
-  test('Escape releases the hold as well', () => {
+  test('Escape ends the edit pause as well', () => {
     model = makeModel({ turnActive: true });
     render(<ThreadView info={oneQueued()} />);
 
     fireEvent.click(screen.getByTestId('agent-thread-queued-edit'));
     fireEvent.keyDown(screen.getByTestId('agent-thread-queued-input'), { key: 'Escape' });
 
-    expect(holdQueued).toHaveBeenLastCalledWith('thread-1', 'q1', false);
+    expect(holdQueued).toHaveBeenLastCalledWith('thread-1', 'q1', false, 'edit');
   });
 
   test('saving changed text resubmits through the edit; the server clears the hold', () => {
@@ -2328,10 +2322,10 @@ describe('ThreadView queued-message holds', () => {
 
     expect(editQueued).toHaveBeenCalledWith('thread-1', 'q1', 'sharper text');
     expect(holdQueued).toHaveBeenCalledTimes(1);
-    expect(holdQueued).toHaveBeenCalledWith('thread-1', 'q1', true);
+    expect(holdQueued).toHaveBeenCalledWith('thread-1', 'q1', true, 'edit');
   });
 
-  test('saving unchanged text just releases the hold — nothing to edit', () => {
+  test('saving unchanged text just ends the edit pause — nothing to edit', () => {
     model = makeModel({ turnActive: true });
     render(<ThreadView info={oneQueued()} />);
 
@@ -2339,7 +2333,7 @@ describe('ThreadView queued-message holds', () => {
     fireEvent.keyDown(screen.getByTestId('agent-thread-queued-input'), { key: 'Enter' });
 
     expect(editQueued).not.toHaveBeenCalled();
-    expect(holdQueued).toHaveBeenLastCalledWith('thread-1', 'q1', false);
+    expect(holdQueued).toHaveBeenLastCalledWith('thread-1', 'q1', false, 'edit');
   });
 
   test('a held row is marked as held and offers to send it', () => {
@@ -2432,6 +2426,111 @@ describe('ThreadView send-vs-queue labelling', () => {
     expect(screen.getByTestId('agent-thread-queue').textContent).toContain(
       'sends when this run finishes',
     );
+  });
+
+  const heading = () => screen.getByTestId('agent-thread-queue-heading').textContent ?? '';
+  const runningWith = (content: string, held?: true) =>
+    makeInfo({
+      status: 'running',
+      queue: [{ id: 'q1', content, ts: 1, ...(held === undefined ? {} : { held }) }],
+    });
+
+  test('on a chat whose agent stopped, the queue says nothing will send and offers no release', () => {
+    model = makeModel({ turnActive: false });
+    render(
+      <ThreadView
+        info={makeInfo({
+          status: 'exited',
+          queue: [
+            { id: 'q1', content: 'kept after the exit', ts: 1, held: true },
+            { id: 'q2', content: 'released anyway', ts: 2 },
+          ],
+        })}
+      />,
+    );
+
+    expect(heading()).toContain('Not sent');
+    expect(heading()).not.toContain('sends');
+    expect(screen.queryByTestId('agent-thread-queued-release')).toBeNull();
+    expect(screen.getAllByTestId('agent-thread-queued-remove')).toHaveLength(2);
+  });
+
+  test('a released message on a failed chat waits for the agent to run again', () => {
+    model = makeModel({ turnActive: false });
+    render(
+      <ThreadView
+        info={makeInfo({
+          status: 'error',
+          queue: [{ id: 'q1', content: 'released after the failure', ts: 1 }],
+        })}
+      />,
+    );
+
+    expect(heading()).toContain('once the agent is running again');
+  });
+
+  test('a mix of held and queued messages says the held ones wait for you', () => {
+    model = makeModel({ turnActive: true });
+    render(
+      <ThreadView
+        info={makeInfo({
+          status: 'running',
+          queue: [
+            { id: 'q1', content: 'kept after Stop', ts: 1, held: true },
+            { id: 'q2', content: 'queued this run', ts: 2 },
+          ],
+        })}
+      />,
+    );
+
+    expect(heading()).toContain('held messages wait until you release them');
+  });
+
+  test('editing a queued message keeps the queued heading while the server pauses it', () => {
+    model = makeModel({ turnActive: true });
+    const { rerender } = render(<ThreadView info={runningWith('edit me')} />);
+
+    fireEvent.click(screen.getByTestId('agent-thread-queued-edit'));
+    rerender(<ThreadView info={runningWith('edit me', true)} />);
+
+    expect(heading()).toContain('sends when this run finishes');
+  });
+
+  test('editing a held message keeps the held heading', () => {
+    model = makeModel({ turnActive: true });
+    render(<ThreadView info={runningWith('parked', true)} />);
+
+    fireEvent.click(screen.getByTestId('agent-thread-queued-edit'));
+
+    expect(heading()).toContain('each sends only when you release it');
+  });
+
+  test('the release control is named for what the heading calls it', () => {
+    model = makeModel({ turnActive: true });
+    render(<ThreadView info={runningWith('parked', true)} />);
+
+    expect(screen.getByTestId('agent-thread-queued-release').getAttribute('aria-label')).toMatch(
+      /^Release/,
+    );
+  });
+
+  test('a queue of held messages says each one waits for you, not the run', () => {
+    model = makeModel({ turnActive: false });
+    render(
+      <ThreadView
+        info={makeInfo({
+          status: 'error',
+          queue: [
+            { id: 'q1', content: 'kept after Stop', ts: 1, held: true },
+            { id: 'q2', content: 'kept too', ts: 2, held: true },
+          ],
+        })}
+      />,
+    );
+
+    const heading = screen.getByTestId('agent-thread-queue').textContent ?? '';
+    expect(heading).toContain('sends only when you release it');
+    expect(heading).not.toContain('sends when this run finishes');
   });
 
   test('mid-turn the action button wears the queue icon and explains itself', async () => {

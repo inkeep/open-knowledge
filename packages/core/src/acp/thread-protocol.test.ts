@@ -226,6 +226,16 @@ describe('parseThreadClientFrame', () => {
     expect(
       parseThreadClientFrame(JSON.stringify({ op: 'queue_hold', id: 'q1', held: true })),
     ).toBeNull();
+    expect(
+      parseThreadClientFrame(
+        JSON.stringify({ op: 'queue_hold', threadId: 't', id: 'q1', held: false, pause: 'edit' }),
+      ),
+    ).toMatchObject({ op: 'queue_hold', held: false, pause: 'edit' });
+    expect(
+      parseThreadClientFrame(
+        JSON.stringify({ op: 'queue_hold', threadId: 't', id: 'q1', held: false, pause: 'user' }),
+      ),
+    ).toBeNull();
   });
 
   test('queue_remove requires threadId and id', () => {

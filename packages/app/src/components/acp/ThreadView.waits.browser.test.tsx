@@ -86,7 +86,7 @@ test('a Stop the agent does not act on offers Force stop once the stall limit pa
   }
 });
 
-test('queued messages come back to the composer once, when a Stop finally reaches the agent', async () => {
+test('queued messages stay in the queue and out of the composer when a Stop finally reaches the agent', async () => {
   const info = echoThread({
     status: 'running',
     queue: [{ id: 'queued-1', content: 'and then run the tests' }],
@@ -106,7 +106,8 @@ test('queued messages come back to the composer once, when a Stop finally reache
   await userEvent.click(screen.getByTestId('agent-thread-stop-retry'));
 
   expect(framesOf('cancel')).toHaveLength(1);
-  expect(composer().textContent).toBe('and then run the tests');
+  expect(composer().textContent).toBe('');
+  expect(screen.getByTestId('agent-thread-queued').textContent).toContain('and then run the tests');
 });
 
 test('an unsent Stop is dropped when the replay after reconnecting shows another turn running', async () => {

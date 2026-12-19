@@ -1029,8 +1029,12 @@ export class AgentThreadClient {
     return promise;
   }
 
-  holdQueued(threadId: string, id: string, held: boolean): void {
-    this.send({ op: 'queue_hold', threadId, id, held });
+  holdQueued(threadId: string, id: string, held: boolean, pause?: 'edit'): void {
+    this.send(
+      pause === undefined
+        ? { op: 'queue_hold', threadId, id, held }
+        : { op: 'queue_hold', threadId, id, held, pause },
+    );
   }
 
   removeQueued(threadId: string, id: string): void {
