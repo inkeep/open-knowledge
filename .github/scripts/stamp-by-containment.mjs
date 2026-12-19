@@ -1,8 +1,9 @@
 #!/usr/bin/env node
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 import { realPublishedReleaseTags } from './published-release-tags.mjs';
 import { realFindMirroredCommits, resolveShippedVersion } from './resolve-shipped-version.mjs';
 import { createTagContainment } from './tag-containment.mjs';
@@ -10,6 +11,8 @@ import { createTagContainment } from './tag-containment.mjs';
 const BETA_VERSION_RE = /-beta\.\d+$/;
 const PRIVATE_PR_RE = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/;
 const PRIVATE_REPO = 'inkeep/agents-private';
+const PR_BATCH_SIZE = 4;
+const runFile = promisify(execFile);
 const MAX_PAGES = 1000;
 export const KEY_REJECTED_OUTPUT = 'linear_key_rejected';
 
@@ -23,6 +26,7 @@ export function isBetaRelease(release) {
 
 export function planTicketReconciliation({
   attachedReleases,
+  publishedStableTags,
   shippedTag,
   evidence,
   releaseByVersion,
@@ -31,7 +35,7 @@ export function planTicketReconciliation({
     return { action: 'skip', add: [], remove: [], reason: 'unresolvable-fix-commit' };
   }
 
-  const stables = (attachedReleases ?? []).filter((r) => /^\d+\.\d+\.\d+$/.test(r.version));
+  const stables = (attachedReleases ?? []).filter((r) => publishedStableTags.has(`v${r.version}`));
 
   if (!shippedTag) {
     return stables.length === 0
@@ -190,22 +194,29 @@ export async function linear(
   );
 }
 
-export async function prMergeSha({ owner, repo, number }, { exec = execFileSync, ...timing } = {}) {
+async function stdoutOf(command, args, options) {
+  return (await runFile(command, args, options)).stdout;
+}
+
+export async function prMergeSha({ owner, repo, number }, { exec = stdoutOf, ...timing } = {}) {
   const env = { ...process.env };
   if (process.env.CROSS_REPO_TOKEN) env.GH_TOKEN = process.env.CROSS_REPO_TOKEN;
   const path = `repos/${owner}/${repo}/pulls/${number}`;
-  return withRetry((attempt) => {
+  return withRetry(async (attempt) => {
     let out;
     try {
-      out = exec('gh', ['api', path, '--include', '--jq', '.merged_at,.merge_commit_sha'], {
+      out = await exec('gh', ['api', path, '--include', '--jq', '.merged_at,.merge_commit_sha'], {
         encoding: 'utf8',
         env,
-        stdio: ['ignore', 'pipe', 'pipe'],
         timeout: REQUEST_MS,
         killSignal: 'SIGKILL',
       });
     } catch (err) {
-      const detail = String(err.stderr || '').trim() || err.message;
+      const timedOut =
+        err.killed && err.signal === 'SIGKILL' && err.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER';
+      const detail = timedOut
+        ? `timed out after ${REQUEST_MS}ms`
+        : String(err.stderr || '').trim() || err.message;
       const [headers] = String(err.stdout ?? '').split(/\r?\n\r?\n/);
       const status = Number(
         /^HTTP\/\S+ (\d{3})\b/i.exec(headers)?.[1] ?? /HTTP (\d{3})\b/i.exec(detail)?.[1],
@@ -226,7 +237,7 @@ export async function prMergeSha({ owner, repo, number }, { exec = execFileSync,
       if (
         status >= 400
           ? transientStatus(status)
-          : /ETIMEDOUT|ECONNRESET|connection (reset|refused)|timed? out|timeout|unexpected EOF|TLS handshake timeout|temporary failure|no such host/i.test(
+          : /ETIMEDOUT|ECONNRESET|connection (reset|refused)|timed? out|timeout|unexpected EOF|stream error: stream ID \d+; (INTERNAL_ERROR|CANCEL); received from peer|temporary failure|no such host/i.test(
               `${err.code} ${detail}`,
             )
       ) {
@@ -337,27 +348,36 @@ export async function fetchPipeline(request, releaseId) {
   return { releaseByVersion, tickets: [...tickets.values()] };
 }
 
-async function resolveTicket(
-  ticket,
-  releaseTags,
-  rank,
-  { contains, mergeSha, findMirroredCommits },
-) {
+function privatePrNumbers(ticket) {
+  return ticket.prs.flatMap((url) => {
+    const m = PRIVATE_PR_RE.exec(url);
+    return m && `${m[1]}/${m[2]}` === PRIVATE_REPO ? [Number(m[3])] : [];
+  });
+}
+
+async function lookupMergeShas(numbers, mergeSha) {
+  const [owner, repo] = PRIVATE_REPO.split('/');
+  const byNumber = new Map();
+  const unique = [...new Set(numbers)];
+  for (let i = 0; i < unique.length; i += PR_BATCH_SIZE) {
+    const batch = unique.slice(i, i + PR_BATCH_SIZE);
+    const results = await Promise.allSettled(
+      batch.map((number) => mergeSha({ owner, repo, number })),
+    );
+    for (const [index, result] of results.entries()) {
+      if (result.status === 'rejected') throw result.reason;
+      byNumber.set(batch[index], result.value);
+    }
+  }
+  return byNumber;
+}
+
+function resolveTicket(numbers, rank, versionForPr) {
   let best = null;
   let provenNotShipped = false;
-  for (const url of ticket.prs) {
-    const m = PRIVATE_PR_RE.exec(url);
-    if (!m) continue;
-    const [owner, repo] = [m[1], m[2]];
-    if (`${owner}/${repo}` !== PRIVATE_REPO) continue;
-    const sha = await mergeSha({ owner, repo, number: Number(m[3]) });
-    if (!sha) continue;
-    const r = resolveShippedVersion({
-      privateSha: sha,
-      stableTags: releaseTags,
-      findMirroredCommits,
-      contains,
-    });
+  for (const number of numbers) {
+    const r = versionForPr(number);
+    if (!r) continue;
     if (r.shipped) {
       if (best === null || rank.get(r.tag) < rank.get(best)) best = r.tag;
     } else if (r.reason === 'not-in-any-stable') {
@@ -385,26 +405,37 @@ export async function reconcile({
   const rank = new Map(sorted.map((t, i) => [t, i]));
   report(`Considering ${tickets.length} ticket(s) across ${releaseByVersion.size} release(s).`);
 
-  const plans = [];
-  for (const ticket of tickets) {
-    const { evidence, shippedTag } = await resolveTicket(ticket, releaseTags, rank, {
-      contains,
-      mergeSha,
-      findMirroredCommits,
-    });
+  const numbers = tickets.map(privatePrNumbers);
+  const mergeShas = await lookupMergeShas(numbers.flat(), mergeSha);
+  const bySha = new Map();
+  function versionForPr(number) {
+    const sha = mergeShas.get(number);
+    if (!sha) return null;
+    if (!bySha.has(sha)) {
+      bySha.set(
+        sha,
+        resolveShippedVersion({
+          privateSha: sha,
+          stableTags: sorted,
+          findMirroredCommits,
+          contains,
+        }),
+      );
+    }
+    return bySha.get(sha);
+  }
+
+  const plans = tickets.map((ticket, index) => {
+    const { evidence, shippedTag } = resolveTicket(numbers[index], rank, versionForPr);
     const plan = planTicketReconciliation({
       attachedReleases: ticket.attachedReleases,
+      publishedStableTags: rank,
       shippedTag,
       evidence,
       releaseByVersion,
     });
-    for (const release of ticket.attachedReleases) {
-      if (plan.remove.includes(release.id) && !rank.has(`v${release.version}`)) {
-        throw new Error(`Refusing to remove ${release.name} without a published stable tag`);
-      }
-    }
-    plans.push({ ticket, plan });
-  }
+    return { ticket, plan };
+  });
 
   for (const { ticket, plan } of plans) {
     if (plan.action === 'noop') continue;

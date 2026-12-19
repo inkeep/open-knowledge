@@ -31,7 +31,13 @@ const R = {
 };
 const byVersion = new Map(Object.entries(R));
 
-const plan = (args) => planTicketReconciliation({ releaseByVersion: byVersion, ...args });
+const publishedStableTags = new Set(
+  Object.keys(R)
+    .filter((v) => !v.includes('beta'))
+    .map((v) => `v${v}`),
+);
+const plan = (args) =>
+  planTicketReconciliation({ releaseByVersion: byVersion, publishedStableTags, ...args });
 
 describe('isBetaRelease', () => {
   test.each([
@@ -50,6 +56,20 @@ describe('isBetaRelease', () => {
 });
 
 describe('planTicketReconciliation', () => {
+  test('only withdraws a confirmed stable from a ticket with historical and published links', () => {
+    const attachedReleases = [rel('historical', '0.77.5'), R['0.46.0']];
+    expect(
+      plan({ attachedReleases, shippedTag: null, evidence: 'proven-not-shipped' }),
+    ).toMatchObject({
+      remove: ['r-0460'],
+      add: [],
+    });
+    expect(plan({ attachedReleases, shippedTag: 'v0.36.0', evidence: 'shipped' })).toMatchObject({
+      remove: ['r-0460'],
+      add: ['r-0360'],
+    });
+  });
+
   test.each([null, '', 'planned'])('leaves non-stable version %s attached', (version) => {
     const attachedReleases = [rel('future', version), R['0.46.0']];
     for (const shippedTag of ['v0.36.0', null]) {
@@ -307,10 +327,121 @@ describe('fetchPipeline', () => {
         findMirroredCommits: () => [{ sha, message: `GitOrigin-RevId: ${sha}` }],
         contains: () => false,
       }),
-    ).rejects.toThrow(/Refusing to remove v1.0.0/);
+    ).resolves.toMatchObject([{ plan: { action: 'noop', add: [], remove: [] } }]);
     expect(request.mock.invocationCallOrder.at(-1)).toBeLessThan(
       publishedTags.mock.invocationCallOrder[0],
     );
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  test('preserves v0.77.5 while correcting published stamps in order with bounded, shared lookups', async () => {
+    const candidates = issues.slice(0, 9);
+    const writes = [];
+    const request = async (query, variables) => {
+      if (query.startsWith('mutation')) {
+        writes.push(variables);
+        return { issueUpdate: { success: true } };
+      }
+      if (!variables.ids)
+        return pipeline(
+          page([
+            { ...rel('new', '1.0.1'), issues: page(candidates) },
+            { ...rel('historical', '0.77.5'), issues: page([issues[0]]) },
+            { ...rel('first', '1.0.0'), issues: page([]) },
+          ]),
+        );
+      return {
+        issues: page(
+          candidates.map(({ id }, i) => ({
+            id,
+            attachments: page([pr((i % 6) + 1), pr(1)]),
+          })),
+        ),
+      };
+    };
+    let active = 0;
+    let peak = 0;
+    const completed = [];
+    const mergeSha = vi.fn(async ({ number }) => {
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      if (number === 1) await Promise.resolve();
+      active--;
+      completed.push(number);
+      return number === 6 ? null : 'a'.repeat(40);
+    });
+    const findMirroredCommits = vi.fn((sha) => [{ sha, message: `GitOrigin-RevId: ${sha}` }]);
+    const plans = await reconcile({
+      live: true,
+      releaseId: 'new',
+      request,
+      mergeSha,
+      findMirroredCommits,
+      contains: () => true,
+      publishedTags: () => ['v1.0.0', 'v1.0.1'],
+      report: () => {},
+    });
+    expect(peak).toBe(4);
+    expect(completed[0]).not.toBe(1);
+    expect(mergeSha).toHaveBeenCalledTimes(6);
+    expect(findMirroredCommits).toHaveBeenCalledTimes(1);
+    expect(plans.map(({ ticket }) => ticket.id)).toEqual(candidates.map(({ id }) => id));
+    expect(writes).toEqual(
+      candidates.map(({ id }) => ({
+        id,
+        in: { addedReleaseIds: ['first'], removedReleaseIds: ['new'] },
+      })),
+    );
+  });
+
+  test('a failed batch stops the next batch and prevents partial writes', async () => {
+    const candidates = issues.slice(0, 5);
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(releases(page(candidates)))
+      .mockResolvedValueOnce({
+        issues: page(candidates.map(({ id }, i) => ({ id, attachments: page([pr(i + 1)]) }))),
+      });
+    const completed = [];
+    const mergeSha = vi.fn(async ({ number }) => {
+      if (number === 2) throw new Error('quota exhausted');
+      await Promise.resolve();
+      completed.push(number);
+      return 'a'.repeat(40);
+    });
+    await expect(
+      reconcile({
+        releaseId: 'r',
+        live: true,
+        request,
+        mergeSha,
+        report: () => {},
+        publishedTags: () => ['v1.0.0'],
+      }),
+    ).rejects.toThrow('quota exhausted');
+    expect(completed).toEqual([1, 3, 4]);
+    expect(mergeSha).toHaveBeenCalledTimes(4);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  test('a failed published inventory stops before any PR lookup or write', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce(releases(page([issues[0]])))
+      .mockResolvedValueOnce({ issues: page([{ id: '0', attachments: page([pr(1)]) }]) });
+    const mergeSha = vi.fn();
+    await expect(
+      reconcile({
+        releaseId: 'r',
+        live: true,
+        request,
+        mergeSha,
+        publishedTags: () => {
+          throw new Error('inventory unavailable');
+        },
+      }),
+    ).rejects.toThrow('inventory unavailable');
+    expect(mergeSha).not.toHaveBeenCalled();
     expect(request).toHaveBeenCalledTimes(2);
   });
 
@@ -534,6 +665,22 @@ describe('prMergeSha', () => {
   const ref = { owner: 'inkeep', repo: 'agents-private', number: 1 };
   const failure = (stderr, code) => Object.assign(new Error('gh failed'), { stderr, code });
 
+  test('retries an async gh timeout after 200 headers', async () => {
+    const exec = vi
+      .fn()
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Command failed'), {
+          killed: true,
+          signal: 'SIGKILL',
+          code: null,
+          stdout: 'HTTP/2.0 200 OK\n\r\n',
+        }),
+      )
+      .mockResolvedValueOnce('HTTP/2.0 200 OK\n\r\nnull\nnull');
+    await expect(prMergeSha(ref, { exec, ...timing() })).resolves.toBeNull();
+    expect(exec).toHaveBeenCalledTimes(2);
+  });
+
   test.each(['HTTP 429', 'HTTP 502', 'HTTP 503', 'connection reset by peer', 'ETIMEDOUT'])(
     'recovers from %s',
     async (message) => {
@@ -557,6 +704,7 @@ describe('prMergeSha', () => {
   test.each([
     ['200 OK', '', 'ETIMEDOUT', 625],
     ['200 OK', '', 'connection reset by peer', 625],
+    ['200 OK', '', 'stream error: stream ID 3; INTERNAL_ERROR; received from peer', 625],
     ['503 Unavailable', '', "invalid character '<'", 625],
     ['503 Unavailable', 'Retry-After: Thu, 01 Jan 1970 00:17:00 GMT', 'unavailable', 20000],
     ['429 Limited', 'Retry-After: 15', 'rate limit', 15000],
