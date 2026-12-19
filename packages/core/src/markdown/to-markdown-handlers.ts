@@ -1060,27 +1060,36 @@ function safeText(
 
   let result = '';
   let pending = 0;
+  let contextBefore = info.before;
+  let atLineStart = emitsAtLineStart(contextBefore);
 
   const flushNormal = (end: number): void => {
     if (end > pending) {
-      result += safeTextSegment(
+      const emitted = safeTextSegment(
         state,
         value.slice(pending, end),
         {
           ...info,
-          before: info.before + result,
+          before: contextBefore,
           after: value.slice(end, end + 1) || info.after,
         },
         suppressGfmAutolinkLiteral,
       );
+      result += emitted;
+      if (/[^\t ]/.test(emitted)) atLineStart = emitsAtLineStart(emitted);
+      if (atLineStart && emitted) {
+        const last = emitted.slice(-1);
+        contextBefore = last === ' ' || last === '\t' ? `\n${last}` : last;
+      }
     }
     pending = end;
   };
 
   for (const span of matched) {
     flushNormal(span.start);
-    if (emitsAtLineStart(info.before + result)) continue;
+    if (atLineStart) continue;
     result += value.slice(span.start, span.end);
+    contextBefore = '}';
     pending = span.end;
   }
   flushNormal(value.length);
