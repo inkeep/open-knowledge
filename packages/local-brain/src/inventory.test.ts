@@ -240,6 +240,27 @@ test('symlinked documents of every class are reported as links, never held, and 
   expect(links).toEqual(['alias.md', 'asset.png', 'dangling.md', 'flow.mmd', 'notes.txt']);
 });
 
+test('a directory-only exception does not re-include an ignored symlink to a folder', async () => {
+  await writeFile(join(folder, '.gitignore'), 'notes\n!notes/\n');
+  await mkdir(join(folder, 'source'));
+  await symlink('source', join(folder, 'notes'), 'dir');
+  await symlink('source', join(folder, 'visible'), 'dir');
+  const live = createContentFilter({
+    projectDir: folder,
+    contentDir: folder,
+    includeAssets: false,
+    includeGitExcludes: false,
+    liveIgnoreFiles: true,
+  });
+  const links: string[] = [];
+  await Array.fromAsync(
+    inventoryImportedDocs(await identifyRoot(folder), live.createDiscoverySnapshot(), {
+      onLink: (path) => links.push(path),
+    }),
+  );
+  expect(links).toEqual(['visible']);
+});
+
 test('a symlink is reported as a link without being followed, whatever it points at and whether or not a folder is stored there, while excluded links are not', async () => {
   await mkdir(join(folder, 'real'));
   await writeFile(join(folder, 'real', 'page.md'), 'one');

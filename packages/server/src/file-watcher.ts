@@ -56,7 +56,7 @@ import {
 } from './page-identity.ts';
 import { classifyParcelNotification } from './parcel-recovery.ts';
 import { type NativeWatcherBackend, subscribeParcel } from './parcel-subscription.ts';
-import { toPosix } from './path-utils.ts';
+import { toContentSeparators } from './path-utils.ts';
 import { containsConflictMarkers } from './reconciliation.ts';
 import { LOG_PATH } from './runtime-logger.ts';
 import { isRacyStat, sampleWallClockNs, statSignature } from './stat-signature.ts';
@@ -216,7 +216,7 @@ export function indexedTargetPath(
   canonicalPath: string,
   recordedPath: string,
 ): string {
-  const rel = toPosix(relative(contentDir, canonicalPath));
+  const rel = toContentSeparators(relative(contentDir, canonicalPath));
   if (rel === '..' || rel.startsWith('../') || isAbsolute(rel)) return recordedPath;
   return rel;
 }
@@ -564,11 +564,11 @@ function eventEscapesContentDir(rawPath: string, contentDir: string): boolean {
 }
 
 export function pathToDocumentPath(absPath: string, contentDir: string): DocumentPath {
-  return storedDocumentPath(toPosix(relative(contentDir, absPath)));
+  return storedDocumentPath(toContentSeparators(relative(contentDir, absPath)));
 }
 
 function contentRelativePath(contentDir: string, absPath: string): string | null {
-  const rel = relative(contentDir, absPath).replaceAll('\\', '/');
+  const rel = toContentSeparators(relative(contentDir, absPath));
   if (!rel || rel === '.' || rel === '..' || rel.startsWith('../')) return null;
   return rel;
 }
@@ -835,7 +835,8 @@ export function hasAdmittedMarkdownFile(
   try {
     if (!statSync(filePath).isFile()) return false;
     if (!readdirSync(dirname(filePath)).includes(basename(filePath))) return false;
-    if (contentFilter?.isExcluded(toPosix(relative(contentDir, filePath))) === true) return false;
+    if (contentFilter?.isExcluded(toContentSeparators(relative(contentDir, filePath))) === true)
+      return false;
     return !canonicalContentPathIsRefused(filePath, realpathSync(filePath), contentDir);
   } catch (err) {
     const code = errnoCode(err);
@@ -933,7 +934,7 @@ async function classifyEventsInternal(
     if (!isSupportedDocFile(event.path)) continue;
 
     if (contentFilter) {
-      const relPath = toPosix(relative(contentDir, event.path));
+      const relPath = toContentSeparators(relative(contentDir, event.path));
       if (contentFilter.isExcluded(relPath)) {
         recordWatcherDecision('drop-filter-excluded', event.type, event.path);
         continue;
@@ -1567,7 +1568,7 @@ function storeUnresolvedGeneralEntry(
   contentDir: string,
   event: Extract<FileDiskEvent, { kind: 'file-create' | 'file-update' }>,
 ): void {
-  const name = toPosix(relative(contentDir, event.path));
+  const name = toContentSeparators(relative(contentDir, event.path));
   const prior = index.get(name);
   const entry: FileIndexEntry = {
     kind: 'file',
@@ -1681,7 +1682,7 @@ function registerKnownGeneralPath(
           changes.set(relation.path, null);
           continue;
         }
-        const targetPath = toPosix(relative(contentDir, actualTarget));
+        const targetPath = toContentSeparators(relative(contentDir, actualTarget));
         if (
           isSystemDoc(targetPath) ||
           contentFilter?.isPathIgnored(relation.path) ||
@@ -2085,7 +2086,7 @@ function recordGeneralPublicEffect(
   event: FileDiskEvent,
   changedPaths: ReadonlySet<string> = new Set(),
 ): void {
-  const canonicalName = toPosix(relative(contentDir, event.path));
+  const canonicalName = toContentSeparators(relative(contentDir, event.path));
   const names =
     event.kind === 'file-delete'
       ? new Set([event.relativePath])
@@ -2164,8 +2165,8 @@ async function scanDisk(
           const canonStat = await stat(canonical, { bigint: true });
           const canonIdentity = filesystemIdentity(canonStat);
           if (canonStat.isFile() && !isSupportedDocFile(entry.name)) {
-            const canonicalName = toPosix(relative(contentDir, canonical));
-            const lexicalName = toPosix(relative(contentDir, fullPath));
+            const canonicalName = toContentSeparators(relative(contentDir, canonical));
+            const lexicalName = toContentSeparators(relative(contentDir, fullPath));
             if (
               contentFilter?.isPathIgnored(canonicalName) ||
               contentFilter?.isPathIgnored(lexicalName) ||
@@ -2191,6 +2192,27 @@ async function scanDisk(
             observation.paths.add(fullPath);
             continue;
           }
+          if (canonStat.isDirectory()) {
+            const relPath = contentRelativePath(contentDir, fullPath);
+            if (!relPath || contentFilter?.isDirExcluded(relPath, { symbolicLink: true })) continue;
+            observation.folderAliasIndex.set(
+              relPath,
+              toContentSeparators(relative(contentDir, canonical)),
+            );
+            observation.paths.add(fullPath);
+            if (visited.has(canonIdentity)) continue;
+            visited.add(canonIdentity);
+            await scanDisk(
+              canonical,
+              contentDir,
+              contentFilter,
+              observation,
+              generalScan,
+              visited,
+              generalVisited,
+            );
+            continue;
+          }
           if (visited.has(canonIdentity)) {
             if (canonStat.isFile() && isSupportedDocFile(entry.name)) {
               const aliasPath = pathToDocumentPath(fullPath, contentDir);
@@ -2202,42 +2224,14 @@ async function scanDisk(
               if (existing && !existing.aliases.includes(aliasPath)) {
                 existing.aliases.push(aliasPath);
               }
-            } else if (canonStat.isDirectory()) {
-              const relPath = contentRelativePath(contentDir, fullPath);
-              if (!contentFilter || (relPath && !contentFilter.isDirExcluded(relPath))) {
-                observation.folderAliasIndex.set(
-                  toPosix(relative(contentDir, fullPath)),
-                  toPosix(relative(contentDir, canonical)),
-                );
-                observation.paths.add(fullPath);
-              }
             }
             continue;
           }
           visited.add(canonIdentity);
 
-          if (canonStat.isDirectory()) {
-            const relPath = contentRelativePath(contentDir, fullPath);
+          if (canonStat.isFile() && isSupportedDocFile(entry.name)) {
             if (contentFilter) {
-              if (!relPath || contentFilter.isDirExcluded(relPath)) continue;
-            }
-            observation.folderAliasIndex.set(
-              toPosix(relative(contentDir, fullPath)),
-              toPosix(relative(contentDir, canonical)),
-            );
-            observation.paths.add(fullPath);
-            await scanDisk(
-              canonical,
-              contentDir,
-              contentFilter,
-              observation,
-              generalScan,
-              visited,
-              generalVisited,
-            );
-          } else if (canonStat.isFile() && isSupportedDocFile(entry.name)) {
-            if (contentFilter) {
-              const relPath = toPosix(relative(contentDir, canonical));
+              const relPath = toContentSeparators(relative(contentDir, canonical));
               if (contentFilter.isExcluded(relPath)) continue;
             }
             const aliasPath = pathToDocumentPath(fullPath, contentDir);
@@ -2314,7 +2308,7 @@ async function scanDisk(
         visited.add(lstIdentity);
 
         if (contentFilter) {
-          const relPath = toPosix(relative(contentDir, fullPath));
+          const relPath = toContentSeparators(relative(contentDir, fullPath));
           if (contentFilter.isExcluded(relPath)) continue;
         }
         const signature = statSignature(lst);
@@ -2354,11 +2348,8 @@ async function scanDisk(
           if (code !== 'ENOENT') markUnreadable(observation, fullPath, code);
         }
       } else if (lst.isFile()) {
-        if (contentFilter) {
-          const relPath = toPosix(relative(contentDir, fullPath));
-          if (contentFilter.isPathIgnored(relPath)) continue;
-        }
-        const relativePath = toPosix(relative(contentDir, fullPath));
+        const relativePath = toContentSeparators(relative(contentDir, fullPath));
+        if (contentFilter?.isPathIgnored(relativePath)) continue;
         if (isSystemDoc(relativePath)) continue;
         if (visited.has(lstIdentity) && !generalVisited.has(lstIdentity)) continue;
         visited.add(lstIdentity);
@@ -2467,7 +2458,9 @@ function selectObservedInventory(
     fileIndex: new Map(
       [...observation.fileIndex].filter(
         ([, entry]) =>
-          !contentFilter?.isExcluded(toPosix(relative(contentDir, entry.canonicalPath))),
+          !contentFilter?.isExcluded(
+            toContentSeparators(relative(contentDir, entry.canonicalPath)),
+          ),
       ),
     ),
     generalFacts: new Map(
@@ -2481,7 +2474,9 @@ function selectObservedInventory(
       [...observation.folderIndex].filter(([path]) => !contentFilter?.isDirExcluded(path)),
     ),
     folderAliasIndex: new Map(
-      [...observation.folderAliasIndex].filter(([alias]) => !contentFilter?.isDirExcluded(alias)),
+      [...observation.folderAliasIndex].filter(
+        ([alias]) => !contentFilter?.isDirExcluded(alias, { symbolicLink: true }),
+      ),
     ),
   };
 }
@@ -2538,7 +2533,7 @@ function updateGeneralFileIndex(
     return;
   }
 
-  const canonicalName = toPosix(relative(contentDir, canonicalPath));
+  const canonicalName = toContentSeparators(relative(contentDir, canonicalPath));
   for (const [name, entry] of generalFileIndex) {
     if (name === canonicalName || entry.kind !== 'file') continue;
     if (!entry.aliases.includes(event.relativePath)) continue;
@@ -2712,7 +2707,8 @@ function updateFolderIndexFromRawEvents(
       }
     }
     if (!folderStat) continue;
-    if (contentFilter?.isDirExcluded(relativePath)) continue;
+    if (contentFilter?.isDirExcluded(relativePath, { symbolicLink: lst.isSymbolicLink() }))
+      continue;
 
     const hadFolder = folderIndex.has(relativePath);
     upsertFolderIndexEntry(folderIndex, contentDir, raw.path, folderStat, canonicalPath);
@@ -2867,7 +2863,7 @@ async function handleRawEventsInternal(
       log.debug(
         {
           count: rescuedCreates.length,
-          paths: rescuedCreates.map((e) => toPosix(relative(contentDir, e.path))),
+          paths: rescuedCreates.map((e) => toContentSeparators(relative(contentDir, e.path))),
         },
         '[file-watcher] re-injecting rescued file creates from new-folder rescan',
       );
@@ -2904,7 +2900,7 @@ async function handleRawEventsInternal(
       targetName !== undefined &&
       owner?.kind === 'markdown' &&
       owner.canonicalPath !== event.path &&
-      !contentFilter?.isExcluded(toPosix(relative(contentDir, event.path)))
+      !contentFilter?.isExcluded(toContentSeparators(relative(contentDir, event.path)))
     ) {
       removedSameNameAliases.set(event.path, { name, targetName });
     }
@@ -3141,14 +3137,11 @@ async function handleRawEventsInternal(
   }
 
   for (const raw of assetEvents) {
-    if (contentFilter) {
-      const relPath = toPosix(relative(contentDir, raw.path));
-      if (contentFilter.isPathIgnored(relPath)) {
-        recordWatcherDecision('drop-filter-excluded', raw.type, raw.path);
-        continue;
-      }
+    const relativePath = toContentSeparators(relative(contentDir, raw.path));
+    if (contentFilter?.isPathIgnored(relativePath)) {
+      recordWatcherDecision('drop-filter-excluded', raw.type, raw.path);
+      continue;
     }
-    const relativePath = toPosix(relative(contentDir, raw.path));
     const event: DiskEvent =
       raw.type === 'delete'
         ? { kind: 'asset-delete', path: raw.path, relativePath }
@@ -3159,7 +3152,7 @@ async function handleRawEventsInternal(
   }
 
   for (const raw of nonMdRawEvents) {
-    const relativePath = toPosix(relative(contentDir, raw.path));
+    const relativePath = toContentSeparators(relative(contentDir, raw.path));
     if (contentFilter?.isPathIgnored(relativePath)) {
       recordWatcherDecision('drop-filter-excluded', raw.type, raw.path);
       continue;
@@ -3203,7 +3196,7 @@ async function handleRawEventsInternal(
       log.warn({ path: raw.path, canonicalPath }, `Symlink escape: ${raw.path}, dropping event`);
       continue;
     }
-    const canonicalName = toPosix(relative(canonicalContentDir, canonicalPath));
+    const canonicalName = toContentSeparators(relative(canonicalContentDir, canonicalPath));
     if (contentFilter?.isPathIgnored(canonicalName)) {
       recordWatcherDecision('drop-filter-excluded', raw.type, raw.path);
       continue;
@@ -3269,7 +3262,9 @@ async function handleRawEventsInternal(
           continue;
         }
         if (generalFileIndex) {
-          confirmedAbsentFormerPath = toPosix(relative(canonicalContentDir, formerTarget));
+          confirmedAbsentFormerPath = toContentSeparators(
+            relative(canonicalContentDir, formerTarget),
+          );
         } else {
           fileIndex.delete(formerOwner[0]);
         }
@@ -3597,7 +3592,7 @@ async function recoverDiskChanges(
         );
       }
       if (!('documentPath' in event)) {
-        const pathName = toPosix(relative(contentDir, event.path));
+        const pathName = toContentSeparators(relative(contentDir, event.path));
         return (
           !publicMutations.generalEffects.has(event.relativePath) &&
           !publicMutations.generalEffects.has(pathName)
@@ -3685,7 +3680,7 @@ async function recoverDiskChanges(
 
   for (const [path, prior] of previousFolders) {
     if (
-      !observed.folderIndex.has(path) &&
+      !inventory.folderIndex.has(path) &&
       folderIndex.get(path) === prior &&
       !unreadableAt(join(contentDir, path))
     )
@@ -3728,7 +3723,7 @@ async function recoverDiskChanges(
   }
   for (const [alias, prior] of previousFolderAliases) {
     if (
-      !observed.folderAliasIndex.has(alias) &&
+      !inventory.folderAliasIndex.has(alias) &&
       folderAliasIndex.get(alias) === prior &&
       !unreadableAt(join(contentDir, alias))
     ) {
@@ -3785,14 +3780,18 @@ async function recoverDiskChanges(
       }
       continue;
     }
-    if (!folderStat.isDirectory()) {
+    if (
+      !folderStat.isDirectory() ||
+      (canonicalPath !== path && contentFilter?.isDirExcluded(relativePath, { symbolicLink: true }))
+    ) {
       removeFolderIndexEntries(folderIndex, relativePath);
       folderAliasIndex.delete(relativePath);
       continue;
     }
     upsertFolderIndexEntry(folderIndex, contentDir, path, folderStat, canonicalPath);
     if (canonicalPath === path) folderAliasIndex.delete(relativePath);
-    else folderAliasIndex.set(relativePath, toPosix(relative(contentDir, canonicalPath)));
+    else
+      folderAliasIndex.set(relativePath, toContentSeparators(relative(contentDir, canonicalPath)));
   }
   const aliasChanges: RecoveredAliasCandidate[] = [];
   const finalGeneralFacts = generalPathFacts(generalFileIndex);
@@ -4324,7 +4323,7 @@ export function isChokidarPathIgnored(
   filePath: string,
   stats?: Stats,
 ): boolean {
-  const rel = toPosix(relative(contentDir, filePath));
+  const rel = toContentSeparators(relative(contentDir, filePath));
   if (rel === '' || rel === '.') return false;
   let isDirectory: boolean;
   if (stats) {
@@ -4975,7 +4974,7 @@ async function startWatcherWithClock(
             const registered = registerKnownGeneralPath(
               generalFileIndex,
               contentDir,
-              toPosix(relative(contentDir, canonicalPath)),
+              toContentSeparators(relative(contentDir, canonicalPath)),
               event.relativePath,
               leafSymlink,
               filesystemIdentity(physicalStat),
@@ -4986,7 +4985,7 @@ async function startWatcherWithClock(
             changedPaths = registered.changedPaths;
           } catch (err) {
             log.warn({ path: event.path, err }, 'general file identity observation failed');
-            const canonicalName = toPosix(relative(contentDir, event.path));
+            const canonicalName = toContentSeparators(relative(contentDir, event.path));
             let retained = false;
             const candidates = new Set([
               ...generalOwnerNames(generalFileIndex, canonicalName),
@@ -5078,7 +5077,7 @@ async function startWatcherWithClock(
       let changed = false;
       const removedGeneralPaths = new Set<string>();
       for (const [documentPath, entry] of fileIndex) {
-        const relPath = toPosix(relative(contentDir, entry.canonicalPath));
+        const relPath = toContentSeparators(relative(contentDir, entry.canonicalPath));
         if (contentFilter.isExcluded(relPath)) {
           fileIndex.delete(documentPath);
           pruned++;
@@ -5087,7 +5086,7 @@ async function startWatcherWithClock(
       for (const [name, entry] of generalFileIndex) {
         const state = knownGeneralState(entry);
         if (!state) {
-          const relPath = toPosix(relative(contentDir, entry.canonicalPath));
+          const relPath = toContentSeparators(relative(contentDir, entry.canonicalPath));
           if (contentFilter.isPathIgnored(relPath)) {
             generalFileIndex.delete(name);
             removedGeneralPaths.add(name);
@@ -5142,14 +5141,15 @@ async function startWatcherWithClock(
       noteIntakeMutation(contentDir);
       let pruned = 0;
       let aliasesChanged = false;
-      for (const folderPath of folderIndex.keys()) {
-        if (contentFilter.isDirExcluded(folderPath)) {
+      for (const [folderPath, entry] of folderIndex) {
+        const symbolicLink = entry.canonicalPath !== join(contentDir, folderPath);
+        if (contentFilter.isDirExcluded(folderPath, { symbolicLink })) {
           folderIndex.delete(folderPath);
           pruned++;
         }
       }
       for (const alias of folderAliasIndex.keys()) {
-        if (contentFilter.isDirExcluded(alias)) {
+        if (contentFilter.isDirExcluded(alias, { symbolicLink: true })) {
           folderAliasIndex.delete(alias);
           aliasesChanged = true;
         }

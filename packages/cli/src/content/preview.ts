@@ -88,7 +88,7 @@ export function previewContent(opts: PreviewOptions): PreviewResult {
         }
         if (resolved.isDirectory()) {
           const relPath = relative(contentDir, fullPath);
-          if (filter.isDirExcluded(relPath)) continue;
+          if (filter.isDirExcluded(relPath, { symbolicLink: true })) continue;
           walk(fullPath);
         } else if (resolved.isFile()) {
           const relPath = relative(contentDir, fullPath);

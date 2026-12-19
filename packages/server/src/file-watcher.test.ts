@@ -1889,6 +1889,33 @@ describe('startWatcher symlink handling', () => {
     }
   });
 
+  test('a directory-only exception does not restore a folder alias during scans or refresh', async () => {
+    const target = resolve(contentDir, 'target');
+    mkdirSync(target);
+    writeFileSync(resolve(target, 'note.md'), '# Note\n');
+    symlinkSync(target, resolve(contentDir, 'alias'), 'dir');
+    symlinkSync(target, resolve(contentDir, 'visible'), 'dir');
+    const ignore = resolve(contentDir, '.gitignore');
+    writeFileSync(ignore, 'alias\n!alias/\n');
+    const filter = createContentFilter({
+      projectDir: contentDir,
+      contentDir,
+      includeGitExcludes: false,
+    });
+    const handle = await startWatcher(contentDir, async () => {}, filter);
+    try {
+      expect(handle.getFolderAliasIndex().has('alias')).toBe(false);
+      expect(handle.getFolderAliasIndex().get('visible')).toBe('target');
+      expect(handle.getFileIndex().has('target/note.md')).toBe(true);
+      writeFileSync(ignore, 'visible\n!visible/\n');
+      expect((await filter.rebuildIgnorePatterns()).ok).toBe(true);
+      handle.pruneFolderIndexNowExcluded();
+      expect(handle.getFolderAliasIndex().has('visible')).toBe(false);
+    } finally {
+      await handle.unsubscribe();
+    }
+  });
+
   test('records a folder-alias edge for a symlinked directory without materializing its subtree', async () => {
     const canonicalDir = resolve(contentDir, 'canonical');
     mkdirSync(canonicalDir, { recursive: true });

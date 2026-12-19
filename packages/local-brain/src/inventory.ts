@@ -782,7 +782,7 @@ export async function* inventoryImportedDocBatches(
       if (entry.isSymbolicLink()) {
         const excluded =
           lexicalDocClass(relPath) === undefined
-            ? filter.isDirExcluded(relPath)
+            ? filter.isDirExcluded(relPath, { symbolicLink: true })
             : filter.isExcluded(relPath);
         if (!excluded && ownsLink?.(relPath) !== true) ahead.report(() => onLink?.(relPath));
         continue;

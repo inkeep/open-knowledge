@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createIgnoreRepository } from '../../../../test-support/ignore-repository.test-helper.ts';
 import { OPENKNOWLEDGE_DIR } from '../constants.ts';
 import { formatPreviewBlock, previewContent } from './preview.ts';
 
@@ -14,9 +15,11 @@ describe('previewContent', () => {
       `preview-test-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     );
     mkdirSync(testDir, { recursive: true });
+    createIgnoreRepository(testDir);
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     rmSync(testDir, { recursive: true, force: true });
   });
 
@@ -54,6 +57,14 @@ describe('previewContent', () => {
     expect(result.sample).toEqual([]);
     expect(result.warnings.length).toBe(1);
     expect(result.warnings[0]).toContain('cannot access content directory');
+  });
+
+  it('warns instead of listing files under an unreadable ignore policy', () => {
+    mkdirSync(join(testDir, 'notes/.gitignore'), { recursive: true });
+    writeFileSync(join(testDir, 'notes/draft.md'), '# Draft');
+    const result = previewContent({ projectDir: testDir, contentDir: testDir });
+    expect(result.sample).toEqual([]);
+    expect(result.warnings).toEqual(['An ignore file is not a regular file']);
   });
 
   it('caps sample at sampleCap', () => {
@@ -129,6 +140,19 @@ describe('previewContent', () => {
 
     expect(result.totalCount).toBe(4);
     expect(result.warnings).toEqual([]);
+  });
+
+  it('does not follow an ignored symlink through a directory-only exception', () => {
+    writeFileSync(join(testDir, '.gitignore'), 'notes\n!notes/\n');
+    writeFileSync(join(testDir, 'visible.md'), '# Visible');
+    mkdirSync(join(testDir, 'source'));
+    writeFileSync(join(testDir, 'source', '.gitignore'), 'hidden.md\n');
+    writeFileSync(join(testDir, 'source', 'hidden.md'), '# Hidden');
+    symlinkSync(join(testDir, 'source'), join(testDir, 'notes'), 'dir');
+
+    const result = previewContent({ projectDir: testDir, contentDir: testDir });
+
+    expect(result.sample).toEqual(['visible.md']);
   });
 
   it('warns on a self-referential symlink cycle instead of throwing', () => {

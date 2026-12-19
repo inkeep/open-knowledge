@@ -259,3 +259,16 @@ test('Windows converts ordinary separators and rejects drive and share roots', (
     vi.unstubAllGlobals();
   }
 });
+
+test('nested rule scopes distinguish sibling names while patterns still fold case', () => {
+  const matcher = createGitignoreMatcher();
+  matcher.add(['*.png']);
+  matcher.add(['/draft.md', '!keep.png', 'archive/'], 'Notes[1]');
+  expect(matcher.ignores('Notes[1]/Draft.md')).toBe(true);
+  expect(matcher.ignores('Notes[1]/sub/draft.md')).toBe(false);
+  expect(matcher.ignores('notes[1]/draft.md')).toBe(false);
+  expect(matcher.ignores('Notes[1]/sub/keep.png')).toBe(false);
+  expect(matcher.ignores('notes[1]/sub/keep.png')).toBe(true);
+  expect(matcher.ignores('Notes[1]/sub/archive/note.md')).toBe(true);
+  expect(matcher.ignores('notes[1]/sub/archive/note.md')).toBe(false);
+});

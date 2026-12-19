@@ -99,6 +99,125 @@ describe('ContentFilter', () => {
     expect(filter.isExcluded('y.md', { regularFile: true })).toBe(false);
   });
 
+  async function folderFilters() {
+    const options = {
+      projectDir: brainDir,
+      contentDir: brainDir,
+      includeGitExcludes: false,
+      includeAssets: false,
+    };
+    return [
+      createContentFilter(options),
+      await createContentFilterAsync(options),
+      createContentFilter({ ...options, liveIgnoreFiles: true }),
+    ];
+  }
+
+  test('nested patterns keep folder names literal and preserve rule syntax', async () => {
+    const folders = ['notes[1]', '!ideas', '#topics'];
+    if (process.platform !== 'win32') folders.push('log*', 'a?b', 'a\\b');
+    writeFileSync(join(brainDir, '.gitignore'), '*\n!*/\n!*.md\n');
+    for (const name of folders) {
+      mkdirSync(join(brainDir, name));
+      writeFileSync(join(brainDir, name, '.gitignore'), '/draft*.md\n!/draft-ok.md\n');
+    }
+    for (const scope of await folderFilters()) {
+      for (const name of folders) {
+        expect.soft(scope.isExcluded(`${name}/draft1.md`), name).toBe(true);
+        expect.soft(scope.isExcluded(`${name}/draft-ok.md`), name).toBe(false);
+      }
+      for (const sibling of ['notes1', 'ideas', 'topics', 'logs', 'a1b'])
+        expect.soft(scope.isExcluded(`${sibling}/draft1.md`), sibling).toBe(false);
+    }
+  });
+
+  test('a space before ! is part of the filename in a reopened folder', async () => {
+    mkdirSync(join(brainDir, 'notes'));
+    writeFileSync(join(brainDir, '.gitignore'), 'notes\n!notes/\nnotes/draft.md\n');
+    writeFileSync(join(brainDir, 'notes/.gitignore'), ' !draft.md  \r\n #notes.md\n');
+    for (const scope of await folderFilters()) {
+      expect.soft(scope.isExcluded('notes/draft.md')).toBe(true);
+      expect.soft(scope.isExcluded('notes/ !draft.md')).toBe(true);
+      expect.soft(scope.isExcluded('notes/ #notes.md')).toBe(true);
+      expect.soft(scope.isExcluded('notes/!draft.md')).toBe(false);
+    }
+  });
+
+  test('nested rules only apply to case variants that name the same directory', async () => {
+    mkdirSync(join(brainDir, 'Notes[1]'));
+    writeFileSync(join(brainDir, 'Notes[1]/.gitignore'), '/draft.md\n');
+    const other = join(brainDir, 'notes[1]');
+    const sameDirectory = existsSync(other);
+    if (!sameDirectory) mkdirSync(other);
+    for (const filter of await folderFilters()) {
+      expect.soft(filter.isExcluded('Notes[1]/Draft.md')).toBe(true);
+      expect.soft(filter.isExcluded('notes[1]/draft.md')).toBe(sameDirectory);
+    }
+  });
+
+  test('a final carriage return terminates the rule even without a newline', async () => {
+    mkdirSync(join(brainDir, 'notes'));
+    writeFileSync(join(brainDir, '.gitignore'), 'drafts/\r');
+    writeFileSync(join(brainDir, 'notes/.gitignore'), 'with\\  \r\nnested/\r');
+    for (const scope of await folderFilters()) {
+      expect.soft(scope.isExcluded('drafts/plan.md')).toBe(true);
+      expect.soft(scope.isExcluded('notes/nested/plan.md')).toBe(true);
+      expect.soft(scope.isPathIgnored('notes/with ')).toBe(true);
+      expect.soft(scope.isPathIgnored('notes/with')).toBe(false);
+    }
+  });
+
+  test('eager filters retain their previous rules if the next policy cannot be read', async () => {
+    mkdirSync(join(brainDir, 'notes'));
+    const file = join(brainDir, 'notes/.gitignore');
+    writeFileSync(file, 'draft.md\n');
+    const options = { projectDir: brainDir, contentDir: brainDir, includeGitExcludes: false };
+    const filters = [createContentFilter(options), await createContentFilterAsync(options)];
+    unlinkSync(file);
+    mkdirSync(file);
+    for (const filter of filters) {
+      expect.soft((await filter.rebuildIgnorePatterns()).ok).toBe(false);
+      expect.soft(filter.isExcluded('notes/draft.md')).toBe(true);
+    }
+    rmSync(file, { recursive: true });
+    for (const filter of filters) {
+      expect((await filter.rebuildIgnorePatterns()).ok).toBe(true);
+      expect(filter.isExcluded('notes/draft.md')).toBe(false);
+    }
+  });
+
+  test.skipIf(process.platform === 'win32')(
+    'eager filters refuse a nested FIFO without waiting for a writer',
+    () => {
+      mkdirSync(join(brainDir, 'notes'));
+      writeFileSync(join(brainDir, '.gitignore'), 'notes\n!notes/\n');
+      execFileSync('mkfifo', [join(brainDir, 'notes/.gitignore')], { timeout: 5_000 });
+      const driver = `
+      import assert from 'node:assert/strict';
+      const {createContentFilter, createContentFilterAsync, NonRegularIgnoreFileError} = await import(process.argv[1]);
+      const options = { projectDir: process.argv[2], contentDir: process.argv[2], includeGitExcludes: false };
+      assert.throws(() => createContentFilter(options), NonRegularIgnoreFileError);
+      await assert.rejects(createContentFilterAsync(options), NonRegularIgnoreFileError);
+    `;
+      expect(() =>
+        execFileSync(
+          process.execPath,
+          [
+            '--conditions=@inkeep/source',
+            '--import',
+            'tsx',
+            '--input-type=module',
+            '-e',
+            driver,
+            new URL('./content-filter.ts', import.meta.url).href,
+            brainDir,
+          ],
+          { timeout: 15_000, killSignal: 'SIGKILL' },
+        ),
+      ).not.toThrow();
+    },
+  );
+
   function createLiveIgnoreFilter() {
     return createContentFilter({
       projectDir: brainDir,
@@ -307,43 +426,46 @@ describe('ContentFilter', () => {
     },
   );
 
-  test('physical read admission preserves the native open failure directly through both typed policy contracts', () => {
-    const policyPath = join(realpathSync.native(brainDir), '.gitignore');
-    writeFileSync(policyPath, '*.png\n');
-    const filter = createContentFilter({
-      projectDir: brainDir,
-      contentDir: brainDir,
-      includeAssets: false,
-      liveIgnoreFiles: true,
-    });
-    const failure = Object.assign(new Error('SYNTHETIC_PRIVATE_NATIVE_OPEN_MESSAGE'), {
-      code: 'EACCES',
-      path: policyPath,
-    });
-    const open = fs.openSync;
-    const spy = vi.spyOn(fs, 'openSync').mockImplementation((path, flags, mode) => {
-      if (String(path) === policyPath) throw failure;
-      return open(path, flags, mode);
-    });
-    try {
-      let caught: unknown;
+  test.each(['EACCES', 'EBUSY'])(
+    'physical read admission preserves %s through both policy contracts',
+    (code) => {
+      const policyPath = join(realpathSync.native(brainDir), '.gitignore');
+      writeFileSync(policyPath, '*.png\n');
+      const filter = createContentFilter({
+        projectDir: brainDir,
+        contentDir: brainDir,
+        includeAssets: false,
+        liveIgnoreFiles: true,
+      });
+      const failure = Object.assign(new Error('SYNTHETIC_PRIVATE_NATIVE_OPEN_MESSAGE'), {
+        code,
+        path: policyPath,
+      });
+      const open = fs.openSync;
+      const spy = vi.spyOn(fs, 'openSync').mockImplementation((path, flags, mode) => {
+        if (String(path) === policyPath) throw failure;
+        return open(path, flags, mode);
+      });
       try {
-        filter.isPhysicalReadExcluded('photo.png', false);
-      } catch (error) {
-        caught = error;
+        let caught: unknown;
+        try {
+          filter.isPhysicalReadExcluded('photo.png', false);
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught).toBeInstanceOf(IgnoreFileReadError);
+        expect(caught).toBeInstanceOf(IgnorePolicyUnavailableError);
+        if (!(caught instanceof IgnorePolicyUnavailableError))
+          throw new Error('Expected typed policy refusal');
+        expect(caught.cause).toBe(failure);
+        expect(caught).toMatchObject({ code, path: policyPath });
+        expect(caught.message).toBe('Ignore policy could not be read');
+        expect(caught.message).not.toContain('SYNTHETIC_PRIVATE_NATIVE_OPEN_MESSAGE');
+      } finally {
+        spy.mockRestore();
       }
-      expect(caught).toBeInstanceOf(IgnoreFileReadError);
-      expect(caught).toBeInstanceOf(IgnorePolicyUnavailableError);
-      if (!(caught instanceof IgnorePolicyUnavailableError))
-        throw new Error('Expected typed policy refusal');
-      expect(caught.cause).toBe(failure);
-      expect(caught).toMatchObject({ code: 'EACCES', path: policyPath });
-      expect(caught.message).toBe('Ignore policy could not be read');
-      expect(caught.message).not.toContain('SYNTHETIC_PRIVATE_NATIVE_OPEN_MESSAGE');
-    } finally {
-      spy.mockRestore();
-    }
-  });
+    },
+  );
 
   test('physical read admission keeps a nonregular policy refusal without replacing its identity class', () => {
     mkdirSync(join(brainDir, '.gitignore'));

@@ -138,8 +138,7 @@ function discoveryRouteScope(
   return {
     isDirExcluded: (relDir) => filter.isDirExcluded(relDir),
     isIgnoredByRules: (relPath, kind) =>
-      filter.isExcludedByIgnoreFiles(relPath) ||
-      (kind === 'dir' && filter.isExcludedByIgnoreFiles(`${relPath}/`)),
+      filter.isExcludedByIgnoreFiles(kind === 'dir' ? `${relPath}/` : relPath),
     isSkillFolderFile: (relPath) =>
       !keepsLocal(relPath) &&
       !isOpenKnowledgeSidecarPath(relPath) &&

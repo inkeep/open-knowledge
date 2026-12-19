@@ -198,51 +198,71 @@ function relativePath(input: string): string {
   return path;
 }
 
-function ignores(rules: Rule[], path: string): boolean {
+type Source = { prefix: string; depth: number; rules: Rule[] };
+type SameDirectory = (stored: string, requested: string) => boolean;
+
+function matchesSource(prefix: string, path: string, sameDirectory?: SameDirectory): boolean {
+  if (path.startsWith(prefix)) return true;
+  if (!sameDirectory || path[prefix.length - 1] !== '/') return false;
+  for (let i = 0; i < prefix.length; i++) {
+    if (fold[prefix.charCodeAt(i)] !== fold[path.charCodeAt(i)]) return false;
+  }
+  return sameDirectory(prefix.slice(0, -1), path.slice(0, prefix.length - 1));
+}
+
+function ignores(sources: Source[], path: string, sameDirectory?: SameDirectory): boolean {
   const directory = path.endsWith('/');
   const names = (directory ? path.slice(0, -1) : path).split('/');
   const winners = new Int32Array(names.length + 1);
   const states = new Uint8Array(names.length + 1);
   const row = new Uint8Array(path.length + 1);
-  for (const rule of rules) {
-    const end = rule.directoryOnly && !directory ? names.length - 1 : names.length;
-    if ('basename' in rule) {
-      for (let j = 1; j <= end; j++) {
-        if (accepts(rule.basename, names[j - 1], row)) winners[j] = rule.rank;
-      }
-      continue;
-    }
-    states.fill(0);
-    states[0] = 1;
-    for (const part of rule.parts) {
-      if (part === '**') {
-        for (let j = 1; j <= end; j++) states[j] |= states[j - 1];
-      } else {
-        for (let j = end; j >= 1; j--) {
-          states[j] = states[j - 1] && Number(accepts(part, names[j - 1], row));
+  for (const { prefix, depth, rules } of sources) {
+    if (depth >= names.length || !matchesSource(prefix, path, sameDirectory)) continue;
+    for (const rule of rules) {
+      const end = rule.directoryOnly && !directory ? names.length - 1 : names.length;
+      if (end <= depth) continue;
+      if ('basename' in rule) {
+        for (let j = depth + 1; j <= end; j++) {
+          if (accepts(rule.basename, names[j - 1], row)) winners[j] = rule.rank;
         }
-        states[0] = 0;
+        continue;
       }
-    }
-    for (let j = 1; j <= end; j++) {
-      if (states[j]) winners[j] = rule.rank;
+      states.fill(0);
+      states[depth] = 1;
+      for (const part of rule.parts) {
+        if (part === '**') {
+          for (let j = depth + 1; j <= end; j++) states[j] |= states[j - 1];
+        } else {
+          for (let j = end; j > depth; j--) {
+            states[j] = states[j - 1] && Number(accepts(part, names[j - 1], row));
+          }
+          states[depth] = 0;
+        }
+      }
+      for (let j = depth + 1; j <= end; j++) {
+        if (states[j]) winners[j] = rule.rank;
+      }
     }
   }
   return winners.some((winner) => winner > 0);
 }
 
-export function createGitignoreMatcher() {
-  const rules: Rule[] = [];
+export function createGitignoreMatcher(sameDirectory?: SameDirectory) {
+  const sources: Source[] = [];
   let line = 0;
   return {
-    add(patterns: readonly string[]): void {
+    add(patterns: readonly string[], directory = ''): void {
+      const prefix = directory === '' ? '' : `${directory}/`;
+      const depth = directory === '' ? 0 : directory.split('/').length;
+      const rules: Rule[] = [];
       for (const pattern of patterns) {
         const rule = compile(pattern, ++line);
         if (rule) rules.push(rule);
       }
+      if (rules.length > 0) sources.push({ prefix, depth, rules });
     },
     ignores(path: string): boolean {
-      return ignores(rules, relativePath(path));
+      return ignores(sources, relativePath(path), sameDirectory);
     },
   };
 }

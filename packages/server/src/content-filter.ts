@@ -2,7 +2,6 @@ import { execFile as execFileCb, spawnSync } from 'node:child_process';
 import {
   closeSync,
   constants,
-  existsSync,
   fstatSync,
   lstatSync,
   openSync,
@@ -11,8 +10,8 @@ import {
   readSync,
   realpathSync,
 } from 'node:fs';
-import { lstat, readdir, readFile as readFileAsync } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { lstat, open, readdir } from 'node:fs/promises';
+import { devNull, homedir } from 'node:os';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -56,7 +55,7 @@ import { gitExecutable } from './git-preflight.ts';
 import { createGitignoreMatcher } from './gitignore-matcher.ts';
 import { getLogger } from './logger.ts';
 import { incrementInPlaceSkillRescanFailures } from './metrics.ts';
-import { escapesRoot, toPosix } from './path-utils.ts';
+import { escapesRoot, toContentSeparators } from './path-utils.ts';
 import { withSpan } from './telemetry.ts';
 
 const log = getLogger('content-filter');
@@ -263,8 +262,7 @@ const WATCHER_MANAGED_CONTENT_PROBES = [
   ...EDITOR_HOST_DIRS.flatMap((dir) => [dir, `${dir}/skills/example/SKILL.md`]),
 ] as const;
 
-function patternIsUnsafeForWatcherIgnore(pattern: string): boolean {
-  const candidate = pattern.trim();
+function patternIsUnsafeForWatcherIgnore(candidate: string): boolean {
   if (!candidate || candidate.startsWith('!') || candidate.startsWith('#')) return false;
   const segments = candidate.replace(/^\/+/, '').replace(/\/+$/, '').split('/');
   if (segments.includes('..')) return true;
@@ -578,7 +576,7 @@ const IGNORE_FILE = '.gitignore';
 function loadGitExcludeSources(brainDir: string, bytesAcc: { value: number }): string[] {
   const patterns: string[] = [];
   for (const path of gitExcludeFilePaths(brainDir))
-    appendExcludeFileIfExists(path, bytesAcc, patterns, 'Git exclude file');
+    patterns.push(...parseAndCountPatterns(readIgnoreFile(path), bytesAcc));
   return patterns;
 }
 
@@ -594,7 +592,7 @@ function gitExcludeFilePaths(brainDir: string): readonly string[] {
 
 function gitExcludePaths(commonDir: string, globalExcludePath: string | null): readonly string[] {
   const paths = [join(commonDir, 'info', 'exclude')];
-  if (globalExcludePath !== null) paths.unshift(globalExcludePath);
+  if (globalExcludePath !== null && globalExcludePath !== devNull) paths.unshift(globalExcludePath);
   return paths;
 }
 
@@ -608,7 +606,7 @@ async function loadGitExcludeSourcesAsync(
   const patterns: string[] = [];
   const globalExcludePath = await resolveGlobalExcludesfileAsync(brainDir);
   for (const path of gitExcludePaths(commonDir, globalExcludePath))
-    await appendExcludeFileIfExistsAsync(path, bytesAcc, patterns, 'Git exclude file');
+    patterns.push(...parseAndCountPatterns(await readIgnoreFileAsync(path), bytesAcc));
 
   return patterns;
 }
@@ -698,36 +696,10 @@ function xdgGlobalIgnoreDefault(): string {
   return join(base, 'git', 'ignore');
 }
 
-function appendExcludeFileIfExists(
-  path: string,
-  bytesAcc: { value: number },
-  patterns: string[],
-  label: string,
-): void {
-  if (!existsSync(path)) return;
-  try {
-    const content = readFileSync(path, 'utf-8');
-    bytesAcc.value += content.length;
-    patterns.push(...parseIgnorePatterns(content));
-  } catch (err) {
-    log.warn({ path, err }, `Failed to read ${label} at ${path}`);
-  }
-}
-
-async function appendExcludeFileIfExistsAsync(
-  path: string,
-  bytesAcc: { value: number },
-  patterns: string[],
-  label: string,
-): Promise<void> {
-  if (!existsSync(path)) return;
-  try {
-    const content = await readFileAsync(path, 'utf-8');
-    bytesAcc.value += content.length;
-    patterns.push(...parseIgnorePatterns(content));
-  } catch (err) {
-    log.warn({ path, err }, `Failed to read ${label} at ${path}`);
-  }
+function parseAndCountPatterns(content: string | null, bytesAcc: { value: number }): string[] {
+  if (content === null) return [];
+  bytesAcc.value += content.length;
+  return parseIgnorePatterns(content);
 }
 
 export interface ContentFilterOptions {
@@ -749,29 +721,40 @@ export interface ContentFilterOptions {
 }
 
 interface IgnoreMatcher {
-  add(patterns: readonly string[]): void;
+  add(patterns: readonly string[], directory?: string): void;
   ignores(path: string): boolean;
   ignoresCanonical(path: string): boolean;
 }
 
-function createIgnoreMatcher(normalizePaths = false): IgnoreMatcher {
-  const raw = createGitignoreMatcher();
+function createIgnoreMatcher(normalizePaths = false, root?: string): IgnoreMatcher {
+  const sameDirectory =
+    root === undefined
+      ? undefined
+      : (stored: string, requested: string) => {
+          const options = { bigint: true, throwIfNoEntry: false } as const;
+          const entry = lstatSync(join(root, requested), options);
+          if (!entry?.isDirectory()) return false;
+          const source = lstatSync(join(root, stored), options);
+          return entry.dev === source?.dev && entry.ino === source.ino;
+        };
+  const raw = createGitignoreMatcher(sameDirectory);
   if (!normalizePaths) {
     const ignores = (path: string) => raw.ignores(path);
     return {
-      add(patterns) {
-        raw.add(patterns);
-      },
+      add: raw.add,
       ignores,
       ignoresCanonical: ignores,
     };
   }
-  const canonical = createGitignoreMatcher();
+  const canonical = createGitignoreMatcher(sameDirectory);
   const ignoresCanonical = (path: string) => canonical.ignores(path.normalize('NFC'));
   return {
-    add(patterns) {
-      raw.add(patterns);
-      canonical.add(patterns.map((pattern) => pattern.normalize('NFC')));
+    add(patterns, directory) {
+      raw.add(patterns, directory);
+      canonical.add(
+        patterns.map((pattern) => pattern.normalize('NFC')),
+        directory?.normalize('NFC'),
+      );
     },
     ignores(path) {
       return ignoresCanonical(path) || raw.ignores(path);
@@ -805,6 +788,10 @@ type ContentFilterReadOpts = ContentFilterCommonReadOpts & {
   bypassFilters?: boolean;
 };
 
+type ContentFilterDirectoryReadOpts = ContentFilterReadOpts & {
+  symbolicLink?: boolean;
+};
+
 type ContentFilterFileReadOpts = ContentFilterReadOpts & {
   regularFile?: boolean;
 };
@@ -828,7 +815,7 @@ export interface LiveContentFilter extends ContentFilter {
 
 export interface ContentFilter {
   isExcluded(relativePath: string, opts?: ContentFilterFileReadOpts): boolean;
-  isDirExcluded(relativePath: string, opts?: ContentFilterReadOpts): boolean;
+  isDirExcluded(relativePath: string, opts?: ContentFilterDirectoryReadOpts): boolean;
   isPathIgnored(relativePath: string, opts?: ContentFilterPathReadOpts): boolean;
   isSkillFolderFile(relativePath: string): boolean;
   isUnderSkillRoot(relativePath: string): boolean;
@@ -898,6 +885,7 @@ export class IgnoreFileReadError extends Error {
 
 export const IGNORE_POLICY_UNAVAILABLE_ERRNOS = [
   'EACCES',
+  'EBUSY',
   'EPERM',
   'EMFILE',
   'ENFILE',
@@ -929,26 +917,47 @@ export class NonRegularIgnoreFileError extends IgnorePolicyUnavailableError {
   }
 }
 
-function readLiveIgnoreFile(path: string): string | null {
+const IGNORE_OPEN_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
+
+function ignoreOpenFailure(error: unknown): null {
+  if (
+    error instanceof Error &&
+    'code' in error &&
+    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+  )
+    return null;
+  throw new IgnoreFileReadError(undefined, error);
+}
+
+function readOpenIgnoreFile(fd: number): string {
+  try {
+    if (!fstatSync(fd).isFile()) throw new NonRegularIgnoreFileError();
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+async function readIgnoreFileAsync(path: string): Promise<string | null> {
+  const file = await open(path, IGNORE_OPEN_FLAGS).catch(ignoreOpenFailure);
+  if (file === null) return null;
+  try {
+    if (!(await file.stat()).isFile()) throw new NonRegularIgnoreFileError();
+    return await file.readFile('utf8');
+  } finally {
+    await file.close();
+  }
+}
+
+function readIgnoreFile(path: string): string | null {
   let fd: number;
   try {
-    fd = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    fd = openSync(path, IGNORE_OPEN_FLAGS);
   } catch (error) {
-    if (
-      error instanceof Error &&
-      'code' in error &&
-      (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-    )
-      return null;
-    throw new IgnoreFileReadError(undefined, error);
+    return ignoreOpenFailure(error);
   }
   try {
-    try {
-      if (!fstatSync(fd).isFile()) throw new NonRegularIgnoreFileError();
-      return readFileSync(fd, 'utf8');
-    } finally {
-      closeSync(fd);
-    }
+    return readOpenIgnoreFile(fd);
   } catch (error) {
     if (error instanceof IgnoreFileReadError) throw error;
     throw new IgnoreFileReadError(undefined, error);
@@ -994,7 +1003,7 @@ function createLiveIgnoreReader(opts: ContentFilterOptions) {
   };
   const readRuleFile = (path: string): string | null => {
     try {
-      return readLiveIgnoreFile(path);
+      return readIgnoreFile(path);
     } catch (error) {
       if (error instanceof IgnoreFileReadError && skipsUnreadable(error)) return null;
       throw error;
@@ -1073,9 +1082,10 @@ function createLiveIgnoreReader(opts: ContentFilterOptions) {
       }
     };
     type PathMatcher = Pick<IgnoreMatcher, 'ignores' | 'ignoresCanonical'>;
-    const matcherFor = (patterns: readonly string[]): PathMatcher => {
+    type RuleSource = { directory: string; patterns: readonly string[] };
+    const matcherFor = (sources: readonly RuleSource[]): PathMatcher => {
       const matcher = createIgnoreMatcher(opts.normalizeIgnorePaths);
-      matcher.add(patterns);
+      for (const source of sources) matcher.add(source.patterns, source.directory);
       return matcher;
     };
     interface Layer {
@@ -1083,41 +1093,40 @@ function createLiveIgnoreReader(opts: ContentFilterOptions) {
       readonly directory: string;
       readonly canonical: string;
       readonly git: string | null;
-      readonly patterns: readonly string[];
+      readonly sources: readonly RuleSource[];
       readonly ig: PathMatcher;
-      readonly requestedPatterns: readonly string[];
+      readonly requestedSources: readonly RuleSource[];
       readonly requestedIg: PathMatcher;
     }
-    const rootPatterns = ['.git'];
-    const rootIg = matcherFor(rootPatterns);
-    const empty: Layer = {
-      parent: null,
-      directory: '',
-      canonical: root,
-      git: null,
-      patterns: rootPatterns,
-      ig: rootIg,
-      requestedPatterns: rootPatterns,
-      requestedIg: rootIg,
-    };
     const layers = new Map<string, Layer>();
-    let lastGitBytes: readonly (string | null)[] = [];
-    let gitPatterns: readonly string[] = [];
-    let gitGeneration = 0;
-    const gitMatchers = new WeakMap<PathMatcher, { generation: number; matcher: PathMatcher }>();
+    let gitLayer: (Layer & { readonly bytes: readonly (string | null)[] }) | undefined;
+    const gitLayerFor = (bytes: readonly (string | null)[]): Layer => {
+      if (gitLayer !== undefined && sameInputs(gitLayer.bytes, bytes)) return gitLayer;
+      const patterns = bytes.flatMap((value) => (value === null ? [] : parseIgnorePatterns(value)));
+      patterns.push('.git');
+      const sources = [{ directory: '', patterns }];
+      const ig = matcherFor(sources);
+      gitLayer = {
+        bytes,
+        parent: null,
+        directory: '',
+        canonical: root,
+        git: null,
+        sources,
+        ig,
+        requestedSources: sources,
+        requestedIg: ig,
+      };
+      return gitLayer;
+    };
     interface Resolution {
       readonly layer: Layer;
       readonly requested: string;
       readonly inputs: readonly FolderInput[];
     }
     const resolutions = new Map<string, Resolution>();
-    const ignoredAt = (
-      layer: Layer,
-      requested: string,
-      ig: PathMatcher,
-      requestedIg: PathMatcher,
-      requestedPath: string,
-    ) => {
+    const ignoredAt = (layer: Layer, requested: string, requestedPath: string) => {
+      const { ig, requestedIg } = layer;
       const storedPath = `${layer.directory}${requestedPath.slice(requested.length)}`;
       if (requestedIg !== ig)
         return requestedIg.ignoresCanonical(requestedPath) || ig.ignoresCanonical(storedPath);
@@ -1127,7 +1136,8 @@ function createLiveIgnoreReader(opts: ContentFilterOptions) {
     const resolve = (folder: string): Resolution => {
       const known = resolutions.get(folder);
       if (known !== undefined) return known;
-      let layer = empty;
+      const gitBytes = gitInputs.map(readFile);
+      let layer = gitLayerFor(gitBytes);
       let requested = '';
       const inputs: FolderInput[] = [];
       const segments = folder === '' ? [] : folder.split('/');
@@ -1136,12 +1146,7 @@ function createLiveIgnoreReader(opts: ContentFilterOptions) {
         ...segments.map((_, index) => segments.slice(0, index + 1).join('/')),
       ];
       for (const directory of directories) {
-        if (
-          directory !== '' &&
-          (ignoredAt(layer, requested, layer.ig, layer.requestedIg, directory) ||
-            ignoredAt(layer, requested, layer.ig, layer.requestedIg, `${directory}/`))
-        )
-          break;
+        if (directory !== '' && ignoredAt(layer, requested, `${directory}/`)) break;
         let resolved: Directory;
         try {
           resolved = canonicalPath(
@@ -1188,27 +1193,24 @@ function createLiveIgnoreReader(opts: ContentFilterOptions) {
           layer = cached;
         } else {
           const added = git === null ? [] : parseIgnorePatterns(git);
-          const extend = (base: readonly string[], ig: PathMatcher, anchor: string) => {
-            if (added.length === 0) return { patterns: base, ig };
-            const patterns = [
-              ...base,
-              ...added.map((pattern) => (anchor === '' ? pattern : prefixPattern(pattern, anchor))),
-            ];
-            return { patterns, ig: matcherFor(patterns) };
+          const extend = (base: readonly RuleSource[], ig: PathMatcher, anchor: string) => {
+            if (added.length === 0) return { sources: base, ig };
+            const sources = [...base, { directory: anchor, patterns: added }];
+            return { sources, ig: matcherFor(sources) };
           };
-          const stored = extend(layer.patterns, layer.ig, policyDirectory);
+          const stored = extend(layer.sources, layer.ig, policyDirectory);
           const requestedFrame =
             directory === policyDirectory
               ? stored
-              : extend(layer.requestedPatterns, layer.requestedIg, directory);
+              : extend(layer.requestedSources, layer.requestedIg, directory);
           layer = {
             parent: layer,
             directory: policyDirectory,
             canonical,
             git,
-            patterns: stored.patterns,
+            sources: stored.sources,
             ig: stored.ig,
-            requestedPatterns: requestedFrame.patterns,
+            requestedSources: requestedFrame.sources,
             requestedIg: requestedFrame.ig,
           };
         }
@@ -1219,43 +1221,15 @@ function createLiveIgnoreReader(opts: ContentFilterOptions) {
           if (!oldest.done) layers.delete(oldest.value);
         }
       }
-      const gitBytes = gitInputs.map(readFile);
       inputs.push(GIT_EXCLUDES, ...gitBytes);
-      if (
-        gitBytes.length !== lastGitBytes.length ||
-        gitBytes.some((bytes, index) => bytes !== lastGitBytes[index])
-      ) {
-        lastGitBytes = gitBytes;
-        gitPatterns = gitBytes.flatMap((bytes) =>
-          bytes === null ? [] : parseIgnorePatterns(bytes),
-        );
-        gitGeneration++;
-      }
       const resolution = { layer, requested, inputs };
       if (snapshot) resolutions.set(folder, resolution);
       return resolution;
     };
-    const withGitExcludes = (ig: PathMatcher, patterns: readonly string[]) => {
-      if (gitPatterns.length === 0) return ig;
-      const cached = gitMatchers.get(ig);
-      if (cached?.generation === gitGeneration) return cached.matcher;
-      const matcher = matcherFor([...gitPatterns, ...patterns]);
-      gitMatchers.set(ig, { generation: gitGeneration, matcher });
-      return matcher;
-    };
     const read = (path: string) => {
       const slash = path.lastIndexOf('/');
       const { layer, requested } = resolve(slash < 0 ? '' : path.slice(0, slash));
-      const matcher = withGitExcludes(layer.ig, layer.patterns);
-      return ignoredAt(
-        layer,
-        requested,
-        matcher,
-        layer.requestedIg === layer.ig
-          ? matcher
-          : withGitExcludes(layer.requestedIg, layer.requestedPatterns),
-        path,
-      );
+      return ignoredAt(layer, requested, path);
     };
     const policyUnavailable = (error: unknown): never => {
       if (error instanceof IgnorePolicyUnavailableError) throw error;
@@ -1342,7 +1316,7 @@ function createContentFilterWithReader(
     opts.isContentScopeExcluded,
   );
 
-  const contentRelPrefix = toPosix(relative(brainDir, contentDir));
+  const contentRelPrefix = toContentSeparators(relative(brainDir, contentDir));
   const contentOutsideBrain = isOutsideIgnoreScope(contentRelPrefix);
 
   let ig: IgnoreMatcher;
@@ -1357,7 +1331,7 @@ function createContentFilterWithReader(
     nestedFileCount: number;
     bytes: number;
   } {
-    const newIg = createIgnoreMatcher(opts.normalizeIgnorePaths);
+    const newIg = createIgnoreMatcher(opts.normalizeIgnorePaths, brainDir);
 
     newIg.add(['.git']);
 
@@ -1371,34 +1345,17 @@ function createContentFilterWithReader(
     const bytesAcc = { value: 0 };
     const newRootPatterns =
       opts.includeGitExcludes === false ? [] : loadGitExcludeSources(brainDir, bytesAcc);
+    newRootPatterns.push(
+      ...parseAndCountPatterns(readIgnoreFile(join(brainDir, IGNORE_FILE)), bytesAcc),
+    );
     newIg.add(newRootPatterns);
     let nestedFileCount = 0;
 
-    const rootPath = join(brainDir, IGNORE_FILE);
-    if (existsSync(rootPath)) {
-      try {
-        const content = readFileSync(rootPath, 'utf-8');
-        bytesAcc.value += content.length;
-        const patterns = parseIgnorePatterns(content);
-        newRootPatterns.push(...patterns);
-        newIg.add(patterns);
-      } catch (err) {
-        log.warn({ path: rootPath, err }, `Failed to read ${IGNORE_FILE} at ${rootPath}`);
-      }
-    }
-
     if (contentRelPrefix && !contentOutsideBrain) {
-      const contentPath = join(contentDir, IGNORE_FILE);
-      if (existsSync(contentPath)) {
-        try {
-          const content = readFileSync(contentPath, 'utf-8');
-          bytesAcc.value += content.length;
-          nestedFileCount++;
-          const patterns = parseIgnorePatterns(content);
-          newIg.add(patterns.map((p) => prefixPattern(p, contentRelPrefix)));
-        } catch (err) {
-          log.warn({ path: contentPath, err }, `Failed to read ${IGNORE_FILE} at ${contentPath}`);
-        }
+      const content = readIgnoreFile(join(contentDir, IGNORE_FILE));
+      if (content !== null) {
+        newIg.add(parseAndCountPatterns(content, bytesAcc), contentRelPrefix);
+        nestedFileCount++;
       }
     }
 
@@ -1660,7 +1617,7 @@ function createContentFilterWithReader(
       return verdict;
     },
 
-    isDirExcluded(relativePath: string, opts?: ContentFilterReadOpts): boolean {
+    isDirExcluded(relativePath: string, opts?: ContentFilterDirectoryReadOpts): boolean {
       if (pathHasSecretBearingDirSegment(relativePath)) return true;
       if (descendantBrains.isInside(relativePath, false)) return true;
       if (
@@ -1678,7 +1635,8 @@ function createContentFilterWithReader(
         if (isBuiltinSkipDirName(segment)) return true;
       }
       if (contentOutsideBrain) return false;
-      return isIgnored(relativePath) || isIgnored(`${relativePath}/`);
+      if (opts?.symbolicLink && isIgnored(relativePath)) return true;
+      return isIgnored(`${relativePath}/`);
     },
 
     isPathIgnored,
@@ -1905,7 +1863,7 @@ async function populateDirCountYielding(
       const childRel = relPath ? `${relPath}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
         if (isBuiltinSkipDirName(entry.name)) continue;
-        if (isIgnored(childRel) || isIgnored(`${childRel}/`)) continue;
+        if (isIgnored(`${childRel}/`)) continue;
         stack.push({ dir: join(cur, entry.name), relPath: childRel });
       } else if (entry.isFile() && isSupportedDocFile(entry.name) && !isIgnored(childRel)) {
         dirCount.set(relPath, (dirCount.get(relPath) ?? 0) + 1);
@@ -1931,7 +1889,7 @@ function populateDirCount(
     const childRel = relPath ? `${relPath}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
       if (isBuiltinSkipDirName(entry.name)) continue;
-      if (isIgnored(childRel) || isIgnored(`${childRel}/`)) continue;
+      if (isIgnored(`${childRel}/`)) continue;
       populateDirCount(join(dir, entry.name), childRel, isIgnored, dirCount);
     } else if (entry.isFile() && isSupportedDocFile(entry.name) && !isIgnored(childRel)) {
       dirCount.set(relPath, (dirCount.get(relPath) ?? 0) + 1);
@@ -1939,26 +1897,36 @@ function populateDirCount(
   }
 }
 
-function parseIgnorePatterns(content: string): string[] {
-  return content
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0 && !line.startsWith('#'));
+function trimIgnoreLineEnd(line: string): string {
+  let end = line.endsWith('\r') ? line.length - 1 : line.length;
+  while (line[end - 1] === ' ') end--;
+  if (end === line.length || line[end] !== ' ') return line.slice(0, end);
+  let start = end;
+  while (line[start - 1] === '\\') start--;
+  return line.slice(0, end + ((end - start) % 2));
 }
 
-/**
- * Re-anchors one nested ignore-file pattern into project-root-relative form while preserving
- * gitignore depth semantics: a naive prefix join injects an embedded slash, collapsing an
- * any-depth rule to one level and breaking the predicate symmetry precedent #content-filter-decides-scope guards.
- */
-function prefixPattern(pattern: string, relPrefix: string): string {
-  const negated = pattern.startsWith('!');
-  const body = negated ? pattern.slice(1) : pattern;
-  const core = body.startsWith('/') ? body.slice(1) : body;
-  const withoutTrailingSlash = core.endsWith('/') ? core.slice(0, -1) : core;
-  const anchored = body.startsWith('/') || withoutTrailingSlash.includes('/');
-  const reanchored = anchored ? `${relPrefix}/${core}` : `${relPrefix}/**/${core}`;
-  return negated ? `!${reanchored}` : reanchored;
+function parseIgnorePatterns(content: string): string[] {
+  return content
+    .replace(/^\uFEFF/, '')
+    .split('\n')
+    .map(trimIgnoreLineEnd)
+    .filter(
+      (line) =>
+        line !== '' && line !== '!' && line !== '/' && line !== '!/' && !line.startsWith('#'),
+    );
+}
+
+function handleDirectoryReadFailure(
+  dir: string,
+  scope: string,
+  ig: IgnoreMatcher,
+  err: unknown,
+): void {
+  const code = boundedErrnoCode(err);
+  if (scope && (code === 'EACCES' || code === 'EPERM')) ig.add(['*'], scope);
+  else if (scope && code !== 'ENOENT' && code !== 'ENOTDIR') throw err;
+  log.warn({ dir, err }, `Failed to read directory ${dir}`);
 }
 
 function loadNestedIgnoreFiles(
@@ -1966,16 +1934,24 @@ function loadNestedIgnoreFiles(
   brainDir: string,
   ig: IgnoreMatcher,
   bytesAcc: { value: number },
+  scope = '',
 ): number {
   let entries: import('node:fs').Dirent[];
   try {
     entries = readdirSync(dir, { withFileTypes: true });
   } catch (err) {
-    log.warn({ dir, err }, `Failed to read directory ${dir}`);
+    handleDirectoryReadFailure(dir, scope, ig, err);
     return 0;
   }
 
   let count = 0;
+  if (scope) {
+    const content = readIgnoreFile(join(dir, IGNORE_FILE));
+    if (content !== null) {
+      ig.add(parseAndCountPatterns(content, bytesAcc), scope);
+      count++;
+    }
+  }
 
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
@@ -1983,26 +1959,13 @@ function loadNestedIgnoreFiles(
     if (isBuiltinSkipDirName(entry.name)) continue;
 
     const dirPath = join(dir, entry.name);
-    const relToBrain = toPosix(relative(brainDir, dirPath));
+    const relToBrain = toContentSeparators(relative(brainDir, dirPath));
 
     if (isOutsideIgnoreScope(relToBrain)) continue;
 
-    if (ig.ignores(relToBrain) || ig.ignores(`${relToBrain}/`)) continue;
+    if (ig.ignores(`${relToBrain}/`)) continue;
 
-    const filePath = join(dirPath, IGNORE_FILE);
-    if (existsSync(filePath)) {
-      try {
-        const content = readFileSync(filePath, 'utf-8');
-        bytesAcc.value += content.length;
-        const patterns = parseIgnorePatterns(content);
-        ig.add(patterns.map((p) => prefixPattern(p, relToBrain)));
-        count++;
-      } catch (err) {
-        log.warn({ path: filePath, err }, `Failed to read nested ${IGNORE_FILE} at ${filePath}`);
-      }
-    }
-
-    count += loadNestedIgnoreFiles(dirPath, brainDir, ig, bytesAcc);
+    count += loadNestedIgnoreFiles(dirPath, brainDir, ig, bytesAcc, relToBrain);
   }
 
   return count;
@@ -2017,12 +1980,20 @@ async function initContentDirStateAsync(
   contentOutsideBrain: boolean,
   dirCount: Map<string, number>,
 ): Promise<void> {
+  const scope = relPath && !contentOutsideBrain ? toContentSeparators(relative(brainDir, dir)) : '';
+  if (scope && (isOutsideIgnoreScope(scope) || ig.ignores(`${scope}/`))) return;
+
   let entries: import('node:fs').Dirent[];
   try {
     entries = await readdir(dir, { withFileTypes: true });
   } catch (err) {
-    log.warn({ dir, err }, `Failed to read directory ${dir}`);
+    handleDirectoryReadFailure(dir, scope, ig, err);
     return;
+  }
+
+  if (scope) {
+    const content = await readIgnoreFileAsync(join(dir, IGNORE_FILE));
+    if (content !== null) ig.add(parseIgnorePatterns(content), scope);
   }
 
   for (const entry of entries) {
@@ -2031,29 +2002,8 @@ async function initContentDirStateAsync(
     if (entry.isDirectory()) {
       if (isBuiltinSkipDirName(entry.name)) continue;
 
-      const dirPath = join(dir, entry.name);
-
-      if (!contentOutsideBrain) {
-        const relToBrain = toPosix(relative(brainDir, dirPath));
-        if (isOutsideIgnoreScope(relToBrain)) continue;
-        if (ig.ignores(relToBrain) || ig.ignores(`${relToBrain}/`)) continue;
-
-        const filePath = join(dirPath, IGNORE_FILE);
-        if (existsSync(filePath)) {
-          try {
-            const patterns = parseIgnorePatterns(await readFileAsync(filePath, 'utf-8'));
-            ig.add(patterns.map((p) => prefixPattern(p, relToBrain)));
-          } catch (err) {
-            log.warn(
-              { path: filePath, err },
-              `Failed to read nested ${IGNORE_FILE} at ${filePath}`,
-            );
-          }
-        }
-      }
-
       await initContentDirStateAsync(
-        dirPath,
+        join(dir, entry.name),
         childRel,
         brainDir,
         ig,
@@ -2085,7 +2035,7 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
     opts.isContentScopeExcluded,
   );
 
-  const contentRelPrefix = toPosix(relative(brainDir, contentDir));
+  const contentRelPrefix = toContentSeparators(relative(brainDir, contentDir));
   const contentOutsideBrain = isOutsideIgnoreScope(contentRelPrefix);
 
   let ig = createIgnoreMatcher(opts.normalizeIgnorePaths);
@@ -2130,34 +2080,19 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
   }
 
   async function buildAndSwapPatternState(): Promise<void> {
-    const newIg = createIgnoreMatcher(opts.normalizeIgnorePaths);
+    const newIg = createIgnoreMatcher(opts.normalizeIgnorePaths, brainDir);
     newIg.add(['.git']);
     const bytesAcc = { value: 0 };
     const newRootPatterns =
       opts.includeGitExcludes === false ? [] : await loadGitExcludeSourcesAsync(brainDir, bytesAcc);
+    newRootPatterns.push(
+      ...parseAndCountPatterns(await readIgnoreFileAsync(join(brainDir, IGNORE_FILE)), bytesAcc),
+    );
     newIg.add(newRootPatterns);
 
-    const rootPath = join(brainDir, IGNORE_FILE);
-    if (existsSync(rootPath)) {
-      try {
-        const patterns = parseIgnorePatterns(await readFileAsync(rootPath, 'utf-8'));
-        newRootPatterns.push(...patterns);
-        newIg.add(patterns);
-      } catch (err) {
-        log.warn({ path: rootPath, err }, `Failed to read ${IGNORE_FILE} at ${rootPath}`);
-      }
-    }
-
     if (contentRelPrefix && !contentOutsideBrain) {
-      const contentPath = join(contentDir, IGNORE_FILE);
-      if (existsSync(contentPath)) {
-        try {
-          const patterns = parseIgnorePatterns(await readFileAsync(contentPath, 'utf-8'));
-          newIg.add(patterns.map((p) => prefixPattern(p, contentRelPrefix)));
-        } catch (err) {
-          log.warn({ path: contentPath, err }, `Failed to read ${IGNORE_FILE} at ${contentPath}`);
-        }
-      }
+      const content = await readIgnoreFileAsync(join(contentDir, IGNORE_FILE));
+      if (content !== null) newIg.add(parseIgnorePatterns(content), contentRelPrefix);
     }
 
     const newDirCount = new Map<string, number>();
@@ -2232,7 +2167,7 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
       return true;
     },
 
-    isDirExcluded(relativePath: string, opts?: ContentFilterReadOpts): boolean {
+    isDirExcluded(relativePath: string, opts?: ContentFilterDirectoryReadOpts): boolean {
       if (pathHasSecretBearingDirSegment(relativePath)) return true;
       if (descendantBrains.isInside(relativePath, false)) return true;
       if (
@@ -2250,7 +2185,8 @@ export async function createContentFilterAsync(opts: ContentFilterOptions): Prom
         if (isBuiltinSkipDirName(segment)) return true;
       }
       if (contentOutsideBrain) return false;
-      return isIgnored(relativePath) || isIgnored(`${relativePath}/`);
+      if (opts?.symbolicLink && isIgnored(relativePath)) return true;
+      return isIgnored(`${relativePath}/`);
     },
 
     isPathIgnored,
