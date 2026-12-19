@@ -21,7 +21,6 @@ function installDesktop(updateChecks: OkAboutInfo['updateChecks']): void {
         about: {
           productName: 'OpenKnowledge',
           version: '0.84.1-cloud.1861',
-          releasesUrl: 'https://example.test/releases',
           releaseNotesUrl: 'https://example.test/notes',
           updateChecks,
         },

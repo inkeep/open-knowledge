@@ -9,7 +9,6 @@ import { AboutUpdatesSection } from './AboutUpdatesSection';
 const CLOUD_ABOUT: OkAboutInfo = {
   productName: 'OpenKnowledge Cloud',
   version: '0.81.5-cloud.1343',
-  releasesUrl: 'https://example.test/releases',
   releaseNotesUrl: 'https://example.test/releases/tag/v0.81.5-cloud.1343',
   updateChecks: 'available',
 };

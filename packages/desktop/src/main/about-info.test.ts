@@ -37,7 +37,6 @@ describe('buildAboutInfo', () => {
     ).toEqual({
       productName: 'OpenKnowledge Beta',
       version: '0.83.0-beta.8',
-      releasesUrl: 'https://github.com/inkeep/openknowledge/releases',
       releaseNotesUrl: 'https://github.com/inkeep/openknowledge/releases/tag/v0.83.0-beta.8',
       updateChecks: 'available',
     });
@@ -59,7 +58,6 @@ describe('buildAboutInfo', () => {
       variant: DESKTOP_VARIANTS.cloud,
       updateChecksAvailable: true,
     });
-    expect(info.releasesUrl).toBe('https://github.com/inkeep/openknowledge/releases');
     expect(info.releaseNotesUrl).toBe(
       'https://github.com/inkeep/openknowledge/releases/tag/v0.81.5-cloud.1343',
     );

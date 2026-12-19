@@ -16,7 +16,6 @@ export function buildAboutInfo({
   const base = {
     productName: variant.productName,
     version,
-    releasesUrl: PUBLIC_RELEASES_URL,
     releaseNotesUrl:
       updateEligibility === 'self-managed' || version === CLIENT_RUNTIME_VERSION_FALLBACK
         ? PUBLIC_RELEASES_URL

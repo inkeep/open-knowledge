@@ -496,7 +496,6 @@ describe('preload state query marshalling', () => {
     const about = {
       productName: 'OpenKnowledge',
       version: '0.82.3',
-      releasesUrl: 'https://example.test/releases',
       releaseNotesUrl: 'https://example.test/releases/tag/v0.82.3',
       updateChecks: 'available',
     };

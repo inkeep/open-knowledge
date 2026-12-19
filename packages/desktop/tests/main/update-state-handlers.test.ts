@@ -115,7 +115,6 @@ describe('applyStateQuery about info', () => {
     expect(snapshot.about).toEqual({
       productName: 'OpenKnowledge Beta',
       version: '0.83.0-beta.8',
-      releasesUrl: 'https://github.com/inkeep/openknowledge/releases',
       releaseNotesUrl: 'https://github.com/inkeep/openknowledge/releases/tag/v0.83.0-beta.8',
       updateChecks: 'available',
     });

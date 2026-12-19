@@ -2865,7 +2865,6 @@ export interface OkUpdateManualCheckInfo {
 export interface OkAboutInfo {
   readonly productName: string;
   readonly version: string;
-  readonly releasesUrl: string;
   readonly releaseNotesUrl: string;
   readonly updateChecks: 'available' | 'unavailable' | 'not-applicable';
 }
