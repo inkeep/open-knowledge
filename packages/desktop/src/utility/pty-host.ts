@@ -40,7 +40,6 @@ import {
 import { type PtyPhaseTrace, takeUtilityPtyPhaseTrace } from '../shared/pty-phase-trace.ts';
 import {
   commandWithManagedPath,
-  isCshFamilyShell,
   posixScriptLaunch,
   quoteShellArg,
   shellCommandArgs,
@@ -633,7 +632,7 @@ function composeShellLaunchArgs(
     };
   }
   const sessionArgs = shellSessionArgs(platform, shell);
-  const viaLaunchScript = isCshFamilyShell(shell);
+  const viaLaunchScript = shellCommandFamily(shell) === 'fallback';
   const scriptShell = viaLaunchScript ? '/bin/sh' : shell;
   const command =
     typeof launchCommand === 'object'

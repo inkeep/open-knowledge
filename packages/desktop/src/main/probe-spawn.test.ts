@@ -102,14 +102,20 @@ describe('probeSpawnArgs', () => {
     );
   });
 
-  test('delegates unknown shell families to a POSIX command shell', () => {
-    const { args, family } = probeSpawnArgs('/usr/bin/nu', ['-i', '-c', 'command -v codex'], {
+  test('keeps the managed path and fallback probe command out of the login shell arguments', () => {
+    const { args, env, family } = probeSpawnArgs('/usr/bin/nu', ['-i', '-c', 'command -v codex'], {
       platform: 'linux',
-      home: '/home/alice',
+      home: "/home/o'brien",
     });
     expect(family).toBe('fallback');
-    expect(args.at(-1)).toContain('exec /bin/sh -c');
-    expect(args.at(-1)).toContain('command -v codex');
+    expect(args).toEqual([
+      '-i',
+      '-c',
+      `exec /bin/sh -c 'test -n "\`command -p printenv OK_TERMINAL_LAUNCH_SCRIPT 2>/dev/null || printenv OK_TERMINAL_LAUNCH_SCRIPT\`" || exit 127; eval "\`command -p printenv OK_TERMINAL_LAUNCH_SCRIPT 2>/dev/null || printenv OK_TERMINAL_LAUNCH_SCRIPT\`"'`,
+    ]);
+    expect(env?.OK_TERMINAL_LAUNCH_SCRIPT).toBe(
+      `unset OK_TERMINAL_LAUNCH_SCRIPT; case "$PATH" in '/home/o'\\''brien/.openknowledge/bin'|'/home/o'\\''brien/.openknowledge/bin':*) ;; *) PATH='/home/o'\\''brien/.openknowledge/bin'"\${PATH:+:$PATH}" ;; esac; export PATH; command -v codex`,
+    );
   });
 
   test('leaves Windows and non-command argv unchanged', () => {

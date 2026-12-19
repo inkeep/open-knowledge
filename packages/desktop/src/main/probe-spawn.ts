@@ -10,11 +10,7 @@ import {
   okChildPathEntries,
   okManagedBinDirs,
 } from '../shared/ok-child-env.ts';
-import {
-  commandWithManagedPath,
-  isCshFamilyShell,
-  posixScriptLaunch,
-} from '../shared/terminal-shell.ts';
+import { commandWithManagedPath, posixScriptLaunch } from '../shared/terminal-shell.ts';
 import type { ProbeChild, ProbeTimers } from './claude-readiness.ts';
 import { getLogger } from './desktop-logger.ts';
 
@@ -108,15 +104,12 @@ export function probeSpawnArgs(
   const family = shellCommandFamily(shell);
   const command = spawnArgs.at(-2) === '-c' ? spawnArgs.at(-1) : undefined;
   if (command === undefined) return { args: spawnArgs, reassert: 'skipped-shape', family };
-  if (isCshFamilyShell(shell)) {
-    const script = commandWithManagedPath('/bin/sh', command, okManagedBinDirs(options));
+  const script = commandWithManagedPath(shell, command, okManagedBinDirs(options));
+  if (family === 'fallback') {
     return { ...posixScriptLaunch(options.platform, shell, script), reassert: 'applied', family };
   }
   return {
-    args: [
-      ...spawnArgs.slice(0, -1),
-      commandWithManagedPath(shell, command, okManagedBinDirs(options)),
-    ],
+    args: [...spawnArgs.slice(0, -1), script],
     reassert: 'applied',
     family,
   };

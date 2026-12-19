@@ -2667,30 +2667,57 @@ describe('buildShellArgs', () => {
     }
   });
 
-  test('a shell outside the POSIX, fish and csh families keeps its own -c launch text and no launch-script variable', () => {
-    const launch = {
-      executable: 'claude',
-      args: ["line one\nit's $HOME!"],
-      env: { OK_SAMPLE: 'v' },
-    };
-    const darwin = buildShellLaunch('darwin', '/usr/bin/nu', launch, ['/managed/bin'], {
-      PATH: '/usr/bin',
-    });
-    expect(darwin.args).toEqual([
-      '-l',
-      '-i',
-      '-c',
-      `exec /bin/sh -c 'case "$PATH" in '\\''/managed/bin'\\''|'\\''/managed/bin'\\'':*) ;; *) PATH='\\''/managed/bin'\\''"\${PATH:+:$PATH}" ;; esac; export PATH; (export OK_SAMPLE="$OK_TERMINAL_LAUNCH_ENV_0"; exec claude '\\''line one\nit'\\''\\'\\'''\\''s $HOME!'\\''); unset OK_TERMINAL_LAUNCH_ENV_0; exec '\\''/usr/bin/nu'\\'' -l -i'`,
-    ]);
-    expect(darwin.env).toEqual({ PATH: '/usr/bin', OK_TERMINAL_LAUNCH_ENV_0: 'v' });
-    const linux = buildShellLaunch('linux', '/usr/bin/nu', launch, [], { PATH: '/usr/bin' });
-    expect(linux.args).toEqual([
-      '-i',
-      '-c',
-      "(export OK_SAMPLE=\"$OK_TERMINAL_LAUNCH_ENV_0\"; exec claude 'line one\nit'\\''s $HOME!'); unset OK_TERMINAL_LAUNCH_ENV_0; exec '/usr/bin/nu' -i",
-    ]);
-    expect(linux.env).toEqual({ PATH: '/usr/bin', OK_TERMINAL_LAUNCH_ENV_0: 'v' });
-  });
+  describe.each(['/usr/local/bin/pwsh', '/opt/homebrew/bin/nu', '/usr/local/bin/elvish'])(
+    'fallback launch in %s',
+    (shell) => {
+      const launch = {
+        executable: 'claude',
+        args: ["/docs/it's; `draft`.md", "line one\nit's $HOME!"],
+        env: { OK_SAMPLE: 'v' },
+      };
+      const managedPath = `case "$PATH" in '/managed/bin'|'/managed/bin':*) ;; *) PATH='/managed/bin'"\${PATH:+:$PATH}" ;; esac; export PATH; `;
+      const command = `(export OK_SAMPLE="$OK_TERMINAL_LAUNCH_ENV_0"; exec claude '/docs/it'\\''s; \`draft\`.md' 'line one\nit'\\''s $HOME!'); unset OK_TERMINAL_LAUNCH_ENV_0;`;
+      test.each([
+        ['darwin', ['-l', '-i'], ['/managed/bin'], managedPath],
+        ['darwin', ['-l', '-i'], [], ''],
+        ['linux', ['-i'], ['/managed/bin'], managedPath],
+        ['linux', ['-i'], [], ''],
+      ] as const)(
+        'keeps the document and prompt out of %s %j -c with dirs %j',
+        (platform, flags, dirs, path) => {
+          const args = [
+            ...flags,
+            '-c',
+            `exec /bin/sh -c 'test -n "\`command -p printenv OK_TERMINAL_LAUNCH_SCRIPT 2>/dev/null || printenv OK_TERMINAL_LAUNCH_SCRIPT\`" || exit 127; eval "\`command -p printenv OK_TERMINAL_LAUNCH_SCRIPT 2>/dev/null || printenv OK_TERMINAL_LAUNCH_SCRIPT\`"'`,
+          ];
+          const startup = buildShellLaunch(platform, shell, launch, dirs, { PATH: '/usr/bin' });
+          expect(startup.args).toEqual(args);
+          expect(buildShellArgs(platform, shell, launch, dirs)).toEqual(args);
+          expect(startup.env).toEqual({
+            PATH: '/usr/bin',
+            OK_TERMINAL_LAUNCH_ENV_0: 'v',
+            OK_TERMINAL_LAUNCH_SCRIPT: `unset OK_TERMINAL_LAUNCH_SCRIPT; ${path}${command} exec '${shell}' ${flags.join(' ')}`,
+          });
+        },
+      );
+    },
+  );
+
+  test.each([{}, { EXPAND_ENV_VARS: '1' }] as const)(
+    'leaves Xonsh startup expansion as set and gives Xonsh no variable to expand, with env %j',
+    (env) => {
+      const shell = '/usr/bin/xonsh';
+      const launch = { executable: 'claude', args: ['read "$HOME"'] };
+      const startup = buildShellLaunch('linux', shell, launch, [], env);
+      const args = ['-i', '-c', expect.not.stringContaining('$')];
+      expect(startup.args).toEqual(args);
+      expect(buildShellArgs('linux', shell, launch, [])).toEqual(args);
+      expect(startup.env).toEqual({
+        ...env,
+        OK_TERMINAL_LAUNCH_SCRIPT: `unset OK_TERMINAL_LAUNCH_SCRIPT; claude 'read "$HOME"'; exec '/usr/bin/xonsh' -i`,
+      });
+    },
+  );
 
   test('a structured launch under fish uses fish quoting for every argument', () => {
     expect(
@@ -2751,17 +2778,15 @@ describe('buildShellArgs', () => {
   });
 
   test('single-quotes the shell path in the exec tail (space/quote-safe)', () => {
-    expect(buildShellArgs('linux', "/odd path/o'sh", "claude 'x'", [])).toEqual([
-      '-i',
-      '-c',
-      "claude 'x'; exec '/odd path/o'\\''sh' -i",
-    ]);
-    expect(buildShellArgs('darwin', "/odd path/o'sh", "claude 'x'", [])).toEqual([
-      '-l',
-      '-i',
-      '-c',
-      "claude 'x'; exec '/odd path/o'\\''sh' -l -i",
-    ]);
+    const shell = "/odd path/o'sh";
+    const linux = buildShellLaunch('linux', shell, "claude 'x'", [], {});
+    const darwin = buildShellLaunch('darwin', shell, "claude 'x'", [], {});
+    expect(linux.env.OK_TERMINAL_LAUNCH_SCRIPT).toBe(
+      "unset OK_TERMINAL_LAUNCH_SCRIPT; claude 'x'; exec '/odd path/o'\\''sh' -i",
+    );
+    expect(darwin.env.OK_TERMINAL_LAUNCH_SCRIPT).toBe(
+      "unset OK_TERMINAL_LAUNCH_SCRIPT; claude 'x'; exec '/odd path/o'\\''sh' -l -i",
+    );
   });
 });
 
