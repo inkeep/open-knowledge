@@ -1,7 +1,7 @@
 import type { DeviceBrainId } from '@inkeep/openknowledge-core/names';
 import { useLingui } from '@lingui/react/macro';
 import { useQuery } from '@tanstack/react-query';
-import { Outlet, useMatch, useRouter } from '@tanstack/react-router';
+import { Outlet, useMatch, useRouter, useRouterState } from '@tanstack/react-router';
 import { useLayoutEffect, useState } from 'react';
 import { BrainProviders } from '@/App';
 import {
@@ -22,7 +22,11 @@ import { LocalBrainSettingsOpener } from '../LocalBrainSettingsOpener';
 import { FollowLocalBrainServer } from './FollowLocalBrainServer';
 import { LocalBrainDelete } from './LocalBrainDelete';
 import { LocalBrainOpenFailed } from './LocalBrainOpenFailed';
-import { goToThisComputerHome } from './local-brain-navigation';
+import {
+  DELETE_BRAIN_HASH,
+  forgetDeleteLocalBrainRequest,
+  goToThisComputerHome,
+} from './local-brain-navigation';
 import { LocalBrainDeletionHold, useLocalBrainOpen } from './use-local-brain-open';
 
 export function LocalBrainOpenPage({ brainId }: { brainId: DeviceBrainId }) {
@@ -47,6 +51,17 @@ export function LocalBrainOpenPage({ brainId }: { brainId: DeviceBrainId }) {
     state.failure.conversion.state === 'converting'
       ? state.failure.conversion.projectUrl
       : null;
+  const deleteRequested = useRouterState({
+    select: (shown) => `#${shown.location.hash}` === DELETE_BRAIN_HASH,
+  });
+  const deleteRequestSettled =
+    deleteRequested &&
+    (state.kind === 'ready' ||
+      (state.kind === 'failed' &&
+        (state.failure.kind !== 'folder-not-found' || listed !== undefined)));
+  useLayoutEffect(() => {
+    if (deleteRequestSettled) void forgetDeleteLocalBrainRequest(router);
+  }, [deleteRequestSettled, router]);
   useLayoutEffect(() => {
     if (acceptedAttemptId === null || refusedBrainUrl === null) return;
     return registerMoveFailureArrival({
@@ -106,7 +121,14 @@ export function LocalBrainOpenPage({ brainId }: { brainId: DeviceBrainId }) {
           brainName={brainName}
           folder={state.failure.folder}
           deleteAction={
-            listed && <LocalBrainDelete brainId={brainId} name={listed.name} folder={null} />
+            listed && (
+              <LocalBrainDelete
+                brainId={brainId}
+                name={listed.name}
+                folder={null}
+                requested={deleteRequested}
+              />
+            )
           }
           tryAgain={() => open.tryAgain()}
           goHome={goHome}

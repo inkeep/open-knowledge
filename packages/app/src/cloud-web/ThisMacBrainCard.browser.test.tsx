@@ -266,8 +266,14 @@ describe("a brain's menu", () => {
       groups: [['Settings'], ['Reveal in Finder', 'Copy path'], ['Open in New Window']],
     },
     {
-      case: 'only Copy path when the folder cannot be found',
+      case: 'Copy path and Delete brain when the folder cannot be found',
       inputs: {},
+      brain: { availability: { kind: 'unavailable', reason: 'folder-missing' } },
+      groups: [['Copy path'], ['Delete brain']],
+    },
+    {
+      case: 'only Copy path when the folder cannot be found and the page cannot delete',
+      inputs: { deleteMissingBrain: undefined },
       brain: { availability: { kind: 'unavailable', reason: 'folder-missing' } },
       groups: [['Copy path']],
     },

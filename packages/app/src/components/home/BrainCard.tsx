@@ -24,6 +24,7 @@ import { brainCoverStyle } from './brain-cover-tint';
 export interface BrainCardMenuItem {
   readonly label: string;
   readonly icon: ReactNode;
+  readonly destructive?: boolean;
   readonly onSelect: () => void;
 }
 
@@ -178,7 +179,11 @@ function BrainCardMenuGroup({
     <>
       {separated ? <Separator /> : null}
       {group.map((item) => (
-        <Item key={item.label} onClick={item.onSelect}>
+        <Item
+          key={item.label}
+          variant={item.destructive ? 'destructive' : 'default'}
+          onClick={item.onSelect}
+        >
           {item.icon}
           {item.label}
         </Item>

@@ -20,6 +20,7 @@ import { ThisMacBrainList } from '../ThisMacBrainList';
 import { useAccountSettingsPages } from '../use-account-settings-pages';
 import { revealLocalBrainFolder } from './local-brain-actions';
 import {
+  goToDeleteLocalBrain,
   goToLocalBrainSettings,
   goToThisComputerHome,
   switchToLocalBrain,
@@ -57,6 +58,7 @@ export function ThisComputerBrainList({ place }: { place: ShellPlace }) {
       }
       newBrain={openNewBrainDialog}
       openBrainSettings={(brainId) => void goToLocalBrainSettings(router, brainId)}
+      deleteMissingBrain={(brainId) => void goToDeleteLocalBrain(router, brainId)}
       revealBrainFolder={revealLocalBrainFolder}
       openInNewWindow={openLocalBrainInNewWindow}
       platform={windowBridge().platform}

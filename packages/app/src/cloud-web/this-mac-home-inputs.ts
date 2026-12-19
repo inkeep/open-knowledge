@@ -21,6 +21,7 @@ export interface AccountSignInAction {
 
 export interface ThisMacBrainMenuActions {
   readonly openBrainSettings: (brainId: string) => void;
+  readonly deleteMissingBrain?: (brainId: string) => void;
   readonly revealBrainFolder?: RevealBrainFolder;
   readonly openInNewWindow?: OpenInNewWindow;
   readonly platform: string;

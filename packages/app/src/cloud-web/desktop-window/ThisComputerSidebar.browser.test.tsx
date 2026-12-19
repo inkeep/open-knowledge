@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser';
 import { getBrainScope } from '@/lib/brain-scope';
 import { registerBrainSessionRecovery } from '@/lib/brain-session-ended';
+import type { LocalEndpointStandIn } from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
 import { queryClient } from '@/lib/data/query-client';
 import { startPageSessionAfresh } from '@/lib/page-session.test-helper';
 import { sidebarBrainRowLocator } from '../shell-brain-tree.test-helper';
@@ -296,3 +297,169 @@ test.each(['pointer', 'keyboard'])(
     expect(opened.router.state.location.pathname).toBe(address);
   },
 );
+
+const MISSING_FOLDER = '/private/tmp/atlas-gone';
+
+test.each(SETTINGS_ENTRIES)(
+  "Delete brain on a missing-folder brain's menu in $entry deletes it without leaving the brain listed",
+  async ({ openMenu }) => {
+    let listed = true;
+    const window = await openDesktopWindow({
+      windowKind: 'main',
+      answers: {
+        open: () => ({
+          kind: 'failed',
+          failure: { kind: 'folder-not-found', folder: MISSING_FOLDER },
+        }),
+        deleteBrain: () => {
+          listed = false;
+          return { kind: 'deleted', folder: { path: MISSING_FOLDER, outcome: 'already_gone' } };
+        },
+      },
+      prepare: (endpoint) => {
+        endpoint.answerLocal('account.get', () => ({
+          kind: 'signed_out',
+          cloudOrigin: DESKTOP_CLOUD_SERVER,
+        }));
+        endpoint.answerLocal('brains.list', () => ({
+          items: listed
+            ? [
+                localBrain(BRAIN_ID, 'Atlas', {
+                  folder: MISSING_FOLDER,
+                  availability: { kind: 'unavailable', reason: 'folder-missing' },
+                }),
+              ]
+            : [],
+          nextCursor: null,
+        }));
+      },
+    });
+    await window.shownAt('/this-device/');
+    await openMenu();
+    const menu = await screen.findByRole('menu');
+
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Delete brain' }));
+
+    const dialog = page.getByRole('alertdialog', { name: 'Delete Atlas?' });
+    await expect.element(dialog.getByText(/connect the drive first/)).toBeVisible();
+    await window.shownAt(`/this-device/${BRAIN_ID}/`);
+    await expect.poll(() => window.router.state.location.hash).toBe('');
+    await dialog.getByRole('textbox').fill('Atlas');
+    await dialog.getByRole('button', { name: 'Delete brain' }).click();
+
+    await window.shownAt('/this-device/');
+    await expect.element(page.getByText('Atlas deleted')).toBeVisible();
+    expect(window.bridge.requests.deleteBrain).toEqual([
+      { brainId: BRAIN_ID, moveFolderToTrash: false },
+    ]);
+    await expect.element(sidebarBrainRowLocator('Atlas')).not.toBeInTheDocument();
+  },
+);
+
+test('Delete brain on the sidebar row of the missing-folder brain the window already shows opens its confirmation', async () => {
+  const window = await openDesktopWindow({
+    windowKind: 'main',
+    startAddress: `/this-device/${BRAIN_ID}/`,
+    answers: {
+      open: () => ({
+        kind: 'failed',
+        failure: { kind: 'folder-not-found', folder: MISSING_FOLDER },
+      }),
+    },
+    prepare: (endpoint) => {
+      endpoint.answerLocal('account.get', () => ({
+        kind: 'signed_out',
+        cloudOrigin: DESKTOP_CLOUD_SERVER,
+      }));
+      endpoint.answerLocal('brains.list', () => ({
+        items: [
+          localBrain(BRAIN_ID, 'Atlas', {
+            folder: MISSING_FOLDER,
+            availability: { kind: 'unavailable', reason: 'folder-missing' },
+          }),
+        ],
+        nextCursor: null,
+      }));
+    },
+  });
+  await window.shownAt(`/this-device/${BRAIN_ID}/`);
+  expect(await screen.findByRole('button', { name: 'Delete brain' })).toBeVisible();
+  const toggle = page.getByRole('button', { name: 'Workspace sidebar' });
+  if (toggle.element().getAttribute('aria-expanded') !== 'true') await userEvent.click(toggle);
+
+  await userEvent.click(sidebarBrainRowLocator('Atlas'), { button: 'right' });
+  const menu = await screen.findByRole('menu');
+  await userEvent.click(within(menu).getByRole('menuitem', { name: 'Delete brain' }));
+
+  const dialog = page.getByRole('alertdialog', { name: 'Delete Atlas?' });
+  await expect.element(dialog.getByText(/connect the drive first/)).toBeVisible();
+  await expect.poll(() => window.router.state.location.hash).toBe('');
+});
+
+function missingAtlasList(endpoint: LocalEndpointStandIn) {
+  endpoint.answerLocal('brains.list', () => ({
+    items: [
+      localBrain(BRAIN_ID, 'Atlas', {
+        folder: MISSING_FOLDER,
+        availability: { kind: 'unavailable', reason: 'folder-missing' },
+      }),
+    ],
+    nextCursor: null,
+  }));
+}
+
+test('Cancel on the delete confirmation from the menu leaves focus on the page Delete brain button', async () => {
+  const window = await openDesktopWindow({
+    windowKind: 'main',
+    answers: {
+      open: () => ({
+        kind: 'failed',
+        failure: { kind: 'folder-not-found', folder: MISSING_FOLDER },
+      }),
+    },
+    prepare: (endpoint) => {
+      endpoint.answerLocal('account.get', () => ({
+        kind: 'signed_out',
+        cloudOrigin: DESKTOP_CLOUD_SERVER,
+      }));
+      missingAtlasList(endpoint);
+    },
+  });
+  await window.shownAt('/this-device/');
+  await userEvent.click(sidebarBrainRowLocator('Atlas'), { button: 'right' });
+  const menu = await screen.findByRole('menu');
+  await userEvent.click(within(menu).getByRole('menuitem', { name: 'Delete brain' }));
+  const dialog = page.getByRole('alertdialog', { name: 'Delete Atlas?' });
+  await expect.element(dialog).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  await expect.element(dialog).not.toBeInTheDocument();
+  const pageDelete = await screen.findByRole('button', { name: 'Delete brain' });
+  await waitFor(() => expect(document.activeElement).toBe(pageDelete));
+  expect(window.bridge.requests.deleteBrain).toEqual([]);
+});
+
+test('Delete brain on a Not-found row whose brain opens after all shows the brain and no confirmation', async () => {
+  const brain = { WebSocket: brainDocumentSocket('A note in this brain.') };
+  serveBrainToThePage(brain);
+  const window = await openDesktopWindow({
+    windowKind: 'main',
+    answers: { open: async () => ({ kind: 'ready', origin: BRAIN_SERVER }) },
+    prepare: (endpoint) => {
+      signedOutThisComputer(endpoint, brain);
+      missingAtlasList(endpoint);
+    },
+  });
+  await window.shownAt('/this-device/');
+  await userEvent.click(sidebarBrainRowLocator('Atlas'), { button: 'right' });
+  const menu = await screen.findByRole('menu');
+
+  await userEvent.click(within(menu).getByRole('menuitem', { name: 'Delete brain' }));
+
+  await window.shownAt(`/this-device/${BRAIN_ID}/`);
+  await expect.poll(() => getBrainScope().brainPath).toBe(`/this-device/${BRAIN_ID}`);
+  await expect.poll(() => window.router.state.location.hash).toBe('');
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(window.bridge.requests.deleteBrain).toEqual([]);
+});

@@ -32,6 +32,21 @@ export function switchToLocalBrain(router: ShellRouter, target: LocalBrainSwitch
   });
 }
 
+export const DELETE_BRAIN_HASH = '#delete-brain';
+
+export function goToDeleteLocalBrain(router: ShellRouter, brainId: string): Promise<void> {
+  return switchToLocalBrain(router, { brainId, focus: 'heading', hash: DELETE_BRAIN_HASH });
+}
+
+export function forgetDeleteLocalBrainRequest(router: ShellRouter): Promise<void> {
+  const { pathname, searchStr } = router.state.location;
+  return router.navigate({
+    href: `${pathname}${searchStr}`,
+    replace: true,
+    state: (shown) => shown,
+  });
+}
+
 export function goToThisComputerHome(router: ShellRouter, arrival?: ThisMacArrival): Promise<void> {
   return openShellPage(router, {
     name: thisComputerLabel(windowBridge().platform),
