@@ -7056,85 +7056,76 @@
         "type": "object",
         "properties": {
           "settings": {
-            "type": "object",
-            "properties": {
-              "validation.links": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "description": "Active value for this setting.",
-                    "type": "string",
-                    "x-extensible-enum": ["off", "on"],
-                    "examples": ["off", "on"]
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/BrainSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Whether editors highlight broken internal links. Write responses include `brokenLinks` regardless of this setting."
-              },
-              "content.attachmentFolderPath": {
-                "x-openknowledge-omitted-when": "not_supported",
-                "type": "object",
-                "properties": {
-                  "value": {
-                    "type": "string",
-                    "description": "Active value for this setting."
-                  },
-                  "source": {
-                    "type": "string",
-                    "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
-                    "x-extensible-enum": [
-                      "default",
-                      "chosen",
-                      "unusable",
-                      "misplaced",
-                      "unreadable"
-                    ],
-                    "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
-                  },
-                  "capabilities": {
-                    "$ref": "#/components/schemas/BrainSettingCapabilities"
-                  },
-                  "problem": {
-                    "x-openknowledge-omitted-when": "not_applicable",
-                    "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
-                    "$ref": "#/components/schemas/SettingsFileProblem"
-                  }
-                },
-                "required": ["value", "source", "capabilities"],
-                "description": "Where to save files added to a document: `./` its folder, `./folder` a subfolder, `/` the content root, `/folder` or `folder` a folder under the root. `{{filename}}`, at most once per folder name, inserts the document name without extension."
-              }
-            },
-            "description": "Current values for supported settings."
+            "$ref": "#/components/schemas/BrainSettingValues"
           },
           "unreadable": {
             "x-openknowledge-omitted-when": "not_applicable",
-            "description": "Local folder brains only. When the entire file cannot be read, every setting uses its default with `source: \"unreadable\"` and cannot be changed. Successful updates omit this field.",
+            "description": "Local folder brains only. When the entire file cannot be read, every setting uses its default with `source: \"unreadable\"` and cannot be changed.",
             "$ref": "#/components/schemas/SettingsFileProblem"
           }
         },
         "required": ["settings"],
         "description": "Current brain settings, including any updates from this request."
+      },
+      "BrainSettingValues": {
+        "type": "object",
+        "properties": {
+          "validation.links": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "description": "Active value for this setting.",
+                "type": "string",
+                "x-extensible-enum": ["off", "on"],
+                "examples": ["off", "on"]
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/BrainSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Whether editors highlight broken internal links. Write responses include `brokenLinks` regardless of this setting."
+          },
+          "content.attachmentFolderPath": {
+            "x-openknowledge-omitted-when": "not_supported",
+            "type": "object",
+            "properties": {
+              "value": {
+                "type": "string",
+                "description": "Active value for this setting."
+              },
+              "source": {
+                "type": "string",
+                "description": "`default` means nothing saved, `chosen` a saved choice. An invalid value (`unusable`), ungrouped local key (`misplaced`) or unreadable local file (`unreadable`) uses the default. Other sources may appear.",
+                "x-extensible-enum": ["default", "chosen", "unusable", "misplaced", "unreadable"],
+                "examples": ["default", "chosen", "unusable", "misplaced", "unreadable"]
+              },
+              "capabilities": {
+                "$ref": "#/components/schemas/BrainSettingCapabilities"
+              },
+              "problem": {
+                "x-openknowledge-omitted-when": "not_applicable",
+                "description": "Local file error blocking edits to this settings group. Omitted when the entire file is unreadable.",
+                "$ref": "#/components/schemas/SettingsFileProblem"
+              }
+            },
+            "required": ["value", "source", "capabilities"],
+            "description": "Where to save files added to a document: `./` its folder, `./folder` a subfolder, `/` the content root, `/folder` or `folder` a folder under the root. `{{filename}}`, at most once per folder name, inserts the document name without extension."
+          }
+        },
+        "description": "Current values for supported settings."
       },
       "BrainSettingCapabilities": {
         "type": "object",
@@ -7188,6 +7179,24 @@
         },
         "required": ["message", "file", "line", "column"],
         "description": "A settings file error and its location."
+      },
+      "UpdatedBrainSettings": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/BrainSettingValues"
+          },
+          "warnings": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Warning"
+            },
+            "description": "Warnings in the order they occurred. Omitted if there are none."
+          }
+        },
+        "required": ["settings"],
+        "description": "Brain settings after a successful update."
       },
       "RenamedPath": {
         "type": "object",
@@ -43740,24 +43749,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/BrainSettings"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "warnings": {
-                          "minItems": 1,
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/Warning"
-                          },
-                          "description": "Warnings in the order they occurred. Omitted if there are none."
-                        }
-                      }
-                    }
-                  ]
+                  "$ref": "#/components/schemas/UpdatedBrainSettings"
                 }
               }
             }

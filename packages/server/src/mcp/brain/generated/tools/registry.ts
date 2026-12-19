@@ -63,6 +63,7 @@ export type ToolRow = OpNamingTool & {
   readonly joinedOps?: Readonly<Record<string, string>>;
   readonly outputFields?: z.ZodRawShape;
   readonly thisMacOnlyOutputFields?: readonly string[];
+  readonly thisMacOnlyInputFields?: readonly string[];
   readonly unservedOpAdvice?: string | Readonly<Partial<Record<string, string>>>;
   readonly unknownOutcomeAdvice?: string;
   readonly projectHost?: BrainHostRow;
@@ -239,6 +240,7 @@ export const TOOL_TABLE = [
     extras: [uploadRequest],
     door: { fields: uploadDoorFields, output: uploadDoorOutput, answers: [pathDoorAnswer] },
     thisMacOnlyOutputFields: ['localPath'],
+    thisMacOnlyInputFields: ['path'],
     unservedOpAdvice: 'Pass the file inline without `op`.',
     projectHost: { unsupportedOnlyWhenCalled: true },
   },
@@ -307,6 +309,7 @@ export const TOOL_TABLE = [
     resource: ['settings'],
     description:
       'OpenKnowledge settings for a brain. Shared brain settings control whether editors highlight broken internal links and where to save files added to a document. `get` returns each setting’s value, source and whether you can change it. An `unusable` setting uses its default. Use `update` to set or reset settings by name. All changes apply together or none do. If you lose the response, call `get` before retrying. The update may have succeeded, and a retry could overwrite a newer change. For your own account’s app settings and themes, use `account`; for document properties, use `properties`.',
+    thisMacOnlyOutputFields: ['unreadable', 'problem'],
     projectHost: {},
   },
   {

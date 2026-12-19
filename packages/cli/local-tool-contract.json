@@ -45412,48 +45412,6 @@
                 },
                 "type": "object"
               },
-              "unreadable": {
-                "properties": {
-                  "column": {
-                    "anyOf": [
-                      {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "file": {
-                    "type": "string"
-                  },
-                  "line": {
-                    "anyOf": [
-                      {
-                        "exclusiveMinimum": 0,
-                        "maximum": 9007199254740991,
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "message": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "message",
-                  "file",
-                  "line",
-                  "column"
-                ],
-                "type": "object",
-                "x-openknowledge-omitted-when": "not_applicable"
-              },
               "warnings": {
                 "items": {
                   "properties": {
@@ -83772,7 +83730,7 @@
     "mcp publish": "01f701845f86ab4e",
     "mcp read_asset": "0f2f5b8d23eb74ee",
     "mcp search": "8fa8a46eb35f7953",
-    "mcp settings": "1ee6329c9e19d6fd",
+    "mcp settings": "2e743424b4e9be2d",
     "mcp share": "a9ee313169f4962d",
     "mcp shared_with_me": "86aba0a29b500391",
     "mcp single-brain brains": "bf33b7b6942b536a",
@@ -84066,23 +84024,23 @@
     },
     "cli settings": {
       "input": "06dab12b05b9c9e6",
-      "output": "e44a1934b9e27217"
+      "output": "b37dc13ffdbd0c8c"
     },
     "cli settings get": {
       "input": "9a6c88c1746e4ebd",
-      "output": "e44a1934b9e27217"
+      "output": "b37dc13ffdbd0c8c"
     },
     "cli settings get_device": {
       "input": "c08804dd43523fd3",
-      "output": "e44a1934b9e27217"
+      "output": "b37dc13ffdbd0c8c"
     },
     "cli settings update": {
       "input": "cc6547088631f88e",
-      "output": "e44a1934b9e27217"
+      "output": "b37dc13ffdbd0c8c"
     },
     "cli settings update_device": {
       "input": "5203956bfb9ca8ba",
-      "output": "e44a1934b9e27217"
+      "output": "b37dc13ffdbd0c8c"
     },
     "cli share": {
       "input": "54371b379f3ee42e",
