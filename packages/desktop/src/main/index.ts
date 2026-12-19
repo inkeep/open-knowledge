@@ -5051,6 +5051,8 @@ async function registerIpcHandlers() {
   handle('ok:shell:reveal-external', async (event, absPath) => {
     const callerWin = BrowserWindow.fromWebContents(event.sender);
     const result = await handleRevealExternal(absPath, {
+      platform: process.platform,
+      cwd: process.cwd(),
       probe: (p) => {
         try {
           statSync(p);
