@@ -3,23 +3,33 @@ import { LocalDeviceSettingCapabilitiesSchema } from '../public-api/capabilities
 import { procedure } from '../public-api/define.ts';
 import { causes } from '../public-api/errors/causes/index.ts';
 import { InputValidationIssuesSchema } from '../public-api/families/shared.ts';
-import {
-  fileSettingsShape,
-  refineFileBackedAnswer,
-  updatedAnswerSchema,
-} from '../settings/answer-schema.ts';
+import { fileSettingsShape, refineFileBackedAnswer } from '../settings/answer-schema.ts';
 import { DEVICE_SETTINGS } from '../settings/list.ts';
 import { settingsChangeSchema } from '../settings/wire.ts';
 import { localEndpoint } from './admission.ts';
 
 export const LOCAL_DEVICE_SETTINGS_PATH = '/v1/local/device/settings';
 
+const { settings, unreadable } = fileSettingsShape(
+  DEVICE_SETTINGS,
+  LocalDeviceSettingCapabilitiesSchema,
+);
+const LocalDeviceSettingValuesSchema = settings.meta({ id: 'LocalDeviceSettingValues' });
+
 export const LocalDeviceSettingsSchema = z
-  .strictObject(fileSettingsShape(DEVICE_SETTINGS, LocalDeviceSettingCapabilitiesSchema))
+  .strictObject({ settings: LocalDeviceSettingValuesSchema, unreadable })
   .superRefine(refineFileBackedAnswer)
   .meta({
     id: 'LocalDeviceSettings',
     description: 'Settings kept on this device, shared by everyone using the app here.',
+  });
+
+const UpdatedLocalDeviceSettingsSchema = z
+  .strictObject({ settings: LocalDeviceSettingValuesSchema })
+  .superRefine(refineFileBackedAnswer)
+  .meta({
+    id: 'UpdatedLocalDeviceSettings',
+    description: 'Device settings after a successful update.',
   });
 
 export const getLocalDeviceSettings = procedure(
@@ -61,4 +71,4 @@ export const updateLocalDeviceSettings = procedure(
     ...causes('SETTINGS_UNREADABLE'),
   })
   .input(settingsChangeSchema(DEVICE_SETTINGS))
-  .output(updatedAnswerSchema(LocalDeviceSettingsSchema, ['unreadable']));
+  .output(UpdatedLocalDeviceSettingsSchema);

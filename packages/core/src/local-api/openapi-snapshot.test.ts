@@ -23,6 +23,9 @@ import { listPublicApiProcedures } from '../public-api/procedures.ts';
 import { KNOWN_REFUSAL_REASONS } from '../public-api/refusal-reasons.ts';
 import { LOCAL_BRAIN_API_PERMISSION } from './admission.ts';
 import { localEndpointContract, localServerContract } from './contract.ts';
+import { LOCAL_DEVICE_BRAIN_SETTINGS_PATH } from './device-brain-settings.ts';
+import { LOCAL_DEVICE_SETTINGS_PATH } from './device-settings.ts';
+import { LOCAL_ME_SETTINGS_PATH } from './me-settings.ts';
 import {
   buildLocalApiDocument,
   DOCUMENTED_CONTRACT,
@@ -59,6 +62,28 @@ interface ListedOperation {
 }
 
 describe('local API OpenAPI snapshot', () => {
+  it.each([
+    [LOCAL_DEVICE_SETTINGS_PATH, 'LocalDeviceSettings'],
+    [LOCAL_DEVICE_BRAIN_SETTINGS_PATH, 'LocalDeviceBrainSettings'],
+    [LOCAL_ME_SETTINGS_PATH, 'LocalMySettings'],
+  ])('documents read-only settings problems only on GET %s', async (path, name) => {
+    const document = await buildLocalApiDocument();
+    const route = document.paths?.[path];
+    const response = 'responses.200.content.application/json.schema.$ref';
+    expect(route?.get).toHaveProperty(response, `#/components/schemas/${name}`);
+    expect(route?.patch).toHaveProperty(response, `#/components/schemas/Updated${name}`);
+    const read = document.components?.schemas?.[name];
+    const updated = document.components?.schemas?.[`Updated${name}`];
+    expect(read).toHaveProperty('properties.unreadable');
+    expect(updated).toHaveProperty('properties.settings');
+    expect(updated).not.toHaveProperty('properties.unreadable');
+    if (path === LOCAL_ME_SETTINGS_PATH) {
+      expect(read).toHaveProperty('properties.cloudUnreachable');
+      expect(updated).toHaveProperty('properties.savedThemesInUse');
+      expect(updated).not.toHaveProperty('properties.cloudUnreachable');
+    }
+  });
+
   it('marks a conditional theme replacement idempotent even if a retry returns 412', async () => {
     const document = await buildLocalApiDocument();
     const theme = document.paths?.['/v1/local/me/settings/themes/{themeId}'];

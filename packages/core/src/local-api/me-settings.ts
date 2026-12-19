@@ -10,7 +10,6 @@ import {
   fileSettingsShape,
   refineFileBackedAnswer,
   refineMarkedCopy,
-  updatedAnswerSchema,
 } from '../settings/answer-schema.ts';
 import { ACCOUNT_SETTINGS } from '../settings/list.ts';
 import { LocalSettingsThemeResourceSchema } from '../theme/settings-themes.ts';
@@ -32,12 +31,20 @@ export type CloudUnreachable = z.infer<typeof CloudUnreachableSchema>;
 const LOCAL_SAVED_THEMES_IN_USE_DESCRIPTION =
   'Custom themes used by `appearance.colorThemeLight` or `appearance.colorThemeDark`, listed once each. Unavailable themes are omitted. When signed out, the app uses local theme files. When signed in, it uses the latest cloud records with `createdAt` and without `updatedAt`.';
 
+const { settings, unreadable } = fileSettingsShape(
+  ACCOUNT_SETTINGS,
+  LocalMySettingCapabilitiesSchema,
+);
+const LocalMySettingValuesSchema = settings.meta({ id: 'LocalMySettingValues' });
+const savedThemesInUse = z
+  .array(LocalSettingsThemeResourceSchema)
+  .meta({ description: LOCAL_SAVED_THEMES_IN_USE_DESCRIPTION });
+
 export const LocalMySettingsSchema = z
   .strictObject({
-    ...fileSettingsShape(ACCOUNT_SETTINGS, LocalMySettingCapabilitiesSchema),
-    savedThemesInUse: z
-      .array(LocalSettingsThemeResourceSchema)
-      .meta({ description: LOCAL_SAVED_THEMES_IN_USE_DESCRIPTION }),
+    settings: LocalMySettingValuesSchema,
+    unreadable,
+    savedThemesInUse,
     cloudUnreachable: CloudUnreachableSchema.optional().meta({
       'x-openknowledge-omitted-when': 'not_applicable',
     }),
@@ -49,10 +56,14 @@ export const LocalMySettingsSchema = z
     description: 'Settings for the signed-in account, or local settings when signed out.',
   });
 
-export const UpdatedLocalMySettingsSchema = updatedAnswerSchema(LocalMySettingsSchema, [
-  'unreadable',
-  'cloudUnreachable',
-]);
+export const UpdatedLocalMySettingsSchema = z
+  .strictObject({ settings: LocalMySettingValuesSchema, savedThemesInUse })
+  .superRefine(refineFileBackedAnswer)
+  .superRefine(refineMarkedCopy)
+  .meta({
+    id: 'UpdatedLocalMySettings',
+    description: 'Your settings after a successful update.',
+  });
 
 export type LocalMySettings = z.infer<typeof LocalMySettingsSchema>;
 

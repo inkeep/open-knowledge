@@ -1,6 +1,5 @@
 import * as z from 'zod';
 import { type Capabilities, whyNot } from '../public-api/capability-list.ts';
-import { carryingMeta } from '../public-api/schema-meta.ts';
 import { timestampSchema } from '../public-api/timestamps.ts';
 import type { SettingEntry, SettingsList } from './entry.ts';
 import {
@@ -50,28 +49,9 @@ export function fileSettingsShape<L extends SettingsList, C extends z.ZodObject>
     unreadable: UnreadableSettingsSchema.optional().meta({
       'x-openknowledge-omitted-when': 'not_applicable',
       description:
-        'When the entire file cannot be read, every setting uses its default with `source: "unreadable"` and cannot be changed. Successful updates omit this field.',
+        'When the entire file cannot be read, every setting uses its default with `source: "unreadable"` and cannot be changed.',
     }),
   };
-}
-
-export function updatedAnswerSchema<T extends z.ZodObject>(
-  answer: T,
-  readOnlyFields: readonly (keyof z.output<T> & string)[],
-) {
-  return carryingMeta(
-    answer,
-    answer.clone(answer.def).superRefine((value, context) => {
-      for (const field of readOnlyFields) {
-        if (value[field] !== undefined)
-          context.addIssue({
-            code: 'custom',
-            path: [field],
-            message: `A successful settings update must omit ${field}.`,
-          });
-      }
-    }),
-  );
 }
 
 interface FileBackedAnswer {
@@ -131,7 +111,7 @@ export const CloudUnreachableSchema = z
   .meta({
     id: 'CloudUnreachable',
     description:
-      'This computer is showing a saved copy it could not refresh or confirm. `readAt` is the last fetch time. A change checks the connection independently. Successful updates omit this field.',
+      'This computer is showing a saved copy it could not refresh or confirm. `readAt` is the last fetch time. A change checks the connection independently.',
   });
 
 export function refineMarkedCopy(
