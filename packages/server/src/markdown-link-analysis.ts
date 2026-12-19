@@ -25,7 +25,12 @@ import {
   jsxSrcRefTagScanner,
   resolveJsxSrcRefTarget,
 } from './jsx-src-ref-tags.ts';
-import { markdownLinkScanner, type ReferenceUses, readWikiLinkAt } from './link-syntax.ts';
+import {
+  markdownLinkScanner,
+  matchMarkdownLinks,
+  type ReferenceUses,
+  readWikiLinkAt,
+} from './link-syntax.ts';
 import { extractLocalTargetOccurrences, markdownReferences } from './local-target-occurrences.ts';
 import { structureMdManager } from './md-manager.ts';
 
@@ -769,19 +774,96 @@ export function extractExternalWikiLinksFromMarkdown(
 }
 
 const WEB_HREF = /^https?:\/\//i;
+const WEB_CANDIDATE = /https?:\/\/|www\./i;
+const UNCERTAIN_FENCE_CONTEXT = /<|\{|\$\$|`{3}|~{3}|^[ \t]*(?:>|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$))/;
+
+function hasWebTextOrUncertainMarkup(text: string): boolean {
+  let ticks = 0;
+  for (const [part] of text.matchAll(/`+|[^`]+/g)) {
+    if (part[0] === '`') {
+      if (ticks === 0) ticks = part.length;
+      else if (ticks === part.length) ticks = 0;
+    } else if (ticks === 0 && (WEB_CANDIDATE.test(part) || /[\\<[\]{}]|\$\$/.test(part))) {
+      return true;
+    }
+  }
+  return ticks !== 0;
+}
+
+function mayRenderInlineWebLink(line: string, uses: ReferenceUses | undefined): boolean {
+  if (uses?.size || line.includes('|')) return true;
+  if (!hasWebTextOrUncertainMarkup(line)) return false;
+  if (!line.includes('](')) return true;
+  let from = 0;
+  for (const { start, end, hrefRaw, label, titleSuffix } of matchMarkdownLinks(line)) {
+    if (!WEB_CANDIDATE.test(hrefRaw)) continue;
+    if (
+      line[start - 1] === ']' ||
+      line[end] === '[' ||
+      titleSuffix !== '' ||
+      /[\\`<>[\]{}\p{Cc}]/u.test(hrefRaw) ||
+      /[\\<[\]]/.test(label) ||
+      WEB_CANDIDATE.test(label) ||
+      hasWebTextOrUncertainMarkup(label) ||
+      hasWebTextOrUncertainMarkup(line.slice(from, start))
+    )
+      return true;
+    from = end;
+  }
+  return hasWebTextOrUncertainMarkup(line.slice(from));
+}
+
+function mayRenderWebLink(
+  lines: readonly string[],
+  references: ReturnType<typeof markdownReferences>,
+): boolean {
+  let fence: string | undefined;
+  let canOpenFence = !references?.definitionLines.size;
+  let openTickInPara = false;
+  for (const [row, line] of lines.entries()) {
+    if (fence) {
+      const close = /^[ \t]*(`+|~+)[ \t]*$/.exec(line)?.[1];
+      if (close?.startsWith(fence)) {
+        if (/^(?: {4}| {0,3}\t)/.test(line)) canOpenFence = false;
+        fence = undefined;
+      }
+      continue;
+    }
+    if (canOpenFence) {
+      const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (open && (open[1][0] === '~' || !line.includes('`', open[0].length))) {
+        fence = open[1];
+        continue;
+      }
+      if (UNCERTAIN_FENCE_CONTEXT.test(line)) canOpenFence = false;
+    }
+    if (/^[ \t]*$/.test(line)) openTickInPara = false;
+    else if (WEB_CANDIDATE.test(line)) {
+      if (openTickInPara || mayRenderInlineWebLink(line, references?.uses.get(row))) return true;
+    } else if (line.includes('`') && (line.includes('|') || hasWebTextOrUncertainMarkup(line))) {
+      openTickInPara = true;
+    }
+  }
+  return false;
+}
+
+function hasWebReference(references: ReturnType<typeof markdownReferences>): boolean {
+  if (!references) return false;
+  for (const href of references.linkHrefs) {
+    if (WEB_HREF.test(href)) return true;
+  }
+  return false;
+}
 
 function webLinkParseInput(
   source: string,
+  lines: readonly string[],
   references: ReturnType<typeof markdownReferences>,
 ): string | null {
-  const candidate = source.search(/https?:\/\/|www\./i);
-  if (candidate === -1) {
-    if (!references) return null;
-    for (const href of references.linkHrefs) {
-      if (WEB_HREF.test(href)) return source;
-    }
-    return null;
-  }
+  const candidate = source.search(WEB_CANDIDATE);
+  const webReference = hasWebReference(references);
+  if (candidate === -1) return webReference ? source : null;
+  if (!webReference && !mayRenderWebLink(lines, references)) return null;
 
   const prefix = source.slice(0, candidate);
   if (/[^A-Za-z0-9 #.,!?\n]/.test(prefix) || /^(?:import|export)\b/m.test(prefix)) return source;
@@ -889,7 +971,7 @@ function extractExternalMarkdownLinks(
     }
   }
 
-  const input = webLinkParseInput(source, references);
+  const input = webLinkParseInput(source, lines, references);
   if (input !== null) {
     const rendered = new Map<string, ExtractedExternalLink>();
     collectRenderedWebLinks(

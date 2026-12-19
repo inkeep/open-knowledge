@@ -278,11 +278,31 @@ function scanLine(ctx: ScanContext, line: string): void {
   }
 }
 
+function mayHaveReferenceDefinition(sourceLines: BodyLine[], maskedLines: BodyLine[]): boolean {
+  let inLabel = false;
+  for (const [row, { text }] of sourceLines.entries()) {
+    if (/^[ \t>]*$/.test(text)) {
+      inLabel = false;
+      continue;
+    }
+    let from = 0;
+    if (!inLabel) {
+      const opener = /^(?:[ \t>]|(?:[-+*]|\d{1,9}[.)])[ \t])*\[/.exec(maskedLines[row].text);
+      if (!opener) continue;
+      from = opener[0].length;
+      inLabel = true;
+    }
+    if (text.includes(']:', from)) return true;
+  }
+  return false;
+}
+
 export function markdownReferences(markdown: string): ReferenceDocument | undefined {
   if (!markdown.includes(']:')) return undefined;
   const { frontmatter, body } = stripFrontmatter(markdown);
   const sourceLines = splitLinesWithOffsets(body);
   const lines = maskNonRenderingContextLines(sourceLines);
+  if (!mayHaveReferenceDefinition(sourceLines, lines)) return undefined;
   const lineOffset = countLineTerminators(frontmatter);
   const parsed = parseMarkdownReferences(body);
   const definitions = new Map<string, DefinitionSite>();

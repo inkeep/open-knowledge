@@ -1,8 +1,12 @@
-import { describe, expect, test } from 'vitest';
+import * as md from '@inkeep/openknowledge-core/markdown';
+import { describe, expect, test, vi } from 'vitest';
 import {
   extractLocalTargetOccurrences,
   type LocalTargetOccurrence,
+  markdownReferences,
 } from './local-target-occurrences.ts';
+import { rewriteMarkdownLinksForDocumentRename } from './managed-rename-rewrite.ts';
+import { computeBrokenOutboundLinks } from './markdown-link-analysis.ts';
 
 function assertByteExact(source: string, occurrences: LocalTargetOccurrence[]): void {
   for (const occ of occurrences) {
@@ -122,6 +126,101 @@ describe('admitted wiki forms', () => {
 });
 
 describe('reference-style forms map every use to one definition', () => {
+  test.each([
+    ['mid-sentence prose', 'Details, all [decided: LI-D29]: text'],
+    ['a table cell', '| `[^label]:` |'],
+    ['a code fence', '```md\n[a]: doc.md\n```'],
+    ['an HTML comment', '<!-- [a]: doc.md -->'],
+    ['a pre element', '<pre>[a]: doc.md</pre>'],
+    ['inline code', '`[a]: doc.md`'],
+  ])('skips reference parsing for %s', (_, source) => {
+    const parse = vi.spyOn(md, 'parseMarkdownReferences');
+    try {
+      expect(markdownReferences('[a]: doc.md')?.definitionLines).toEqual(new Set([0]));
+      expect(parse.mock.calls.length).toBe(1);
+      parse.mockClear();
+
+      const references = markdownReferences(source);
+      expect(parse.mock.calls.length).toBe(0);
+      expect(references).toBeUndefined();
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  test.each([
+    ['[a]: https://example.com', [0]],
+    ['   [a]: doc.md', [0]],
+    ['> [a]: doc.md', [0]],
+    ['>[a]: doc.md', [0]],
+    ['> - > [a]: doc.md', [0]],
+    ['- [a]: doc.md', [0]],
+    ['+\t[a]: doc.md', [0]],
+    ['* [a]: doc.md', [0]],
+    ['1. [a]: doc.md', [0]],
+    ['1) [a]: doc.md', [0]],
+    ['123456789) [a]: doc.md', [0]],
+    ['-\n  [a]: doc.md', [1]],
+    ['[foo\nbar]: doc.md', [0, 1]],
+    ['> [foo\n> bar]: doc.md', [0, 1]],
+    ['[a\\]b]: doc.md', [0]],
+    ['See [a] and [^f].\n\n[^f]: note\n\n[a]: doc.md', [4]],
+  ])('keeps definition rows for %s', (source, rows) => {
+    expect(markdownReferences(source)?.definitionLines).toEqual(new Set(rows));
+  });
+
+  test('a tag in a reference label preserves the rename site and consumes the whole use', () => {
+    const source = '[a<code>]: file.md "</code>"\n\n[t][a<code>](ghost.md)';
+    expect(extractLocalTargetOccurrences(source)).toMatchObject([
+      { sourceForm: 'markdown-reference', role: 'link', href: 'file.md' },
+    ]);
+    expect(computeBrokenOutboundLinks(source, 'p.md', [])).toEqual([]);
+    expect(markdownReferences(source)?.destinations.get(0)).toMatchObject({
+      row: 0,
+      column: 11,
+      definition: { hrefRaw: 'file.md', repairRange: { start: 11, end: 18 } },
+    });
+    expect(rewriteMarkdownLinksForDocumentRename(source, 'p.md', 'file.md', 'new.md')).toEqual({
+      markdown: '[a<code>]: new.md "</code>"\n\n[t][a<code>](ghost.md)',
+      rewrites: 1,
+    });
+  });
+
+  test('an image alone uses the definition without creating a page rename site', () => {
+    const source = '[a<code>]: file.md "</code>"\n\n![t][a<code>]';
+    expect(extractLocalTargetOccurrences(source)).toMatchObject([
+      { sourceForm: 'markdown-reference', role: 'image', href: 'file.md' },
+    ]);
+    expect(rewriteMarkdownLinksForDocumentRename(source, 'p.md', 'file.md', 'new.md')).toEqual({
+      markdown: source,
+      rewrites: 0,
+    });
+  });
+
+  test('a comment opener inside the label leaves the destination editable', () => {
+    const source = '[a<!--]: file.md\n-->\n\n[t][a<!--]';
+    expect(extractLocalTargetOccurrences(source)).toMatchObject([
+      { sourceForm: 'markdown-reference', href: 'file.md' },
+    ]);
+    expect(rewriteMarkdownLinksForDocumentRename(source, 'p.md', 'file.md', 'new.md')).toEqual({
+      markdown: '[a<!--]: new.md\n-->\n\n[t][a<!--]',
+      rewrites: 1,
+    });
+  });
+
+  test('a nonbreaking space on its own line stays in the label', () => {
+    const source = '[link][a \u00a0 b]\n\n[a\n\u00a0\nb]: doc.md';
+    expect(extractLocalTargetOccurrences(source)).toMatchObject([
+      { sourceForm: 'markdown-reference', href: 'doc.md' },
+    ]);
+    expect(markdownReferences(source)?.destinations.get(4)).toMatchObject({ row: 4, column: 4 });
+  });
+
+  test('a used reference keeps the decoded web scheme', () => {
+    const references = markdownReferences('[x][r]\n\n[r]: https\\://example.org');
+    expect(references?.linkHrefs).toEqual(new Set(['https://example.org']));
+  });
+
   test('full, collapsed, and shortcut uses resolve to the shared definition', () => {
     const md = [
       'Full [see one][doc].',
