@@ -756,6 +756,16 @@ describe('queue edit settlement', () => {
     ]);
   });
 
+  test('holdQueued puts an edit pause in the frame', () => {
+    const { client, sent } = makeWiredClient();
+    client.holdQueued('t1', 'q1', true, 'edit');
+    client.holdQueued('t1', 'q1', false, 'edit');
+    expect(sent.filter((f) => f.op === 'queue_hold')).toEqual([
+      { op: 'queue_hold', threadId: 't1', id: 'q1', held: true, pause: 'edit' },
+      { op: 'queue_hold', threadId: 't1', id: 'q1', held: false, pause: 'edit' },
+    ]);
+  });
+
   test('sendQueuedNow sends the jump-the-line frame verbatim', () => {
     const { client, sent } = makeWiredClient();
     client.sendQueuedNow('t1', 'q1');

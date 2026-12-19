@@ -629,7 +629,7 @@ test('a queued launch message shows the words typed, and editing it starts from 
   expect(framesOf('queue_edit').map((frame) => frame.content)).toEqual(['what lives in the south']);
 });
 
-test('a steer and a queued message from a launch show the words typed, and Stop gives those back', async () => {
+test('a steer and a queued message from a launch show the words typed, and Stop leaves them out of the composer', async () => {
   mountThread(
     echoThread({
       status: 'running',
@@ -649,8 +649,10 @@ test('a steer and a queued message from a launch show the words typed, and Stop 
 
   await userEvent.click(screen.getByTestId('agent-thread-cancel'));
 
-  const composer = screen.getByRole('textbox', { name: 'Message Echo' });
-  await waitFor(() => expect(composer.textContent).toContain('look closer'));
-  expect(composer.textContent).toContain(queuedLaunch.shownAs);
-  expect(composer.textContent).not.toContain('@dragons.md');
+  await waitFor(() => expect(framesOf('cancel')).toHaveLength(1));
+  expect(screen.getByRole('textbox', { name: 'Message Echo' }).textContent).toBe('');
+  expect(screen.getByTestId('agent-thread-steer-pending').textContent).toContain('look closer');
+  const row = screen.getByTestId('agent-thread-queued');
+  expect(row.textContent).toContain(queuedLaunch.shownAs);
+  expect(row.textContent).not.toContain('@dragons.md');
 });

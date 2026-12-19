@@ -7305,6 +7305,9 @@ msgstr "ध्यान दें"
 msgid "Held"
 msgstr "रोका गया"
 
+msgid "Held — each sends only when you release it"
+msgstr "रोका गया — हर संदेश तभी भेजा जाएगा जब आप उसे छोड़ेंगे"
+
 msgid "Hello, world!"
 msgstr "नमस्ते, दुनिया!"
 
@@ -9962,6 +9965,9 @@ msgstr "सहेजा नहीं जा रहा"
 msgid "Not sent"
 msgstr "भेजा नहीं गया"
 
+msgid "Not sent — the agent stopped. Edit or remove each message."
+msgstr "नहीं भेजा गया — एजेंट रुक गया। हर संदेश संपादित करें या हटाएँ।"
+
 msgid "Not sent: {appName} didn't open. Send again when you're ready."
 msgstr "नहीं भेजा गया: {appName} नहीं खुला। तैयार होने पर फिर से भेजें।"
 
@@ -11519,6 +11525,12 @@ msgstr "उलझा हुआ हूँ…"
 msgid "Queue message"
 msgstr "संदेश कतार में लगाएँ"
 
+msgid "Queued — held messages wait until you release them"
+msgstr "क़तार में — रोके गए संदेश तब तक रुकेंगे जब तक आप उन्हें न छोड़ें"
+
+msgid "Queued — sends once the agent is running again"
+msgstr "क़तार में — एजेंट के फिर से चलने पर भेजा जाएगा"
+
 msgid "Queued — sends when this run finishes"
 msgstr "क़तार में — यह प्रक्रिया समाप्त होने पर भेजा जाएगा"
 
@@ -11838,6 +11850,9 @@ msgstr "अपडेट इंस्टॉल करने के लिए फ�
 
 msgid "Relaunching to update…"
 msgstr "अपडेट करने के लिए फिर से शुरू किया जा रहा है…"
+
+msgid "Release (send when the agent is free)"
+msgstr "छोड़ें (एजेंट के खाली होने पर भेजें)"
 
 msgid "Release notes"
 msgstr "रिलीज़ नोट"
@@ -12928,9 +12943,6 @@ msgstr "नई चैट में भेजें"
 
 msgid "Send when {agentName} is ready"
 msgstr "{agentName} तैयार होने पर भेजें"
-
-msgid "Send when the agent is free"
-msgstr "एजेंट के खाली होने पर भेजें"
 
 msgid "Send your report by email"
 msgstr "अपनी रिपोर्ट ईमेल से भेजें"

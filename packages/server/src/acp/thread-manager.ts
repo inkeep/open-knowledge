@@ -505,6 +505,7 @@ interface ThreadRecord {
   steerWire: Promise<void>;
   unansweredSteers: Map<TurnRequestId, () => void>;
   returnedSteers: Map<string, ReturnedSteer>;
+  editHolds: Set<string>;
   stallTimer: ReturnType<typeof setTimeout> | null;
   resumedTurn: TurnRequestId | null;
   resumedQuietTimer: ReturnType<typeof setTimeout> | null;
@@ -1523,6 +1524,7 @@ export class AcpThreadManager {
         steerWire: Promise.resolve(),
         unansweredSteers: new Map(),
         returnedSteers: new Map(),
+        editHolds: new Set(),
         stallTimer: null,
         resumedTurn: null,
         resumedQuietTimer: null,
@@ -3209,8 +3211,9 @@ export class AcpThreadManager {
       threadId,
       performance.now() + this.retryReplyWithinMs,
     );
-    this.drainIfIdle(this.mustGet(threadId));
-    return restarted;
+    const t = this.mustGet(threadId);
+    this.drainIfIdle(t);
+    return withCurrentQueue(restarted, t);
   }
 
   private async restartAgent(threadId: string, replyBy: number | null): Promise<ThreadInfo> {
@@ -3276,7 +3279,7 @@ export class AcpThreadManager {
         signingIn: t.authInFlight,
         status: t.info.status,
         session:
-          t.sessionId !== null && connectionOf(t) !== null && t.turn.kind !== 'agent-gone'
+          t.sessionId !== null && hasLiveConnection(t) && t.turn.kind !== 'agent-gone'
             ? 'open'
             : 'none',
       },
@@ -3355,7 +3358,7 @@ export class AcpThreadManager {
           const relaunched = await this.restartAgent(threadId, null);
           t.authInFlight = false;
           this.drainIfIdle(t);
-          return relaunched;
+          return withCurrentQueue(relaunched, t);
         } catch (err) {
           if (this.threads.has(threadId)) {
             this.transition(t, 'sign-in-failed', `sign in required: ${agentErrorMessage(err)}`, {
@@ -3688,10 +3691,10 @@ export class AcpThreadManager {
             steer.resendOfSeq,
           );
           this.emitInfo(t);
-          await afterEarlierUpdates();
         } else {
           this.keepUndeliveredSteer(t, agent, request, steer, outcome);
         }
+        await afterEarlierUpdates();
         this.settleTurnRequest(t, agent, request, null);
       })
       .catch((err: unknown) => {
@@ -3704,7 +3707,7 @@ export class AcpThreadManager {
     agent: AgentSession,
     request: TurnRequestId,
   ): UndeliveredSteerHome {
-    if (t.agent !== agent || agent.conn === null || agent.conn.signal.aborted) return 'transcript';
+    if (t.agent !== agent || !hasLiveConnection(t)) return 'queue-head-held';
     return undeliveredSteerHome(t.turn, request);
   }
 
@@ -4066,8 +4069,9 @@ export class AcpThreadManager {
     t.info.queue = queue.map((m) => {
       if (m.id !== id) return m;
       const { shownAs: _shownBeforeTheEdit, resendOfSeq: _resentBeforeTheEdit, ...edited } = m;
-      return { ...edited, content, held: false };
+      return { ...edited, content, held: m.held === true && !t.editHolds.has(id) };
     });
+    t.editHolds.delete(id);
     const returned = t.returnedSteers.get(id);
     if (returned !== undefined) t.returnedSteers.set(id, { ...returned, transcript: 'not-shown' });
     this.emitInfo(t);
@@ -4075,10 +4079,14 @@ export class AcpThreadManager {
     return true;
   }
 
-  holdQueued(threadId: string, id: string, held: boolean): boolean {
+  holdQueued(threadId: string, id: string, held: boolean, pause?: 'edit'): boolean {
     const t = this.mustGet(threadId);
     const queue = t.info.queue ?? [];
-    if (!queue.some((m) => m.id === id)) return false;
+    const row = queue.find((m) => m.id === id);
+    if (row === undefined) return false;
+    if (pause === 'edit' && (held ? row.held === true : !t.editHolds.has(id))) return true;
+    if (pause === 'edit' && held) t.editHolds.add(id);
+    else t.editHolds.delete(id);
     t.info.queue = queue.map((m) => (m.id === id ? { ...m, held } : m));
     this.emitInfo(t);
     if (!held) this.drainIfIdle(t);
@@ -4090,6 +4098,7 @@ export class AcpThreadManager {
     const queue = t.info.queue ?? [];
     const next = queue.filter((m) => m.id !== id);
     if (next.length === queue.length) return false;
+    t.editHolds.delete(id);
     t.info.queue = next.length > 0 ? next : undefined;
     this.emitInfo(t);
     return true;
@@ -4101,6 +4110,7 @@ export class AcpThreadManager {
 
   private drainIfIdle(t: ThreadRecord): void {
     if (!this.startsTurnNow(t) || this.refusal(t, 'prompt') !== null) return;
+    if (!hasLiveConnection(t)) return;
     const next = this.takeNextQueued(t);
     if (next === null) return;
     this.dispatchPrompt(t, next);
@@ -4162,7 +4172,7 @@ export class AcpThreadManager {
     message: OutgoingMessage,
     opts: { echo: boolean } = { echo: true },
   ): void {
-    if (t.sessionId === null || connectionOf(t) === null || t.agent === null) {
+    if (t.sessionId === null || !hasLiveConnection(t) || t.agent === null) {
       throw noLiveSession();
     }
     const sessionId = t.sessionId;
@@ -4372,10 +4382,14 @@ export class AcpThreadManager {
       stopReason: stop.kind === 'stopped' ? stop.stopReason : 'cancelled',
       ts: Date.now(),
     });
-    const live = t.sessionId !== null && connectionOf(t) !== null;
-    if (live && before.kind === 'steering') {
-      this.dispatchPrompt(t, before.steer);
-      return;
+    const live = t.sessionId !== null && hasLiveConnection(t);
+    if (before.kind === 'steering') {
+      if (live) {
+        this.dispatchPrompt(t, before.steer);
+        return;
+      }
+      t.info.queue = [{ ...queuedFromSteer(before.steer), held: true }, ...(t.info.queue ?? [])];
+      this.emitInfo(t);
     }
     if (stop.kind === 'stopped') {
       const next = live ? this.takeNextQueued(t) : null;
@@ -4437,10 +4451,17 @@ export class AcpThreadManager {
   ): void {
     const shown =
       t.info.queue !== undefined || t.turn.kind === 'steering' || t.turn.kind === 'stalled';
+    this.holdUnsentInput(t);
     this.stepTurn(t, event);
-    t.info.queue = undefined;
     if (shown) this.emitInfo(t);
     this.sendCancel(t, 'cancelled');
+  }
+
+  private holdUnsentInput(t: ThreadRecord): void {
+    const parked = t.turn.kind === 'steering' ? [queuedFromSteer(t.turn.steer)] : [];
+    const queue = [...parked, ...(t.info.queue ?? [])].map((m) => ({ ...m, held: true }));
+    t.info.queue = queue.length > 0 ? queue : undefined;
+    t.editHolds.clear();
   }
 
   private sendCancel(t: ThreadRecord, reason: 'cancelled' | 'steered'): void {
@@ -5323,9 +5344,14 @@ export class AcpThreadManager {
       });
       t.statusSince = now;
     }
-    if (status === 'exited' || status === 'error') {
+    if (trigger === 'closed') {
       this.keepReturnedSteersInTranscript(t);
       t.info.queue = undefined;
+      t.editHolds.clear();
+    } else if (status === 'exited' || status === 'error') {
+      this.holdUnsentInput(t);
+    }
+    if (status === 'exited' || status === 'error') {
       this.stepTurn(t, { kind: 'agent-lost' });
       if (t.resumedTurn !== null) {
         this.logTurnCancelled(t);
@@ -5774,6 +5800,7 @@ function rehydratedRecord(meta: PersistedThreadMeta, globalDir: string | null): 
     steerWire: Promise.resolve(),
     unansweredSteers: new Map(),
     returnedSteers: new Map(),
+    editHolds: new Set(),
     stallTimer: null,
     resumedTurn: null,
     resumedQuietTimer: null,
@@ -6089,6 +6116,16 @@ function suppressedStatusMessage(suppression: {
 
 function connectionOf(t: ThreadRecord): ClientConnection | null {
   return t.agent?.conn ?? null;
+}
+
+function hasLiveConnection(t: ThreadRecord): boolean {
+  const conn = connectionOf(t);
+  return conn !== null && !conn.signal.aborted;
+}
+
+function withCurrentQueue(answer: ThreadInfo, t: ThreadRecord): ThreadInfo {
+  const { queue: _queueWhenRestarted, ...rest } = answer;
+  return t.info.queue === undefined ? rest : { ...rest, queue: t.info.queue };
 }
 
 function unsupportedSession(cause: SessionUnsupportedCause, agentName: string): ThreadOpError {

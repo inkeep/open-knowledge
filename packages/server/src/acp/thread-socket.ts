@@ -220,7 +220,7 @@ export function attachAcpThreadSocket(
             return;
           }
           case 'queue_hold': {
-            manager.holdQueued(frame.threadId, frame.id, frame.held);
+            manager.holdQueued(frame.threadId, frame.id, frame.held, frame.pause);
             return;
           }
           case 'queue_remove': {

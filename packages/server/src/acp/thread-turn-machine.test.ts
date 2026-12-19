@@ -281,7 +281,7 @@ describe('thread turn machine', () => {
     cancelling: 'queue-head-held',
     steering: 'queue-head-held',
     'unwatched-cancel-sent': 'queue-head-held',
-    'agent-gone': 'transcript',
+    'agent-gone': 'queue-head-held',
   };
 
   test.each(Object.entries(UNDELIVERED_HOMES) as [ThreadTurnStateKind, UndeliveredSteerHome][])(

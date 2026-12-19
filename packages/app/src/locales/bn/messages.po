@@ -7305,6 +7305,9 @@ msgstr "খেয়াল রাখুন"
 msgid "Held"
 msgstr "আটকে রাখা হয়েছে"
 
+msgid "Held — each sends only when you release it"
+msgstr "আটকে রাখা হয়েছে — প্রতিটি কেবল আপনি ছাড়লে পাঠানো হবে"
+
 msgid "Hello, world!"
 msgstr "ওহে, বিশ্ব!"
 
@@ -9962,6 +9965,9 @@ msgstr "সংরক্ষণ হচ্ছে না"
 msgid "Not sent"
 msgstr "পাঠানো হয়নি"
 
+msgid "Not sent — the agent stopped. Edit or remove each message."
+msgstr "পাঠানো হয়নি — এজেন্ট থেমে গেছে। প্রতিটি বার্তা সম্পাদনা করুন বা সরান।"
+
 msgid "Not sent: {appName} didn't open. Send again when you're ready."
 msgstr "পাঠানো হয়নি: {appName} খোলেনি। প্রস্তুত হলে আবার পাঠান।"
 
@@ -11519,6 +11525,12 @@ msgstr "ধাঁধায় পড়েছি…"
 msgid "Queue message"
 msgstr "বার্তা সারিতে রাখুন"
 
+msgid "Queued — held messages wait until you release them"
+msgstr "সারিতে — আটকে রাখা বার্তাগুলো আপনি না ছাড়া পর্যন্ত অপেক্ষা করবে"
+
+msgid "Queued — sends once the agent is running again"
+msgstr "সারিতে — এজেন্ট আবার চালু হলে পাঠানো হবে"
+
 msgid "Queued — sends when this run finishes"
 msgstr "সারিতে — এই কাজ শেষ হলে পাঠানো হবে"
 
@@ -11838,6 +11850,9 @@ msgstr "হালনাগাদ ইনস্টল করতে আবার �
 
 msgid "Relaunching to update…"
 msgstr "হালনাগাদ করতে আবার চালু করা হচ্ছে…"
+
+msgid "Release (send when the agent is free)"
+msgstr "ছেড়ে দিন (এজেন্ট মুক্ত হলে পাঠান)"
 
 msgid "Release notes"
 msgstr "প্রকাশের নোট"
@@ -12928,9 +12943,6 @@ msgstr "নতুন চ্যাটে পাঠান"
 
 msgid "Send when {agentName} is ready"
 msgstr "{agentName} প্রস্তুত হলে পাঠান"
-
-msgid "Send when the agent is free"
-msgstr "এজেন্ট মুক্ত হলে পাঠান"
 
 msgid "Send your report by email"
 msgstr "আপনার রিপোর্ট ইমেইলে পাঠান"

@@ -239,6 +239,7 @@ function internals(manager: AcpThreadManager): {
   turnActive: (threadId: string) => boolean;
   openTurnRequests: (threadId: string) => number;
   child: (threadId: string) => ChildProcess | null | undefined;
+  connectionOpen: (threadId: string) => boolean;
   sessionId: (threadId: string) => string | null | undefined;
   cwd: (threadId: string) => string | undefined;
   persisted: (threadId: string) => Promise<void>;
@@ -251,7 +252,11 @@ function internals(manager: AcpThreadManager): {
       {
         pendingPermissions: Map<unknown, unknown>;
         turn: { kind: string; open?: ReadonlySet<number> };
-        agent: { child: ChildProcess; exited: boolean } | null;
+        agent: {
+          child: ChildProcess;
+          exited: boolean;
+          conn: { signal: AbortSignal } | null;
+        } | null;
         sessionId: string | null;
         cwd: string;
       }
@@ -267,6 +272,10 @@ function internals(manager: AcpThreadManager): {
       if (thread === undefined) return undefined;
       if (thread.agent === null || thread.agent.exited) return null;
       return thread.agent.child;
+    },
+    connectionOpen: (threadId) => {
+      const conn = m.threads.get(threadId)?.agent?.conn ?? null;
+      return conn !== null && !conn.signal.aborted;
     },
     sessionId: (threadId) => m.threads.get(threadId)?.sessionId,
     cwd: (threadId) => m.threads.get(threadId)?.cwd,
@@ -7320,7 +7329,7 @@ describe('AcpThreadManager prompt queueing', () => {
     manager.sendPrompt(info.threadId, 'first draft');
     const entry = (manager.getInfo(info.threadId)?.queue ?? [])[0];
     if (entry === undefined) throw new Error('queue entry missing');
-    manager.holdQueued(info.threadId, entry.id, true);
+    manager.holdQueued(info.threadId, entry.id, true, 'edit');
 
     writeFileSync(releasePath, 'go');
     await waitUntil(
@@ -7349,7 +7358,7 @@ describe('AcpThreadManager prompt queueing', () => {
     await manager.closeThread(info.threadId);
   }, 40_000);
 
-  test('cancel drops the whole queue; the cap rejects the overflow prompt', async () => {
+  test('Stop keeps the whole queue, held; the cap rejects the overflow prompt', async () => {
     const contentDir = tmp();
     const localDir = tmp();
     const releasePath = join(localDir, 'release-turn');
@@ -7369,12 +7378,20 @@ describe('AcpThreadManager prompt queueing', () => {
     expect(manager.getInfo(info.threadId)?.queue?.length).toBe(MAX_QUEUED_PROMPTS);
     expect(() => manager.sendPrompt(info.threadId, 'one too many')).toThrow(/already waiting/);
 
+    const queuedTexts = Array.from({ length: MAX_QUEUED_PROMPTS }, (_, i) => ({
+      content: `queued ${i}`,
+      held: true,
+    }));
     manager.cancel(info.threadId);
-    expect(manager.getInfo(info.threadId)?.queue).toBeUndefined();
+    expect(
+      (manager.getInfo(info.threadId)?.queue ?? []).map(({ content, held }) => ({ content, held })),
+    ).toEqual(queuedTexts);
 
     writeFileSync(releasePath, 'go');
     await waitUntil(() => !internals(manager).turnActive(info.threadId), 10_000, 'turn ended');
-    expect(manager.getInfo(info.threadId)?.queue).toBeUndefined();
+    expect(
+      (manager.getInfo(info.threadId)?.queue ?? []).map(({ content, held }) => ({ content, held })),
+    ).toEqual(queuedTexts);
     expect(userMessages(events)).toEqual(['WAIT for cancel']);
 
     await manager.closeThread(info.threadId);
@@ -7632,7 +7649,7 @@ describe('AcpThreadManager prompt queueing', () => {
     await manager.closeThread(info.threadId);
   }, 40_000);
 
-  test('Stop clears a parked steer along with the queue', async () => {
+  test('Stop keeps a parked steer and the queue as held rows', async () => {
     const contentDir = tmp();
     const localDir = tmp();
     const releasePath = join(localDir, 'release-turn');
@@ -7651,8 +7668,12 @@ describe('AcpThreadManager prompt queueing', () => {
 
     manager.cancel(info.threadId);
     expect(manager.getInfo(info.threadId)?.steer).toBeUndefined();
-    expect(manager.getInfo(info.threadId)?.queue).toBeUndefined();
-
+    expect(
+      (manager.getInfo(info.threadId)?.queue ?? []).map(({ content, held }) => ({ content, held })),
+    ).toEqual([
+      { content: 'never mind, do this', held: true },
+      { content: 'queued behind', held: true },
+    ]);
     writeFileSync(releasePath, 'go');
     await waitUntil(() => !internals(manager).turnActive(info.threadId), 10_000, 'turn ended');
     expect(userMessages(events)).toEqual(['WAIT for cancel']);
@@ -8871,11 +8892,13 @@ describe('AcpThreadManager steering into the running turn', () => {
     manager: AcpThreadManager;
     threadId: string;
     contentDir: string;
+    localDir: string;
     events: Collected;
     infos: ThreadInfo[];
     release: () => void;
     handBack: () => void;
     wire: () => string[];
+    received: () => string[];
   }> {
     const contentDir = tmp();
     const localDir = tmp();
@@ -8911,11 +8934,13 @@ describe('AcpThreadManager steering into the running turn', () => {
       manager,
       threadId: info.threadId,
       contentDir,
+      localDir,
       events,
       infos,
       release: () => writeFileSync(releasePath, 'go'),
       handBack: () => writeFileSync(`${releasePath}.return`, 'go'),
       wire,
+      received: () => readFileSync(`${releasePath}.received`, 'utf8').trim().split('\n'),
     };
   }
 
@@ -9203,7 +9228,7 @@ describe('AcpThreadManager steering into the running turn', () => {
     ['fails', 'WAIT then fail'],
     ['exits', 'WAIT then EXIT'],
   ])(
-    'a steer the agent handed back stays in the transcript when its running prompt then %s',
+    'a steer the agent handed back is kept when its running prompt then %s',
     async (_how, firstPrompt) => {
       const { manager, threadId, events, release } = await runningTurn(
         { ...steerableAgent, id: 'ending-steerable-agent', promptBody: ENDING_PROMPT_BODY },
@@ -9225,21 +9250,17 @@ describe('AcpThreadManager steering into the running turn', () => {
         15_000,
         'the chat to report the failure',
       );
-      await waitUntil(
-        () => userMessages(events).length === 2,
-        10_000,
-        'the handed-back steer to reach the transcript',
-      );
-
-      expect(userMessages(events)).toEqual([firstPrompt, 'LATE addition']);
-      expect(manager.getInfo(threadId)?.queue).toBeUndefined();
+      expect(userMessages(events)).toEqual([firstPrompt]);
+      expect(
+        (manager.getInfo(threadId)?.queue ?? []).map(({ content, held }) => ({ content, held })),
+      ).toEqual([{ content: 'LATE addition', held: true }]);
 
       await manager.closeThread(threadId);
     },
     40_000,
   );
 
-  test('a held handed-back steer behind a stalled steer still reaches the transcript when a later steer comes back and the agent exits', async () => {
+  test('a held handed-back steer behind a stalled steer is still kept, held, when a later steer comes back and the agent exits', async () => {
     const { manager, threadId, events, wire } = await runningTurn(
       {
         ...steerableAgent,
@@ -9271,19 +9292,26 @@ describe('AcpThreadManager steering into the running turn', () => {
       20_000,
       'the agent to exit on the parked steer',
     );
+    const sent = ['WAIT at the gate', 'EXIT parked', 'HOLD first', 'SILENT second'];
+    const kept = () => [
+      ...userMessages(events),
+      ...(manager.getInfo(threadId)?.queue ?? []).map((m) => m.content),
+    ];
     await waitUntil(
-      () => userMessages(events).includes('SILENT second'),
+      () => sent.every((text) => kept().includes(text)),
       10_000,
-      'the later handed-back steer to reach the transcript',
+      `every message to be shown or kept; got ${JSON.stringify(kept())}`,
     );
 
-    expect(userMessages(events)).toEqual([
-      'WAIT at the gate',
-      'EXIT parked',
-      'SILENT second',
-      'HOLD first',
-    ]);
-    expect(manager.getInfo(threadId)?.queue).toBeUndefined();
+    for (const text of sent) {
+      expect(
+        kept().filter((m) => m === text),
+        `${text} kept exactly once`,
+      ).toHaveLength(1);
+    }
+    expect((manager.getInfo(threadId)?.queue ?? []).every((m) => m.held === true)).toBe(true);
+    expect(userMessages(events)).not.toContain('HOLD first');
+    expect(userMessages(events)).not.toContain('SILENT second');
 
     await manager.closeThread(threadId);
   }, 40_000);
@@ -9369,7 +9397,7 @@ describe('AcpThreadManager steering into the running turn', () => {
     await manager.closeThread(threadId);
   }, 40_000);
 
-  test('a steer the agent hands back as Stop arrives is not lost', async () => {
+  test('a steer the agent hands back as Stop arrives is kept, held', async () => {
     const { manager, threadId, events, handBack, wire } = await steerableTurn();
 
     manager.steerPrompt(threadId, 'RETURN this one');
@@ -9383,6 +9411,9 @@ describe('AcpThreadManager steering into the running turn', () => {
       10_000,
       'the opening prompt to settle while the steer is still open',
     );
+    onTestFinished(() => {
+      beforeQueuedUpdates.fn = null;
+    });
     beforeQueuedUpdates.fn = () => manager.cancel(threadId);
     handBack();
     await waitUntil(
@@ -9394,16 +9425,15 @@ describe('AcpThreadManager steering into the running turn', () => {
       'the handed-back steer and the Stop to settle',
     );
 
-    const kept = [
-      ...userMessages(events),
-      ...(manager.getInfo(threadId)?.queue ?? []).map((m) => m.content),
-    ];
-    expect(kept).toContain('RETURN this one');
+    expect(
+      (manager.getInfo(threadId)?.queue ?? []).map(({ content, held }) => ({ content, held })),
+    ).toEqual([{ content: 'RETURN this one', held: true }]);
+    expect(userMessages(events)).not.toContain('RETURN this one');
 
     await manager.closeThread(threadId);
   }, 40_000);
 
-  test('a steer in flight when the agent exits is kept in the transcript', async () => {
+  test('a steer in flight when the agent exits is kept, held', async () => {
     const { manager, threadId, events } = await steerableTurn();
 
     manager.steerPrompt(threadId, 'EXIT before answering');
@@ -9419,12 +9449,14 @@ describe('AcpThreadManager steering into the running turn', () => {
     );
 
     await waitUntil(
-      () => userMessages(events).length === 2,
+      () => (manager.getInfo(threadId)?.queue ?? []).length === 1,
       10_000,
       `the steer to be kept; got ${JSON.stringify(turnAndStatusTrail(events))}`,
     );
-    expect(userMessages(events)).toEqual(['WAIT at the gate', 'EXIT before answering']);
-    expect(manager.getInfo(threadId)?.queue).toBeUndefined();
+    expect(userMessages(events)).toEqual(['WAIT at the gate']);
+    expect(
+      (manager.getInfo(threadId)?.queue ?? []).map(({ content, held }) => ({ content, held })),
+    ).toEqual([{ content: 'EXIT before answering', held: true }]);
     await waitUntil(
       () => ['exited', 'error'].includes(manager.getInfo(threadId)?.status ?? ''),
       10_000,
@@ -9788,6 +9820,471 @@ describe('AcpThreadManager steering into the running turn', () => {
     await manager.closeThread(threadId);
   }, 40_000);
 
+  const PAIR_BODY = (releasePath: string): string => `
+  const fs = await import('node:fs');
+  const text = (msg.params.prompt ?? []).map((b) => b.text ?? '').join('');
+  const label = /(delivered|returned|end_turn|error) ([AB])$/.exec(text);
+  fs.appendFileSync(${JSON.stringify(`${releasePath}.received`)}, msg.method + ' ' + (label?.[0] ?? 'other') + '\\n');
+  const send = (frames) => process.stdout.write(frames.map((f) => JSON.stringify(f) + '\\n').join(''));
+  const ended = { jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } };
+  if (text.endsWith('OPEN')) {
+    notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'ran:OPEN;' } });
+    while ((globalThis.parked ?? []).filter((f) => f.id !== undefined).length < 2) await new Promise((r) => setTimeout(r, 10));
+    return send([ended]);
+  }
+  if (label === null || globalThis.released) return send([ended]);
+  const optedIn = msg.params._meta?.steering?.idleBehavior === 'promptRequired';
+  const outcome = label[1];
+  if (outcome === 'error' && msg.method === 'session/prompt') {
+    (globalThis.parked ??= []).push({
+      jsonrpc: '2.0',
+      method: 'session/update',
+      params: {
+        sessionId: msg.params.sessionId,
+        update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'last words ' + label[0] + ';' } },
+      },
+    });
+  }
+  (globalThis.parked ??= []).push(
+    outcome === 'delivered'
+      ? { jsonrpc: '2.0', id: msg.id, result: { outcome: 'injected' } }
+      : outcome === 'returned'
+        ? {
+            jsonrpc: '2.0',
+            id: msg.id,
+            result: optedIn ? { outcome: 'promptRequired', reason: 'noRunningTurn' } : { outcome: 'startedNewTurn' },
+          }
+        : outcome === 'end_turn'
+          ? ended
+          : { jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'request failed' } },
+  );
+  if (globalThis.parked.filter((f) => f.id !== undefined).length < 2) return;
+  while (!fs.existsSync(${JSON.stringify(releasePath)})) await new Promise((r) => setTimeout(r, 10));
+  globalThis.released = true;
+  send(globalThis.parked);
+`;
+
+  type SteeringOutcome = 'delivered' | 'returned' | 'error';
+  type PromptOutcome = 'end_turn' | 'error';
+  type PairCell =
+    | { route: 'steering'; first: SteeringOutcome; second: SteeringOutcome; stop: boolean }
+    | { route: 'concurrent-prompt'; first: PromptOutcome; second: PromptOutcome; stop: boolean };
+  const steeringOutcomes: SteeringOutcome[] = ['delivered', 'returned', 'error'];
+  const promptOutcomes: PromptOutcome[] = ['end_turn', 'error'];
+  const pairCells: PairCell[] = [
+    ...steeringOutcomes.flatMap((first) =>
+      steeringOutcomes.map((second) => ({ route: 'steering' as const, first, second })),
+    ),
+    ...promptOutcomes.flatMap((first) =>
+      promptOutcomes.map((second) => ({ route: 'concurrent-prompt' as const, first, second })),
+    ),
+  ].flatMap((cell) => [false, true].map((stop) => ({ ...cell, stop })));
+
+  test('a follow-up queued behind a failing joined prompt stays held, unsent', async () => {
+    const { manager, threadId, events, release, wire, received } = await runningTurn(
+      { id: 'pair-agent', promptBody: PAIR_BODY },
+      'OPEN',
+      {
+        agentCapabilities: (agentId) =>
+          agentId === 'pair-agent' ? { steering: 'concurrent-prompt' } : {},
+      },
+    );
+    manager.steerPrompt(threadId, 'end_turn A');
+    manager.steerPrompt(threadId, 'error B');
+    await waitUntil(
+      () => wire().filter((m) => m === 'session/prompt').length >= 3,
+      10_000,
+      'both joined prompts to reach the agent',
+    );
+    await waitUntil(
+      () => internals(manager).openTurnRequests(threadId) === 2,
+      10_000,
+      'the opening prompt to settle with both joined prompts open',
+    );
+    manager.sendPrompt(threadId, 'follow-up C');
+    release();
+    await waitUntil(
+      () => manager.getInfo(threadId)?.status === 'error',
+      20_000,
+      `the failed prompt to fail the thread; got ${JSON.stringify(turnAndStatusTrail(events))}`,
+    );
+
+    expect(
+      (manager.getInfo(threadId)?.queue ?? []).map(({ content, held }) => ({ content, held })),
+    ).toEqual([{ content: 'follow-up C', held: true }]);
+    expect(userMessages(events)).not.toContain('follow-up C');
+    expect(received().filter((line) => line === 'session/prompt error B')).toHaveLength(1);
+    expect(received().filter((line) => line === 'session/prompt other')).toHaveLength(1);
+
+    await manager.closeThread(threadId);
+  }, 40_000);
+
+  const HELD_BODY = (releasePath: string): string => `
+  const fs = await import('node:fs');
+  const text = (msg.params.prompt ?? []).map((b) => b.text ?? '').join('').split('\\n').at(-1);
+  fs.appendFileSync(${JSON.stringify(`${releasePath}.received`)}, text + '\\n');
+  notify({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: text + ';' } });
+  if (!text.startsWith('WAIT')) return finish();
+  while (!fs.existsSync(${JSON.stringify(releasePath)}) && !cancelled) await new Promise((r) => setTimeout(r, 10));
+  if (cancelled && text.includes('CLOSE')) {
+    process.stdout.end();
+    setTimeout(() => process.exit(1), 500);
+    return new Promise(() => {});
+  }
+  if (cancelled && text.includes('QUIT')) {
+    const { spawn } = await import('node:child_process');
+    spawn(process.execPath, ['-e', 'setTimeout(() => {}, 1500)'], {
+      stdio: ['ignore', 'inherit', 'ignore'],
+    });
+    process.exit(1);
+  }
+  if (cancelled) return finishCancelled();
+  if (text.includes('EXIT')) process.exit(1);
+  if (text.includes('FAIL')) {
+    write({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'the model is overloaded' } });
+    if (text.includes('DIE')) setTimeout(() => process.exit(1), 50);
+    return;
+  }
+  return finish();
+`;
+
+  type HeldSetup =
+    | 'stop'
+    | 'prompt-failed'
+    | 'exit'
+    | 'prompt-failed-then-connection-lost'
+    | 'steer-parked-then-settled-on-a-closed-connection'
+    | 'steer-parked-then-exit-seen-first';
+  type HeldEvent =
+    | 'nothing'
+    | 'edit-then-cancel'
+    | 'edit-before-the-failure-then-cancel'
+    | 'edit-then-save'
+    | 'remove'
+    | 'send'
+    | 'retry'
+    | 'retry-that-fails-then-retry'
+    | 'send-then-retry'
+    | 'resubscribe';
+  const FIRST_PROMPT: Record<HeldSetup, string> = {
+    stop: 'WAIT for Stop',
+    'prompt-failed': 'WAIT then FAIL',
+    exit: 'WAIT then EXIT',
+    'prompt-failed-then-connection-lost': 'WAIT then FAIL and DIE',
+    'steer-parked-then-settled-on-a-closed-connection': 'WAIT then CLOSE',
+    'steer-parked-then-exit-seen-first': 'WAIT then QUIT',
+  };
+  const parksSteer = (setup: HeldSetup) => setup.startsWith('steer-parked');
+  const failed = (setup: HeldSetup) =>
+    setup === 'prompt-failed' || setup === 'prompt-failed-then-connection-lost';
+  const liveAfter = (setup: HeldSetup) => setup === 'stop' || setup === 'prompt-failed';
+  const heldCells: Array<{ setup: HeldSetup; event: HeldEvent }> = (
+    Object.keys(FIRST_PROMPT) as HeldSetup[]
+  ).flatMap((setup) =>
+    (
+      [
+        'nothing',
+        'edit-then-cancel',
+        'edit-before-the-failure-then-cancel',
+        'edit-then-save',
+        'remove',
+        'send',
+        'retry',
+        'retry-that-fails-then-retry',
+        'send-then-retry',
+        'resubscribe',
+      ] as const
+    )
+      .filter((event) => failed(setup) || !event.includes('retry'))
+      .filter((event) => !liveAfter(setup) || event !== 'send-then-retry')
+      .filter(
+        (event) => setup === 'prompt-failed' || event !== 'edit-before-the-failure-then-cancel',
+      )
+      .map((event) => ({ setup, event })),
+  );
+
+  test.each(heldCells)(
+    'a follow-up left unsent by $setup, then $event, is kept exactly once and sent only when sent on a live connection',
+    async ({ setup, event }) => {
+      const { manager, threadId, events, release, received, localDir } = await runningTurn(
+        { id: 'held-agent', promptBody: HELD_BODY },
+        FIRST_PROMPT[setup],
+      );
+      const F = 'FOLLOW-UP F';
+      const rows = () =>
+        (manager.getInfo(threadId)?.queue ?? []).filter((m) => m.content.startsWith(F));
+      const sent = () => received().filter((line) => line.startsWith(F)).length;
+      if (parksSteer(setup)) {
+        manager.steerPrompt(threadId, F);
+        expect(manager.getInfo(threadId)?.steer?.content).toBe(F);
+      } else {
+        manager.sendPrompt(threadId, F);
+        await waitUntil(() => rows().length === 1, 10_000, 'the follow-up to queue');
+      }
+      const queuedId = rows()[0]?.id ?? '';
+      if (event === 'edit-before-the-failure-then-cancel')
+        manager.holdQueued(threadId, queuedId, true, 'edit');
+
+      if (setup === 'stop') manager.cancel(threadId);
+      else if (!parksSteer(setup)) release();
+      await waitUntil(
+        () =>
+          !internals(manager).turnActive(threadId) &&
+          (setup === 'stop'
+            ? manager.getInfo(threadId)?.status === 'ready'
+            : setup === 'exit' || parksSteer(setup)
+              ? ['exited', 'error'].includes(manager.getInfo(threadId)?.status ?? '') &&
+                !internals(manager).connectionOpen(threadId)
+              : manager.getInfo(threadId)?.status === 'error'),
+        20_000,
+        `the ${setup} to settle; got ${JSON.stringify(turnAndStatusTrail(events))}`,
+      );
+      if (parksSteer(setup)) {
+        await waitUntil(
+          () => internals(manager).child(threadId) === null,
+          10_000,
+          'the agent process to be gone',
+        );
+        const kinds = () =>
+          events.map((e) =>
+            e.event.kind === 'status' ? `status:${e.event.status}` : e.event.kind,
+          );
+        const lost = (k: string) => k === 'status:exited' || k === 'status:error';
+        await waitUntil(
+          () => kinds().includes('turn_ended') && kinds().some(lost),
+          10_000,
+          `the turn end and the agent loss to show; got ${JSON.stringify(kinds())}`,
+        );
+        const settled = kinds().indexOf('turn_ended');
+        const gone = kinds().findIndex(lost);
+        if (setup === 'steer-parked-then-settled-on-a-closed-connection')
+          expect(settled, 'the turn settled before the exit was seen').toBeLessThan(gone);
+        else expect(gone, 'the exit was seen before the turn settled').toBeLessThan(settled);
+      }
+      const id = rows()[0]?.id ?? queuedId;
+      if (setup === 'prompt-failed-then-connection-lost') {
+        await waitUntil(
+          () => !internals(manager).connectionOpen(threadId),
+          10_000,
+          'the agent to go away',
+        );
+      }
+
+      let expectSent = false;
+      let expectHeld = true;
+      let expectContent = F;
+      let expectRow = true;
+      const retry = async () => {
+        const retried = await manager.retryThread(threadId);
+        await waitUntil(
+          () =>
+            !internals(manager).turnActive(threadId) &&
+            manager.getInfo(threadId)?.status === 'ready',
+          20_000,
+          'the retry to settle',
+        );
+        return retried;
+      };
+      switch (event) {
+        case 'nothing':
+          break;
+        case 'edit-then-cancel':
+          manager.holdQueued(threadId, id, true, 'edit');
+          manager.holdQueued(threadId, id, false, 'edit');
+          break;
+        case 'edit-before-the-failure-then-cancel':
+          manager.holdQueued(threadId, id, false, 'edit');
+          break;
+        case 'edit-then-save':
+          manager.holdQueued(threadId, id, true, 'edit');
+          manager.editQueued(threadId, id, `${F} edited`);
+          expectContent = `${F} edited`;
+          break;
+        case 'remove':
+          manager.removeQueued(threadId, id);
+          expectRow = false;
+          break;
+        case 'send':
+          manager.holdQueued(threadId, id, false);
+          expectSent = liveAfter(setup);
+          expectHeld = false;
+          break;
+        case 'retry':
+          await retry();
+          break;
+        case 'retry-that-fails-then-retry': {
+          const script = join(localDir, 'held-agent.mjs');
+          const working = readFileSync(script, 'utf8');
+          writeFileSync(script, 'process.exit(1);\n');
+          await expect(manager.retryThread(threadId)).rejects.toThrow();
+          expect(manager.getInfo(threadId)?.status).toBe('error');
+          writeFileSync(script, working);
+          await retry();
+          break;
+        }
+        case 'send-then-retry':
+          manager.holdQueued(threadId, id, false);
+          expect(
+            ((await retry()).queue ?? []).filter((m) => m.content === F),
+            'the queue the retry answers with',
+          ).toEqual([]);
+          expectSent = true;
+          break;
+        case 'resubscribe': {
+          const seen: ThreadInfo[] = [];
+          await manager.subscribe(threadId, 0, (frame) => {
+            if (frame.op === 'subscribed' || frame.op === 'info') seen.push(frame.info);
+          });
+          await waitUntil(() => seen.length > 0, 10_000, 'a fresh subscriber to get the thread');
+          expect((seen.at(-1)?.queue ?? []).filter((m) => m.content === F)).toHaveLength(1);
+          break;
+        }
+      }
+      if (expectSent)
+        await waitUntil(() => sent() === 1 && rows().length === 0, 15_000, 'the sent follow-up');
+      await new Promise((r) => setTimeout(r, 300));
+
+      expect(sent(), 'times the agent received the follow-up').toBe(expectSent ? 1 : 0);
+      expect(
+        userMessages(events).filter((m) => m.startsWith(F)),
+        'echoed as sent',
+      ).toEqual(expectSent ? [expectContent] : []);
+      expect(rows().map(({ content, held }) => ({ content, held: held === true }))).toEqual(
+        expectRow && !expectSent ? [{ content: expectContent, held: expectHeld }] : [],
+      );
+
+      await manager.closeThread(threadId);
+    },
+    60_000,
+  );
+
+  test.each(pairCells)(
+    'two open requests answered $first then $second over $route, Stop while they settle: $stop',
+    async ({ route, first, second, stop }) => {
+      const { manager, threadId, events, release, wire, received } = await runningTurn(
+        route === 'steering'
+          ? {
+              id: 'pair-agent',
+              promptBody: PAIR_BODY,
+              steeringBody: PAIR_BODY,
+              initMeta: { steering: { supported: true } },
+            }
+          : { id: 'pair-agent', promptBody: PAIR_BODY },
+        'OPEN',
+        route === 'steering'
+          ? { steerStallMs: 60_000 }
+          : {
+              steerStallMs: 60_000,
+              agentCapabilities: (agentId) =>
+                agentId === 'pair-agent' ? { steering: 'concurrent-prompt' } : {},
+            },
+      );
+      const a = `${first} A`;
+      const b = `${second} B`;
+      const handsBack = route === 'steering' && (first !== 'delivered' || second !== 'delivered');
+      let openAtStop: number | null = null;
+      const stopNow = () => {
+        if (openAtStop !== null) return;
+        openAtStop = internals(manager).openTurnRequests(threadId);
+        manager.cancel(threadId);
+      };
+      if (stop && handsBack) {
+        await manager.subscribe(threadId, Number.MAX_SAFE_INTEGER, (frame) => {
+          if (
+            frame.op === 'info' &&
+            frame.info.queue?.some((m) => m.content === a || m.content === b)
+          ) {
+            queueMicrotask(stopNow);
+          }
+        });
+      }
+
+      manager.steerPrompt(threadId, a);
+      manager.steerPrompt(threadId, b);
+      const method = route === 'steering' ? '_session/steering' : 'session/prompt';
+      await waitUntil(
+        () => wire().filter((m) => m === method).length >= (route === 'steering' ? 2 : 3),
+        10_000,
+        'both requests to reach the agent',
+      );
+      await waitUntil(
+        () => internals(manager).openTurnRequests(threadId) === 2,
+        10_000,
+        'the opening prompt to settle with both requests still open',
+      );
+      onTestFinished(() => {
+        beforeQueuedUpdates.fn = null;
+      });
+      if (stop && !handsBack) beforeQueuedUpdates.fn = stopNow;
+      release();
+      await waitUntil(
+        () =>
+          (!stop || openAtStop !== null) &&
+          !internals(manager).turnActive(threadId) &&
+          stopReasons(events).length === turnsStarted(events),
+        20_000,
+        `every turn to end; got ${JSON.stringify(turnAndStatusTrail(events))}`,
+      );
+      const sent = received();
+      const queue = manager.getInfo(threadId)?.queue ?? [];
+      const queued = queue.map((m) => m.content);
+      for (const [text, outcome, isFirst] of [
+        [a, first, true],
+        [b, second, false],
+      ] as const) {
+        if (route === 'steering' && stop && outcome !== 'delivered') {
+          expect(
+            userMessages(events).filter((m) => m === text),
+            `${text} never echoed by the server`,
+          ).toEqual([]);
+          expect(
+            queue.filter((m) => m.content === text).map((m) => m.held),
+            `${text} kept in the queue exactly once, held`,
+          ).toEqual([true]);
+        } else if (route === 'steering') {
+          expect(
+            userMessages(events).filter((m) => m === text).length +
+              queued.filter((m) => m === text).length,
+            `${text} kept exactly once`,
+          ).toBe(1);
+          if (outcome === 'delivered') {
+            expect(
+              sent.filter((line) => line === `session/prompt ${text}`),
+              `${text} not sent again as a prompt`,
+            ).toEqual([]);
+          }
+        } else {
+          const refusedAhead = outcome === 'error' && isFirst && !stop && second === 'end_turn';
+          expect(
+            sent.filter((line) => line === `session/prompt ${text}`).length,
+            `${text} sent`,
+          ).toBe(refusedAhead ? 2 : 1);
+        }
+      }
+      if (route === 'concurrent-prompt' && !stop) {
+        const firstEnd = events.findIndex((e) => e.event.kind === 'turn_ended');
+        for (const [text, outcome] of [
+          [a, first],
+          [b, second],
+        ] as const) {
+          if (outcome === 'error') {
+            expect(
+              agentText(events.slice(0, firstEnd)),
+              `${text} final words before the turn ends`,
+            ).toContain(`last words ${text};`);
+          }
+        }
+      }
+      if (stop) {
+        expect(openAtStop).toBeGreaterThanOrEqual(1);
+        expect(turnsStarted(events)).toBe(1);
+      }
+
+      await manager.closeThread(threadId);
+    },
+    40_000,
+  );
+
   test('a slash command steered to a second-prompt agent is not sent into the turn but runs next', async () => {
     const { manager, threadId, events, release, wire } = await handOffTurn();
 
@@ -9922,9 +10419,10 @@ describe('AcpThreadManager steering into the running turn', () => {
       15_000,
       'the chat to report its agent gone',
     );
-    expect(manager.getInfo(threadId)?.queue).toBeUndefined();
+    expect(
+      (manager.getInfo(threadId)?.queue ?? []).map(({ content, held }) => ({ content, held })),
+    ).toEqual([{ content: 'REJECT while busy', held: true }]);
     await manager.closeThread(threadId);
-
     expect(userMessages(events)).toEqual(['WAIT first then EXIT', 'REJECT while busy']);
   }, 40_000);
 
@@ -9958,9 +10456,10 @@ describe('AcpThreadManager steering into the running turn', () => {
       15_000,
       'the chat to report its agent gone',
     );
-    expect(manager.getInfo(threadId)?.queue).toBeUndefined();
+    expect(
+      (manager.getInfo(threadId)?.queue ?? []).map(({ content, held }) => ({ content, held })),
+    ).toEqual([{ content: 'REJECT edited while busy', held: true }]);
     await manager.closeThread(threadId);
-
     expect(userMessages(events)).toEqual([
       'WAIT first then EXIT',
       'REJECT while busy',

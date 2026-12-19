@@ -7305,6 +7305,9 @@ msgstr "Atención"
 msgid "Held"
 msgstr "En espera"
 
+msgid "Held — each sends only when you release it"
+msgstr "En espera: cada uno se envía solo cuando lo liberes"
+
 msgid "Hello, world!"
 msgstr "¡Hola, mundo!"
 
@@ -9962,6 +9965,9 @@ msgstr "No se está guardando"
 msgid "Not sent"
 msgstr "No enviado"
 
+msgid "Not sent — the agent stopped. Edit or remove each message."
+msgstr "Sin enviar: el agente se detuvo. Edita o elimina cada mensaje."
+
 msgid "Not sent: {appName} didn't open. Send again when you're ready."
 msgstr "No enviado: {appName} no se abrió. Vuelve a enviar cuando quieras."
 
@@ -11519,6 +11525,12 @@ msgstr "Descifrando…"
 msgid "Queue message"
 msgstr "Poner el mensaje en cola"
 
+msgid "Queued — held messages wait until you release them"
+msgstr "En cola: los mensajes en espera aguardan a que los liberes"
+
+msgid "Queued — sends once the agent is running again"
+msgstr "En cola: se enviará cuando el agente vuelva a funcionar"
+
 msgid "Queued — sends when this run finishes"
 msgstr "En cola: se enviará cuando termine esta ejecución"
 
@@ -11838,6 +11850,9 @@ msgstr "Reiniciando para instalar la actualización…"
 
 msgid "Relaunching to update…"
 msgstr "Reiniciando para actualizar…"
+
+msgid "Release (send when the agent is free)"
+msgstr "Liberar (enviar cuando el agente esté libre)"
 
 msgid "Release notes"
 msgstr "Notas de la versión"
@@ -12928,9 +12943,6 @@ msgstr "Enviar a un chat nuevo"
 
 msgid "Send when {agentName} is ready"
 msgstr "Enviar cuando {agentName} esté listo"
-
-msgid "Send when the agent is free"
-msgstr "Enviar cuando el agente esté libre"
 
 msgid "Send your report by email"
 msgstr "Envía tu informe por correo"
