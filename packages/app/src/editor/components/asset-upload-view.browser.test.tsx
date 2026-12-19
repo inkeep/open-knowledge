@@ -37,6 +37,7 @@ const { cloudUploadRetryingPaths, cloudUploadWaitingPaths } = await import(
   '../image-upload/cloud-upload-queue-state'
 );
 const { startCloudSidebarUpload } = await import('@/components/file-tree-cloud-upload');
+const { getBrainScopeSignal } = await import('@/lib/brain-scope');
 
 const { BareImg } = await import('./Image');
 const { Video } = await import('./Video');
@@ -110,7 +111,9 @@ function heldSidebarUpload(cloudFetch: typeof fetch, file: File, markdown?: Clou
   onTestFinished(() => {
     queue.stopAll();
   });
-  void startCloudSidebarUpload(file, 'docs').then(({ settled }) => settled.catch(() => undefined));
+  void startCloudSidebarUpload(file, 'docs', getBrainScopeSignal()).then(({ settled }) =>
+    settled.catch(() => undefined),
+  );
   return queue;
 }
 

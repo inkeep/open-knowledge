@@ -19,6 +19,7 @@ import {
 } from '@/editor/image-upload/cloud-upload-queue';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
 import { brainPrincipalFor } from '@/lib/brain-role-principal.test-helper';
+import { getBrainScopeSignal } from '@/lib/brain-scope';
 import { renderWithPersonalSettings } from '@/test-utils/personal-settings.test-helper';
 import { applyTheme, withAppStylesheet } from '../../tests/foundation/theme-cases.test-helper';
 import { startCloudSidebarUpload } from './file-tree-cloud-upload';
@@ -196,6 +197,7 @@ test('a sidebar upload whose create the cloud refused keeps its retry state in t
   const handed = await startCloudSidebarUpload(
     new File([assetBytes('png')], 'shot.png', { type: 'image/png' }),
     'docs',
+    getBrainScopeSignal(),
   );
 
   await waitFor(() => expect(sidebarMark(path)).toBe('spinner'));

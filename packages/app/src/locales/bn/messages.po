@@ -132,6 +132,9 @@ msgstr "{0, plural, one {# টি আপডেট} other {# টি আপডে�
 msgid "{0, plural, one {# use} other {# uses}}"
 msgstr "{0, plural, one {# ব্যবহার} other {# ব্যবহার}}"
 
+msgid "{0, plural, one {A folder couldn't be read on this device} other {# folders couldn't be read on this device}}"
+msgstr "{0, plural, one {একটি ফোল্ডার এই ডিভাইসে পড়া যায়নি} other {#টি ফোল্ডার এই ডিভাইসে পড়া যায়নি}}"
+
 msgid "{0, plural, one {Delete the other copy} other {Delete the other copies}}"
 msgstr "{0, plural, one {অন্য কপিটি মুছুন} other {অন্য কপিগুলো মুছুন}}"
 
@@ -638,6 +641,9 @@ msgstr "{entry} একটি বৈধ ইমেইল ঠিকানা নয
 msgid "{entry} is your own email address."
 msgstr "{entry} আপনার নিজের ইমেইল ঠিকানা।"
 
+msgid "{existingCount, plural, one {One file was already there} other {{existingCount} files were already there}}"
+msgstr "{existingCount, plural, one {একটি ফাইল আগে থেকেই ছিল} other {{existingCount}টি ফাইল আগে থেকেই ছিল}}"
+
 msgid "{failedCount, plural, one {1 file failed to upload} other {{failedCount} files failed to upload}}"
 msgstr "{failedCount, plural, one {১টি ফাইল আপলোড করা যায়নি} other {{failedCount}টি ফাইল আপলোড করা যায়নি}}"
 
@@ -760,6 +766,9 @@ msgstr "{fileName}, {state}"
 
 msgid "{fileName}: {reason}"
 msgstr "{fileName}: {reason}"
+
+msgid "{filePath} couldn't be read on this device."
+msgstr "{filePath} এই ডিভাইসে পড়া যায়নি।"
 
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, one {# টি ফাইল} other {# টি ফাইল}}"
@@ -6617,6 +6626,9 @@ msgstr "ফাইল"
 msgid "Files and folders mixed"
 msgstr "ফাইল ও ফোল্ডার মিশ্রিত"
 
+msgid "Files and folders whose names start with “.” are skipped."
+msgstr "যেসব ফাইল ও ফোল্ডারের নাম “.” দিয়ে শুরু হয়, সেগুলো বাদ দেওয়া হয়।"
+
 msgid "Files and links"
 msgstr "ফাইল ও লিংক"
 
@@ -9588,6 +9600,9 @@ msgstr "কোনো ফাইল নির্বাচিত নেই"
 msgid "No files match"
 msgstr "কোনো ফাইল মেলেনি"
 
+msgid "No files to add"
+msgstr "যোগ করার মতো কোনো ফাইল নেই"
+
 msgid "No files uploaded."
 msgstr "কোনো ফাইল আপলোড হয়নি।"
 
@@ -10048,6 +10063,9 @@ msgstr "{brain}-এ কিছুই সরানো হয়নি।"
 msgid "Nothing in {brain} was restored."
 msgstr "{brain}-এ কিছুই ফিরিয়ে আনা হয়নি।"
 
+msgid "Nothing in {folderPath} was added."
+msgstr "{folderPath} থেকে কিছুই যোগ করা হয়নি।"
+
 msgid "Nothing in the trash"
 msgstr "ট্র্যাশে কিছু নেই"
 
@@ -10074,6 +10092,24 @@ msgstr "এতে ক্রেডেনশিয়াল থাকলে কি
 
 msgid "Nothing uploads until you confirm. The folder stays where it is and keeps syncing with the brain, so edits in either place change these files."
 msgstr "আপনি নিশ্চিত না করা পর্যন্ত কিছুই আপলোড হয় না। ফোল্ডারটি যেখানে আছে সেখানেই থাকে এবং ব্রেইনের সঙ্গে সিঙ্ক হতে থাকে, তাই যেকোনো জায়গায় সম্পাদনা করলে এই ফাইলগুলো বদলায়।"
+
+msgid "Nothing was added. Drop again once the current change to this folder finishes."
+msgstr "কিছুই যোগ করা হয়নি। এই ফোল্ডারে চলমান পরিবর্তন শেষ হলে আবার ড্রপ করুন।"
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "কিছুই যোগ করা হয়নি। একবারে সর্বোচ্চ {maxFiles}টি ফাইল ও {maxTotal} ছাড়া যায়। বড় ফোল্ডার যোগ করতে ডেস্কটপ অ্যাপে ফোল্ডার সিঙ্ক ব্যবহার করুন।"
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "কিছুই যোগ করা হয়নি। একবারে সর্বোচ্চ {maxFiles}টি ফাইল ও {maxTotal} ছাড়া যায়। বড় ফোল্ডার যোগ করতে ফোল্ডার সিঙ্ক ব্যবহার করুন।"
+
+msgid "Nothing was added. Remove this file or make it smaller, then drop again."
+msgstr "কিছুই যোগ করা হয়নি। এই ফাইলটি সরান বা ছোট করুন, তারপর আবার চেষ্টা করুন।"
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "কিছুই যোগ করা হয়নি। আপনি {maxFiles}টির বেশি ফাইল ছেড়েছেন, কিন্তু একবারে সর্বোচ্চ {maxFiles}টি ফাইল ও {maxTotal} ছাড়া যায়। বড় ফোল্ডার যোগ করতে ডেস্কটপ অ্যাপে ফোল্ডার সিঙ্ক ব্যবহার করুন।"
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "কিছুই যোগ করা হয়নি। আপনি {maxFiles}টির বেশি ফাইল ছেড়েছেন, কিন্তু একবারে সর্বোচ্চ {maxFiles}টি ফাইল ও {maxTotal} ছাড়া যায়। বড় ফোল্ডার যোগ করতে ফোল্ডার সিঙ্ক ব্যবহার করুন।"
 
 msgid "Nothing was charged. Someone joined or left this workspace while you were paying."
 msgstr "কোনো টাকা নেওয়া হয়নি। আপনি পেমেন্ট করার সময় কেউ এই ওয়ার্কস্পেসে যোগ দিয়েছেন বা এটি ছেড়ে গেছেন।"
@@ -14421,6 +14457,9 @@ msgstr "সেই ফোল্ডারটি ইতিমধ্যেই অন
 msgid "That folder is already used by another brain"
 msgstr "সেই ফোল্ডারটি ইতিমধ্যেই অন্য একটি ব্রেইন ব্যবহার করছে"
 
+msgid "That folder is busy"
+msgstr "এই ফোল্ডারটি ব্যস্ত"
+
 msgid "That folder is in the Trash. Put it back, then choose it again."
 msgstr "এই ফোল্ডারটি ট্র্যাশে আছে। এটি ফিরিয়ে আনুন, তারপর আবার বেছে নিন।"
 
@@ -16685,6 +16724,9 @@ msgstr "ওই ফোল্ডারে অনেক ফাইল একই ন�
 msgid "Too many files in this folder already share the name {fileName}."
 msgstr "এই ফোল্ডারে অনেক ফাইল ইতিমধ্যেই {fileName} নাম ব্যবহার করছে।"
 
+msgid "Too many files to add at once"
+msgstr "একবারে যোগ করার জন্য ফাইল অনেক বেশি"
+
 msgid "Too many messages are already waiting. Let {agentName} catch up first."
 msgstr "অনেক বেশি বার্তা অপেক্ষায় আছে। আগে {agentName}-কে সেগুলো শেষ করতে দিন।"
 
@@ -16702,6 +16744,9 @@ msgstr "একসঙ্গে অনেক বেশি আপলোড চল�
 
 msgid "Too many wrong codes. Try again at {time}."
 msgstr "অনেক বেশি ভুল কোড দেওয়া হয়েছে। {time}-এ আবার চেষ্টা করুন।"
+
+msgid "Too much to add at once"
+msgstr "একবারে যোগ করার জন্য অনেক বেশি"
 
 msgid "Too slow"
 msgstr "খুব ধীর"

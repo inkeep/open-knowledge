@@ -17,6 +17,7 @@ import {
   PublicDuplicatePathSuccessSchema,
   standingDeleteOf,
 } from '@inkeep/openknowledge-core/schemas/api';
+import { escapeNameForDisplay } from '@inkeep/openknowledge-core/unsafe-name-characters';
 import { validateDestinationPath } from '@inkeep/openknowledge-core/util/doc-name';
 import { msg, plural } from '@lingui/core/macro';
 import { Plural, Trans, useLingui } from '@lingui/react/macro';
@@ -52,6 +53,15 @@ import { Confirmation } from '@/components/confirmation/confirmation';
 import { DeleteConfirmationDialog } from '@/components/DeleteConfirmationDialog';
 import { EntityName, renderEntityName, renderFilePath } from '@/components/entity-name';
 import {
+  captureExternalDrop,
+  collectDroppedFiles,
+  type DroppedRoot,
+  type DropRefusal,
+  MAX_BYTES_PER_DROP,
+  MAX_FILES_PER_DROP,
+  refuseDrop,
+} from '@/components/external-drop-entries';
+import {
   FileTargetMenuItems,
   type FileTargetMenuItemsProps,
   type FileTargetMenuPrimitives,
@@ -70,7 +80,6 @@ import {
   createTreePlaceholder,
   documentsToTreePaths,
   fileEntryToTreePath,
-  filesFromExternalDrop,
   findEntryByTreePath,
   folderPathToTreeDirectoryPath,
   isExternalFileDrag,
@@ -257,12 +266,17 @@ import {
   tabItemKey,
 } from '@/editor/editor-tabs';
 import {
+  noteUploadsStoppedOnLeave,
   useCloudUploadRetryingPaths,
   useCloudUploadWaitingPaths,
 } from '@/editor/image-upload/cloud-upload-queue';
 import { uploadsWhileSettingUpMessage } from '@/editor/image-upload/upload-admission';
 import { assetStillUploadingMessage } from '@/editor/image-upload/upload-failure';
-import { toastUploadFailure, uploadFailureOfFile } from '@/editor/image-upload/upload-refusal-copy';
+import {
+  toastUploadFailure,
+  uploadFailureOfFile,
+  uploadRefusalCopy,
+} from '@/editor/image-upload/upload-refusal-copy';
 import { openHashHrefInNewTab } from '@/editor/internal-link-helpers';
 import { previewOpenDisposition } from '@/editor/preview-open-disposition';
 import { requestPreviewTabPromotionForTab } from '@/editor/preview-tab-promotion';
@@ -285,6 +299,7 @@ import {
 } from '@/lib/brain-capabilities';
 import { joinBrainPath } from '@/lib/brain-paths';
 import { getShownBrain } from '@/lib/brain-scope';
+import { formatLocalizedFileSize } from '@/lib/byte-size';
 import { isCloudBrain } from '@/lib/cloud-connection-copy';
 import {
   deleteRefusalSentence,
@@ -360,7 +375,7 @@ import { thrownWriteMayHaveApplied, writeOutcomeUnknown } from '@/lib/public-api
 import { unconfirmedFileChangeGuidance } from '@/lib/public-api-guidance';
 import { recordRenameLinkRepair } from '@/lib/rename-link-repair';
 import { RenamePathReceiptSchema } from '@/lib/rename-path-receipt';
-import { renderLocalizedMessage } from '@/lib/render-localized-message';
+import { renderLocalizedMessage, renderOnLocaleChange } from '@/lib/render-localized-message';
 import { brainNameOf } from '@/lib/shown-brain-listing';
 import {
   forgetSidebarDragPayload,
@@ -370,7 +385,7 @@ import {
 import { revealSyncedItem, useSyncedFolderActive } from '@/lib/synced-folder';
 import { toast } from '@/lib/toast';
 import { showUnconfirmedChange } from '@/lib/unconfirmed-change-toast';
-import { useUploadLimits } from '@/lib/upload-limits-store';
+import { advertisedOrCompiledUploadLimits, useUploadLimits } from '@/lib/upload-limits-store';
 import { cn } from '@/lib/utils';
 import { useSettingValue } from '@/settings/root/use-setting';
 import { useFileSidebar } from './FileSidebarProvider';
@@ -418,6 +433,56 @@ import {
 import { useInstalledAgents } from './handoff/useInstalledAgents';
 import { cancelHoverPrewarm, scheduleHoverPrewarm } from './sidebar-hover-prewarm';
 import { useFileTreeListing } from './use-file-tree-listing';
+
+interface ExternalUpload {
+  readonly file: File;
+  readonly parentDir: string;
+  readonly path: string;
+}
+
+const FOLDER_DROP_FAILURES_LISTED = 3;
+
+interface FolderDropFailure {
+  readonly path: string;
+  readonly text: string;
+  readonly notice: ReactNode;
+}
+
+function renderListedNotices(
+  entries: readonly { readonly key: string; readonly notice: ReactNode }[],
+) {
+  const listed =
+    entries.length > FOLDER_DROP_FAILURES_LISTED + 1
+      ? entries.slice(0, FOLDER_DROP_FAILURES_LISTED)
+      : entries;
+  const hidden = entries.length - listed.length;
+  return (
+    <>
+      {listed.map(({ key, notice }) => (
+        <span key={key} className="block">
+          {notice}
+        </span>
+      ))}
+      {hidden > 0 ? (
+        <span className="block">
+          <Plural value={hidden} one="and # more" other="and # more" />
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+interface ExternalDrop {
+  readonly parentDir: string;
+  readonly uploads: readonly ExternalUpload[];
+  readonly unreadableFiles: readonly string[];
+  readonly unreadableFolders: readonly string[];
+  readonly summarized: boolean;
+}
+
+function folderUnder(parentDir: string, folders: readonly string[]): string {
+  return [parentDir, ...folders].filter((segment) => segment !== '').join('/');
+}
 
 interface ExternalFileDropTarget {
   parentDir: string;
@@ -1459,7 +1524,7 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     row: null,
     root: null,
   });
-  const uploadExternalFilesRef = useRef<(files: readonly File[], parentDir: string) => void>(
+  const uploadExternalDropRef = useRef<(roots: readonly DroppedRoot[], parentDir: string) => void>(
     () => {},
   );
   const isLocalOnlyFolderRef = useRef<(folderPath: string) => boolean>(() => false);
@@ -1574,15 +1639,15 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       if (!(event instanceof DragEvent)) return;
       if (!isExternalFileDrag(event)) return;
       const target = resolveLocalSafeExternalFileDropTarget(event);
-      const files = filesFromExternalDrop(event);
-      if (!target || files.length === 0) {
+      const roots = event.dataTransfer ? captureExternalDrop(event.dataTransfer) : [];
+      if (!target || roots.length === 0) {
         clearExternalFileDropAffordance(externalFileDropTargetRef);
         return;
       }
       event.preventDefault();
       event.stopPropagation();
       clearExternalFileDropAffordance(externalFileDropTargetRef);
-      uploadExternalFilesRef.current(files, target.parentDir);
+      uploadExternalDropRef.current(roots, target.parentDir);
     }
 
     shadow.addEventListener('dragstart', handleDragStart, { capture: true });
@@ -3429,35 +3494,50 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
   }
 
   async function uploadClaimedFiles(
-    files: readonly File[],
-    parentDir: string,
+    drop: ExternalDrop,
     destinations: readonly string[],
     claim: BusyClaim,
+    requestScope: BrainRequestScope,
   ) {
-    const requestScope = takeBrainRequestScope();
     const scopeSignal = requestScope.signal;
     setError(null);
-    const trashing = trashesTouching(destinations.map(treePathPlace));
-    if (trashing !== null) await trashing;
+    const earlier = earlierWritesTouching(destinations.map(treePathPlace), claim);
+    if (earlier !== null) await earlier;
 
     if (scopeSignal.aborted) {
-      const brain = brainNameOf(requestScope.brain);
-      if (brain === null) return;
-      const brainName = <EntityName>{brain}</EntityName>;
-      toast.show({ title: <Trans>No files were added to {brainName}.</Trans> });
+      showDropCancelled(requestScope);
       return;
     }
     const handedOver = await Promise.all(
-      files.map(async (file) => ({ file, ...(await startCloudSidebarUpload(file, parentDir)) })),
+      drop.uploads.map(async ({ file, parentDir, path }) => ({
+        file,
+        path,
+        ...(await startCloudSidebarUpload(file, parentDir, scopeSignal)),
+      })),
     );
-    claim.release();
     const settled = await Promise.all(
-      handedOver.map(async ({ file, settled: outcome }) => ({ file, outcome: await outcome })),
+      handedOver.map(async ({ file, path, settled: outcome }) => ({
+        file,
+        path,
+        outcome: await outcome,
+      })),
     );
     let uploadedCount = 0;
     let addedCount = 0;
-    const failures: string[] = [];
-    for (const { file, outcome } of settled) {
+    let existingCount = 0;
+    let stoppedCount = 0;
+    const unreadable = drop.unreadableFiles.map((unreadablePath): FolderDropFailure => {
+      const path = escapeNameForDisplay(unreadablePath);
+      const filePath = renderFilePath(unreadablePath);
+      return {
+        path: unreadablePath,
+        text: t`${path} couldn't be read on this device.`,
+        notice: <Trans>{filePath} couldn't be read on this device.</Trans>,
+      };
+    });
+    const failures = [...unreadable];
+    const summarizedFailures = [...unreadable];
+    for (const { file, path, outcome } of settled) {
       switch (outcome.kind) {
         case 'uploaded':
           uploadedCount += 1;
@@ -3466,20 +3546,35 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
           addedCount += 1;
           break;
         case 'exists':
+          existingCount += 1;
+          if (drop.summarized) break;
           toast.show({
             title: <Trans>Already in this folder</Trans>,
             tone: 'info',
             description: renderFilePath(outcome.path),
           });
           break;
-        case 'failed':
-          failures.push(uploadFailureOfFile(outcome.copy, file.name));
-          toastUploadFailure(() => outcome.copy, renderEntityName(file.name));
+        case 'failed': {
+          const failure = {
+            path,
+            text: uploadFailureOfFile(outcome.copy, path),
+            notice: renderOnLocaleChange(() => uploadFailureOfFile(outcome.copy, path)),
+          };
+          failures.push(failure);
+          const storageRefusal = outcome.copy.outOfStorage !== undefined;
+          if (storageRefusal && !scopeSignal.aborted)
+            toastUploadFailure(() => outcome.copy, renderEntityName(file.name));
+          else if (drop.summarized) summarizedFailures.push(failure);
+          else if (!storageRefusal)
+            toastUploadFailure(() => outcome.copy, renderEntityName(file.name));
           break;
+        }
         case 'stopped':
+          stoppedCount += 1;
           break;
       }
     }
+    if (stoppedCount > 0 && scopeSignal.aborted) noteUploadsStoppedOnLeave();
     const shown = getShownBrain();
     const left =
       requestScope.brain !== null &&
@@ -3488,21 +3583,202 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         shown.kind === 'lone-file' ||
         brainKey(identityOf(shown.brain)) !== brainKey(identityOf(requestScope.brain.brain)));
     const uploadedTo = left ? brainNameOf(requestScope.brain) : null;
-    reportExternalUploads(parentDir, {
+    reportExternalUploads(drop.parentDir, {
       ...(uploadedTo === null ? {} : { uploadedTo }),
       uploadedCount,
       addedCount,
       failedCount: failures.length,
-      ...(failures.length === 1 && failures[0] !== undefined ? { soleFailure: failures[0] } : {}),
+      ...(failures.length === 1 && failures[0] !== undefined
+        ? { soleFailure: failures[0].text }
+        : {}),
+    });
+    if (drop.summarized)
+      showFolderDropSummary(
+        drop.parentDir,
+        existingCount,
+        summarizedFailures,
+        drop.unreadableFolders,
+      );
+  }
+
+  function showDropCancelled(requestScope: BrainRequestScope) {
+    const brain = brainNameOf(requestScope.brain);
+    if (brain === null) return;
+    const brainName = <EntityName>{brain}</EntityName>;
+    toast.show({ title: <Trans>No files were added to {brainName}.</Trans> });
+  }
+
+  function showFolderDropSummary(
+    parentDir: string,
+    existingCount: number,
+    failures: readonly FolderDropFailure[],
+    unreadableFolders: readonly string[],
+  ) {
+    const where = parentDir ? renderFilePath(parentDir) : <Trans>Brain root</Trans>;
+    if (existingCount > 0) {
+      toast.show({
+        title: (
+          <Plural
+            value={existingCount}
+            one="One file was already there"
+            other={`${existingCount} files were already there`}
+          />
+        ),
+        tone: 'info',
+        description: where,
+      });
+    }
+    const failedCount = failures.length;
+    if (failedCount > 0) {
+      toast.show({
+        title: renderOnLocaleChange(() =>
+          plural(failedCount, {
+            one: '1 file failed to upload',
+            other: `${failedCount} files failed to upload`,
+          }),
+        ),
+        tone: 'error',
+        description: renderListedNotices(
+          failures.map(({ path, notice }) => ({ key: path, notice })),
+        ),
+      });
+    }
+    if (unreadableFolders.length > 0) {
+      toast.show({
+        title: renderOnLocaleChange(() =>
+          plural(unreadableFolders.length, {
+            one: "A folder couldn't be read on this device",
+            other: "# folders couldn't be read on this device",
+          }),
+        ),
+        tone: 'error',
+        description: renderListedNotices(
+          unreadableFolders.map((folder) => {
+            const folderPath = renderFilePath(folder);
+            return { key: folder, notice: <Trans>Nothing in {folderPath} was added.</Trans> };
+          }),
+        ),
+      });
+    }
+  }
+
+  function showDropRefusal(refusal: DropRefusal) {
+    if (refusal.kind === 'file-too-large') {
+      toastUploadFailure(() => ({
+        ...uploadRefusalCopy({
+          cause: 'too-large',
+          fileName: refusal.path,
+          limitBytes: refusal.maxFileBytes,
+          nextStep: 'use-smaller-file',
+        }),
+        description: t`Nothing was added. Remove this file or make it smaller, then drop again.`,
+      }));
+      return;
+    }
+    const maxFiles = MAX_FILES_PER_DROP;
+    const onDesktop = brainCapabilities().desktopWindow;
+    if (refusal.kind === 'too-many-files') {
+      toast.show({
+        title: renderOnLocaleChange(() => t`Too many files to add at once`),
+        tone: 'error',
+        description: renderOnLocaleChange(() => {
+          const maxTotal = formatLocalizedFileSize(MAX_BYTES_PER_DROP);
+          return onDesktop
+            ? t`Nothing was added. This drop has more than ${maxFiles} files, and drops are limited to ${maxFiles} files and ${maxTotal}. To add a bigger folder, use Folder sync.`
+            : t`Nothing was added. This drop has more than ${maxFiles} files, and drops are limited to ${maxFiles} files and ${maxTotal}. To add a bigger folder, use Folder sync in the desktop app.`;
+        }),
+      });
+      return;
+    }
+    toast.show({
+      title: renderOnLocaleChange(() => t`Too much to add at once`),
+      tone: 'error',
+      description: renderOnLocaleChange(() => {
+        const maxTotal = formatLocalizedFileSize(MAX_BYTES_PER_DROP);
+        return onDesktop
+          ? t`Nothing was added. Drops are limited to ${maxFiles} files and ${maxTotal}. To add a bigger folder, use Folder sync.`
+          : t`Nothing was added. Drops are limited to ${maxFiles} files and ${maxTotal}. To add a bigger folder, use Folder sync in the desktop app.`;
+      }),
     });
   }
 
-  async function uploadExternalFilesToTarget(files: readonly File[], parentDir: string) {
-    const uploadDir = folderPathToTreeDirectoryPath(parentDir);
-    const destinations = files.map((file) => `${uploadDir}${file.name}`);
-    if (files.length === 0 || busyPlaces.overlaps(destinations)) return;
-    const claim = busyPlaces.claim(destinations, { shown: false });
-    await releaseWhenSettled(claim, uploadClaimedFiles(files, parentDir, destinations, claim));
+  async function uploadExternalDrop(roots: readonly DroppedRoot[], parentDir: string) {
+    const requestScope = takeBrainRequestScope();
+    const targetFolder = folderPathToTreeDirectoryPath(parentDir);
+    if (
+      busyPlaces
+        .snapshot()
+        .claimed.some((busy) => busy.endsWith('/') && targetFolder.startsWith(busy))
+    ) {
+      toast.show({
+        title: <Trans>That folder is busy</Trans>,
+        tone: 'error',
+        description: (
+          <Trans>
+            Nothing was added. Drop again once the current change to this folder finishes.
+          </Trans>
+        ),
+      });
+      return;
+    }
+    const rootPlaces = roots.map((root) =>
+      root.kind === 'folder'
+        ? folderPathToTreeDirectoryPath(folderUnder(parentDir, [root.entry.name]))
+        : `${folderPathToTreeDirectoryPath(parentDir)}${root.file.name}`,
+    );
+    const claim = busyPlaces.claim(rootPlaces, { shown: false });
+    await releaseWhenSettled(claim, uploadClaimedDrop(roots, parentDir, claim, requestScope));
+  }
+
+  async function uploadClaimedDrop(
+    roots: readonly DroppedRoot[],
+    parentDir: string,
+    claim: BusyClaim,
+    requestScope: BrainRequestScope,
+  ) {
+    const capped = isCloudBrain();
+    const collected = await collectDroppedFiles(roots, {
+      maxFiles: capped ? MAX_FILES_PER_DROP : Number.POSITIVE_INFINITY,
+    });
+    if (requestScope.signal.aborted) {
+      showDropCancelled(requestScope);
+      return;
+    }
+    if (collected.kind === 'too-many-files') {
+      showDropRefusal(collected);
+      return;
+    }
+    const { files, unreadableFiles, unreadableFolders } = collected;
+    const refusal = capped ? refuseDrop(files, advertisedOrCompiledUploadLimits().maxSize) : null;
+    if (refusal !== null) {
+      showDropRefusal(refusal);
+      return;
+    }
+    const drop: ExternalDrop = {
+      parentDir,
+      uploads: files.map(({ file, folders }) => ({
+        file,
+        parentDir: folderUnder(parentDir, folders),
+        path: [...folders, file.name].join('/'),
+      })),
+      unreadableFiles,
+      unreadableFolders,
+      summarized: roots.some((root) => root.kind === 'folder'),
+    };
+    const destinations = drop.uploads.map(
+      ({ file, parentDir: uploadDir }) => `${folderPathToTreeDirectoryPath(uploadDir)}${file.name}`,
+    );
+    if (destinations.length + unreadableFiles.length + unreadableFolders.length === 0) {
+      toast.show({
+        title: renderOnLocaleChange(() => t`No files to add`),
+        tone: 'info',
+        description: renderOnLocaleChange(
+          () => t`Files and folders whose names start with “.” are skipped.`,
+        ),
+      });
+      return;
+    }
+    await uploadClaimedFiles(drop, destinations, claim, requestScope);
   }
 
   function reportExternalUploads(
@@ -3747,8 +4023,8 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
     observeExpandedFolderPathsRef.current = observeExpandedFolderPaths;
     isLocalOnlyFolderRef.current = (folderPath) =>
       localOnlyPaths.has(folderPathToTreeDirectoryPath(folderPath));
-    uploadExternalFilesRef.current = (files, parentDir) => {
-      void uploadExternalFilesToTarget(files, parentDir);
+    uploadExternalDropRef.current = (roots, parentDir) => {
+      void uploadExternalDrop(roots, parentDir);
     };
     handleSelectionChangeRef.current = (selectedPaths) => {
       const mirrored = mirroredSelectionPathRef.current;
@@ -4543,9 +4819,12 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
         name: item.path.slice(item.path.lastIndexOf('/') + 1),
       }),
     );
+    const claim = busyPlaces.claim(targets.map(targetTreePath));
     const { brainLeft, unconfirmed, trashed, failure } = await releaseWhenSettled(
-      busyPlaces.claim(targets.map(targetTreePath)),
-      deleteTargetsOnServer(targets, { permanent: false }),
+      claim,
+      (claim.waitsFor ?? Promise.resolve()).then(() =>
+        deleteTargetsOnServer(targets, { permanent: false }),
+      ),
     );
     if (brainLeft) return { trashed, failure: null, unconfirmed };
     if (failure === null) return { trashed, failure: null };
@@ -4915,12 +5194,12 @@ export function FileTree({ ref }: { ref?: Ref<FileTreeHandle | null> }) {
       return;
     }
     if (!isExternalFileDrag(event.nativeEvent)) return;
-    const files = filesFromExternalDrop(event.nativeEvent);
-    if (files.length === 0) return;
+    const roots = captureExternalDrop(event.dataTransfer);
+    if (roots.length === 0) return;
     event.preventDefault();
     event.stopPropagation();
     setEmptyExternalFileDropActive(false);
-    void uploadExternalFilesToTarget(files, '');
+    void uploadExternalDrop(roots, '');
   }
 
   if (loading) {

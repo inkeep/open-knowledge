@@ -1110,6 +1110,10 @@ export function dismissUploadsStoppedOnLeave(): void {
   setUploadsStoppedOnLeave(false);
 }
 
+export function noteUploadsStoppedOnLeave(): void {
+  setUploadsStoppedOnLeave(true);
+}
+
 registerBrainScopeReset(() => {
   const leaving = sharedQueue;
   sharedQueue = undefined;

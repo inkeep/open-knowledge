@@ -132,6 +132,9 @@ msgstr "{0, plural, one {# atualização} many {# atualizações} other {# atual
 msgid "{0, plural, one {# use} other {# uses}}"
 msgstr "{0, plural, one {# uso} many {# usos} other {# usos}}"
 
+msgid "{0, plural, one {A folder couldn't be read on this device} other {# folders couldn't be read on this device}}"
+msgstr "{0, plural, one {Não foi possível ler uma pasta neste dispositivo} many {Não foi possível ler # pastas neste dispositivo} other {Não foi possível ler # pastas neste dispositivo}}"
+
 msgid "{0, plural, one {Delete the other copy} other {Delete the other copies}}"
 msgstr "{0, plural, one {Excluir a outra cópia} many {Excluir as outras cópias} other {Excluir as outras cópias}}"
 
@@ -638,6 +641,9 @@ msgstr "{entry} não é um endereço de e-mail válido."
 msgid "{entry} is your own email address."
 msgstr "{entry} é o seu próprio endereço de e-mail."
 
+msgid "{existingCount, plural, one {One file was already there} other {{existingCount} files were already there}}"
+msgstr "{existingCount, plural, one {Um arquivo já estava lá} many {{existingCount} arquivos já estavam lá} other {{existingCount} arquivos já estavam lá}}"
+
 msgid "{failedCount, plural, one {1 file failed to upload} other {{failedCount} files failed to upload}}"
 msgstr "{failedCount, plural, one {Falha ao enviar 1 arquivo} many {Falha ao enviar {failedCount} arquivos} other {Falha ao enviar {failedCount} arquivos}}"
 
@@ -760,6 +766,9 @@ msgstr "{fileName}, {state}"
 
 msgid "{fileName}: {reason}"
 msgstr "{fileName}: {reason}"
+
+msgid "{filePath} couldn't be read on this device."
+msgstr "Não foi possível ler {filePath} neste dispositivo."
 
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, one {# arquivo} many {# arquivos} other {# arquivos}}"
@@ -6617,6 +6626,9 @@ msgstr "Arquivos"
 msgid "Files and folders mixed"
 msgstr "Arquivos e pastas misturados"
 
+msgid "Files and folders whose names start with “.” are skipped."
+msgstr "Arquivos e pastas cujo nome começa com “.” são ignorados."
+
 msgid "Files and links"
 msgstr "Arquivos e links"
 
@@ -9588,6 +9600,9 @@ msgstr "Nenhum arquivo selecionado"
 msgid "No files match"
 msgstr "Nenhum arquivo corresponde"
 
+msgid "No files to add"
+msgstr "Nenhum arquivo para adicionar"
+
 msgid "No files uploaded."
 msgstr "Nenhum arquivo enviado."
 
@@ -10048,6 +10063,9 @@ msgstr "Nada foi movido em {brain}."
 msgid "Nothing in {brain} was restored."
 msgstr "Nada foi restaurado em {brain}."
 
+msgid "Nothing in {folderPath} was added."
+msgstr "Nada de {folderPath} foi adicionado."
+
 msgid "Nothing in the trash"
 msgstr "Nada no Lixo"
 
@@ -10074,6 +10092,24 @@ msgstr "Nada a fazer se ele contiver credenciais. Se não contiver nenhuma e nen
 
 msgid "Nothing uploads until you confirm. The folder stays where it is and keeps syncing with the brain, so edits in either place change these files."
 msgstr "Nada é enviado até você confirmar. A pasta continua onde está e segue sincronizada com o cérebro, então edições em qualquer um dos lados alteram esses arquivos."
+
+msgid "Nothing was added. Drop again once the current change to this folder finishes."
+msgstr "Nada foi adicionado. Solte de novo quando a alteração em andamento nesta pasta terminar."
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "Nada foi adicionado. Cada vez é possível soltar no máximo {maxFiles} arquivos e {maxTotal}. Para adicionar uma pasta maior, use a sincronização de pasta no app de desktop."
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "Nada foi adicionado. Cada vez é possível soltar no máximo {maxFiles} arquivos e {maxTotal}. Para adicionar uma pasta maior, use a sincronização de pasta."
+
+msgid "Nothing was added. Remove this file or make it smaller, then drop again."
+msgstr "Nada foi adicionado. Remova este arquivo ou reduza o tamanho dele e tente de novo."
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "Nada foi adicionado. Você soltou mais de {maxFiles} arquivos, e cada vez é possível soltar no máximo {maxFiles} arquivos e {maxTotal}. Para adicionar uma pasta maior, use a sincronização de pasta no app de desktop."
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "Nada foi adicionado. Você soltou mais de {maxFiles} arquivos, e cada vez é possível soltar no máximo {maxFiles} arquivos e {maxTotal}. Para adicionar uma pasta maior, use a sincronização de pasta."
 
 msgid "Nothing was charged. Someone joined or left this workspace while you were paying."
 msgstr "Nada foi cobrado. Alguém entrou ou saiu deste espaço de trabalho enquanto você pagava."
@@ -14421,6 +14457,9 @@ msgstr "Essa pasta já faz parte de outro cérebro do OpenKnowledge"
 msgid "That folder is already used by another brain"
 msgstr "Essa pasta já é usada por outro cérebro"
 
+msgid "That folder is busy"
+msgstr "Essa pasta está ocupada"
+
 msgid "That folder is in the Trash. Put it back, then choose it again."
 msgstr "Essa pasta está no Lixo. Coloque-a de volta e escolha-a de novo."
 
@@ -16685,6 +16724,9 @@ msgstr "Muitos arquivos dessa pasta têm este nome. Renomeie o arquivo e tente n
 msgid "Too many files in this folder already share the name {fileName}."
 msgstr "Muitos arquivos desta pasta já têm o nome {fileName}."
 
+msgid "Too many files to add at once"
+msgstr "Arquivos demais para adicionar de uma vez"
+
 msgid "Too many messages are already waiting. Let {agentName} catch up first."
 msgstr "Há mensagens demais aguardando. Deixe {agentName} colocá-las em dia primeiro."
 
@@ -16702,6 +16744,9 @@ msgstr "Envios demais ao mesmo tempo. Tente de novo em instantes."
 
 msgid "Too many wrong codes. Try again at {time}."
 msgstr "Códigos errados demais. Tente de novo às {time}."
+
+msgid "Too much to add at once"
+msgstr "Conteúdo demais para adicionar de uma vez"
 
 msgid "Too slow"
 msgstr "Lento demais"

@@ -72,6 +72,7 @@ async function queuedOutcome(
 export async function startCloudSidebarUpload(
   file: File,
   parentDir: string,
+  signal: AbortSignal,
 ): Promise<HandedOverSidebarUpload> {
   const refusedLimit = storageLimitRefusing(uploadActionOf(file));
   if (refusedLimit !== null)
@@ -91,6 +92,11 @@ export async function startCloudSidebarUpload(
   const attempt = noteUploadAttempt(file, 'file-tree', { targetFolder: parentDir });
   const written = await writeThroughDaemon(file, target);
   if (written.kind === 'not-active') {
+    if (signal.aborted) {
+      noteCloudUploadSettled(attempt, { kind: 'ended' });
+      row.release();
+      return settledNow({ kind: 'stopped' });
+    }
     const queue = cloudUploadQueue();
     const queued = queue.enqueue(file, target);
     releaseWhenRetired(queue, queued.id, row);

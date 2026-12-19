@@ -132,6 +132,9 @@ msgstr "{0, plural, other {# 条更新}}"
 msgid "{0, plural, one {# use} other {# uses}}"
 msgstr "{0, plural, other {# 次使用}}"
 
+msgid "{0, plural, one {A folder couldn't be read on this device} other {# folders couldn't be read on this device}}"
+msgstr "{0, plural, other {无法在此设备上读取 # 个文件夹}}"
+
 msgid "{0, plural, one {Delete the other copy} other {Delete the other copies}}"
 msgstr "{0, plural, other {删除其他副本}}"
 
@@ -638,6 +641,9 @@ msgstr "{entry} 不是有效的邮箱地址。"
 msgid "{entry} is your own email address."
 msgstr "{entry} 是你自己的邮箱地址。"
 
+msgid "{existingCount, plural, one {One file was already there} other {{existingCount} files were already there}}"
+msgstr "{existingCount, plural, other {{existingCount} 个文件已存在}}"
+
 msgid "{failedCount, plural, one {1 file failed to upload} other {{failedCount} files failed to upload}}"
 msgstr "{failedCount, plural, other {{failedCount} 个文件上传失败}}"
 
@@ -760,6 +766,9 @@ msgstr "{fileName}，{state}"
 
 msgid "{fileName}: {reason}"
 msgstr "{fileName}：{reason}"
+
+msgid "{filePath} couldn't be read on this device."
+msgstr "无法在此设备上读取 {filePath}。"
 
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, other {# 个文件}}"
@@ -6617,6 +6626,9 @@ msgstr "文件"
 msgid "Files and folders mixed"
 msgstr "文件和文件夹混合"
 
+msgid "Files and folders whose names start with “.” are skipped."
+msgstr "名称以“.”开头的文件和文件夹会被跳过。"
+
 msgid "Files and links"
 msgstr "文件和链接"
 
@@ -9588,6 +9600,9 @@ msgstr "未选择任何文件"
 msgid "No files match"
 msgstr "没有匹配的文件"
 
+msgid "No files to add"
+msgstr "没有可添加的文件"
+
 msgid "No files uploaded."
 msgstr "未上传任何文件。"
 
@@ -10048,6 +10063,9 @@ msgstr "{brain} 中没有移动任何项目。"
 msgid "Nothing in {brain} was restored."
 msgstr "{brain} 中没有恢复任何项目。"
 
+msgid "Nothing in {folderPath} was added."
+msgstr "{folderPath} 中的内容均未添加。"
+
 msgid "Nothing in the trash"
 msgstr "废纸篓中没有内容"
 
@@ -10074,6 +10092,24 @@ msgstr "如果其中包含凭据，则无需任何操作。如果其中没有凭
 
 msgid "Nothing uploads until you confirm. The folder stays where it is and keeps syncing with the brain, so edits in either place change these files."
 msgstr "在你确认之前不会上传任何内容。文件夹保留在原处，并持续与大脑同步，因此在任一处的编辑都会修改这些文件。"
+
+msgid "Nothing was added. Drop again once the current change to this folder finishes."
+msgstr "未添加任何内容。请等此文件夹当前的更改完成后再拖放一次。"
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "未添加任何内容。每次最多可拖入 {maxFiles} 个文件、共 {maxTotal}。要添加更大的文件夹，请在桌面应用中使用文件夹同步。"
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "未添加任何内容。每次最多可拖入 {maxFiles} 个文件、共 {maxTotal}。要添加更大的文件夹，请使用文件夹同步。"
+
+msgid "Nothing was added. Remove this file or make it smaller, then drop again."
+msgstr "未添加任何内容。请移除此文件或将其缩小，然后重试。"
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "未添加任何内容。你拖入了超过 {maxFiles} 个文件，每次最多可拖入 {maxFiles} 个文件、共 {maxTotal}。要添加更大的文件夹，请在桌面应用中使用文件夹同步。"
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "未添加任何内容。你拖入了超过 {maxFiles} 个文件，每次最多可拖入 {maxFiles} 个文件、共 {maxTotal}。要添加更大的文件夹，请使用文件夹同步。"
 
 msgid "Nothing was charged. Someone joined or left this workspace while you were paying."
 msgstr "未扣取任何费用。你付款期间有人加入或离开了此工作区。"
@@ -14421,6 +14457,9 @@ msgstr "该文件夹已属于另一个 OpenKnowledge 大脑"
 msgid "That folder is already used by another brain"
 msgstr "该文件夹已被另一个大脑使用"
 
+msgid "That folder is busy"
+msgstr "该文件夹正忙"
+
 msgid "That folder is in the Trash. Put it back, then choose it again."
 msgstr "该文件夹在废纸篓中。请先将其放回原处，再重新选择。"
 
@@ -16685,6 +16724,9 @@ msgstr "该文件夹中使用此名称的文件过多。请重命名文件后重
 msgid "Too many files in this folder already share the name {fileName}."
 msgstr "此文件夹中已有过多文件使用名称 {fileName}。"
 
+msgid "Too many files to add at once"
+msgstr "一次添加的文件过多"
+
 msgid "Too many messages are already waiting. Let {agentName} catch up first."
 msgstr "等待中的消息太多。请先让 {agentName} 处理完。"
 
@@ -16702,6 +16744,9 @@ msgstr "同时上传的文件过多。请稍后再试。"
 
 msgid "Too many wrong codes. Try again at {time}."
 msgstr "错误的验证码过多。请在 {time} 重试。"
+
+msgid "Too much to add at once"
+msgstr "一次添加的内容过大"
 
 msgid "Too slow"
 msgstr "太慢了"
