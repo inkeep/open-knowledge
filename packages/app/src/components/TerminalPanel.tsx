@@ -231,6 +231,11 @@ function cliLaunchText(
   };
 }
 
+// UPSTREAM(@xterm/xterm@6.0.0): Bracketed pastes keep raw escapes until xtermjs/xterm.js@898c0d9.
+function sanitizeTerminalPasteText(text: string, bracketedPasteMode: boolean): string {
+  return bracketedPasteMode ? text.replaceAll('\x1b', '\u241b') : text;
+}
+
 function droppedPathRefusal(
   path: string | null,
   family: TerminalShellFamily | null,
@@ -583,7 +588,17 @@ function TerminalSession({
       typed = true;
       rerunRef.current?.onDismiss();
     };
-    container.addEventListener('paste', markTyped, true);
+    const onPaste = (event: ClipboardEvent): void => {
+      markTyped();
+      if (!terminalInputEnabledRef.current || !event.clipboardData) return;
+      const text = event.clipboardData.getData('text/plain');
+      const sanitized = sanitizeTerminalPasteText(text, term.modes.bracketedPasteMode);
+      if (sanitized === text) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      term.paste(sanitized);
+    };
+    container.addEventListener('paste', onPaste, true);
     term.attachCustomKeyEventHandler((event) => {
       if (typeof event.key !== 'string') return false;
       if (event.type === 'keyup') keyHeld = false;
@@ -622,7 +637,7 @@ function TerminalSession({
               const ptyId = ptyIdRef.current;
               if (cancelled || ptyId === null) return;
               markTyped();
-              term.paste(text);
+              term.paste(sanitizeTerminalPasteText(text, term.modes.bracketedPasteMode));
             })
             .catch((err) => console.warn('[terminal] clipboard paste failed', err));
         }
@@ -1250,7 +1265,7 @@ function TerminalSession({
       terminalInputEnabledRef.current = false;
       terminalInputRef.current = () => undefined;
       window.removeEventListener('pagehide', markDocumentUnloading);
-      container.removeEventListener('paste', markTyped, true);
+      container.removeEventListener('paste', onPaste, true);
       document.removeEventListener('visibilitychange', markDocumentVisible);
       if (stagePasteTimer !== undefined) clearTimeout(stagePasteTimer);
       if (injectCapTimer !== undefined) clearTimeout(injectCapTimer);
