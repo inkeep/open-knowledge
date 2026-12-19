@@ -134,6 +134,9 @@ msgstr "{0, plural, one {# обновление} few {# обновления} ma
 msgid "{0, plural, one {# use} other {# uses}}"
 msgstr "{0, plural, one {# использование} few {# использования} many {# использований} other {# использования}}"
 
+msgid "{0, plural, one {A folder couldn't be read on this device} other {# folders couldn't be read on this device}}"
+msgstr "{0, plural, one {Не удалось прочитать # папку на этом устройстве} few {Не удалось прочитать # папки на этом устройстве} many {Не удалось прочитать # папок на этом устройстве} other {Не удалось прочитать # папки на этом устройстве}}"
+
 msgid "{0, plural, one {Delete the other copy} other {Delete the other copies}}"
 msgstr "{0, plural, one {Удалить другую копию} few {Удалить остальные копии} many {Удалить остальные копии} other {Удалить остальные копии}}"
 
@@ -640,6 +643,9 @@ msgstr "{entry} — недопустимый адрес электронной �
 msgid "{entry} is your own email address."
 msgstr "{entry} — это ваш собственный адрес электронной почты."
 
+msgid "{existingCount, plural, one {One file was already there} other {{existingCount} files were already there}}"
+msgstr "{existingCount, plural, one {{existingCount} файл уже был на месте} few {{existingCount} файла уже были на месте} many {{existingCount} файлов уже были на месте} other {{existingCount} файла уже были на месте}}"
+
 msgid "{failedCount, plural, one {1 file failed to upload} other {{failedCount} files failed to upload}}"
 msgstr "{failedCount, plural, one {Не удалось загрузить {failedCount} файл} few {Не удалось загрузить {failedCount} файла} many {Не удалось загрузить {failedCount} файлов} other {Не удалось загрузить {failedCount} файла}}"
 
@@ -762,6 +768,9 @@ msgstr "{fileName}, {state}"
 
 msgid "{fileName}: {reason}"
 msgstr "{fileName}: {reason}"
+
+msgid "{filePath} couldn't be read on this device."
+msgstr "Не удалось прочитать файл {filePath} на этом устройстве."
 
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}"
@@ -6619,6 +6628,9 @@ msgstr "Файлы"
 msgid "Files and folders mixed"
 msgstr "Файлы и папки вперемешку"
 
+msgid "Files and folders whose names start with “.” are skipped."
+msgstr "Файлы и папки, имена которых начинаются с «.», пропускаются."
+
 msgid "Files and links"
 msgstr "Файлы и ссылки"
 
@@ -9590,6 +9602,9 @@ msgstr "Файл не выбран"
 msgid "No files match"
 msgstr "Подходящих файлов нет"
 
+msgid "No files to add"
+msgstr "Нет файлов для добавления"
+
 msgid "No files uploaded."
 msgstr "Файлы не загружены."
 
@@ -10050,6 +10065,9 @@ msgstr "В мозге {brain} ничего не перемещено."
 msgid "Nothing in {brain} was restored."
 msgstr "В мозге {brain} ничего не восстановлено."
 
+msgid "Nothing in {folderPath} was added."
+msgstr "Ничего из {folderPath} не добавлено."
+
 msgid "Nothing in the trash"
 msgstr "Корзина пуста"
 
@@ -10076,6 +10094,24 @@ msgstr "Если в файле есть учётные данные, ничег�
 
 msgid "Nothing uploads until you confirm. The folder stays where it is and keeps syncing with the brain, so edits in either place change these files."
 msgstr "Ничего не загружается, пока вы не подтвердите. Папка остаётся на месте и продолжает синхронизироваться с мозгом, поэтому правки в любом из этих мест изменяют сами файлы."
+
+msgid "Nothing was added. Drop again once the current change to this folder finishes."
+msgstr "Ничего не добавлено. Перетащите снова, когда текущее изменение в этой папке завершится."
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "Ничего не добавлено. За один раз можно добавить не больше {maxFiles} файлов и {maxTotal}. Чтобы добавить папку побольше, используйте синхронизацию папок в настольном приложении."
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "Ничего не добавлено. За один раз можно добавить не больше {maxFiles} файлов и {maxTotal}. Чтобы добавить папку побольше, используйте синхронизацию папок."
+
+msgid "Nothing was added. Remove this file or make it smaller, then drop again."
+msgstr "Ничего не добавлено. Уберите этот файл или уменьшите его и попробуйте снова."
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "Ничего не добавлено. Вы перетащили больше {maxFiles} файлов, а за один раз можно добавить не больше {maxFiles} файлов и {maxTotal}. Чтобы добавить папку побольше, используйте синхронизацию папок в настольном приложении."
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "Ничего не добавлено. Вы перетащили больше {maxFiles} файлов, а за один раз можно добавить не больше {maxFiles} файлов и {maxTotal}. Чтобы добавить папку побольше, используйте синхронизацию папок."
 
 msgid "Nothing was charged. Someone joined or left this workspace while you were paying."
 msgstr "Ничего не списано. Кто-то присоединился к этому рабочему пространству или покинул его во время оплаты."
@@ -14423,6 +14459,9 @@ msgstr "Эта папка уже входит в другой мозг OpenKnowl
 msgid "That folder is already used by another brain"
 msgstr "Эта папка уже используется другим мозгом"
 
+msgid "That folder is busy"
+msgstr "Эта папка занята"
+
 msgid "That folder is in the Trash. Put it back, then choose it again."
 msgstr "Эта папка в корзине. Восстановите её, затем выберите снова."
 
@@ -16687,6 +16726,9 @@ msgstr "В этой папке слишком много файлов с так�
 msgid "Too many files in this folder already share the name {fileName}."
 msgstr "В этой папке уже слишком много файлов с именем {fileName}."
 
+msgid "Too many files to add at once"
+msgstr "Слишком много файлов, чтобы добавить их за один раз"
+
 msgid "Too many messages are already waiting. Let {agentName} catch up first."
 msgstr "В очереди уже слишком много сообщений. Дайте агенту {agentName} сначала обработать их."
 
@@ -16704,6 +16746,9 @@ msgstr "Слишком много одновременных загрузок. �
 
 msgid "Too many wrong codes. Try again at {time}."
 msgstr "Слишком много неверных кодов. Повторите попытку в {time}."
+
+msgid "Too much to add at once"
+msgstr "Слишком большой объём, чтобы добавить за один раз"
 
 msgid "Too slow"
 msgstr "Слишком медленно"

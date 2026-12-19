@@ -132,6 +132,9 @@ msgstr "{0, plural, other {# pembaruan}}"
 msgid "{0, plural, one {# use} other {# uses}}"
 msgstr "{0, plural, other {# penggunaan}}"
 
+msgid "{0, plural, one {A folder couldn't be read on this device} other {# folders couldn't be read on this device}}"
+msgstr "{0, plural, other {# folder tidak bisa dibaca di perangkat ini}}"
+
 msgid "{0, plural, one {Delete the other copy} other {Delete the other copies}}"
 msgstr "{0, plural, other {Hapus salinan lainnya}}"
 
@@ -638,6 +641,9 @@ msgstr "{entry} bukan alamat surel yang valid."
 msgid "{entry} is your own email address."
 msgstr "{entry} adalah alamat surel Anda sendiri."
 
+msgid "{existingCount, plural, one {One file was already there} other {{existingCount} files were already there}}"
+msgstr "{existingCount, plural, other {{existingCount} berkas sudah ada di sana}}"
+
 msgid "{failedCount, plural, one {1 file failed to upload} other {{failedCount} files failed to upload}}"
 msgstr "{failedCount, plural, other {{failedCount} berkas gagal diunggah}}"
 
@@ -760,6 +766,9 @@ msgstr "{fileName}, {state}"
 
 msgid "{fileName}: {reason}"
 msgstr "{fileName}: {reason}"
+
+msgid "{filePath} couldn't be read on this device."
+msgstr "{filePath} tidak bisa dibaca di perangkat ini."
 
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, other {# file}}"
@@ -6617,6 +6626,9 @@ msgstr "Berkas"
 msgid "Files and folders mixed"
 msgstr "File dan folder dicampur"
 
+msgid "Files and folders whose names start with “.” are skipped."
+msgstr "Berkas dan folder yang namanya diawali “.” dilewati."
+
 msgid "Files and links"
 msgstr "Berkas dan tautan"
 
@@ -9588,6 +9600,9 @@ msgstr "Tidak ada berkas yang dipilih"
 msgid "No files match"
 msgstr "Tidak ada berkas yang cocok"
 
+msgid "No files to add"
+msgstr "Tidak ada berkas untuk ditambahkan"
+
 msgid "No files uploaded."
 msgstr "Tidak ada file yang diunggah."
 
@@ -10048,6 +10063,9 @@ msgstr "Tidak ada yang dipindahkan di {brain}."
 msgid "Nothing in {brain} was restored."
 msgstr "Tidak ada yang dipulihkan di {brain}."
 
+msgid "Nothing in {folderPath} was added."
+msgstr "Tidak ada isi {folderPath} yang ditambahkan."
+
 msgid "Nothing in the trash"
 msgstr "Tempat Sampah kosong"
 
@@ -10074,6 +10092,24 @@ msgstr "Tidak perlu melakukan apa pun jika file ini berisi kredensial. Jika tida
 
 msgid "Nothing uploads until you confirm. The folder stays where it is and keeps syncing with the brain, so edits in either place change these files."
 msgstr "Tidak ada yang diunggah sampai Anda mengonfirmasi. Folder tetap di tempatnya dan terus disinkronkan dengan otak, jadi suntingan di mana pun mengubah file ini."
+
+msgid "Nothing was added. Drop again once the current change to this folder finishes."
+msgstr "Tidak ada yang ditambahkan. Letakkan lagi setelah perubahan yang sedang berjalan pada folder ini selesai."
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "Tidak ada yang ditambahkan. Batas sekali lepas adalah {maxFiles} berkas dan {maxTotal}. Untuk menambahkan folder yang lebih besar, gunakan Sinkronisasi folder di aplikasi desktop."
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "Tidak ada yang ditambahkan. Batas sekali lepas adalah {maxFiles} berkas dan {maxTotal}. Untuk menambahkan folder yang lebih besar, gunakan Sinkronisasi folder."
+
+msgid "Nothing was added. Remove this file or make it smaller, then drop again."
+msgstr "Tidak ada yang ditambahkan. Hapus berkas ini atau perkecil ukurannya, lalu coba lagi."
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "Tidak ada yang ditambahkan. Anda melepas lebih dari {maxFiles} berkas, sedangkan batas sekali lepas adalah {maxFiles} berkas dan {maxTotal}. Untuk menambahkan folder yang lebih besar, gunakan Sinkronisasi folder di aplikasi desktop."
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "Tidak ada yang ditambahkan. Anda melepas lebih dari {maxFiles} berkas, sedangkan batas sekali lepas adalah {maxFiles} berkas dan {maxTotal}. Untuk menambahkan folder yang lebih besar, gunakan Sinkronisasi folder."
 
 msgid "Nothing was charged. Someone joined or left this workspace while you were paying."
 msgstr "Tidak ada yang ditagih. Seseorang bergabung atau keluar dari ruang kerja ini saat Anda membayar."
@@ -14421,6 +14457,9 @@ msgstr "Folder itu sudah menjadi bagian dari otak OpenKnowledge lain"
 msgid "That folder is already used by another brain"
 msgstr "Folder itu sudah digunakan oleh otak lain"
 
+msgid "That folder is busy"
+msgstr "Folder itu sedang sibuk"
+
 msgid "That folder is in the Trash. Put it back, then choose it again."
 msgstr "Folder itu ada di Tempat Sampah. Kembalikan dulu, lalu pilih lagi."
 
@@ -16685,6 +16724,9 @@ msgstr "Terlalu banyak berkas di folder itu memakai nama ini. Ganti nama berkas 
 msgid "Too many files in this folder already share the name {fileName}."
 msgstr "Terlalu banyak berkas di folder ini yang sudah memakai nama {fileName}."
 
+msgid "Too many files to add at once"
+msgstr "Terlalu banyak berkas untuk ditambahkan sekaligus"
+
 msgid "Too many messages are already waiting. Let {agentName} catch up first."
 msgstr "Terlalu banyak pesan yang sudah menunggu. Biarkan {agentName} menyelesaikannya dulu."
 
@@ -16702,6 +16744,9 @@ msgstr "Terlalu banyak unggahan sekaligus. Coba lagi sebentar."
 
 msgid "Too many wrong codes. Try again at {time}."
 msgstr "Terlalu banyak kode yang salah. Coba lagi pukul {time}."
+
+msgid "Too much to add at once"
+msgstr "Terlalu besar untuk ditambahkan sekaligus"
 
 msgid "Too slow"
 msgstr "Terlalu lambat"

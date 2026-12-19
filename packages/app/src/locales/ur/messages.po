@@ -132,6 +132,9 @@ msgstr "{0, plural, one {# اپ ڈیٹ} other {# اپ ڈیٹس}}"
 msgid "{0, plural, one {# use} other {# uses}}"
 msgstr "{0, plural, one {# استعمال} other {# استعمالات}}"
 
+msgid "{0, plural, one {A folder couldn't be read on this device} other {# folders couldn't be read on this device}}"
+msgstr "{0, plural, one {اس ڈیوائس پر ایک فولڈر پڑھا نہیں جا سکا} other {اس ڈیوائس پر # فولڈر پڑھے نہیں جا سکے}}"
+
 msgid "{0, plural, one {Delete the other copy} other {Delete the other copies}}"
 msgstr "{0, plural, one {دوسری کاپی حذف کریں} other {باقی کاپیاں حذف کریں}}"
 
@@ -638,6 +641,9 @@ msgstr "{entry} درست ای میل پتہ نہیں ہے۔"
 msgid "{entry} is your own email address."
 msgstr "{entry} آپ کا اپنا ای میل پتہ ہے۔"
 
+msgid "{existingCount, plural, one {One file was already there} other {{existingCount} files were already there}}"
+msgstr "{existingCount, plural, one {ایک فائل پہلے سے موجود تھی} other {{existingCount} فائلیں پہلے سے موجود تھیں}}"
+
 msgid "{failedCount, plural, one {1 file failed to upload} other {{failedCount} files failed to upload}}"
 msgstr "{failedCount, plural, one {1 فائل اپ لوڈ نہیں ہو سکی} other {{failedCount} فائلیں اپ لوڈ نہیں ہو سکیں}}"
 
@@ -760,6 +766,9 @@ msgstr "{fileName}، {state}"
 
 msgid "{fileName}: {reason}"
 msgstr "{fileName}: {reason}"
+
+msgid "{filePath} couldn't be read on this device."
+msgstr "{filePath} کو اس ڈیوائس پر پڑھا نہیں جا سکا۔"
 
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, one {# فائل} other {# فائلیں}}"
@@ -6617,6 +6626,9 @@ msgstr "فائلیں"
 msgid "Files and folders mixed"
 msgstr "فائلیں اور فولڈر ملے جلے"
 
+msgid "Files and folders whose names start with “.” are skipped."
+msgstr "جن فائلوں اور فولڈرز کے نام “.” سے شروع ہوتے ہیں، انہیں چھوڑ دیا جاتا ہے۔"
+
 msgid "Files and links"
 msgstr "فائلیں اور لنکس"
 
@@ -9588,6 +9600,9 @@ msgstr "کوئی فائل منتخب نہیں"
 msgid "No files match"
 msgstr "کوئی فائل مماثل نہیں"
 
+msgid "No files to add"
+msgstr "شامل کرنے کے لیے کوئی فائل نہیں"
+
 msgid "No files uploaded."
 msgstr "کوئی فائل اپ لوڈ نہیں ہوئی۔"
 
@@ -10048,6 +10063,9 @@ msgstr "{brain} میں کچھ بھی منتقل نہیں کیا گیا۔"
 msgid "Nothing in {brain} was restored."
 msgstr "{brain} میں کچھ بھی بحال نہیں کیا گیا۔"
 
+msgid "Nothing in {folderPath} was added."
+msgstr "{folderPath} میں سے کچھ بھی شامل نہیں ہوا۔"
+
 msgid "Nothing in the trash"
 msgstr "ردی میں کچھ نہیں ہے"
 
@@ -10074,6 +10092,24 @@ msgstr "اگر اس میں اسناد ہیں تو کچھ کرنے کی ضرور�
 
 msgid "Nothing uploads until you confirm. The folder stays where it is and keeps syncing with the brain, so edits in either place change these files."
 msgstr "جب تک آپ تصدیق نہ کریں، کچھ بھی اپ لوڈ نہیں ہوتا۔ فولڈر اپنی جگہ پر رہتا ہے اور دماغ کے ساتھ سنک ہوتا رہتا ہے، اس لیے کسی بھی جگہ کی گئی ترامیم انہی فائلوں کو بدلتی ہیں۔"
+
+msgid "Nothing was added. Drop again once the current change to this folder finishes."
+msgstr "کچھ بھی شامل نہیں ہوا۔ اس فولڈر میں جاری تبدیلی مکمل ہونے کے بعد دوبارہ ڈراپ کریں۔"
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "کچھ بھی شامل نہیں ہوا۔ ایک بار میں زیادہ سے زیادہ {maxFiles} فائلیں اور {maxTotal} چھوڑی جا سکتی ہیں۔ بڑا فولڈر شامل کرنے کے لیے ڈیسک ٹاپ ایپ میں فولڈر کی مطابقت پذیری استعمال کریں۔"
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "کچھ بھی شامل نہیں ہوا۔ ایک بار میں زیادہ سے زیادہ {maxFiles} فائلیں اور {maxTotal} چھوڑی جا سکتی ہیں۔ بڑا فولڈر شامل کرنے کے لیے فولڈر کی مطابقت پذیری استعمال کریں۔"
+
+msgid "Nothing was added. Remove this file or make it smaller, then drop again."
+msgstr "کچھ بھی شامل نہیں ہوا۔ یہ فائل ہٹائیں یا اسے چھوٹا کریں، پھر دوبارہ کوشش کریں۔"
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "کچھ بھی شامل نہیں ہوا۔ آپ نے {maxFiles} سے زیادہ فائلیں چھوڑیں، جبکہ ایک بار میں زیادہ سے زیادہ {maxFiles} فائلیں اور {maxTotal} چھوڑی جا سکتی ہیں۔ بڑا فولڈر شامل کرنے کے لیے ڈیسک ٹاپ ایپ میں فولڈر کی مطابقت پذیری استعمال کریں۔"
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "کچھ بھی شامل نہیں ہوا۔ آپ نے {maxFiles} سے زیادہ فائلیں چھوڑیں، جبکہ ایک بار میں زیادہ سے زیادہ {maxFiles} فائلیں اور {maxTotal} چھوڑی جا سکتی ہیں۔ بڑا فولڈر شامل کرنے کے لیے فولڈر کی مطابقت پذیری استعمال کریں۔"
 
 msgid "Nothing was charged. Someone joined or left this workspace while you were paying."
 msgstr "کوئی رقم وصول نہیں کی گئی۔ آپ کے ادائیگی کرتے وقت کوئی اس ورک اسپیس میں شامل ہوا یا اسے چھوڑ گیا۔"
@@ -14421,6 +14457,9 @@ msgstr "وہ فولڈر پہلے ہی کسی اور OpenKnowledge دماغ کا 
 msgid "That folder is already used by another brain"
 msgstr "وہ فولڈر پہلے ہی کسی اور دماغ کے زیرِ استعمال ہے"
 
+msgid "That folder is busy"
+msgstr "یہ فولڈر مصروف ہے"
+
 msgid "That folder is in the Trash. Put it back, then choose it again."
 msgstr "یہ فولڈر ردی میں ہے۔ اسے واپس رکھیں، پھر دوبارہ منتخب کریں۔"
 
@@ -16685,6 +16724,9 @@ msgstr "اس فولڈر میں بہت سی فائلیں یہی نام رکھتی
 msgid "Too many files in this folder already share the name {fileName}."
 msgstr "اس فولڈر میں پہلے ہی بہت سی فائلیں {fileName} نام رکھتی ہیں۔"
 
+msgid "Too many files to add at once"
+msgstr "ایک ساتھ شامل کرنے کے لیے فائلیں بہت زیادہ ہیں"
+
 msgid "Too many messages are already waiting. Let {agentName} catch up first."
 msgstr "بہت سے پیغامات پہلے سے انتظار میں ہیں۔ پہلے {agentName} کو انہیں نمٹانے دیں۔"
 
@@ -16702,6 +16744,9 @@ msgstr "ایک ساتھ بہت زیادہ اپ لوڈز چل رہے ہیں۔ ت�
 
 msgid "Too many wrong codes. Try again at {time}."
 msgstr "بہت زیادہ غلط کوڈ درج کیے گئے۔ {time} پر دوبارہ کوشش کریں۔"
+
+msgid "Too much to add at once"
+msgstr "ایک ساتھ شامل کرنے کے لیے بہت زیادہ"
 
 msgid "Too slow"
 msgstr "بہت سست"

@@ -132,6 +132,9 @@ msgstr "{0, plural, other {# 則更新}}"
 msgid "{0, plural, one {# use} other {# uses}}"
 msgstr "{0, plural, other {# 次使用}}"
 
+msgid "{0, plural, one {A folder couldn't be read on this device} other {# folders couldn't be read on this device}}"
+msgstr "{0, plural, other {無法在這部裝置上讀取 # 個資料夾}}"
+
 msgid "{0, plural, one {Delete the other copy} other {Delete the other copies}}"
 msgstr "{0, plural, other {刪除其他副本}}"
 
@@ -638,6 +641,9 @@ msgstr "{entry} 不是有效的電子郵件地址。"
 msgid "{entry} is your own email address."
 msgstr "{entry} 是你自己的電子郵件地址。"
 
+msgid "{existingCount, plural, one {One file was already there} other {{existingCount} files were already there}}"
+msgstr "{existingCount, plural, other {{existingCount} 個檔案已存在}}"
+
 msgid "{failedCount, plural, one {1 file failed to upload} other {{failedCount} files failed to upload}}"
 msgstr "{failedCount, plural, other {{failedCount} 個檔案上傳失敗}}"
 
@@ -760,6 +766,9 @@ msgstr "{fileName}，{state}"
 
 msgid "{fileName}: {reason}"
 msgstr "{fileName}：{reason}"
+
+msgid "{filePath} couldn't be read on this device."
+msgstr "無法在這部裝置上讀取 {filePath}。"
 
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, other {# 個檔案}}"
@@ -6617,6 +6626,9 @@ msgstr "檔案"
 msgid "Files and folders mixed"
 msgstr "檔案與資料夾混合"
 
+msgid "Files and folders whose names start with “.” are skipped."
+msgstr "名稱以「.」開頭的檔案和資料夾會被略過。"
+
 msgid "Files and links"
 msgstr "檔案與連結"
 
@@ -9588,6 +9600,9 @@ msgstr "沒有選取任何檔案"
 msgid "No files match"
 msgstr "沒有相符的檔案"
 
+msgid "No files to add"
+msgstr "沒有可新增的檔案"
+
 msgid "No files uploaded."
 msgstr "未上傳任何檔案。"
 
@@ -10048,6 +10063,9 @@ msgstr "{brain} 中沒有移動任何項目。"
 msgid "Nothing in {brain} was restored."
 msgstr "{brain} 中沒有還原任何項目。"
 
+msgid "Nothing in {folderPath} was added."
+msgstr "{folderPath} 中的內容均未新增。"
+
 msgid "Nothing in the trash"
 msgstr "垃圾桶中沒有任何項目"
 
@@ -10074,6 +10092,24 @@ msgstr "如果其中包含憑證，則無需任何操作。如果其中沒有憑
 
 msgid "Nothing uploads until you confirm. The folder stays where it is and keeps syncing with the brain, so edits in either place change these files."
 msgstr "在你確認之前不會上傳任何內容。資料夾會留在原處，並持續與大腦同步，因此在任一處的編輯都會修改這些檔案。"
+
+msgid "Nothing was added. Drop again once the current change to this folder finishes."
+msgstr "未新增任何內容。請等此資料夾目前的變更完成後再拖放一次。"
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "未新增任何內容。每次最多可拖放 {maxFiles} 個檔案、共 {maxTotal}。若要新增更大的資料夾，請在桌面應用程式中使用資料夾同步。"
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "未新增任何內容。每次最多可拖放 {maxFiles} 個檔案、共 {maxTotal}。若要新增更大的資料夾，請使用資料夾同步。"
+
+msgid "Nothing was added. Remove this file or make it smaller, then drop again."
+msgstr "未新增任何內容。請移除此檔案或將其縮小，然後再試一次。"
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "未新增任何內容。你拖放了超過 {maxFiles} 個檔案，每次最多可拖放 {maxFiles} 個檔案、共 {maxTotal}。若要新增更大的資料夾，請在桌面應用程式中使用資料夾同步。"
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "未新增任何內容。你拖放了超過 {maxFiles} 個檔案，每次最多可拖放 {maxFiles} 個檔案、共 {maxTotal}。若要新增更大的資料夾，請使用資料夾同步。"
 
 msgid "Nothing was charged. Someone joined or left this workspace while you were paying."
 msgstr "未收取任何費用。你付款期間有人加入或離開了此工作區。"
@@ -14421,6 +14457,9 @@ msgstr "該資料夾已屬於另一個 OpenKnowledge 大腦"
 msgid "That folder is already used by another brain"
 msgstr "該資料夾已被另一個大腦使用"
 
+msgid "That folder is busy"
+msgstr "該資料夾正忙"
+
 msgid "That folder is in the Trash. Put it back, then choose it again."
 msgstr "該資料夾在垃圾桶中。請先將其放回原處，再重新選擇。"
 
@@ -16685,6 +16724,9 @@ msgstr "該資料夾中使用此名稱的檔案過多。請重新命名檔案後
 msgid "Too many files in this folder already share the name {fileName}."
 msgstr "此資料夾中已有太多檔案使用名稱 {fileName}。"
 
+msgid "Too many files to add at once"
+msgstr "一次新增的檔案過多"
+
 msgid "Too many messages are already waiting. Let {agentName} catch up first."
 msgstr "等待中的訊息太多。請先讓 {agentName} 處理完。"
 
@@ -16702,6 +16744,9 @@ msgstr "同時上傳的檔案過多。請稍候再試。"
 
 msgid "Too many wrong codes. Try again at {time}."
 msgstr "錯誤的驗證碼次數過多。請在 {time} 再試一次。"
+
+msgid "Too much to add at once"
+msgstr "一次新增的內容過大"
 
 msgid "Too slow"
 msgstr "太慢了"

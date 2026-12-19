@@ -7,7 +7,7 @@ import type { FileEntry } from '@/components/file-tree-utils';
 import { resetArrivingAssetLinks, useSettledAssetRows } from '@/lib/arriving-asset-links';
 import { useAssetUploadStatuses } from '@/lib/asset-upload-status';
 import { bindPendingBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
-import { enterBrain, switchBrainScope } from '@/lib/brain-scope';
+import { enterBrain, getBrainScopeSignal, switchBrainScope } from '@/lib/brain-scope';
 import { createDesktopClients } from '@/lib/data/clients/desktop-clients';
 import { installClients } from '@/lib/data/clients/installed-clients';
 import { createLocalEndpointStandIn } from '@/lib/data/clients/local-endpoint-stand-in.test-helper';
@@ -214,7 +214,7 @@ async function uploadFromSidebar(queue: CloudUploadQueue): Promise<void> {
   onTestFinished(() => {
     queue.stopAll();
   });
-  void startCloudSidebarUpload(pendingFile(), 'docs').then(({ settled }) =>
+  void startCloudSidebarUpload(pendingFile(), 'docs', getBrainScopeSignal()).then(({ settled }) =>
     settled.catch(() => undefined),
   );
   await vi.waitFor(() => {
@@ -387,7 +387,7 @@ async function openDesktopUploadTab(root: CloudAssetRoot): Promise<DesktopCloudH
   const host = enterDesktopCloud(root);
   host.answer({ ok: true, path: PENDING_UPLOAD, deduped: false });
   await mountTabs();
-  await startCloudSidebarUpload(pendingFile(), 'docs');
+  await startCloudSidebarUpload(pendingFile(), 'docs', getBrainScopeSignal());
   expect(host.writes).toHaveLength(1);
   await act(async () => {
     host.emit({

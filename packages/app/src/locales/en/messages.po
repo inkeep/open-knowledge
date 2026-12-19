@@ -132,6 +132,9 @@ msgstr "{0, plural, one {# update} other {# updates}}"
 msgid "{0, plural, one {# use} other {# uses}}"
 msgstr "{0, plural, one {# use} other {# uses}}"
 
+msgid "{0, plural, one {A folder couldn't be read on this device} other {# folders couldn't be read on this device}}"
+msgstr "{0, plural, one {A folder couldn't be read on this device} other {# folders couldn't be read on this device}}"
+
 msgid "{0, plural, one {Delete the other copy} other {Delete the other copies}}"
 msgstr "{0, plural, one {Delete the other copy} other {Delete the other copies}}"
 
@@ -638,6 +641,9 @@ msgstr "{entry} is not a valid email address."
 msgid "{entry} is your own email address."
 msgstr "{entry} is your own email address."
 
+msgid "{existingCount, plural, one {One file was already there} other {{existingCount} files were already there}}"
+msgstr "{existingCount, plural, one {One file was already there} other {{existingCount} files were already there}}"
+
 msgid "{failedCount, plural, one {1 file failed to upload} other {{failedCount} files failed to upload}}"
 msgstr "{failedCount, plural, one {1 file failed to upload} other {{failedCount} files failed to upload}}"
 
@@ -760,6 +766,9 @@ msgstr "{fileName}, {state}"
 
 msgid "{fileName}: {reason}"
 msgstr "{fileName}: {reason}"
+
+msgid "{filePath} couldn't be read on this device."
+msgstr "{filePath} couldn't be read on this device."
 
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, one {# file} other {# files}}"
@@ -6617,6 +6626,9 @@ msgstr "Files"
 msgid "Files and folders mixed"
 msgstr "Files and folders mixed"
 
+msgid "Files and folders whose names start with “.” are skipped."
+msgstr "Files and folders whose names start with “.” are skipped."
+
 msgid "Files and links"
 msgstr "Files and links"
 
@@ -9588,6 +9600,9 @@ msgstr "No file selected"
 msgid "No files match"
 msgstr "No files match"
 
+msgid "No files to add"
+msgstr "No files to add"
+
 msgid "No files uploaded."
 msgstr "No files uploaded."
 
@@ -10048,6 +10063,9 @@ msgstr "Nothing in {brain} was moved."
 msgid "Nothing in {brain} was restored."
 msgstr "Nothing in {brain} was restored."
 
+msgid "Nothing in {folderPath} was added."
+msgstr "Nothing in {folderPath} was added."
+
 msgid "Nothing in the trash"
 msgstr "Nothing in the trash"
 
@@ -10074,6 +10092,24 @@ msgstr "Nothing to do if it holds credentials. If it holds none and no tool need
 
 msgid "Nothing uploads until you confirm. The folder stays where it is and keeps syncing with the brain, so edits in either place change these files."
 msgstr "Nothing uploads until you confirm. The folder stays where it is and keeps syncing with the brain, so edits in either place change these files."
+
+msgid "Nothing was added. Drop again once the current change to this folder finishes."
+msgstr "Nothing was added. Drop again once the current change to this folder finishes."
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+
+msgid "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "Nothing was added. Drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+
+msgid "Nothing was added. Remove this file or make it smaller, then drop again."
+msgstr "Nothing was added. Remove this file or make it smaller, then drop again."
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+msgstr "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync in the desktop app."
+
+msgid "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
+msgstr "Nothing was added. This drop has more than {maxFiles} files, and drops are limited to {maxFiles} files and {maxTotal}. To add a bigger folder, use Folder sync."
 
 msgid "Nothing was charged. Someone joined or left this workspace while you were paying."
 msgstr "Nothing was charged. Someone joined or left this workspace while you were paying."
@@ -14421,6 +14457,9 @@ msgstr "That folder is already part of another OpenKnowledge brain"
 msgid "That folder is already used by another brain"
 msgstr "That folder is already used by another brain"
 
+msgid "That folder is busy"
+msgstr "That folder is busy"
+
 msgid "That folder is in the Trash. Put it back, then choose it again."
 msgstr "That folder is in the Trash. Put it back, then choose it again."
 
@@ -16685,6 +16724,9 @@ msgstr "Too many files in that folder share this name. Rename the file and try a
 msgid "Too many files in this folder already share the name {fileName}."
 msgstr "Too many files in this folder already share the name {fileName}."
 
+msgid "Too many files to add at once"
+msgstr "Too many files to add at once"
+
 msgid "Too many messages are already waiting. Let {agentName} catch up first."
 msgstr "Too many messages are already waiting. Let {agentName} catch up first."
 
@@ -16702,6 +16744,9 @@ msgstr "Too many uploads at once. Try again in a moment."
 
 msgid "Too many wrong codes. Try again at {time}."
 msgstr "Too many wrong codes. Try again at {time}."
+
+msgid "Too much to add at once"
+msgstr "Too much to add at once"
 
 msgid "Too slow"
 msgstr "Too slow"

@@ -13,6 +13,7 @@ import { outOfStorageCopy } from '@/editor/image-upload/upload-refusal-copy';
 import { resetArrivingAssetLinks, useDroppedUploadRows } from '@/lib/arriving-asset-links';
 import { bindBrowserBrainPrincipal, setBrowserBrainId } from '@/lib/brain-capabilities';
 import { brainPrincipalOverStorageLimit } from '@/lib/brain-role-principal.test-helper';
+import { getBrainScopeSignal } from '@/lib/brain-scope';
 import { startCloudSidebarUpload } from './file-tree-cloud-upload';
 
 const BRAIN_PATHNAME = '/projects/12345678-1234-4234-8234-123456789012';
@@ -44,6 +45,7 @@ test('a file dropped on a Cloud folder logs the attempt and where the upload que
   const handedOver = await startCloudSidebarUpload(
     new File([assetBytes('png')], 'gate.png', { type: 'image/png' }),
     'docs',
+    getBrainScopeSignal(),
   );
 
   expect(await handedOver.settled).toEqual({ kind: 'uploaded' });
@@ -82,6 +84,7 @@ test('a file the Cloud refuses logs a failure that joins its attempt', async () 
   const handedOver = await startCloudSidebarUpload(
     new File([assetBytes('png')], 'gate.png', { type: 'image/png' }),
     'docs',
+    getBrainScopeSignal(),
   );
 
   expect(await handedOver.settled).toMatchObject({ kind: 'failed' });
@@ -102,6 +105,7 @@ test('a file dropped while the workspace is out of storage for assets is refused
   const handedOver = await startCloudSidebarUpload(
     new File([assetBytes('png')], 'gate.png', { type: 'image/png' }),
     'docs',
+    getBrainScopeSignal(),
   );
 
   expect(await handedOver.settled).toEqual({
@@ -123,6 +127,7 @@ test('a file dropped on a Cloud folder keeps its sidebar row from the drop until
     handedOver = startCloudSidebarUpload(
       new File([assetBytes('png')], 'gate.png', { type: 'image/png' }),
       'docs',
+      getBrainScopeSignal(),
     );
   });
 
@@ -145,6 +150,7 @@ test('a dropped file whose bytes the folder already holds leaves no arriving row
     handedOver = startCloudSidebarUpload(
       new File([assetBytes('png')], 'gate.png', { type: 'image/png' }),
       'docs',
+      getBrainScopeSignal(),
     );
   });
   expect(rows.result.current).toEqual(new Set(['docs/gate.png']));
@@ -175,6 +181,7 @@ test('a dropped file the Cloud refuses leaves no row behind', async () => {
   const handedOver = await startCloudSidebarUpload(
     new File([assetBytes('png')], 'gate.png', { type: 'image/png' }),
     'docs',
+    getBrainScopeSignal(),
   );
   expect(await handedOver.settled).toMatchObject({ kind: 'failed' });
   await act(async () => {});
