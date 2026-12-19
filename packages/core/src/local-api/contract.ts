@@ -13,7 +13,6 @@ import { localAgentsContract } from './agents.ts';
 import { localBrainOpenContract } from './brain-open.ts';
 import { deleteLocalBrain, getLocalBrain, listLocalBrains } from './brains.ts';
 import { getLocalCloudRelease } from './cloud-release.ts';
-import { getLocalCloudSlideSource } from './cloud-slide-source.ts';
 import { localCommentsContract } from './comments.ts';
 import {
   getLocalDeviceBrainSettings,
@@ -129,7 +128,6 @@ export type LocalEndpointContract = {
     delete: typeof deleteLocalBrain;
   };
   cloudRelease: { get: typeof getLocalCloudRelease };
-  cloudSlideSource: { get: typeof getLocalCloudSlideSource };
   device: {
     settings: { get: typeof getLocalDeviceSettings; update: typeof updateLocalDeviceSettings };
     startAtLogin: { get: typeof getLocalStartAtLogin; replace: typeof updateLocalStartAtLogin };
@@ -161,7 +159,6 @@ export const localEndpointContract = withErrorTypes<LocalEndpointContract>({
   account: { get: getLocalAccount },
   brains: { list: listLocalBrains, get: getLocalBrain, delete: deleteLocalBrain },
   cloudRelease: { get: getLocalCloudRelease },
-  cloudSlideSource: { get: getLocalCloudSlideSource },
   device: {
     settings: { get: getLocalDeviceSettings, update: updateLocalDeviceSettings },
     startAtLogin: { get: getLocalStartAtLogin, replace: updateLocalStartAtLogin },

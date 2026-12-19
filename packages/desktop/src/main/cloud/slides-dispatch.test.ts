@@ -190,8 +190,9 @@ test.each(['main', 'note'] as const)(
     ).toEqual({ kind: 'open', ok: true });
     expect(f.presentation.contents.getURL()).toMatch(/^http:\/\/[^/]+\.preview\.localhost:/);
     const [url, init] = f.slides.fetcher.mock.calls[0] ?? [];
-    expect(new URL(String(url)).searchParams.get('brainId')).toBe(f.brain.brainId);
-    expect(new URL(String(url)).searchParams.get('documentId')).toBe('deck');
+    expect(new URL(String(url)).pathname).toBe(
+      `/v1/brains/${encodeURIComponent(f.brain.brainId)}/documents/deck/slide-source`,
+    );
     expect(new Headers(init?.headers).get(CLOUD_REQUEST_HEADER.expectedPrincipalId)).toBe(
       f.brain.account.accountId,
     );

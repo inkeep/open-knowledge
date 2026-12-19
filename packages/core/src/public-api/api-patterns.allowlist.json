@@ -27,10 +27,6 @@
     "rules": ["record-has-id"],
     "reason": "`LocalSignedInAccount` names the Cloud account by `accountId`, the user ID `GET /v1/me` answers there as `id`, which points at that account rather than naming this reply. Listed when this rule was added."
   },
-  "local repeated[\"schema\"][\"local_server_diagnostics_replace\"][\"requestBody/content/application~1json/schema\"]": {
-    "rules": ["shared-components"],
-    "reason": "`local_server_diagnostics_replace` uses one schema for the request body and the reply. OpenAPI repeats it inline. A shared component would name a single `record` flag used only by this operation."
-  },
   "local value[\"\\u002a\"][\"local_device_skills_files_replace\"][\"requestBody/content/application~1json/schema/properties/ifNoneMatch\"]": {
     "rules": ["enum-value-snake-case"],
     "reason": "`ifNoneMatch` takes the one value `*`, the spelling HTTP's `If-None-Match` header gives \"save only when nothing is there yet\"; no `snake_case` word says it."

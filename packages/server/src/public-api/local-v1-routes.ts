@@ -235,7 +235,8 @@ export const LOCAL_V1_NOT_SERVED = {
   'me.settings': 'Personal settings and saved themes are served by the background process or Cloud',
   'brains.documents.access':
     'File sharing requires Cloud identity and authorization; Cloud brains serve these procedures',
-  'brains.assetLinks': `The folder server keeps no asset-link index; ${BRAIN_HOSTS} these procedures`,
+  'brains.assetLinks':
+    'Only the folder sync daemon calls these operations, and a local folder server does not run folder sync',
   'brains.assets.versions':
     'The folder server keeps no file versions; Cloud brains serve these procedures',
   'brains.uploads.list':

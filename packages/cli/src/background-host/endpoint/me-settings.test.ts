@@ -1006,6 +1006,11 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
       await send(
         'POST',
         '/v1/local/me/settings/themes',
+        JSON.stringify({ ...themeInput('Ocean'), name: '\u0085' }),
+      ),
+      await send(
+        'POST',
+        '/v1/local/me/settings/themes',
         `${JSON.stringify(themeInput('Big'))}${' '.repeat(MY_SETTINGS_CHANGE_BODY_BYTES)}`,
       ),
       await send(
@@ -1021,8 +1026,8 @@ describe('your custom themes on this computer, with nobody signed in and no Clou
       ),
     ];
 
-    expect(answers.map(({ status }) => status)).toEqual([400, 400, 400, 400, 400, 400]);
-    expect(answers.map(({ body }) => JSON.parse(body).code)).toEqual(Array(6).fill('BAD_REQUEST'));
+    expect(answers.map(({ status }) => status)).toEqual(Array(7).fill(400));
+    expect(answers.map(({ body }) => JSON.parse(body).code)).toEqual(Array(7).fill('BAD_REQUEST'));
     expect(existsSync(themesDir())).toBe(false);
   });
 

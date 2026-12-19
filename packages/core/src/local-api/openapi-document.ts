@@ -139,7 +139,6 @@ export const LOCAL_API_TAGS = [
     name: 'Cloud release',
     description: 'Desktop app compatibility with the cloud service.',
   },
-  { name: 'Cloud slide source', description: 'A Cloud deck’s slide source, for a local preview.' },
   {
     name: 'Me',
     description: 'Account settings and themes. When signed out, you use this computer’s settings.',
@@ -174,7 +173,7 @@ export async function buildLocalApiDocument(): Promise<OpenAPIDocument<'3.2.0'>>
           `The background process serves MCP to agents on this computer at \`/mcp\`, outside this document’s operations. \`openknowledge mcp\` sends these headers for you. Always send \`Authorization\`, \`Content-Type\` and \`Accept\`. Newer MCP versions also require the \`Mcp\` headers marked below.\n\n${LOCAL_MCP_HEADERS}`,
           '## Stability',
           'Check `x-stability-level` for each operation. Within a major app version, `beta` and `stable` operations, parameters and fields remain compatible. Removal requires deprecation in an earlier release. Expect breaking changes in `draft` and `alpha` operations.',
-          'Ignore unfamiliar response fields. An `x-extensible-enum` can gain values beyond those in `examples`. Follow the field’s guidance or treat new values as unknown. Adding a value to an `x-openknowledge-closed-enum` is a breaking change.',
+          'A model shared by a request and its reply can allow extra fields in the schema that the server rejects in the request. Preserve extension keys where explicitly allowed, such as in a custom theme’s `scheme`. Ignore unfamiliar response fields. An `x-extensible-enum` can gain values beyond those in `examples`. Follow the field’s guidance or treat new values as unknown. Adding a value to an `x-openknowledge-closed-enum` is a breaking change.',
           'A union marked `x-openknowledge-open-union` can gain a branch with a new `kind`. If your client does not recognize the `kind`, treat the object as unknown and keep it in place. For grouped alternatives, use the outer union’s marker. On a `beta` or `stable` operation, adding a branch to a union marked `x-openknowledge-closed-union` requires a declared breaking change.',
         ].join('\n\n'),
       },

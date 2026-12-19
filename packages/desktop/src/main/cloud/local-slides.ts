@@ -5,10 +5,7 @@ import {
   CLOUD_REQUEST_HEADER,
   CLOUD_RESPONSE_HEADER,
 } from '@inkeep/openknowledge-core/cloud-request-headers';
-import {
-  LOCAL_CLOUD_SLIDE_SOURCE_PATH,
-  LOCAL_ENDPOINT_HOST,
-} from '@inkeep/openknowledge-core/local-api';
+import { LOCAL_ENDPOINT_HOST } from '@inkeep/openknowledge-core/local-api';
 import { BRAIN_ID_HEADER } from '@inkeep/openknowledge-core/public-api';
 import {
   type LocalSlidePreviewResult,
@@ -198,16 +195,14 @@ export class LocalCloudSlides {
       ...(validators.assetTag ? { [SLIDE_ASSET_TAG_HEADER]: validators.assetTag } : {}),
     };
     const signal = AbortSignal.timeout(15_000);
+    const path = `/v1/brains/${encodeURIComponent(brainIdOf(brain))}/documents/${encodeURIComponent(documentId)}/slide-source`;
     if (brain.host === 'device') {
       const origin = this.options.deviceOrigin(brain);
       if (origin === null) {
         this.options.deviceUnreachable(brain);
         throw new Error('The device brain server is not running');
       }
-      const url = new URL(
-        `/v1/brains/${encodeURIComponent(brain.brainId)}/documents/${encodeURIComponent(documentId)}/slide-source`,
-        origin,
-      );
+      const url = new URL(path, origin);
       return fetch(url, {
         method: 'GET',
         headers: { [BRAIN_ID_HEADER]: brain.brainId, ...sent },
@@ -217,9 +212,7 @@ export class LocalCloudSlides {
         throw cause;
       });
     }
-    const url = new URL(LOCAL_CLOUD_SLIDE_SOURCE_PATH, `https://${LOCAL_ENDPOINT_HOST}`);
-    url.searchParams.set('brainId', brain.projectId);
-    url.searchParams.set('documentId', documentId);
+    const url = new URL(path, `https://${LOCAL_ENDPOINT_HOST}`);
     return this.options.endpoint(url, {
       method: 'GET',
       headers: { [CLOUD_REQUEST_HEADER.expectedPrincipalId]: account, ...sent },

@@ -17,6 +17,7 @@ import {
   SavedThemeSchemeRecordSchema,
   SavedThemeSchemeWriteSchema,
 } from '../schemas/api/saved-themes.ts';
+import { containsNonWhitespace } from './base16.ts';
 import { SAVED_THEME_ID_PATTERN, SAVED_THEME_ID_PREFIX } from './theme-id.ts';
 
 export const SETTINGS_THEME_SCHEMA_VERSION = 1 as const;
@@ -165,7 +166,9 @@ export const SettingsThemeListSchema = z
     description: 'One page of custom themes, including any that failed to load.',
   });
 
-const ThemeName = z.string().trim().min(1).max(200);
+const ThemeName = z.string().trim().min(1).max(200).refine(containsNonWhitespace, {
+  error: 'must contain a non-whitespace character',
+});
 
 export const SettingsThemeCreateInputSchema = z
   .strictObject({
@@ -174,7 +177,7 @@ export const SettingsThemeCreateInputSchema = z
       .meta({ description: schemaVersionDescription }),
     name: ThemeName.optional().meta({
       description:
-        'Overrides `scheme.name` for the saved name and generated theme ID. Length limits apply after trimming.',
+        'Overrides `scheme.name` for the saved name and generated theme ID. Names differing only in case or punctuation share an ID, and a renamed theme keeps its ID. Use 1–200 characters after trimming, including a non-whitespace character.',
     }),
     scheme: SavedThemeSchemeWriteSchema.meta({
       description:

@@ -1,8 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  LOCAL_CLOUD_SLIDE_SOURCE_PATH,
-  LOCAL_ENDPOINT_STATE_HEADER,
-} from '@inkeep/openknowledge-core/local-api';
+import { LOCAL_ENDPOINT_STATE_HEADER } from '@inkeep/openknowledge-core/local-api';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { type EndpointAccount, localEndpointCloud } from './cloud.ts';
 import {
@@ -70,10 +67,6 @@ async function mainThroughTheEndpoint() {
   return session;
 }
 
-function slideSourcePath(query: Record<string, string>): string {
-  return `${LOCAL_CLOUD_SLIDE_SOURCE_PATH}?${new URLSearchParams(query)}`;
-}
-
 function cloudAddress(call: CloudCall | undefined): URL {
   return new URL(call?.target ?? '', cloud.origin);
 }
@@ -91,7 +84,7 @@ test('a slide source read reaches that brain’s slide source path on the Cloud 
   const main = await mainThroughTheEndpoint();
 
   const read = main.open({
-    path: slideSourcePath({ brainId, documentId: 'doc_launch' }),
+    path: `/v1/brains/${brainId}/documents/doc_launch/slide-source`,
     headers: { 'if-none-match': '"source-1"', 'openknowledge-slide-assets': ASSET_TAG },
   });
   heldCallEnds.push(() => read.abort());
@@ -101,7 +94,7 @@ test('a slide source read reaches that brain’s slide source path on the Cloud 
   const head = await read.head;
   const outcome = await read.outcome;
   const unchanged = await main.request({
-    path: slideSourcePath({ brainId, documentId: 'doc_launch' }),
+    path: `/v1/brains/${brainId}/documents/doc_launch/slide-source`,
     headers: { 'if-none-match': '"source-2"' },
   });
 
@@ -139,7 +132,7 @@ test('a slide source the Cloud refuses reaches main with the Cloud’s own statu
   const main = await mainThroughTheEndpoint();
 
   const answer = await main.request({
-    path: slideSourcePath({ brainId: randomUUID(), documentId: 'doc_deck' }),
+    path: `/v1/brains/${randomUUID()}/documents/doc_deck/slide-source`,
   });
 
   expect(answer.status).toBe(400);
@@ -148,36 +141,10 @@ test('a slide source the Cloud refuses reaches main with the Cloud’s own statu
   expect(answer.headers[LOCAL_ENDPOINT_STATE_HEADER]).toBeUndefined();
 });
 
-test('a brainId that is not one path segment, or a query that does not fit, is answered 400 and reaches nothing, while a brain id reaches only that brain’s slide source path', async () => {
+test('a slide source read with a prefixed brain ID reaches that brain', async () => {
   const main = await mainThroughTheEndpoint();
-  const brainId = randomUUID();
-  const refused: Record<string, string>[] = [
-    { brainId: '..', documentId: 'doc_deck' },
-    { brainId: '.', documentId: 'doc_deck' },
-    { brainId: `../${brainId}`, documentId: 'doc_deck' },
-    { brainId: `${brainId}/api/uploads`, documentId: 'doc_deck' },
-    { brainId, documentId: '..' },
-    { brainId: '', documentId: 'doc_deck' },
-    { documentId: 'doc_deck' },
-    { brainId },
-    { brainId, documentId: '' },
-    { brainId, documentId: 'doc_deck', since: 'now' },
-  ];
-
-  const answers = [];
-  for (const query of refused) answers.push(await main.request({ path: slideSourcePath(query) }));
-  expect(cloud.calls).toEqual([]);
-  const prefixed = 'brn_0123456789abcdefghjkmnpqrs';
-  await main.request({ path: slideSourcePath({ brainId, documentId: 'doc_deck' }) });
-  await main.request({ path: slideSourcePath({ brainId: prefixed, documentId: 'doc_deck' }) });
-
-  for (const answer of answers) {
-    expect(answer.status).toBe(400);
-    expect(JSON.parse(answer.body)).toMatchObject({ code: 'BAD_REQUEST' });
-    expect(answer.headers[LOCAL_ENDPOINT_STATE_HEADER]).toBeUndefined();
-  }
-  expect(cloud.calls.map((call) => cloudAddress(call).pathname)).toEqual([
-    `/v1/brains/${brainId}/documents/doc_deck/slide-source`,
-    `/v1/brains/${prefixed}/documents/doc_deck/slide-source`,
-  ]);
+  const brainId = 'brn_0123456789abcdefghjkmnpqrs';
+  const path = `/v1/brains/${brainId}/documents/doc_deck/slide-source`;
+  await main.request({ path });
+  expect(cloud.calls.map((call) => cloudAddress(call).pathname)).toEqual([path]);
 });

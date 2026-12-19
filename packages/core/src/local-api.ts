@@ -35,11 +35,6 @@ export {
   LocalCloudReleaseSchema,
 } from './local-api/cloud-release.ts';
 export {
-  LOCAL_CLOUD_SLIDE_SOURCE_PATH,
-  type LocalCloudSlideSourceQuery,
-  LocalCloudSlideSourceQuerySchema,
-} from './local-api/cloud-slide-source.ts';
-export {
   type LocalApiContract,
   localApiContract,
   localEndpointContract,

@@ -3,7 +3,6 @@ import type { IncomingHttpHeaders } from 'node:http';
 import {
   LOCAL_ACCOUNT_PATH,
   LOCAL_BRAINS_PATH,
-  LOCAL_CLOUD_SLIDE_SOURCE_PATH,
   LOCAL_ENDPOINT_CAPABILITY_HEADER,
   LOCAL_ENDPOINT_STATE_HEADER,
   LocalAccountSchema,
@@ -812,7 +811,7 @@ describe('Simulate Offline', () => {
         body: randomBytes(1024),
       },
       {
-        path: `${LOCAL_CLOUD_SLIDE_SOURCE_PATH}?${new URLSearchParams({ brainId, documentId: 'doc_deck' })}`,
+        path: `/v1/brains/${brainId}/documents/doc_deck/slide-source`,
       },
     ];
     const targets = [

@@ -52,7 +52,6 @@ export async function startAnsweringEndpoint(
       return answer();
     },
     cloudRelease: () => notAsked('the Cloud release'),
-    slideSourceAddress: () => notAsked('a slide source'),
     onAccountChange: () => () => undefined,
     forward: () => notAsked('a forwarded call'),
     relay: () => notAsked('a relayed socket'),

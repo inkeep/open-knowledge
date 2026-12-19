@@ -16,7 +16,12 @@ import {
 } from '../../server/src/ingress-policy.ts';
 import { getLogger, PinoLogger } from '../../server/src/logger.ts';
 import { concretePath } from '../../server/src/public-api/concrete-path.test-helper.ts';
-import { localV1ServedContract } from '../../server/src/public-api/local-v1-routes.ts';
+import {
+  LOCAL_V1_NOT_SERVED,
+  localV1ServedContract,
+  localV1Service,
+  type PublicApiProcedurePath,
+} from '../../server/src/public-api/local-v1-routes.ts';
 import {
   parseProblem,
   type RawResponse,
@@ -154,6 +159,48 @@ describe('local /v1 boundary over the folder host', () => {
     { label: 'document content read', send: readContent },
     { label: 'search', send: search },
   ] as const;
+
+  test('a folder host omits unsupported procedures except document access, which refuses locally', async () => {
+    if (host === undefined) throw new Error('the folder host did not boot');
+    const { procedures: servedProcedures } = localV1Service(host.runtime.servedPublicApi);
+    expect(servedProcedures.has('brains.documents.lookup')).toBe(true);
+    const unsupported = Object.keys(LOCAL_V1_NOT_SERVED);
+    const mounted = [...servedProcedures].filter((name) =>
+      unsupported.some((prefix) => name === prefix || name.startsWith(`${prefix}.`)),
+    );
+    const api = createPublicApiClient({
+      connection: { connectionType: 'cli' },
+      validation: 'full',
+      origin: host.url,
+    });
+    const brainId = 'local';
+    const { id: documentId } = await api.brains.documents.lookup({ brainId, path: 'alpha.md' });
+    const target = { brainId, documentId };
+    const access = api.brains.documents.access;
+    const userId = 'guest-a';
+    const ifMatch = '"current"';
+    const refusals = new Map<PublicApiProcedurePath, () => Promise<unknown>>([
+      ['brains.documents.access.list', () => access.list(target)],
+      ['brains.documents.access.get', () => access.get({ ...target, userId })],
+      [
+        'brains.documents.access.add',
+        () => access.add({ ...target, grants: [{ userId, role: 'viewer' }] }),
+      ],
+      [
+        'brains.documents.access.update',
+        () => access.update({ ...target, generalAccess: 'restricted', ifMatch }),
+      ],
+      [
+        'brains.documents.access.remove',
+        () => access.remove({ params: { ...target, userId }, query: { ifMatch } }),
+      ],
+    ]);
+    expect(mounted.filter((name) => !refusals.has(name))).toEqual([]);
+    for (const [name, call] of refusals) {
+      if (servedProcedures.has(name))
+        await expect(call(), name).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    }
+  });
 
   test('labels the operations this server answers by their templates and every other operation /v1/*', async () => {
     registryFixture.calls.length = 0;
