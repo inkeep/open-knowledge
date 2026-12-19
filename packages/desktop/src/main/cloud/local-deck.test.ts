@@ -1,5 +1,16 @@
-import { randomUUID } from 'node:crypto';
-import { access, chmod, readdir, readFile, stat, utimes } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import {
+  access,
+  chmod,
+  mkdtempDisposable,
+  readdir,
+  readFile,
+  rename,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { storedDocumentPath } from '@inkeep/openknowledge-core/document-path';
@@ -7,11 +18,24 @@ import {
   SlidePreviewError,
   type SlidePreviewSource,
 } from '@inkeep/openknowledge-core/slides-preview';
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import { PreviewManager, PreviewRuntimeStartError } from '../slides-preview/manager.ts';
-import type { SlidevProcess } from '../slidev-server.ts';
+import type { SlidevDeckCheck, SlidevProcess } from '../slidev-server.ts';
 import { LocalSlidesRuntime, type LocalSlidevStarter, startLocalSlidev } from './local-deck.ts';
 import { compilingDeckChecks, silentDeckChecks } from './slidev-process.test-helper.ts';
+
+const readPaths = vi.hoisted(() => [] as string[]);
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return {
+    ...actual,
+    readFile: ((...args: Parameters<typeof actual.readFile>) => {
+      readPaths.push(String(args[0]));
+      return actual.readFile(...args);
+    }) as typeof actual.readFile,
+  };
+});
 
 function source(assets: SlidePreviewSource['assets'] = []): SlidePreviewSource {
   return {
@@ -24,6 +48,26 @@ function source(assets: SlidePreviewSource['assets'] = []): SlidePreviewSource {
     assets,
   };
 }
+
+test('the simulated compiler checks only the deck published after it subscribes', async () => {
+  const scratch = await mkdtempDisposable(join(tmpdir(), 'ok-deck-checks-'));
+  onTestFinished(() => scratch.remove());
+  const entry = join(scratch.path, 'deck.md');
+  await writeFile(entry, 'earlier deck');
+  const { promise: reported, resolve: report } = Promise.withResolvers<SlidevDeckCheck>();
+  const unsubscribe = compilingDeckChecks(() => entry).onDeckCheck(report);
+  onTestFinished(() => {
+    unsubscribe();
+  });
+  await writeFile(`${entry}.published`, 'published deck');
+  expect(readPaths).not.toContain(entry);
+  await rename(`${entry}.published`, entry);
+  expect(await reported).toEqual({
+    digest: createHash('sha256').update('published deck', 'utf8').digest('hex'),
+    admitted: true,
+  });
+  expect(readPaths.filter((path) => path === entry)).toEqual([entry]);
+});
 
 test('materializes only a private projection, updates assets and removes the owned workspace', async () => {
   let alive = true;
