@@ -188,7 +188,7 @@ test('an export writes its batches as import records to files numbered from 1, i
     join(outDir, 'batch-000002.json'),
   ]);
   expect(JSON.parse(await readFile(summary.manifestFile, 'utf8'))).toEqual({
-    formatVersion: 3,
+    formatVersion: 4,
     migrationTag: migration.tag,
     migrationCount: migration.count,
     ownerLocalIds: [LOCAL_OWNER],

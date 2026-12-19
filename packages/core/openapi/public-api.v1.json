@@ -17771,8 +17771,8 @@
         "properties": {
           "formatVersion": {
             "type": "number",
-            "const": 3,
-            "description": "Import format version. Always `3`."
+            "const": 4,
+            "description": "Import format version. Always `4`."
           },
           "migrationTag": {
             "type": "string",
@@ -18405,10 +18405,6 @@
                   "maximum": 9007199254740991,
                   "description": "Number of times the document’s path changed."
                 },
-                "executable": {
-                  "type": "boolean",
-                  "description": "Whether the file is executable."
-                },
                 "createdAt": {
                   "type": "string",
                   "format": "date-time",
@@ -18433,7 +18429,6 @@
                 "contentModifiedAt",
                 "currentEpoch",
                 "pathRevision",
-                "executable",
                 "createdAt",
                 "updatedAt"
               ],
@@ -65346,7 +65341,7 @@
             "$ref": "#/components/responses/UnlistedStatus"
           }
         },
-        "description": "Starts an import in an empty brain or resumes an existing import. Use the manifest from a matching release. Set `formatVersion` to 3 and match the destination’s `migrationTag`.\n\nReuse the same `importId` and manifest to get the current `status` and `nextBatchNumber`. A different manifest returns `409` `IMPORT_ATTEMPT_MISMATCH`. A different ID during an active import returns `409` `IMPORT_ATTEMPT_ACTIVE`. If you get `409` `IMPORT_CLEANUP_PENDING`, call `DELETE` with the previous `importId`, or register again after `Retry-After`.\n\n### Required permissions\n\nRequires `can_edit` on the brain. Only the original Owner who created the brain for this import can perform this operation.",
+        "description": "Starts an import in an empty brain or resumes an existing import. Use the manifest from a matching release. Set `formatVersion` to 4 and match the destination’s `migrationTag`.\n\nReuse the same `importId` and manifest to get the current `status` and `nextBatchNumber`. A different manifest returns `409` `IMPORT_ATTEMPT_MISMATCH`. A different ID during an active import returns `409` `IMPORT_ATTEMPT_ACTIVE`. If you get `409` `IMPORT_CLEANUP_PENDING`, call `DELETE` with the previous `importId`, or register again after `Retry-After`.\n\n### Required permissions\n\nRequires `can_edit` on the brain. Only the original Owner who created the brain for this import can perform this operation.",
         "x-openknowledge": {
           "permission": {
             "requires": {

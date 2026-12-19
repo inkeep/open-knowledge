@@ -10,7 +10,7 @@ import { generateResourceId } from '@inkeep/openknowledge-core/resource-ids';
 import { SYMLINK_TARGET_KINDS } from '@inkeep/openknowledge-core/schemas/api';
 import { getTableColumns } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, assert, describe, expect, test } from 'vitest';
 import * as Y from 'yjs';
 import { ARCHIVE_OFF } from '../archive/archive-mode.ts';
 import { createBrainStorageProviders } from '../brain-storage.ts';
@@ -24,6 +24,7 @@ import {
   writerAttributionRow,
 } from '../db/writer-attribution.ts';
 import { insertUpdateFixture } from '../doclog/append.test-helper.ts';
+import { applyBrainImportBatch } from './apply.ts';
 import { computeExpectedImportReceipt } from './expected-receipt.ts';
 import { buildBrainImportManifest } from './export.ts';
 import {
@@ -36,7 +37,6 @@ import { computeBrainImportReceipt } from './receipt.ts';
 import {
   bytesValue,
   CATALOG_EVENT_OPERATION_OF_STORED,
-  flagValue,
   IMPORT_RECORD_STORAGE,
   ImportBatchCodec,
   ImportManifestCodec,
@@ -277,7 +277,7 @@ describe('the import record mapping', () => {
           rootSentinel || !stored.notNull,
         );
         expect(role.value === bytesValue, where).toBe(stored.dataType === 'buffer');
-        expect(role.value === flagValue, where).toBe(stored.dataType === 'boolean');
+        expect(stored.dataType, where).not.toBe('boolean');
         expect(role.value === timeValue, where).toBe(role.field.endsWith('At'));
         if (stored.dataType === 'date') expect(role.value, where).toBe(timeValue);
         if (role.value === timeValue) expect(stored.getSQLType(), where).toBe('integer');
@@ -315,7 +315,7 @@ describe('the import record codecs', () => {
     );
 
     const sentManifest: unknown = JSON.parse(JSON.stringify(ImportManifestCodec.encode(manifest)));
-    expect(sentManifest).toMatchObject({ formatVersion: 3, counts: { document_update_chunk: 1 } });
+    expect(sentManifest).toMatchObject({ formatVersion: 4, counts: { document_update_chunk: 1 } });
     expect(
       ImportManifestCodec.safeParse({ ...(sentManifest as object), formatVersion: 2 }).success,
     ).toBe(false);
@@ -420,25 +420,42 @@ describe('the import record codecs', () => {
     }
   }, 60_000);
 
-  test('carries an executable document as executable: true and back to the stored flag 1', async () => {
-    const { batches } = await exportedFixtureBrain();
+  test('omits execute permission from exported documents and stores both as non-executable', async () => {
+    const source = openNodeSqliteDb(':memory:');
+    opened.push(source);
+    await applyLocalBrainMigrations(source);
+    await source.query("INSERT INTO brains (brain_id, name) VALUES ('local', 'Local')");
+    await source.query(
+      `INSERT INTO docs (doc_id, brain_id, name, current_epoch, executable) VALUES
+        ('a', 'local', 'a.md', ?, 1), ('b', 'local', 'b.md', ?, 0)`,
+      [randomUUID(), randomUUID()],
+    );
+    const { batches } = await buildBrainImportManifest(source, { ownerLocalIds: [] });
     const batch = batches.find((candidate) => candidate.table === 'docs');
-    if (batch === undefined) throw new Error('fixture has no docs batch');
-    const [first, ...rest] = batch.rows;
-    const executable = { ...batch, rows: [{ ...first, executable: 1 }, ...rest] };
+    assert.isDefined(batch);
+    expect(batch.rows.map((row) => row.executable)).toEqual([1, 0]);
 
-    const sent = JSON.parse(JSON.stringify(ImportBatchCodec.encode(executable))) as {
-      records: { executable: unknown }[];
-    };
-    expect(sent.records.map((record) => record.executable)).toEqual([
-      true,
-      ...rest.map(() => false),
+    const sent = ImportBatchCodec.encode(batch);
+    expect(sent).toMatchObject({ kind: 'document', records: [{ id: 'a' }, { id: 'b' }] });
+    for (const record of sent.records) expect(record).not.toHaveProperty('executable');
+
+    const decoded = ImportBatchCodec.parse(sent);
+    const destination = openNodeSqliteDb(':memory:');
+    opened.push(destination);
+    await applyLocalBrainMigrations(destination);
+    await destination.query("INSERT INTO brains (brain_id, name) VALUES ('cloud', 'Cloud')");
+    await destination.transaction((tx) =>
+      applyBrainImportBatch(tx, decoded, {
+        brainId: 'cloud',
+        principals: { ownerSubject: OWNER_SUBJECT, ownerLocalIds: new Set() },
+      }),
+    );
+    const stored = await destination.query('SELECT doc_id, executable FROM docs ORDER BY doc_id');
+    expect(stored.rows).toEqual([
+      { doc_id: 'a', executable: 0 },
+      { doc_id: 'b', executable: 0 },
     ]);
-    expect(ImportBatchCodec.parse(sent).rows.map((row) => row.executable)).toEqual([
-      1,
-      ...rest.map(() => 0),
-    ]);
-  }, 60_000);
+  });
 
   test.each(['notes.md', 'install.mdx', 'beta.md.md', 'config.yaml'])(
     'sends a document named %s under its full file name with no extension field, and reads it back as stored',

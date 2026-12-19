@@ -43,7 +43,7 @@ import {
   type BrainImportValue,
 } from './format.ts';
 
-export type ImportWireValue = string | number | boolean | null;
+export type ImportWireValue = string | number | null;
 
 const UNREPRESENTABLE = Symbol('unrepresentable');
 
@@ -56,19 +56,15 @@ export interface ValueCodec {
 const EARLIEST_TIME = Date.parse('0000-01-01T00:00:00.000Z');
 const LATEST_TIME = Date.parse('9999-12-31T23:59:59.999Z');
 
-function plain(wire: ImportWireValue): BrainImportValue {
-  return typeof wire === 'boolean' ? Number(wire) : wire;
-}
-
 const sameValue: ValueCodec = {
   expects: 'text, a number or null',
-  decode: plain,
+  decode: (wire) => wire,
   encode: (stored) => (typeof stored === 'object' && stored !== null ? UNREPRESENTABLE : stored),
 };
 
 export const timeValue: ValueCodec = {
   expects: 'whole milliseconds from the year 0000 through 9999',
-  decode: (wire) => (typeof wire === 'string' ? Date.parse(wire) : plain(wire)),
+  decode: (wire) => (typeof wire === 'string' ? Date.parse(wire) : wire),
   encode: (stored) => {
     if (stored === null) return null;
     if (
@@ -84,22 +80,16 @@ export const timeValue: ValueCodec = {
 
 export const bytesValue: ValueCodec = {
   expects: 'bytes',
-  decode: (wire) => (typeof wire === 'string' ? { b64: wire } : plain(wire)),
+  decode: (wire) => (typeof wire === 'string' ? { b64: wire } : wire),
   encode: (stored) => {
     if (stored === null) return null;
     return typeof stored === 'object' ? stored.b64 : UNREPRESENTABLE;
   },
 };
 
-export const flagValue: ValueCodec = {
-  expects: '0 or 1',
-  decode: plain,
-  encode: (stored) => (stored === 1 ? true : stored === 0 ? false : UNREPRESENTABLE),
-};
-
 const rootFolderKeyValue: ValueCodec = {
   expects: 'a folder ID or the brain root',
-  decode: (wire) => (wire === null ? ROOT_PARENT_SENTINEL : plain(wire)),
+  decode: (wire) => (wire === null ? ROOT_PARENT_SENTINEL : wire),
   encode: (stored) =>
     stored === ROOT_PARENT_SENTINEL ? null : typeof stored === 'string' ? stored : UNREPRESENTABLE,
 };
@@ -125,7 +115,7 @@ function enumValue(wireOfStored: Readonly<Record<string, string>>): ValueCodec {
   const storedOf = new Map<ImportWireValue, string>(pairs.map(([stored, wire]) => [wire, stored]));
   return {
     expects: `one of ${[...wireOf.keys()].join(', ')}`,
-    decode: (wire) => storedOf.get(wire) ?? plain(wire),
+    decode: (wire) => storedOf.get(wire) ?? wire,
     encode: (stored) => wireOf.get(stored) ?? UNREPRESENTABLE,
   };
 }
@@ -236,7 +226,7 @@ export const IMPORT_RECORD_STORAGE = {
     sortExtension: field('sortExtension'),
     currentEpoch: field('currentEpoch'),
     pathRevision: field('pathRevision'),
-    executable: field('executable', flagValue),
+    executable: notImported,
   }),
   symlink: recordStorage('symlink', symlinks, {
     symlinkId: field('id'),

@@ -15,7 +15,7 @@ export const MAX_NEW_IMPORTED_DOCUMENT_ID_BYTES = 2048;
 
 export const IMPORT_COMMENT_TARGET_MAX_BYTES = 256 * 1024;
 export const IMPORT_SKILL_BASELINE_METADATA_MAX_BYTES = 512 * 1024;
-export const IMPORT_FORMAT_VERSION = 3;
+export const IMPORT_FORMAT_VERSION = 4;
 export const UNSEALED_IMPORT_EXPIRY_MS = CLOUD_UPLOAD_IDLE_EXPIRY_MS;
 export const CATALOG_EVENT_OPERATIONS = [
   'create',
@@ -142,7 +142,6 @@ export const IMPORT_RECORD_SCHEMAS = {
       contentModifiedAt: timestampInputSchema('When the document’s content last changed.'),
       currentEpoch: epoch('GUID identifying the current document history.'),
       pathRevision: whole('Number of times the document’s path changed.'),
-      executable: z.boolean().meta({ description: 'Whether the file is executable.' }),
       createdAt: timestampInputSchema('When the document was created.'),
       updatedAt: timestampInputSchema('When the document’s entry last changed.'),
     })

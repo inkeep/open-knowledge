@@ -86,6 +86,30 @@ function refusedFields(batch: { kind: string; records: unknown[] }) {
   return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join('.'));
 }
 
+test('document import records reject an executable field', () => {
+  const document = {
+    id: 'doc-1',
+    parentFolderId: null,
+    name: 'notes.md',
+    nameFold: null,
+    sortExtension: '.md',
+    sortKey: null,
+    sortUnicodeKey: null,
+    sortUpperRank: null,
+    sortLowerRank: null,
+    contentModifiedAt: AT,
+    currentEpoch: '11111111-1111-4111-8111-111111111111',
+    pathRevision: 0,
+    createdAt: AT,
+    updatedAt: AT,
+  };
+  const batch = { kind: 'document', records: [document] };
+  expect(refusedFields({ ...batch, records: [{ ...document, executable: true }] })).toEqual([
+    'records.0',
+  ]);
+  expect(refusedFields(batch)).toEqual([]);
+});
+
 describe('an import batch carrying text over the limits the API sets', () => {
   test('limits an entry name to 64 KiB, as it is one path segment', () => {
     const folder = (name: string) => ({
