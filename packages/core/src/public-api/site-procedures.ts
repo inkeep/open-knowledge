@@ -10,7 +10,6 @@ import {
 import { IdempotencyKeySchema, ResourceIdSchemas } from '../resource-ids.ts';
 import { BrainPathIdSchema } from './contract-shared.ts';
 import { procedure } from './define.ts';
-import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { InputValidationIssuesSchema } from './input-validation-issues.ts';
 import { IncludeTotalCountSchema, ListTotalCountSchema } from './list-count.ts';
@@ -179,7 +178,6 @@ const publishPermission = {
 } as const;
 
 const sitePublishErrors = {
-  ...BRAIN_ACCESS_CAUSES,
   BAD_REQUEST: { data: InputValidationIssuesSchema.optional() },
   NOT_FOUND: {},
   ...causes('CARD_REFUSED', 'CONCURRENT_OPERATION', 'IDEMPOTENCY_KEY_REUSED'),
@@ -319,7 +317,6 @@ export const unpublishSitePage = procedure(
   },
 )
   .errors({
-    ...BRAIN_ACCESS_CAUSES,
     NOT_FOUND: {},
     SERVICE_UNAVAILABLE: {},
     ...causes('CONCURRENT_OPERATION', 'WRITE_OUTCOME_UNKNOWN'),

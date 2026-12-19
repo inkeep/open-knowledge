@@ -1217,7 +1217,6 @@ export const registerFolderSyncBinding = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(localServing.bookkeeping),
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'create',
     idempotent: true,
@@ -1251,7 +1250,6 @@ export const replaceFolderSyncBinding = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(localServing.bookkeeping),
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'action',
     idempotent: true,
@@ -1309,7 +1307,6 @@ export const registerFolderSyncBatch = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(),
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'create',
     idempotent: true,
@@ -1382,7 +1379,6 @@ export const stageFolderSyncBatch = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(localServing.bookkeeping),
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'create',
     idempotent: true,
@@ -1446,7 +1442,6 @@ export const putFolderSyncBatchPage = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(),
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'action',
     idempotent: true,
@@ -1495,7 +1490,6 @@ export const finalizeFolderSyncBatch = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(localServing.bookkeeping),
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'action',
     idempotent: true,
@@ -1559,7 +1553,6 @@ export const sealFolderSyncBatch = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(localServing.bookkeeping),
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'action',
     idempotent: true,
@@ -1599,7 +1592,6 @@ export const acknowledgeFolderSyncBatch = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncControlPermission(localServing.bookkeeping),
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'action',
     idempotent: true,
@@ -2064,7 +2056,6 @@ export const executeFolderSyncOperation = procedure(
   {
     credentials: 'api-client',
     permission: folderSyncExecutePermission,
-    brainAccess: 'from-permission',
     stability: 'stable',
     effect: 'action',
     idempotent: true,

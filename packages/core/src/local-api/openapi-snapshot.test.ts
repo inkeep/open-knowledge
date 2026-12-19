@@ -12,6 +12,7 @@ import {
 import { BRAIN_ACCESS_CAUSE_CODES } from '../public-api/errors/causes/brain.ts';
 import { ERROR_STATUSES } from '../public-api/errors/causes/index.ts';
 import { guardRefusalsOf } from '../public-api/guard-refusals.ts';
+import { guardedOperationAnswers } from '../public-api/openapi-document.ts';
 import {
   documentOperations,
   openRefusalReasons,
@@ -240,6 +241,18 @@ describe('local API OpenAPI snapshot', () => {
         expect(listed, `${operation.operationId} ${refusal.code}`).toContain(refusal.code);
       }
     }
+  });
+
+  it('lists BRAIN_BUSY on every operation a folder server holds while Import again copies the brain, and not on those it answers meanwhile', async () => {
+    const document = await buildLocalApiDocument();
+    const answers = guardedOperationAnswers(document);
+    const unlisted = listPublicApiProcedures(localServerContract)
+      .map(({ route }) => route.operationId)
+      .filter((id) => !answers[id]?.['429']?.includes('BRAIN_BUSY'));
+    expect(unlisted.toSorted()).toEqual([
+      'local_server_diagnostics_replace',
+      'local_server_retire',
+    ]);
   });
 
   it('lists on no operation a cause that only a Cloud brain or Cloud membership answers', async () => {

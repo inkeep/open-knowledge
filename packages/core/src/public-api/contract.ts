@@ -90,7 +90,7 @@ import {
   removeDocumentAccess,
   updateDocumentAccess,
 } from './document-access-procedures.ts';
-import { BRAIN_ACCESS_CAUSES, documentAccessCauses } from './errors/causes/brain-access.ts';
+import { documentAccessCauses } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { ChangedBeforeFailureSchema, FailedDocSchema } from './errors/causes/write-progress.ts';
 import { withErrorTypes } from './errors/contract-error-types.ts';
@@ -311,6 +311,7 @@ import {
   getWorkspaceTrial,
   INVITATION_RESEND_ERRORS,
   INVITATION_REVOCATION_ERRORS,
+  invitationAccessCauses,
   invitationResendPermission,
   invitationRevocationPermission,
   leaveWorkspace,
@@ -730,7 +731,7 @@ const markMyBrainOpened = procedure(
     unlisted: true,
   },
 )
-  .errors({ NOT_FOUND: {} })
+  .errors({ NOT_FOUND: {}, ...causes('BRAIN_BUSY') })
   .input(z.strictObject({ brainId: OpenedBrainIdSchema }))
   .output(OpenedBrainSchema);
 
@@ -1105,7 +1106,7 @@ export const getBrain = procedure(
     },
   },
 )
-  .errors({ NOT_FOUND: { data: BrainNotFoundSchema.optional() } })
+  .errors({ NOT_FOUND: { data: BrainNotFoundSchema.optional() }, ...causes('BRAIN_BUSY') })
   .input(z.strictObject({ brainId: BrainApiIdSchema, includeUsage: BrainReadIncludeUsageSchema }))
   .output(BrainSchema);
 
@@ -1168,7 +1169,7 @@ function declaresAuthorOnly(permission: PublicApiPermission): boolean {
 const commentWriteProcedure = (...[route, meta]: Parameters<typeof procedure>) =>
   procedure(route, { earlierAnswer: commentAnswerFilledIn, ...meta }).errors({
     NOT_FOUND: { data: CommentMissingSchema.optional() },
-    ...BRAIN_ACCESS_CAUSES,
+    ...documentAccessCauses(meta.permission),
     ...causes('STORAGE_ERROR', 'STORAGE_FULL'),
     ...(declaresAuthorOnly(meta.permission) ? causes('NOT_AUTHOR') : {}),
   });
@@ -1466,7 +1467,6 @@ const assetLinkErrors = (edited: 'rewrittenDocs' | 'removedDocs', id: string) =>
     .meta({ id: `${id}Stopped`, description: 'The documents changed before the edit stopped.' });
   return {
     NOT_FOUND: {},
-    ...BRAIN_ACCESS_CAUSES,
     ...causes(
       'FRONTMATTER_MALFORMED',
       'CONCURRENT_OVERWRITE_REFUSED',
@@ -2397,7 +2397,7 @@ function invitationUpdatePermission(unknownInvitation: string) {
 
 const invitationUpdateErrors = {
   FORBIDDEN: {},
-  ...BRAIN_ACCESS_CAUSES,
+  ...invitationAccessCauses,
   SERVICE_UNAVAILABLE: {},
   ...causes(
     'TEAM_WORKSPACE_REQUIRED',
@@ -2441,9 +2441,8 @@ const getSentInvitation = procedure(
 )
   .errors({
     FORBIDDEN: {},
-    ...causes('DOCUMENT_SHARE_ONLY', 'WORKSPACE_READ_ONLY'),
     SERVICE_UNAVAILABLE: {},
-    ...causes('TEAM_WORKSPACE_REQUIRED'),
+    ...causes('DOCUMENT_SHARE_ONLY', 'TEAM_WORKSPACE_REQUIRED'),
   })
   .input(sentInvitationInput)
   .output(SentInvitationSchema);
@@ -2568,9 +2567,9 @@ const invitationAcceptancePermission: PublicApiPermission = {
 
 const INVITATION_ACCEPTANCE_ERRORS = {
   NOT_FOUND: {},
-  ...BRAIN_ACCESS_CAUSES,
   SERVICE_UNAVAILABLE: {},
   ...causes(
+    'WORKSPACE_READ_ONLY',
     'INVITATION_UNUSABLE',
     'ADMINISTRATOR_REQUIRED',
     'BRAIN_ACCESS_BLOCKED',
@@ -2725,9 +2724,8 @@ const updateBrain = procedure(
 )
   .meta(bodyNamingAnyOf(['name', 'alias', 'description']))
   .errors({
-    ...BRAIN_ACCESS_CAUSES,
     NOT_FOUND: {},
-    ...causes('ALIAS_TAKEN', 'CONCURRENT_OPERATION', 'RENAME_INCOMPLETE'),
+    ...causes('ALIAS_TAKEN', 'BRAIN_BUSY', 'CONCURRENT_OPERATION', 'RENAME_INCOMPLETE'),
   })
   .input(
     z
@@ -2757,9 +2755,9 @@ const brainSharingPermission = {
 const brainMemberChangeText = `Removing or reducing a role cancels the recipient’s entire pending workspace invitations that include this brain. Send the member’s \`etag\` as \`ifMatch\`. A stale \`ifMatch\` returns \`412\` with the current \`etag\` in \`data\`; review the role before retrying.`;
 
 const brainMemberWriteErrors = {
-  ...BRAIN_ACCESS_CAUSES,
   NOT_FOUND: {},
   ...causes(
+    'INSUFFICIENT_ROLE',
     'MEMBERS_INELIGIBLE',
     'BRAIN_ACCESS_BLOCKED',
     'LAST_OWNER',

@@ -8,7 +8,6 @@ import {
 import { StrongEtagSchema } from '../../schemas/api/etag.ts';
 import { AGENT_IDENTITY_HEADERS } from '../agent-headers.ts';
 import { procedure } from '../define.ts';
-import { BRAIN_ACCESS_CAUSES } from '../errors/causes/brain-access.ts';
 import { causes } from '../errors/causes/index.ts';
 import { IncludeTotalCountSchema } from '../list-count.ts';
 import { VERSION_IF_MATCH_HEADER } from '../request-headers.ts';
@@ -157,7 +156,6 @@ export const restoreAssetVersion = procedure(
   },
 )
   .errors({
-    ...BRAIN_ACCESS_CAUSES,
     ...causes('ASSET_NOT_READY', 'VERSION_UNREADABLE'),
     NOT_FOUND: { data: MissingAssetVersionSchema.optional() },
     PRECONDITION_FAILED: { data: AssetEtagMismatchSchema },

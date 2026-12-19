@@ -503,8 +503,10 @@ describe('public API contract', () => {
       source?.meta.stability,
     ]);
     expect(lookup?.meta.mcp).toBeUndefined();
+    const { BRAIN_BUSY, ...answeredByBoth } = source?.procedure['~orpc'].errorMap ?? {};
+    expect(BRAIN_BUSY).toBeDefined();
     expect(Object.keys(lookup?.procedure['~orpc'].errorMap ?? {})).toEqual(
-      Object.keys(source?.procedure['~orpc'].errorMap ?? {}),
+      Object.keys(answeredByBoth),
     );
     expect(Object.keys(lookup?.input?.shape ?? {}).sort()).toEqual([
       'brainId',

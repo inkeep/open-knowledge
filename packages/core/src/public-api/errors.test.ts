@@ -634,17 +634,17 @@ describe('classifyPublicApiError for a cause code', () => {
     ['BRAIN_ACTION_SUPERSEDED', 403, false],
     ['BRAIN_ACTION_STALE', 503, true],
     ['WORKSPACE_READ_ONLY', 409, false],
-    ['BRAIN_REOPENING', 409, true],
-    ['BRAIN_CREATION_FAILED', 409, false],
   ] as const)(
     'preserves %s and its retry guidance for a new permission',
     async (code, status, retryable) => {
       const data = { permission: 'can_archive' };
       const error = await failure(
         (api) =>
-          api.brains.documents.move({
-            params: { brainId: 'p', documentId: 'doc_a' },
-            body: { path: 'b.md' },
+          api.brains.documents.content.write({
+            brainId: 'p',
+            documentId: 'doc_a',
+            content: 'text',
+            mode: 'append',
           }),
         envelope(
           status,

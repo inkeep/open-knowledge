@@ -13,7 +13,7 @@ import {
   RemoveDocumentAccessInputSchema,
   SetDocumentGeneralAccessInputSchema,
 } from './document-access.ts';
-import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
+import { documentAccessCauses } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { notServedLocally } from './families/shared.ts';
 import { brainRelationAction, documentAction, fileAction } from './permission.ts';
@@ -47,7 +47,7 @@ const DocumentAccessNotFoundSchema = NotFoundResourceSchema.meta({
 
 const errors = {
   NOT_FOUND: { data: DocumentAccessNotFoundSchema.optional() },
-  ...BRAIN_ACCESS_CAUSES,
+  ...documentAccessCauses(shareChange),
   ...causes(
     'CONCURRENT_OPERATION',
     'SHARING_CONFLICT',

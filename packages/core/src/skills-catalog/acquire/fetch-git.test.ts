@@ -28,6 +28,7 @@ import {
 } from 'vitest';
 import { configureTestGitRepository } from '../../../../../test-support/configure-git-fixture.test-helper.ts';
 import { REFUSED_LOOPBACK_ORIGIN } from '../../../../../test-support/refused-loopback.test-helper.ts';
+import { GitFetchFailedError } from './errors.ts';
 import {
   fetchSource,
   fetchSourceListing,
@@ -586,7 +587,7 @@ describe('git fetch errors', () => {
         (e: unknown) => e,
       );
       clock.mockRestore();
-      expect(error).toBeInstanceOf(SkillFetchError);
+      expect(error).toBeInstanceOf(GitFetchFailedError);
       expect((error as Error).message).toBe(
         `Fetching ${servedUrl('filtering')} hit the 60-second limit.`,
       );

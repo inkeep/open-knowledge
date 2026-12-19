@@ -185,8 +185,14 @@ const causeErrors = (...codes: readonly CauseCode[]): TransferError[] =>
 
 const ACCESS_ERRORS = causeErrors(...BRAIN_ACCESS_CAUSE_CODES);
 
-function uploadAccessErrors(permission: PublicApiPermission) {
-  const access = brainAccessCauses(permission);
+function membershipErrors({
+  requires: { membership },
+  text,
+}: {
+  readonly requires: { readonly membership: NonNullable<PublicApiPermission['requires']> };
+  readonly text: string;
+}) {
+  const access = brainAccessCauses({ requires: membership, text });
   return ACCESS_ERRORS.filter(({ code }) => Object.hasOwn(access, code));
 }
 
@@ -245,13 +251,11 @@ const RECORD_REFUSED: TransferError = {
   meaning: 'The records in the request cannot be imported. Check `data.type` for the cause.',
 };
 
-const IMPORT_BOUNDARY_ERRORS = [
-  ...ACCESS_ERRORS,
-  IMPORT_IF_MATCH_FAILED,
-  ...causeErrors('NOT_AN_IMPORT'),
-];
+const IMPORT_BOUNDARY_ERRORS = [IMPORT_IF_MATCH_FAILED, ...causeErrors('NOT_AN_IMPORT')];
 
-const IMPORT_JSON_ERRORS = [...IMPORT_BOUNDARY_ERRORS, INVALID_REQUEST, IMPORT_TOO_LARGE];
+const IMPORT_EDIT_ERRORS = [...membershipErrors(importPermission), ...IMPORT_BOUNDARY_ERRORS];
+
+const IMPORT_JSON_ERRORS = [...IMPORT_EDIT_ERRORS, INVALID_REQUEST, IMPORT_TOO_LARGE];
 
 const IMPORT_ATTEMPT_ERRORS = [
   IMPORT_NOT_FOUND,
@@ -262,10 +266,7 @@ const TRANSFER_ERRORS: Readonly<
   Record<FileTransferOperation['operationId'], readonly TransferError[]>
 > = {
   brains_uploads_parts_upload: [
-    ...uploadAccessErrors({
-      ...editingUploaderPermission,
-      requires: editingUploaderPermission.requires.membership,
-    }),
+    ...membershipErrors(editingUploaderPermission),
     UPLOAD_IF_MATCH_FAILED,
     PART_TOKEN_ERROR,
     INVALID_REQUEST,
@@ -292,9 +293,11 @@ const TRANSFER_ERRORS: Readonly<
       'IMPORT_DESTINATION_NOT_EMPTY',
       'IMPORT_CLEANUP_PENDING',
       'IMPORT_VERSION_INCOMPATIBLE',
+      'STORAGE_LIMIT_REACHED',
     ),
   ],
   brains_imports_delete: [
+    ...membershipErrors(cancelPermission),
     ...IMPORT_BOUNDARY_ERRORS,
     ...IMPORT_ATTEMPT_ERRORS,
     INVALID_REQUEST,
@@ -312,7 +315,7 @@ const TRANSFER_ERRORS: Readonly<
     ),
   ],
   brains_imports_asset_upload: [
-    ...IMPORT_BOUNDARY_ERRORS,
+    ...IMPORT_EDIT_ERRORS,
     ...IMPORT_ATTEMPT_ERRORS,
     INVALID_REQUEST,
     IMPORT_TOO_LARGE,
@@ -325,6 +328,7 @@ const TRANSFER_ERRORS: Readonly<
       'IMPORT_PATH_REFUSED',
       'STORAGE_ERROR',
       'STORAGE_FULL',
+      'STORAGE_LIMIT_REACHED',
       'STORAGE_QUOTA_EXCEEDED',
     ),
   ],

@@ -3,6 +3,8 @@ export class WebsiteSkillPolicyError extends SkillFetchError {}
 
 export class SkillRegistryUnreachableError extends SkillFetchError {}
 
+export class GitFetchFailedError extends SkillFetchError {}
+
 export class SkillSubpathNotFoundError extends SkillFetchError {}
 
 export class SkillNotFoundError extends SkillFetchError {}

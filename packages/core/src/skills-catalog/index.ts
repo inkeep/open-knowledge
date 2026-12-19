@@ -1,4 +1,4 @@
-export { WebsiteSkillPolicyError } from './acquire/errors.ts';
+export { GitFetchFailedError, WebsiteSkillPolicyError } from './acquire/errors.ts';
 export {
   ALLOWED_GIT_TRANSPORTS,
   type Fetched,

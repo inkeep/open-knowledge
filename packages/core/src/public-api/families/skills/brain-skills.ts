@@ -494,7 +494,7 @@ export const patchSkill = procedure(
   },
   {
     credentials: 'api-client',
-    permission: skillFilesAction,
+    permission: brainEditAction,
     stability: 'stable',
     effect: 'update',
     headers: AGENT_IDENTITY_HEADERS,

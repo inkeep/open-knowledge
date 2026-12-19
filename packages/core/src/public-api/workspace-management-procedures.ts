@@ -18,7 +18,6 @@ import {
   WorkspaceRefSchema,
 } from './contract-shared.ts';
 import { procedure } from './define.ts';
-import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { errorWithProblemTypeOnly } from './errors/type-field.ts';
 import { InputValidationIssuesSchema } from './families/shared.ts';
@@ -436,9 +435,15 @@ export const invitationRevocationPermission = invitationKinds(
   'Unknown invitations return `404`. Accepted or declined workspace invitations return `INVITATION_ANSWERED`.',
 );
 
+export const invitationAccessCauses = causes(
+  'INSUFFICIENT_ROLE',
+  'DOCUMENT_SHARE_ONLY',
+  'WORKSPACE_READ_ONLY',
+);
+
 export const INVITATION_REVOCATION_ERRORS = {
   FORBIDDEN: {},
-  ...BRAIN_ACCESS_CAUSES,
+  ...invitationAccessCauses,
   ...causes(
     'TEAM_WORKSPACE_REQUIRED',
     'INVITATION_ANSWERED',
@@ -496,7 +501,7 @@ export const createInvitation = procedure(
 )
   .errors({
     FORBIDDEN: {},
-    ...BRAIN_ACCESS_CAUSES,
+    ...invitationAccessCauses,
     ...causes(
       'OUTSIDE_COMPANY_DOMAINS',
       'TEAM_WORKSPACE_REQUIRED',
@@ -530,7 +535,7 @@ export function invitationResendPermission(unknownInvitation: string) {
 
 export const INVITATION_RESEND_ERRORS = {
   FORBIDDEN: {},
-  ...BRAIN_ACCESS_CAUSES,
+  ...invitationAccessCauses,
   ...causes(
     'TEAM_WORKSPACE_REQUIRED',
     'INVITATION_LIMIT',
@@ -569,7 +574,6 @@ export const deleteBrainProcedure = procedure(
 )
   .errors({
     FORBIDDEN: {},
-    ...BRAIN_ACCESS_CAUSES,
     NOT_FOUND: {},
     PRECONDITION_FAILED: {},
     ...causes('BRAIN_ACCESS_BLOCKED', 'CONCURRENT_OPERATION'),
@@ -657,10 +661,10 @@ export const transferBrain = procedure(
 )
   .errors({
     FORBIDDEN: {},
-    ...BRAIN_ACCESS_CAUSES,
     PRECONDITION_FAILED: {},
     SERVICE_UNAVAILABLE: {},
     ...causes(
+      'INSUFFICIENT_ROLE',
       'PREVIEW_CHANGED',
       'ALIAS_TAKEN',
       'PLAN_LIMIT',

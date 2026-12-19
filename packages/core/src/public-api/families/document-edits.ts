@@ -23,7 +23,7 @@ import { AGENT_EDIT_IDENTITY_HEADERS } from '../agent-headers.ts';
 import { nullFilledIn } from '../answer.ts';
 import { WriteAttributionShape } from '../brain-request-refusal.ts';
 import { type PublicApiMeta, type PublicApiRoute, procedure } from '../define.ts';
-import { BRAIN_ACCESS_CAUSES } from '../errors/causes/brain-access.ts';
+import { documentAccessCauses } from '../errors/causes/brain-access.ts';
 import { causes } from '../errors/causes/index.ts';
 import { fileAction } from '../permission.ts';
 import { bodyNamingAnyOf } from '../request-body.ts';
@@ -173,9 +173,18 @@ const ContentEditAnswerShape = {
   }),
 };
 
+const missingById =
+  'Missing or deleted documents return `404`. This operation never creates a document.';
+
+const editPermission = fileAction(
+  'edit',
+  `${missingById} OpenKnowledge credits the change to you by default. Local requests need no credentials.`,
+  { shareOnlyAnswer: 'file-capabilities' },
+);
+
 const editErrors = {
   NOT_FOUND: notFoundError,
-  ...BRAIN_ACCESS_CAUSES,
+  ...documentAccessCauses(editPermission),
   ...keyedChangeErrors,
   ...operationTooLarge,
   ...causes(
@@ -192,9 +201,6 @@ const editErrors = {
 
 const liveDocument = 'Open editors show the change immediately.';
 
-const missingById =
-  'Missing or deleted documents return `404`. This operation never creates a document.';
-
 const contentEdit = (
   route: Pick<PublicApiRoute, 'operationId' | 'summary' | 'description' | 'path'>,
   meta: Pick<PublicApiMeta, 'idempotent' | 'mcp'>,
@@ -209,11 +215,7 @@ const contentEdit = (
     },
     {
       credentials: 'api-client',
-      permission: fileAction(
-        'edit',
-        `${missingById} OpenKnowledge credits the change to you by default. Local requests need no credentials.`,
-        { shareOnlyAnswer: 'file-capabilities' },
-      ),
+      permission: editPermission,
       stability: 'stable',
       effect: 'action',
       earlierAnswer: writeSummaryFilledIn,
