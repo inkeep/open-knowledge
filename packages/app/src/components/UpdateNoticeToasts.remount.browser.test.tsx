@@ -58,8 +58,8 @@ test('an update toast leaves with its host without closing the notice, and a rem
   view.rerender(tree(false));
   act(() => bridge.updateEvents.downloaded({ version: '9.9.9' }));
   view.rerender(tree(true));
-  await vi.waitFor(() => expect(toastFor('Version 9.9.9 ready to install')).toBeDefined());
+  await vi.waitFor(() => expect(toastFor('Version 9.9.9 is ready')).toBeDefined());
   await nextFrames();
   expect(toastFor(progress)).toBeUndefined();
-  expect(toastFor('Version 9.9.9 ready to install')).toBeDefined();
+  expect(toastFor('Version 9.9.9 is ready')).toBeDefined();
 });

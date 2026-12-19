@@ -6,7 +6,7 @@ import { openCornerWindow } from './corner-stack-window.test-helper';
 test('shows a manual update check while the previous toast is leaving', async () => {
   const { bridge } = await openCornerWindow();
   const tray = page.getByRole('region', { name: 'Notifications', exact: true });
-  const ready = tray.getByRole('dialog').filter({ hasText: 'Version 9.9.9 ready to install' });
+  const ready = tray.getByRole('dialog').filter({ hasText: 'Version 9.9.9 is ready' });
 
   act(() => bridge.updateEvents.downloaded({ version: '9.9.9' }));
   await expect.element(ready).toBeVisible();

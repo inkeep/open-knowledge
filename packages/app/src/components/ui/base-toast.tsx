@@ -93,6 +93,8 @@ function ToastRow({
     notice.lifetime?.kind === 'loading' || notice.lifetime?.kind === 'until-cleared';
   const icon =
     notice.leading === 'spinner' || notice.lifetime?.kind === 'loading' ? 'progress' : notice.tone;
+  const indented = typeof notice.leading === 'object' && 'mascot' in notice.leading;
+  const descriptionClass = indented ? 'col-span-1 col-start-2 -mt-3' : undefined;
   return (
     <Toast.Root
       toast={item}
@@ -128,8 +130,14 @@ function ToastRow({
         className="col-span-full grid grid-cols-subgrid items-start gap-y-3"
       >
         {typeof notice.leading === 'object' ? (
-          <NoticeIcon kind="avatar">{notice.leading.avatar}</NoticeIcon>
-        ) : notice.leading === 'lock' ? (
+          'mascot' in notice.leading ? (
+            <NoticeIcon kind="mascot" busy={icon === 'progress'}>
+              {notice.leading.mascot}
+            </NoticeIcon>
+          ) : (
+            <NoticeIcon kind="avatar">{notice.leading.avatar}</NoticeIcon>
+          )
+        ) : notice.leading === 'none' ? null : notice.leading === 'lock' ? (
           <NoticeIcon kind="lock" />
         ) : icon && icon !== 'default' ? (
           <NoticeIcon kind={icon} />
@@ -159,10 +167,12 @@ function ToastRow({
           )}
           {notice.quiet ? (
             notice.description && (
-              <NoticeDescription aria-hidden="true">{notice.description}</NoticeDescription>
+              <NoticeDescription aria-hidden="true" className={descriptionClass}>
+                {notice.description}
+              </NoticeDescription>
             )
           ) : (
-            <Toast.Description render={<NoticeDescription />} />
+            <Toast.Description render={<NoticeDescription className={descriptionClass} />} />
           )}
         </NoticeMessage>
         {notice.actions && (

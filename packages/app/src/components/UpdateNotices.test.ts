@@ -42,6 +42,8 @@ interface FakeBridge {
   onWhatsNewDismissed: ReturnType<typeof vi.fn>;
   onUpdateStuckHint: ReturnType<typeof vi.fn>;
   onUpdateManualCheck: ReturnType<typeof vi.fn>;
+  onUpdateDownloadProgress: ReturnType<typeof vi.fn>;
+  appVersion: string;
   update: {
     relaunchNow: ReturnType<typeof vi.fn>;
     checkNow: ReturnType<typeof vi.fn>;
@@ -60,6 +62,7 @@ interface FakeBridge {
   _whatsNewDismissed?: WhatsNewDismissedCb;
   _stuckHint?: StuckHintCb;
   _manualCheck?: ManualCheckCb;
+  _downloadProgress?: (info: { version: string; percent: number }) => void;
   _downloadedUnsub: ReturnType<typeof vi.fn>;
   _relaunchingUnsub: ReturnType<typeof vi.fn>;
   _fetchingLatestUnsub: ReturnType<typeof vi.fn>;
@@ -88,6 +91,8 @@ function makeFakeBridge(): FakeBridge {
     onWhatsNewDismissed: vi.fn(() => {}),
     onUpdateStuckHint: vi.fn(() => {}),
     onUpdateManualCheck: vi.fn(() => {}),
+    onUpdateDownloadProgress: vi.fn(() => {}),
+    appVersion: '0.3.0',
     update: {
       relaunchNow: vi.fn(() => Promise.resolve({ ok: true, status: 'installing' })),
       checkNow: vi.fn(() => Promise.resolve(undefined)),
@@ -110,6 +115,10 @@ function makeFakeBridge(): FakeBridge {
   b.onUpdateFetchingLatest = vi.fn((cb: FetchingLatestCb) => {
     b._fetchingLatest = cb;
     return b._fetchingLatestUnsub;
+  });
+  b.onUpdateDownloadProgress = vi.fn((cb: (info: { version: string; percent: number }) => void) => {
+    b._downloadProgress = cb;
+    return () => {};
   });
   b.onUpdateRelaunchFailed = vi.fn((cb: RelaunchFailedCb) => {
     b._relaunchFailed = cb;
@@ -191,7 +200,7 @@ describe('Cloud update recovery notices', () => {
         if (route === 'event') {
           expect(bridge.update.relaunchNow).toHaveBeenCalledOnce();
           expect(notices.get('update-downloaded')).toMatchObject({
-            body: msg`Relaunching to install the update…`,
+            body: msg`Relaunching to update…`,
           });
           bridge._relaunchFailed?.({ version: '0.3.2', reason: 'settings-unreadable' });
         }
@@ -237,13 +246,13 @@ describe('Cloud update recovery notices', () => {
 
 describe('copy helpers (minimal-wording revision)', () => {
   test('toastABody formats the version-specific pending-install string', () => {
-    expect(t(toastABody('0.1.1'))).toBe('Version 0.1.1 ready to install');
-    expect(t(toastABody('2.0.0-beta.1'))).toBe('Version 2.0.0-beta.1 ready to install');
+    expect(t(toastABody('0.1.1'))).toBe('Version 0.1.1 is ready');
+    expect(t(toastABody('2.0.0-beta.1'))).toBe('Version 2.0.0-beta.1 is ready');
   });
 
-  test('toastBBody formats the "Updated to Version <X>" string', () => {
-    expect(t(toastBBody('0.1.1'))).toBe('Updated to Version 0.1.1');
-    expect(t(toastBBody('2.0.0-beta.1'))).toBe('Updated to Version 2.0.0-beta.1');
+  test('toastBBody formats the "Updated to version <X>" string', () => {
+    expect(t(toastBBody('0.1.1'))).toBe('Updated to version 0.1.1');
+    expect(t(toastBBody('2.0.0-beta.1'))).toBe('Updated to version 2.0.0-beta.1');
   });
 
   test('toastEBody interpolates the running build version into the refuse-downgrade body', () => {
@@ -279,7 +288,7 @@ describe('appendErrorDetail', () => {
 });
 
 describe('attachUpdateSubscribers — registration', () => {
-  test('subscribes to all eight update channels on the bridge', () => {
+  test('subscribes to all nine update channels on the bridge', () => {
     const bridge = makeFakeBridge();
     const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
     attachUpdateSubscribers(castBridge(bridge), addNotice);
@@ -291,6 +300,7 @@ describe('attachUpdateSubscribers — registration', () => {
     expect(bridge.onWhatsNewDismissed).toHaveBeenCalledTimes(1);
     expect(bridge.onUpdateStuckHint).toHaveBeenCalledTimes(1);
     expect(bridge.onUpdateManualCheck).toHaveBeenCalledTimes(1);
+    expect(bridge.onUpdateDownloadProgress).toHaveBeenCalledTimes(1);
   });
 
   test('returns a single unsubscribe closure that detaches all eight listeners', () => {
@@ -443,7 +453,7 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     expect(addNotice).toHaveBeenCalledTimes(1);
     const inProgress = addNotice.mock.calls[0]?.[0] as UpdateNotice;
     expect(inProgress.id).toBe('update-downloaded');
-    expect(bodyText(inProgress)).toBe('Relaunching to install the update…');
+    expect(bodyText(inProgress)).toBe('Relaunching to update…');
     expect(inProgress.action).toBeUndefined();
     expect(inProgress.priority).toBe(3);
     expect(inProgress.dismissible).toBe(false);
@@ -484,7 +494,7 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     const [first, second] = addNotice.mock.calls.map((c) => c[0] as UpdateNotice);
     expect(first?.id).toBe(second?.id);
     expect(bodyText(first)).toBe('Getting the latest version…');
-    expect(bodyText(second)).toBe('Relaunching to install the update…');
+    expect(bodyText(second)).toBe('Relaunching to update…');
   });
 
   test('does NOT invoke relaunchNow — it is the echo, not the trigger (no loop)', () => {
@@ -668,8 +678,20 @@ describe('Notice A cross-window relaunch — ok:update:relaunching', () => {
     expect(notice.id).toBe('install-failed-0.16.0-beta.3');
     expect(bodyText(notice)).toBe(t(installFailedBody('0.16.0-beta.3')));
     expect(notice.variant).toBe('error');
-    expect(labelText(notice.action?.label)).toBe('Retry');
-    expect(labelText(notice.secondaryAction?.label)).toBe('Download manually');
+    expect(labelText(notice.action?.label)).toBe('Try again');
+    expect(labelText(notice.secondaryAction?.label)).toBe('Download');
+  });
+
+  test('the failed-install card says which version the person is still on', () => {
+    const bridge = makeFakeBridge();
+    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
+    attachUpdateSubscribers(castBridge(bridge), addNotice);
+    bridge._relaunchFailed?.({
+      version: '0.16.0',
+      downloadUrl: 'https://github.com/inkeep/openknowledge/releases',
+    });
+    const notice = addNotice.mock.calls.at(-1)?.[0] as UpdateNotice;
+    expect(notice.description && t(notice.description)).toBe("You're still on 0.3.0.");
   });
 
   test('failed-install Retry invokes relaunchNow; Download manually offers the installer URL', () => {
@@ -726,6 +748,30 @@ describe('Notice A — ok:update:downloaded', () => {
     expect(notice.dismissible).toBeUndefined();
   });
 
+  test("offers the release notes as What's new, opened without closing the card", () => {
+    const bridge = makeFakeBridge();
+    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
+    attachUpdateSubscribers(castBridge(bridge), addNotice);
+    bridge._downloaded?.({ version: '1.8.0' });
+    const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
+    expect(labelText(notice.secondaryAction?.label)).toBe("What's new");
+    expect(notice.secondaryAction).toMatchObject({
+      kind: 'external',
+      href: 'https://github.com/inkeep/openknowledge/releases/tag/v1.8.0',
+      keepOpen: true,
+    });
+  });
+
+  test("leaves out What's new for a Cloud build, whose public release lists no changes", () => {
+    const bridge = makeFakeBridge();
+    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
+    attachUpdateSubscribers(castBridge(bridge), addNotice);
+    bridge._downloaded?.({ version: '0.90.0-cloud.29240' });
+    const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
+    expect(labelText(notice.action?.label)).toBe('Relaunch');
+    expect(notice.secondaryAction).toBeUndefined();
+  });
+
   test('action onClick invokes bridge.update.relaunchNow', () => {
     const bridge = makeFakeBridge();
     const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
@@ -745,7 +791,7 @@ describe('Notice A — ok:update:downloaded', () => {
     armed.action?.onClick?.();
     const inProgress = addNotice.mock.calls[1]?.[0] as UpdateNotice;
     expect(inProgress.id).toBe('update-downloaded');
-    expect(bodyText(inProgress)).toBe('Relaunching to install the update…');
+    expect(bodyText(inProgress)).toBe('Relaunching to update…');
     expect(inProgress.action).toBeUndefined();
     expect(inProgress.priority).toBe(3);
     expect(inProgress.dismissible).toBe(false);
@@ -886,12 +932,12 @@ describe('Notice B — ok:update:whats-new', () => {
     bridge._whatsNew?.({ version: '0.3.1', releaseUrl });
     expect(addNotice).toHaveBeenCalledTimes(1);
     const notice = addNotice.mock.calls[0]?.[0] as UpdateNotice;
-    expect(bodyText(notice)).toBe('Updated to Version 0.3.1');
+    expect(bodyText(notice)).toBe('Updated to version 0.3.1');
     expect(notice.id).toBe('whats-new-0.3.1');
-    expect(labelText(notice.action?.label)).toBe('Release notes');
+    expect(labelText(notice.action?.label)).toBe("What's new");
+    expect(notice.action).toMatchObject({ kind: 'external', href: releaseUrl });
     expect(notice.variant).toBe('success');
     expect(notice.priority).toBe(6);
-    expect(notice.action).toMatchObject({ kind: 'external', href: releaseUrl });
   });
 
   test('dismissing the notice (X) notifies main so every window can clear', () => {
@@ -1099,9 +1145,7 @@ describe('pickActiveNotice', () => {
       else bridge._fetchingLatest?.({ version: '0.1.1' });
       bridge._manualCheck?.({ phase: 'started' });
       expect(bodyText(pickActiveNotice(notices))).toBe(
-        stage === 'relaunching'
-          ? 'Relaunching to install the update…'
-          : 'Getting the latest version…',
+        stage === 'relaunching' ? 'Relaunching to update…' : 'Getting the latest version…',
       );
     },
   );
@@ -1172,15 +1216,13 @@ test('a postponed update retry shows active progress and ignores retained duplic
     expect(bridge.update.relaunchNow).toHaveBeenCalledOnce();
     bridge._downloaded?.({ version: '0.3.3' });
     const active = pickActiveNotice([...notices.values()]);
-    expect(bodyText(active)).toBe('Relaunching to install the update…');
+    expect(bodyText(active)).toBe('Relaunching to update…');
     expect(active?.dismissible).toBe(false);
     expect(active?.action).toBeUndefined();
     pending.resolve({ ok: false, reason: 'already-installing' });
     await pending.promise;
     await vi.waitFor(() =>
-      expect(bodyText(pickActiveNotice([...notices.values()]))).toBe(
-        'Relaunching to install the update…',
-      ),
+      expect(bodyText(pickActiveNotice([...notices.values()]))).toBe('Relaunching to update…'),
     );
     bridge._relaunchFailed?.({ version: '0.3.3', reason: 'cloud-drain-incomplete' });
     notices.delete('relaunch-error-0.3.3');
@@ -1246,9 +1288,7 @@ test.each(['refusal', 'rejection'] as const)(
       await vi.waitFor(() => expect(notices.has('relaunch-error-0.3.2')).toBe(true));
       notices.get('relaunch-error-0.3.2')?.action?.onClick?.();
       bridge._downloaded?.({ version: '0.3.3' });
-      expect(bodyText(pickActiveNotice([...notices.values()]))).toBe(
-        'Relaunching to install the update…',
-      );
+      expect(bodyText(pickActiveNotice([...notices.values()]))).toBe('Relaunching to update…');
       if (outcome === 'refusal') pending.resolve({ ok: false, reason: 'cloud-drain-incomplete' });
       else pending.reject(new Error('SYNTHETIC-PRIVATE /private/update'));
       await vi.waitFor(() => expect(notices.has('relaunch-error-0.3.3')).toBe(true));
@@ -1360,9 +1400,9 @@ test.each(['event-first', 'reply-first'] as const)(
       expect(pickActiveNotice([...notices.values()])?.id).toBe(`relaunch-error-${version}`);
       notices.delete(`relaunch-error-${version}`);
       const manual = notices.get(`install-failed-${version}`);
-      expect(labelText(manual?.secondaryAction?.label)).toBe('Download manually');
+      expect(labelText(manual?.secondaryAction?.label)).toBe('Download');
       expect(manual?.secondaryAction).toMatchObject({ kind: 'external', href: downloadUrl });
-      expect(labelText(manual?.action?.label)).toBe('Retry');
+      expect(labelText(manual?.action?.label)).toBe('Try again');
       expect(bodyText(notices.get('update-downloaded'))).toBe(t(toastABody(version)));
     } finally {
       pending.resolve({ ok: true, status: 'installing' });
@@ -1435,7 +1475,7 @@ test('a newer-version retry clears the older manual card during progress and res
     notices.get('relaunch-error-0.3.3')?.action?.onClick?.();
     expect(notices.has('install-failed-0.3.2')).toBe(false);
     const active = pickActiveNotice([...notices.values()]);
-    expect(bodyText(active)).toBe('Relaunching to install the update…');
+    expect(bodyText(active)).toBe('Relaunching to update…');
     expect(active?.dismissible).toBe(false);
     bridge._downloaded?.({ version: '0.3.3' });
     bridge._relaunchFailed?.({ version: '0.3.3', reason: 'cloud-drain-incomplete' });
@@ -1480,9 +1520,9 @@ test.each(['event-first', 'rejection-first'] as const)(
       if (order === 'rejection-first') failed();
       expect(pickActiveNotice([...notices.values()])?.id).toBe('relaunch-error-0.3.2');
       const recovery = notices.get('install-failed-0.3.2');
-      expect(labelText(recovery?.secondaryAction?.label)).toBe('Download manually');
+      expect(labelText(recovery?.secondaryAction?.label)).toBe('Download');
       expect(recovery?.secondaryAction).toMatchObject({ kind: 'external', href: downloadUrl });
-      expect(labelText(recovery?.action?.label)).toBe('Retry');
+      expect(labelText(recovery?.action?.label)).toBe('Try again');
       expect(JSON.stringify([...notices.values()])).not.toContain('SYNTHETIC-PRIVATE');
     } finally {
       detach();
@@ -1549,7 +1589,7 @@ test.each(['refusal', 'rejection'] as const)(
       else first.reject(new Error('SYNTHETIC-PRIVATE /private/update'));
       await first.promise.catch(() => undefined);
       const active = pickActiveNotice([...notices.values()]);
-      expect(bodyText(active)).toBe('Relaunching to install the update…');
+      expect(bodyText(active)).toBe('Relaunching to update…');
       expect(active?.dismissible).toBe(false);
       retry?.();
       expect(bridge.update.relaunchNow).toHaveBeenCalledTimes(2);
@@ -1630,12 +1670,91 @@ test('a manual install outcome restores recovery and the latest announced offer'
     bridge._downloaded?.({ version: '0.3.3' });
     pending.resolve({ ok: true, status: 'manual' });
     await pending.promise;
-    expect(labelText(notices.get('install-failed-0.3.2')?.secondaryAction?.label)).toBe(
-      'Download manually',
-    );
+    expect(labelText(notices.get('install-failed-0.3.2')?.secondaryAction?.label)).toBe('Download');
     expect(bodyText(notices.get('update-downloaded'))).toBe(t(toastABody('0.3.3')));
   } finally {
     pending.resolve({ ok: true, status: 'manual' });
     detach();
   }
+});
+
+describe('download progress — ok:update:download-progress', () => {
+  function attach() {
+    const bridge = makeFakeBridge();
+    const addNotice = vi.fn<(notice: UpdateNotice) => void>(() => {});
+    const dismissed: string[] = [];
+    const progress: Array<{ version: string; percent: number } | null> = [];
+    attachUpdateSubscribers(
+      castBridge(bridge),
+      addNotice,
+      (id: string) => {
+        dismissed.push(id);
+      },
+      undefined,
+      undefined,
+      (value) => {
+        progress.push(value);
+      },
+    );
+    return { bridge, addNotice, dismissed, progress };
+  }
+
+  test('a background download shows nothing', () => {
+    const { bridge, addNotice, progress } = attach();
+    bridge._downloadProgress?.({ version: '1.8.0', percent: 40 });
+    expect(addNotice).not.toHaveBeenCalled();
+    expect(progress).toEqual([]);
+  });
+
+  test('after Getting the latest version, the card turns into the download once and then only its percent moves', () => {
+    const { bridge, addNotice, progress } = attach();
+    bridge._fetchingLatest?.({ version: '1.7.0' });
+    bridge._downloadProgress?.({ version: '1.8.0', percent: 12 });
+    bridge._downloadProgress?.({ version: '1.8.0', percent: 57 });
+
+    const downloading = addNotice.mock.calls.slice(1).map((c) => c[0] as UpdateNotice);
+    expect(downloading).toHaveLength(1);
+    expect(downloading[0]?.id).toBe('update-downloaded');
+    expect(bodyText(downloading[0])).toBe('Downloading version 1.8.0');
+    expect(downloading[0]?.showsDownloadProgress).toBe(true);
+    expect(downloading[0]?.dismissible).toBe(false);
+    expect(progress.at(-1)).toEqual({ version: '1.8.0', percent: 57 });
+  });
+
+  test('relaunching replaces the download card and later progress stays silent', () => {
+    const { bridge, addNotice, progress } = attach();
+    bridge._fetchingLatest?.({ version: '1.8.0' });
+    bridge._downloadProgress?.({ version: '1.8.0', percent: 100 });
+    bridge._relaunching?.({ version: '1.8.0' });
+    const callsAfterRelaunch = addNotice.mock.calls.length;
+    bridge._downloadProgress?.({ version: '1.8.0', percent: 100 });
+
+    expect(bodyText(addNotice.mock.calls.at(-1)?.[0])).toBe('Relaunching to update…');
+    expect(addNotice).toHaveBeenCalledTimes(callsAfterRelaunch);
+    expect(progress.at(-1)).toEqual({ version: '1.8.0', percent: 100 });
+  });
+
+  test('a failed relaunch withdraws the download card at its last percent, and later progress stays silent', () => {
+    const { bridge, addNotice, dismissed, progress } = attach();
+    bridge._fetchingLatest?.({ version: '1.8.0' });
+    bridge._downloadProgress?.({ version: '1.8.0', percent: 30 });
+    bridge._relaunchFailed?.({ version: '1.8.0', message: 'boom', dismissPending: true });
+    const callsAfterFailure = addNotice.mock.calls.length;
+    bridge._downloadProgress?.({ version: '1.8.0', percent: 45 });
+
+    expect(dismissed).toContain('update-downloaded');
+    expect(progress.at(-1)).toEqual({ version: '1.8.0', percent: 30 });
+    expect(addNotice).toHaveBeenCalledTimes(callsAfterFailure);
+  });
+
+  test('an update that finishes downloading during a relaunch started elsewhere ends the fetch, so a later download stays silent', () => {
+    const { bridge, addNotice } = attach();
+    bridge._fetchingLatest?.({ version: '1.8.0' });
+    bridge._downloaded?.({ version: '1.8.0' });
+    const callsAfterDownloaded = addNotice.mock.calls.length;
+    bridge._downloadProgress?.({ version: '1.9.0', percent: 10 });
+
+    expect(bodyText(addNotice.mock.calls.at(-1)?.[0])).toBe(t(toastABody('1.8.0')));
+    expect(addNotice).toHaveBeenCalledTimes(callsAfterDownloaded);
+  });
 });

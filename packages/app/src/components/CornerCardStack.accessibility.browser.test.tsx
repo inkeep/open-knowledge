@@ -13,7 +13,7 @@ test('the shell corner names its regions, leaves update failures to the toast tr
   });
   const stack = page.getByRole('region', { name: 'Updates and feedback', exact: true });
   const tray = page.getByRole('region', { name: 'Notifications', exact: true });
-  const failure = tray.getByRole('dialog').filter({ hasText: "Update to 9.9.9 didn't install." });
+  const failure = tray.getByRole('dialog').filter({ hasText: "Couldn't install version 9.9.9" });
   await expect.element(failure).toBeVisible();
   const corner = page.getByTestId('corner-card-stack').element();
   expect(tray.elements()).toHaveLength(1);

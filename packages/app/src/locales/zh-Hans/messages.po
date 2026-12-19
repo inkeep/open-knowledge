@@ -2959,6 +2959,9 @@ msgstr "头像"
 msgid "Back"
 msgstr "返回"
 
+msgid "Back in a few seconds."
+msgstr "几秒钟后回来。"
+
 msgid "Back on the {offeredName} trial until {trialEnd}."
 msgstr "已回到 {offeredName} 试用，有效期至 {trialEnd}。"
 
@@ -4629,6 +4632,9 @@ msgstr "无法回到 {offered} 试用。请重试。"
 msgid "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 msgstr "云端同步有尚未保存的编辑，无法安装更新。保持后台进程运行，并在重试前恢复对本地存储的访问。"
 
+msgid "Couldn't install version {version}"
+msgstr "无法安装版本 {version}"
+
 msgid "Couldn't invite people. Try again."
 msgstr "无法邀请成员。请重试。"
 
@@ -5798,8 +5804,8 @@ msgstr "下载应用"
 msgid "Download file"
 msgstr "下载文件"
 
-msgid "Download manually"
-msgstr "手动下载"
+msgid "Download progress"
+msgstr "下载进度"
 
 msgid "Download recovery copy"
 msgstr "下载恢复副本"
@@ -5830,6 +5836,9 @@ msgstr "正在下载 {done}/{total}"
 
 msgid "Downloading Slidev (about <0>{downloadMB} MB</0>)"
 msgstr "正在下载 Slidev（约 <0>{downloadMB} MB</0>）"
+
+msgid "Downloading version {version}"
+msgstr "正在下载版本 {version}"
 
 msgid "Draft a spec"
 msgstr "起草一份规格"
@@ -11821,8 +11830,14 @@ msgstr "重新启动"
 msgid "Relaunch failed — please restart manually"
 msgstr "无法重新启动应用，请手动重启"
 
+msgid "Relaunch to finish."
+msgstr "重新启动以完成。"
+
 msgid "Relaunching to install the update…"
 msgstr "正在重新启动以安装更新…"
+
+msgid "Relaunching to update…"
+msgstr "正在重新启动以更新…"
 
 msgid "Release notes"
 msgstr "版本说明"
@@ -17114,16 +17129,13 @@ msgstr "更新目标地址和可选的章节锚点。"
 msgid "Update this app to use the newer version"
 msgstr "更新此应用以使用较新的版本"
 
-msgid "Update to {version} didn't install."
-msgstr "未能安装 {version} 版本的更新。"
-
 msgid "Update to keep working."
 msgstr "请更新以继续使用。"
 
 msgid "Updated {name} from {source}"
 msgstr "已从 {source} 更新{name}"
 
-msgid "Updated to Version {version}"
+msgid "Updated to version {version}"
 msgstr "已更新到版本 {version}"
 
 msgid "Updates"
@@ -17393,8 +17405,8 @@ msgstr "请验证你的邮箱地址，然后在“设置 › 成员”中开启�
 msgid "Version"
 msgstr "版本"
 
-msgid "Version {version} ready to install"
-msgstr "{version} 版本已准备好安装"
+msgid "Version {version} is ready"
+msgstr "版本 {version} 已就绪"
 
 msgid "Version from {0}"
 msgstr "{0} 的版本"
@@ -18263,6 +18275,9 @@ msgstr "你已退出登录"
 
 msgid "You're signed out of this brain. Sign in again to reconnect."
 msgstr "你已退出这个大脑的登录。重新登录即可重新连接。"
+
+msgid "You're still on {version}."
+msgstr "你仍在使用 {version}。"
 
 msgid "You're subscribed!"
 msgstr "订阅成功！"

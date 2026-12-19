@@ -2959,6 +2959,9 @@ msgstr "avatar"
 msgid "Back"
 msgstr "Back"
 
+msgid "Back in a few seconds."
+msgstr "Back in a few seconds."
+
 msgid "Back on the {offeredName} trial until {trialEnd}."
 msgstr "Back on the {offeredName} trial until {trialEnd}."
 
@@ -4629,6 +4632,9 @@ msgstr "Couldn't go back to the {offered} trial. Try again."
 msgid "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 msgstr "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 
+msgid "Couldn't install version {version}"
+msgstr "Couldn't install version {version}"
+
 msgid "Couldn't invite people. Try again."
 msgstr "Couldn't invite people. Try again."
 
@@ -5798,8 +5804,8 @@ msgstr "Download app"
 msgid "Download file"
 msgstr "Download file"
 
-msgid "Download manually"
-msgstr "Download manually"
+msgid "Download progress"
+msgstr "Download progress"
 
 msgid "Download recovery copy"
 msgstr "Download recovery copy"
@@ -5830,6 +5836,9 @@ msgstr "Downloading {done} of {total}"
 
 msgid "Downloading Slidev (about <0>{downloadMB} MB</0>)"
 msgstr "Downloading Slidev (about <0>{downloadMB} MB</0>)"
+
+msgid "Downloading version {version}"
+msgstr "Downloading version {version}"
 
 msgid "Draft a spec"
 msgstr "Draft a spec"
@@ -11821,8 +11830,14 @@ msgstr "Relaunch"
 msgid "Relaunch failed — please restart manually"
 msgstr "Relaunch failed — please restart manually"
 
+msgid "Relaunch to finish."
+msgstr "Relaunch to finish."
+
 msgid "Relaunching to install the update…"
 msgstr "Relaunching to install the update…"
+
+msgid "Relaunching to update…"
+msgstr "Relaunching to update…"
 
 msgid "Release notes"
 msgstr "Release notes"
@@ -17114,17 +17129,14 @@ msgstr "Update the destination and optional section anchor."
 msgid "Update this app to use the newer version"
 msgstr "Update this app to use the newer version"
 
-msgid "Update to {version} didn't install."
-msgstr "Update to {version} didn't install."
-
 msgid "Update to keep working."
 msgstr "Update to keep working."
 
 msgid "Updated {name} from {source}"
 msgstr "Updated {name} from {source}"
 
-msgid "Updated to Version {version}"
-msgstr "Updated to Version {version}"
+msgid "Updated to version {version}"
+msgstr "Updated to version {version}"
 
 msgid "Updates"
 msgstr "Updates"
@@ -17393,8 +17405,8 @@ msgstr "Verify your email address, then turn it on in Settings › Members."
 msgid "Version"
 msgstr "Version"
 
-msgid "Version {version} ready to install"
-msgstr "Version {version} ready to install"
+msgid "Version {version} is ready"
+msgstr "Version {version} is ready"
 
 msgid "Version from {0}"
 msgstr "Version from {0}"
@@ -18263,6 +18275,9 @@ msgstr "You're signed out"
 
 msgid "You're signed out of this brain. Sign in again to reconnect."
 msgstr "You're signed out of this brain. Sign in again to reconnect."
+
+msgid "You're still on {version}."
+msgstr "You're still on {version}."
 
 msgid "You're subscribed!"
 msgstr "You're subscribed!"

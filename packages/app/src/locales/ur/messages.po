@@ -2959,6 +2959,9 @@ msgstr "اوتار"
 msgid "Back"
 msgstr "واپس"
 
+msgid "Back in a few seconds."
+msgstr "چند سیکنڈ میں واپس۔"
+
 msgid "Back on the {offeredName} trial until {trialEnd}."
 msgstr "{trialEnd} تک دوبارہ {offeredName} ٹرائل پر۔"
 
@@ -4629,6 +4632,9 @@ msgstr "{offered} ٹرائل پر واپس نہیں جا سکا۔ دوبارہ �
 msgid "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 msgstr "کلاؤڈ مطابقت پذیری میں غیر محفوظ شدہ ترامیم ہونے کی وجہ سے اپ ڈیٹ انسٹال نہیں ہو سکی۔ بیک گراؤنڈ پروسیس چلتا رہنے دیں اور دوبارہ کوشش کرنے سے پہلے مقامی اسٹوریج تک رسائی بحال کریں۔"
 
+msgid "Couldn't install version {version}"
+msgstr "ورژن {version} نصب نہیں ہو سکا"
+
 msgid "Couldn't invite people. Try again."
 msgstr "لوگوں کو مدعو نہیں کیا جا سکا۔ دوبارہ کوشش کریں۔"
 
@@ -5798,8 +5804,8 @@ msgstr "ایپ ڈاؤن لوڈ کریں"
 msgid "Download file"
 msgstr "فائل ڈاؤن لوڈ کریں"
 
-msgid "Download manually"
-msgstr "دستی طور پر ڈاؤن لوڈ کریں"
+msgid "Download progress"
+msgstr "ڈاؤن لوڈ کی پیش رفت"
 
 msgid "Download recovery copy"
 msgstr "بحالی کی کاپی ڈاؤن لوڈ کریں"
@@ -5830,6 +5836,9 @@ msgstr "{total} میں سے {done} ڈاؤن لوڈ ہو رہے ہیں"
 
 msgid "Downloading Slidev (about <0>{downloadMB} MB</0>)"
 msgstr "Slidev ڈاؤن لوڈ ہو رہا ہے (تقریباً <0>{downloadMB} MB</0>)"
+
+msgid "Downloading version {version}"
+msgstr "ورژن {version} ڈاؤن لوڈ ہو رہا ہے"
 
 msgid "Draft a spec"
 msgstr "ایک اسپیک لکھیں"
@@ -11821,8 +11830,14 @@ msgstr "دوبارہ چلائیں"
 msgid "Relaunch failed — please restart manually"
 msgstr "ایپ دوبارہ شروع نہیں ہو سکی۔ اسے دستی طور پر دوبارہ شروع کریں۔"
 
+msgid "Relaunch to finish."
+msgstr "مکمل کرنے کے لیے دوبارہ چلائیں۔"
+
 msgid "Relaunching to install the update…"
 msgstr "اپ ڈیٹ نصب کرنے کے لیے دوبارہ چلایا جا رہا ہے…"
+
+msgid "Relaunching to update…"
+msgstr "اپ ڈیٹ کے لیے دوبارہ چلایا جا رہا ہے…"
 
 msgid "Release notes"
 msgstr "ریلیز نوٹس"
@@ -17114,17 +17129,14 @@ msgstr "منزل اور اختیاری سیکشن اینکر تازہ کریں۔
 msgid "Update this app to use the newer version"
 msgstr "نیا ورژن استعمال کرنے کے لیے یہ ایپ اپ ڈیٹ کریں"
 
-msgid "Update to {version} didn't install."
-msgstr "ورژن {version} کی اپ ڈیٹ انسٹال نہیں ہوئی۔"
-
 msgid "Update to keep working."
 msgstr "کام جاری رکھنے کے لیے اپ ڈیٹ کریں۔"
 
 msgid "Updated {name} from {source}"
 msgstr "{name} {source} سے اپ ڈیٹ ہو گئی"
 
-msgid "Updated to Version {version}"
-msgstr "ورژن {version} پر تازہ ہو گیا"
+msgid "Updated to version {version}"
+msgstr "ورژن {version} پر اپ ڈیٹ ہو گیا"
 
 msgid "Updates"
 msgstr "اپ ڈیٹس"
@@ -17393,8 +17405,8 @@ msgstr "اپنے ای میل پتے کی تصدیق کریں، پھر اسے ت�
 msgid "Version"
 msgstr "ورژن"
 
-msgid "Version {version} ready to install"
-msgstr "ورژن {version} انسٹال کرنے کے لیے تیار ہے"
+msgid "Version {version} is ready"
+msgstr "ورژن {version} تیار ہے"
 
 msgid "Version from {0}"
 msgstr "{0} کا ورژن"
@@ -18263,6 +18275,9 @@ msgstr "آپ سائن آؤٹ ہیں"
 
 msgid "You're signed out of this brain. Sign in again to reconnect."
 msgstr "آپ اس دماغ سے سائن آؤٹ ہو گئے ہیں۔ دوبارہ رابطے کے لیے دوبارہ سائن اِن کریں۔"
+
+msgid "You're still on {version}."
+msgstr "آپ اب بھی {version} پر ہیں۔"
 
 msgid "You're subscribed!"
 msgstr "آپ رکن بن گئے!"

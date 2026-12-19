@@ -8,6 +8,7 @@ import type {
   OkMcpWiringShowPayload,
   OkNoteWindowMainAction,
   OkOnboardingToastPayload,
+  OkUpdateDownloadProgressInfo,
 } from '@inkeep/openknowledge-core/desktop-bridge';
 import type {
   BrainOpenEvent,
@@ -32,6 +33,7 @@ export interface EventChannels {
   'ok:update:downloaded': { payload: { version: string | null } };
   'ok:update:relaunching': { payload: { version: string } };
   'ok:update:fetching-latest': { payload: { version: string } };
+  'ok:update:download-progress': { payload: OkUpdateDownloadProgressInfo };
   'ok:update:relaunch-failed': { payload: OkUpdateRelaunchFailedInfo };
   'ok:update:whats-new': { payload: { version: string; releaseUrl: string } };
   'ok:update:whats-new-dismissed': { payload: { version: string } };

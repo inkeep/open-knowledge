@@ -2959,6 +2959,9 @@ msgstr "avatar"
 msgid "Back"
 msgstr "Voltar"
 
+msgid "Back in a few seconds."
+msgstr "Volta em alguns segundos."
+
 msgid "Back on the {offeredName} trial until {trialEnd}."
 msgstr "De volta ao teste do {offeredName} até {trialEnd}."
 
@@ -4629,6 +4632,9 @@ msgstr "Não foi possível voltar ao teste do {offered}. Tente de novo."
 msgid "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 msgstr "Não foi possível instalar a atualização enquanto a sincronização na nuvem tem alterações não salvas. Mantenha o processo em segundo plano em execução e restaure o acesso ao armazenamento local antes de tentar novamente."
 
+msgid "Couldn't install version {version}"
+msgstr "Não foi possível instalar a versão {version}"
+
 msgid "Couldn't invite people. Try again."
 msgstr "Não foi possível convidar as pessoas. Tente novamente."
 
@@ -5798,8 +5804,8 @@ msgstr "Baixar aplicativo"
 msgid "Download file"
 msgstr "Baixar arquivo"
 
-msgid "Download manually"
-msgstr "Baixar manualmente"
+msgid "Download progress"
+msgstr "Progresso do download"
 
 msgid "Download recovery copy"
 msgstr "Baixar cópia de recuperação"
@@ -5830,6 +5836,9 @@ msgstr "Baixando {done} de {total}"
 
 msgid "Downloading Slidev (about <0>{downloadMB} MB</0>)"
 msgstr "Baixando o Slidev (cerca de <0>{downloadMB} MB</0>)"
+
+msgid "Downloading version {version}"
+msgstr "Baixando a versão {version}"
 
 msgid "Draft a spec"
 msgstr "Redigir uma especificação"
@@ -11821,8 +11830,14 @@ msgstr "Reiniciar"
 msgid "Relaunch failed — please restart manually"
 msgstr "Não foi possível reiniciar o aplicativo. Reinicie-o manualmente"
 
+msgid "Relaunch to finish."
+msgstr "Reinicie para concluir."
+
 msgid "Relaunching to install the update…"
 msgstr "Reiniciando para instalar a atualização…"
+
+msgid "Relaunching to update…"
+msgstr "Reiniciando para atualizar…"
 
 msgid "Release notes"
 msgstr "Notas da versão"
@@ -17114,16 +17129,13 @@ msgstr "Atualize o destino e a âncora de seção opcional."
 msgid "Update this app to use the newer version"
 msgstr "Atualize este app para usar a versão mais recente"
 
-msgid "Update to {version} didn't install."
-msgstr "A atualização para a versão {version} não foi instalada."
-
 msgid "Update to keep working."
 msgstr "Atualize para continuar trabalhando."
 
 msgid "Updated {name} from {source}"
 msgstr "{name} atualizada a partir de {source}"
 
-msgid "Updated to Version {version}"
+msgid "Updated to version {version}"
 msgstr "Atualizado para a versão {version}"
 
 msgid "Updates"
@@ -17393,8 +17405,8 @@ msgstr "Verifique seu endereço de e-mail e ative isso em Configurações › Me
 msgid "Version"
 msgstr "Versão"
 
-msgid "Version {version} ready to install"
-msgstr "A versão {version} está pronta para instalar"
+msgid "Version {version} is ready"
+msgstr "A versão {version} está pronta"
 
 msgid "Version from {0}"
 msgstr "Versão de {0}"
@@ -18263,6 +18275,9 @@ msgstr "Você saiu da sua conta"
 
 msgid "You're signed out of this brain. Sign in again to reconnect."
 msgstr "Sua sessão neste cérebro foi encerrada. Entre de novo para reconectar."
+
+msgid "You're still on {version}."
+msgstr "Você ainda está na {version}."
 
 msgid "You're subscribed!"
 msgstr "Assinatura confirmada!"

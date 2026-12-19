@@ -28,14 +28,18 @@ interface NoticeExample {
   readonly body: string;
   readonly buttons: readonly string[];
   readonly show: (bridge: DesktopBridgeStandIn) => void;
-  readonly link?: { readonly name: string; readonly url: string };
+  readonly link?: {
+    readonly name: string;
+    readonly url: string;
+    readonly retriesOnOpenFailure?: true;
+  };
 }
 
 const examples: readonly NoticeExample[] = [
   {
     name: 'ready to install offers Relaunch and can be closed',
-    body: 'Version 9.9.9 ready to install',
-    buttons: ['Relaunch', CLOSE],
+    body: 'Version 9.9.9 is ready',
+    buttons: ["What's new", 'Relaunch', CLOSE],
     show: (bridge) => bridge.updateEvents.downloaded({ version: '9.9.9' }),
   },
   {
@@ -52,14 +56,14 @@ const examples: readonly NoticeExample[] = [
   },
   {
     name: 'an install failure offers Retry and a manual download',
-    body: "Update to 9.9.9 didn't install.",
-    buttons: ['Copy message', 'Download manually', 'Retry', CLOSE],
+    body: "Couldn't install version 9.9.9",
+    buttons: ['Copy message', 'Download', 'Try again', CLOSE],
     show: (bridge) =>
       bridge.updateEvents.relaunchFailed({
         version: '9.9.9',
         downloadUrl: 'https://example.test/download',
       }),
-    link: { name: 'Download manually', url: 'https://example.test/download' },
+    link: { name: 'Download', url: 'https://example.test/download', retriesOnOpenFailure: true },
   },
   {
     name: 'a relaunch failure explains the error and can be closed',
@@ -133,11 +137,11 @@ test('update notices offer their actions in the toast tray, not the corner', asy
     ).toEqual([...example.buttons].sort());
     if (example.link) {
       const link = shown.getByRole('link', { name: example.link.name, exact: true });
-      if (example.link.name === 'Download manually') {
+      if (example.link.retriesOnOpenFailure) {
         await link.click();
         expect(opened.bridge.requests.openExternal).toEqual([example.link.url]);
         await expect.element(shown.getByText("Couldn't open the link.")).toBeVisible();
-        await expect.element(shown.getByRole('button', { name: 'Retry' })).toBeEnabled();
+        await expect.element(shown.getByRole('button', { name: 'Try again' })).toBeEnabled();
       }
       await link.click();
       expect(opened.bridge.requests.openExternal.at(-1)).toBe(example.link.url);
@@ -163,7 +167,7 @@ test('update notices offer their actions in the toast tray, not the corner', asy
     .getByRole('dialog', { name: 'Actualizado a la versión 9.9.10' });
   await expect.element(updated).toBeVisible();
   await expectInTheToastTray(updated.element());
-  const notes = updated.getByRole('link', { name: 'Notas de la versión' });
+  const notes = updated.getByRole('link', { name: 'Novedades' });
   await expect.element(notes).toHaveAccessibleDescription('Se abre en tu navegador');
   await notes.click();
   expect(opened.bridge.requests.openExternal.at(-1)).toBe('https://example.test/releases/9.9.10');

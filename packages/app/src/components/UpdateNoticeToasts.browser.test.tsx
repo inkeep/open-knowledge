@@ -59,7 +59,7 @@ test('update progress stays without a close button; a ready update, a paused upd
   act(() => bridge.updateEvents.downloaded({ version: '9.9.9' }));
   await vi.waitFor(() => expect(toastFor('Getting the latest version…')).toBeUndefined());
   await elapse(LONGER_THAN_A_TOAST_MS);
-  const ready = toastFor('Version 9.9.9 ready to install');
+  const ready = toastFor('Version 9.9.9 is ready');
   if (!ready) throw new Error('The ready update disappeared');
   expect(within(ready).queryByRole('status', { name: 'Loading' })).toBeNull();
   expect(ready?.querySelector('button[aria-label="Close toast"]')).not.toBeNull();
@@ -71,9 +71,7 @@ test('update progress stays without a close button; a ready update, a paused upd
   await elapse(LONGER_THAN_A_TOAST_MS);
   await vi.waitFor(() => expect(toastFor(failure)).toBeUndefined());
   await vi.waitFor(() =>
-    expect(shownNoticeCards().some((card) => card.textContent?.includes('ready to install'))).toBe(
-      true,
-    ),
+    expect(shownNoticeCards().some((card) => card.textContent?.includes('is ready'))).toBe(true),
   );
 
   act(() =>
@@ -95,12 +93,12 @@ test('update progress stays without a close button; a ready update, a paused upd
       downloadUrl: 'https://example.test/download/9.9.9',
     }),
   );
-  const installFailed = "Update to 9.9.9 didn't install.";
+  const installFailed = "Couldn't install version 9.9.9";
   await vi.waitFor(() => expect(toastFor(installFailed)?.dataset.type).toBe('error'));
   await elapse(LONGER_THAN_A_TOAST_MS);
   const stillShown = toastFor(installFailed) as HTMLElement;
-  expect(within(stillShown).getByRole('button', { name: 'Retry' })).toBeTruthy();
-  expect(within(stillShown).getByRole('link', { name: 'Download manually' })).toBeTruthy();
+  expect(within(stillShown).getByRole('button', { name: 'Try again' })).toBeTruthy();
+  expect(within(stillShown).getByRole('link', { name: 'Download' })).toBeTruthy();
   await userEvent.click(within(stillShown).getByRole('button', { name: 'Close toast' }));
   await commands.parkPointerOutsideViewport();
   await vi.waitFor(() => expect(toastFor(installFailed)).toBeUndefined());
@@ -109,7 +107,7 @@ test('update progress stays without a close button; a ready update, a paused upd
   await act(async () => {
     bridge.updateEvents.whatsNew({ version: '9.9.9', releaseUrl: 'https://example.test/9.9.9' });
   });
-  const updated = 'Updated to Version 9.9.9';
+  const updated = 'Updated to version 9.9.9';
   const card = toastFor(updated);
   expect(card?.dataset.type).toBe('success');
   await elapse(2_500);

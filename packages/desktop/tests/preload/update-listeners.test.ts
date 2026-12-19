@@ -55,6 +55,7 @@ const UPDATE_SUBSCRIPTIONS = [
   ['onUpdateDownloaded', 'ok:update:downloaded', { version: '0.1.1' }],
   ['onUpdateRelaunching', 'ok:update:relaunching', { version: '0.1.1' }],
   ['onUpdateFetchingLatest', 'ok:update:fetching-latest', { version: '0.1.1' }],
+  ['onUpdateDownloadProgress', 'ok:update:download-progress', { version: '0.1.1', percent: 42 }],
   ['onUpdateRelaunchFailed', 'ok:update:relaunch-failed', { reason: 'boom' }],
   ['onWhatsNew', 'ok:update:whats-new', { version: '0.1.1' }],
   ['onWhatsNewDismissed', 'ok:update:whats-new-dismissed', { version: '0.1.1' }],

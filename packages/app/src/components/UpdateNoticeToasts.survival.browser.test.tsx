@@ -23,13 +23,9 @@ test('a relaunch from the terminal-only layout stays visible while editor and te
 
   opened.bridge.updateEvents.downloaded({ version: '9.9.9' });
   const stack = page.getByRole('region', { name: 'Notifications', exact: true });
-  await expect
-    .element(stack.getByText('Version 9.9.9 ready to install', { exact: true }))
-    .toBeVisible();
+  await expect.element(stack.getByText('Version 9.9.9 is ready', { exact: true })).toBeVisible();
   await stack.getByRole('button', { name: 'Relaunch', exact: true }).click();
-  const pending = stack
-    .getByRole('dialog')
-    .filter({ hasText: 'Relaunching to install the update…' });
+  const pending = stack.getByRole('dialog').filter({ hasText: 'Relaunching to update…' });
   await expect.element(pending).toBeVisible();
   const originalNotice = pending.element();
   const remains = () => {

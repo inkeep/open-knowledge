@@ -2825,6 +2825,11 @@ export interface OkUpdateFetchingLatestInfo {
   readonly version: string;
 }
 
+export interface OkUpdateDownloadProgressInfo {
+  readonly version: string;
+  readonly percent: number;
+}
+
 export type OkUpdateRelaunchBlockedReason = 'cloud-recovery-held' | 'cloud-drain-incomplete';
 
 export type OkUpdateRelaunchResult =
@@ -3569,6 +3574,7 @@ export interface OkDesktopBridge {
   onUpdateDownloaded(cb: (info: OkUpdateDownloadedInfo) => void): OkUnsubscribe;
   onUpdateRelaunching(cb: (info: OkUpdateRelaunchingInfo) => void): OkUnsubscribe;
   onUpdateFetchingLatest(cb: (info: OkUpdateFetchingLatestInfo) => void): OkUnsubscribe;
+  onUpdateDownloadProgress(cb: (info: OkUpdateDownloadProgressInfo) => void): OkUnsubscribe;
   onUpdateRelaunchFailed(cb: (info: OkUpdateRelaunchFailedInfo) => void): OkUnsubscribe;
   onWhatsNew(cb: (info: OkWhatsNewInfo) => void): OkUnsubscribe;
   onWhatsNewDismissed(cb: (info: { readonly version: string }) => void): OkUnsubscribe;

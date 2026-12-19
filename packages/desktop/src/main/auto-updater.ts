@@ -323,6 +323,7 @@ export const UPDATE_CHECK_WEDGED_MESSAGE = updateCheckWedgedMessage(STUCK_HINT_D
 
 export const RELAUNCH_REFRESH_CHECK_MS = 4_000;
 
+const DOWNLOAD_PROGRESS_MIN_INTERVAL_MS = 200;
 export const RELAUNCH_REFRESH_DOWNLOAD_MS = 120_000;
 
 export const POST_UPDATE_QUIET_MS = 10 * 60 * 1000;
@@ -1354,11 +1355,25 @@ export function startAutoUpdater(opts: StartAutoUpdaterOpts): StartAutoUpdaterHa
     });
   };
 
+  let lastProgressSent: { version: string; percent: number; at: number } | null = null;
   const onDownloadProgress = (info: { percent?: number; bytesPerSecond?: number }): void => {
     logger.debug('download-progress', {
       percent: info.percent,
       bytesPerSecond: info.bytesPerSecond,
     });
+    const staging = stagingInFlight;
+    if (!staging || typeof info.percent !== 'number' || !Number.isFinite(info.percent)) return;
+    const percent = Math.min(100, Math.max(0, Math.floor(info.percent)));
+    const at = now().getTime();
+    const last = lastProgressSent?.version === staging.version ? lastProgressSent : null;
+    if (
+      last &&
+      (percent === last.percent ||
+        (percent < 100 && at - last.at < DOWNLOAD_PROGRESS_MIN_INTERVAL_MS))
+    )
+      return;
+    lastProgressSent = { version: staging.version, percent, at };
+    broadcastToAllWindows('ok:update:download-progress', { version: staging.version, percent });
   };
 
   const onUpdateDownloaded = (info: { version?: string; downloadedFile?: string }): void => {

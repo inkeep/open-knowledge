@@ -17,7 +17,7 @@ test('an arriving update toast preserves composer focus and adds no tab stops ou
   });
   const tray = page.getByRole('region', { name: 'Notifications', exact: true });
   await expect
-    .element(tray.getByRole('dialog').filter({ hasText: "Update to 9.9.9 didn't install." }))
+    .element(tray.getByRole('dialog').filter({ hasText: "Couldn't install version 9.9.9" }))
     .toBeVisible();
   expect(document.activeElement).toBe(focused);
   expect(before.length).toBeGreaterThan(0);

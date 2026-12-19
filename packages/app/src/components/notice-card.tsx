@@ -74,8 +74,10 @@ export function NoticeIcon(
         kind: keyof typeof statusIcons | 'offline' | 'progress' | 'lock' | 'waiting';
         decorative?: boolean;
       }
-    | { kind: 'avatar'; children: ReactNode },
+    | { kind: 'avatar'; children: ReactNode }
+    | { kind: 'mascot'; busy?: boolean; children: ReactNode },
 ) {
+  if (props.kind === 'mascot') return <MascotIcon busy={props.busy}>{props.children}</MascotIcon>;
   let glyph: ReactNode;
   if (props.kind === 'avatar') glyph = props.children;
   else if (props.kind === 'lock') glyph = <Lock aria-hidden="true" className="size-[18px]" />;
@@ -105,6 +107,20 @@ export function NoticeIcon(
   return (
     <span data-slot="notice-icon" className="col-start-1 row-start-1 me-2.5 flex h-lh items-center">
       {glyph}
+    </span>
+  );
+}
+
+function MascotIcon({ busy, children }: { busy?: boolean; children: ReactNode }) {
+  const { _ } = useLingui();
+  return (
+    <span
+      data-slot="notice-icon"
+      data-kind="mascot"
+      {...(busy && { role: 'status', 'aria-label': _(msg`Loading`) })}
+      className="relative col-start-1 row-start-1 me-3 h-lh w-6 [&>svg]:absolute [&>svg]:-top-0.5 [&>svg]:-start-0.5"
+    >
+      {children}
     </span>
   );
 }

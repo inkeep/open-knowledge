@@ -2959,6 +2959,9 @@ msgstr "avatar"
 msgid "Back"
 msgstr "Kembali"
 
+msgid "Back in a few seconds."
+msgstr "Kembali dalam beberapa detik."
+
 msgid "Back on the {offeredName} trial until {trialEnd}."
 msgstr "Kembali menggunakan uji coba {offeredName} hingga {trialEnd}."
 
@@ -4629,6 +4632,9 @@ msgstr "Tidak dapat kembali ke uji coba {offered}. Coba lagi."
 msgid "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 msgstr "Pembaruan tidak dapat diinstal saat sinkronisasi cloud memiliki perubahan yang belum disimpan. Biarkan proses latar belakang tetap berjalan dan pulihkan akses ke penyimpanan lokal sebelum mencoba lagi."
 
+msgid "Couldn't install version {version}"
+msgstr "Tidak dapat memasang versi {version}"
+
 msgid "Couldn't invite people. Try again."
 msgstr "Tidak dapat mengundang orang. Coba lagi."
 
@@ -5798,8 +5804,8 @@ msgstr "Unduh aplikasi"
 msgid "Download file"
 msgstr "Unduh berkas"
 
-msgid "Download manually"
-msgstr "Unduh secara manual"
+msgid "Download progress"
+msgstr "Progres unduhan"
 
 msgid "Download recovery copy"
 msgstr "Unduh salinan pemulihan"
@@ -5830,6 +5836,9 @@ msgstr "Mengunduh {done} dari {total}"
 
 msgid "Downloading Slidev (about <0>{downloadMB} MB</0>)"
 msgstr "Mengunduh Slidev (sekitar <0>{downloadMB} MB</0>)"
+
+msgid "Downloading version {version}"
+msgstr "Mengunduh versi {version}"
 
 msgid "Draft a spec"
 msgstr "Susun spesifikasi"
@@ -11821,8 +11830,14 @@ msgstr "Mulai ulang"
 msgid "Relaunch failed — please restart manually"
 msgstr "Aplikasi gagal dimulai ulang. Mulai ulang secara manual"
 
+msgid "Relaunch to finish."
+msgstr "Mulai ulang untuk menyelesaikan."
+
 msgid "Relaunching to install the update…"
 msgstr "Memulai ulang untuk memasang pembaruannya…"
+
+msgid "Relaunching to update…"
+msgstr "Memulai ulang untuk memperbarui…"
 
 msgid "Release notes"
 msgstr "Catatan rilis"
@@ -17114,17 +17129,14 @@ msgstr "Perbarui tujuan dan jangkar bagian opsionalnya."
 msgid "Update this app to use the newer version"
 msgstr "Perbarui aplikasi ini untuk menggunakan versi yang lebih baru"
 
-msgid "Update to {version} didn't install."
-msgstr "Pembaruan ke versi {version} tidak terpasang."
-
 msgid "Update to keep working."
 msgstr "Perbarui agar bisa terus bekerja."
 
 msgid "Updated {name} from {source}"
 msgstr "{name} diperbarui dari {source}"
 
-msgid "Updated to Version {version}"
-msgstr "Diperbarui ke Versi {version}"
+msgid "Updated to version {version}"
+msgstr "Diperbarui ke versi {version}"
 
 msgid "Updates"
 msgstr "Pembaruan"
@@ -17393,8 +17405,8 @@ msgstr "Verifikasi alamat email Anda, lalu aktifkan di Pengaturan › Anggota."
 msgid "Version"
 msgstr "Versi"
 
-msgid "Version {version} ready to install"
-msgstr "Versi {version} siap dipasang"
+msgid "Version {version} is ready"
+msgstr "Versi {version} sudah siap"
 
 msgid "Version from {0}"
 msgstr "Versi dari {0}"
@@ -18263,6 +18275,9 @@ msgstr "Anda sudah keluar"
 
 msgid "You're signed out of this brain. Sign in again to reconnect."
 msgstr "Anda telah keluar dari otak ini. Masuk lagi untuk menyambung kembali."
+
+msgid "You're still on {version}."
+msgstr "Anda masih di {version}."
 
 msgid "You're subscribed!"
 msgstr "Anda sudah berlangganan!"

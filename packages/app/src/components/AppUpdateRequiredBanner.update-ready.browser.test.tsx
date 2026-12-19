@@ -74,11 +74,11 @@ test('the required-update notice offers Update until an update is downloaded, th
 
   expect(await within(banner).findByRole('button', { name: 'Relaunch' })).toBeVisible();
   expect(within(banner).queryByRole('button', { name: 'Update' })).toBeNull();
-  expect(screen.queryByText('Version 9.9.9 ready to install')).toBeNull();
+  expect(screen.queryByText('Version 9.9.9 is ready')).toBeNull();
 
   await userEvent.click(within(banner).getByRole('button', { name: 'Relaunch' }));
   expect(bridge.requests.relaunchNow).toBe(1);
-  expect(await screen.findByText('Relaunching to install the update…')).toBeVisible();
+  expect(await screen.findByText('Relaunching to update…')).toBeVisible();
   expect(within(banner).getByRole('button', { name: 'Relaunch' })).toBeVisible();
 
   act(() => bridge.updateEvents.fetchingLatest({ version: '9.9.9' }));

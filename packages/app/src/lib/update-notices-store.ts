@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import {
   addSchemaIncompatibilityNotice,
   attachUpdateSubscribers,
+  type DownloadProgress,
   type ReadyUpdate,
   type UpdateNotice,
 } from '@/components/UpdateNotices.shared';
@@ -12,6 +13,9 @@ const listeners = new Set<() => void>();
 let attached = false;
 // precedent #project-scope-as-one-unit app-wide: the update this app has downloaded belongs to the app, not to the open project.
 let readyUpdate: ReadyUpdate | null = null;
+// precedent #project-scope-as-one-unit app-wide: the app's own update download belongs to the app, not to the open project.
+let downloadProgress: DownloadProgress | null = null;
+const progressListeners = new Set<() => void>();
 // precedent #project-scope-as-one-unit app-wide: counts mounted update-notice toasters, which unmount with their window's app header.
 const noticeToastHosts = createHostCount<null>();
 
@@ -54,6 +58,32 @@ function setReadyUpdate(next: ReadyUpdate | null): void {
   notify();
 }
 
+function setDownloadProgress(next: DownloadProgress | null): void {
+  if (next?.percent === downloadProgress?.percent && next?.version === downloadProgress?.version)
+    return;
+  downloadProgress = next;
+  for (const l of progressListeners) l();
+}
+
+function subscribeToDownloadProgress(listener: () => void): () => void {
+  progressListeners.add(listener);
+  return () => {
+    progressListeners.delete(listener);
+  };
+}
+
+function readDownloadProgress(): DownloadProgress | null {
+  return downloadProgress;
+}
+
+export function useDownloadProgress(): DownloadProgress | null {
+  return useSyncExternalStore(
+    subscribeToDownloadProgress,
+    readDownloadProgress,
+    readDownloadProgress,
+  );
+}
+
 export function hostUpdateNoticeToasts(): () => void {
   return noticeToastHosts.host(null);
 }
@@ -86,7 +116,14 @@ export function installUpdateNoticesBridge(): void {
   if (!bridge) return;
   attached = true;
   if (bridge.config?.updateEligibility !== 'self-managed')
-    attachUpdateSubscribers(bridge, addNotice, dismissNotice, undefined, setReadyUpdate);
+    attachUpdateSubscribers(
+      bridge,
+      addNotice,
+      dismissNotice,
+      undefined,
+      setReadyUpdate,
+      setDownloadProgress,
+    );
   bridge.state.query().then(
     (snapshot) => {
       if (snapshot.schemaIncompatibility) {

@@ -3,3 +3,7 @@ export const PUBLIC_RELEASES_URL = 'https://github.com/inkeep/openknowledge/rele
 export const APP_DOWNLOAD_PAGE_URL = 'https://openknowledge.ai/download';
 export const BETA_DOWNLOAD_PAGE_URL = 'https://openknowledge.ai/download/beta';
 export const BETA_RELEASES_PAGE_URL = `${PUBLIC_RELEASES_URL}?q=beta&expanded=true`;
+
+export function releaseUrlFor(version: string): string {
+  return `${PUBLIC_RELEASES_URL}/tag/v${encodeURIComponent(version)}`;
+}

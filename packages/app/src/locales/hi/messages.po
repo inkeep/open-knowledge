@@ -2959,6 +2959,9 @@ msgstr "अवतार"
 msgid "Back"
 msgstr "वापस"
 
+msgid "Back in a few seconds."
+msgstr "कुछ ही सेकंड में वापस।"
+
 msgid "Back on the {offeredName} trial until {trialEnd}."
 msgstr "{trialEnd} तक फिर से {offeredName} ट्रायल पर।"
 
@@ -4629,6 +4632,9 @@ msgstr "{offered} ट्रायल पर वापस नहीं जाय�
 msgid "Couldn't install the update while Cloud sync has unsaved edits. Keep the background process running and restore access to local storage before trying again."
 msgstr "क्लाउड सिंक में बिना सहेजे बदलाव होने के कारण अपडेट इंस्टॉल नहीं किया जा सका। बैकग्राउंड प्रोसेस चालू रखें और फिर से कोशिश करने से पहले स्थानीय स्टोरेज तक पहुँच बहाल करें।"
 
+msgid "Couldn't install version {version}"
+msgstr "संस्करण {version} इंस्टॉल नहीं हो सका"
+
 msgid "Couldn't invite people. Try again."
 msgstr "लोगों को आमंत्रित नहीं किया जा सका। फिर से कोशिश करें।"
 
@@ -5798,8 +5804,8 @@ msgstr "ऐप डाउनलोड करें"
 msgid "Download file"
 msgstr "फ़ाइल डाउनलोड करें"
 
-msgid "Download manually"
-msgstr "मैन्युअल रूप से डाउनलोड करें"
+msgid "Download progress"
+msgstr "डाउनलोड की प्रगति"
 
 msgid "Download recovery copy"
 msgstr "पुनर्प्राप्ति कॉपी डाउनलोड करें"
@@ -5830,6 +5836,9 @@ msgstr "{total} में से {done} डाउनलोड हो रहे �
 
 msgid "Downloading Slidev (about <0>{downloadMB} MB</0>)"
 msgstr "Slidev डाउनलोड हो रहा है (लगभग <0>{downloadMB} MB</0>)"
+
+msgid "Downloading version {version}"
+msgstr "संस्करण {version} डाउनलोड हो रहा है"
 
 msgid "Draft a spec"
 msgstr "एक स्पेक का मसौदा बनाएँ"
@@ -11821,8 +11830,14 @@ msgstr "फिर से शुरू करें"
 msgid "Relaunch failed — please restart manually"
 msgstr "ऐप फिर से शुरू नहीं हो सका। इसे मैन्युअल रूप से शुरू करें"
 
+msgid "Relaunch to finish."
+msgstr "पूरा करने के लिए फिर से शुरू करें।"
+
 msgid "Relaunching to install the update…"
 msgstr "अपडेट इंस्टॉल करने के लिए फिर से शुरू किया जा रहा है…"
+
+msgid "Relaunching to update…"
+msgstr "अपडेट करने के लिए फिर से शुरू किया जा रहा है…"
 
 msgid "Release notes"
 msgstr "रिलीज़ नोट"
@@ -17114,16 +17129,13 @@ msgstr "गंतव्य और वैकल्पिक अनुभाग �
 msgid "Update this app to use the newer version"
 msgstr "नए संस्करण का उपयोग करने के लिए इस ऐप को अपडेट करें"
 
-msgid "Update to {version} didn't install."
-msgstr "संस्करण {version} का अपडेट इंस्टॉल नहीं हुआ।"
-
 msgid "Update to keep working."
 msgstr "काम जारी रखने के लिए अपडेट करें।"
 
 msgid "Updated {name} from {source}"
 msgstr "{name} को {source} से अपडेट किया गया"
 
-msgid "Updated to Version {version}"
+msgid "Updated to version {version}"
 msgstr "संस्करण {version} पर अपडेट किया गया"
 
 msgid "Updates"
@@ -17393,8 +17405,8 @@ msgstr "अपना ईमेल पता सत्यापित करे�
 msgid "Version"
 msgstr "वर्शन"
 
-msgid "Version {version} ready to install"
-msgstr "संस्करण {version} इंस्टॉल करने के लिए तैयार है"
+msgid "Version {version} is ready"
+msgstr "संस्करण {version} तैयार है"
 
 msgid "Version from {0}"
 msgstr "{0} का संस्करण"
@@ -18263,6 +18275,9 @@ msgstr "आप साइन आउट हैं"
 
 msgid "You're signed out of this brain. Sign in again to reconnect."
 msgstr "आप इस ब्रेन से साइन आउट हो गए हैं। फिर से कनेक्ट करने के लिए फिर से साइन इन करें।"
+
+msgid "You're still on {version}."
+msgstr "आप अभी भी {version} पर हैं।"
 
 msgid "You're subscribed!"
 msgstr "आपने सदस्यता ले ली!"
