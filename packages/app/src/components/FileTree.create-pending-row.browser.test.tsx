@@ -418,6 +418,44 @@ test('a new file named and created with Enter on its default name sends one crea
   await expect.element(row('Untitled.md')).toBeVisible();
 });
 
+test.for(['mouse', 'pen'] as const)(
+  'a %s press in the name field keeps its explanation open',
+  async (pointerType) => {
+    await openCreateWindow(created);
+    await newItemIn('notes', 'New file');
+    const field = nameField('Untitled.md');
+    await field.fill('Untitled.');
+    const { left, top, width, height } = field.element().getBoundingClientRect();
+    const at = browserPoint(left + width / 2, top + height / 2);
+    const pointer = (type: 'mouseMoved' | 'mousePressed' | 'mouseReleased', point = at) =>
+      cdp().send('Input.dispatchMouseEvent', {
+        type,
+        pointerType,
+        ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }),
+        ...point,
+      });
+    const click = new Promise((resolve) => {
+      field.element().addEventListener('click', resolve, { once: true });
+    });
+    const popup = page.getByRole('tooltip');
+    await pointer('mouseMoved');
+    await expect.element(popup).toHaveAttribute('data-open');
+    await pointer('mousePressed');
+    await pointer('mouseReleased');
+    expect(await click).toHaveProperty('pointerType', pointerType);
+    await nextRenderingUpdate();
+    expect(popup.element().hasAttribute('data-open')).toBe(true);
+    if (pointerType === 'pen') {
+      field.element().dispatchEvent(new PointerEvent('pointerleave', { pointerType }));
+      await nextRenderingUpdate();
+      expect(popup.element().hasAttribute('data-open')).toBe(true);
+    }
+    const other = row('notes').element().getBoundingClientRect();
+    await pointer('mouseMoved', browserPoint(other.left + 20, other.top + other.height / 2));
+    await expect.element(popup).not.toBeInTheDocument();
+  },
+);
+
 test('inline filename feedback stays with the field without shifting the file list', async () => {
   const server = await openCreateWindow(created);
   await newItemIn('notes', 'New file');

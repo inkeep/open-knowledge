@@ -20,6 +20,7 @@ import {
   openCloudBrainWindow,
   row,
   served,
+  treeRoot,
 } from './FileTree.row-descriptions.test-helper';
 
 vi.mock('next-themes', () => ({
@@ -55,6 +56,18 @@ beforeEach(async () => {
 });
 
 afterEach(closeCloudBrainWindow);
+
+async function explanationOpen() {
+  await expect.element(page.getByRole('tooltip')).toHaveAttribute('data-open');
+}
+
+async function finishTap(element: Element, whilePressed?: () => Promise<void>) {
+  const release = new Promise((resolve) => {
+    window.addEventListener('mouseup', resolve, { once: true, capture: true });
+  });
+  await tapElementCenter(element, whilePressed);
+  await release;
+}
 
 test('on a touch screen a reduced-motion spinner stays still beside the row menu button, which opens the status', async () => {
   await cdp().send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
@@ -165,11 +178,19 @@ test('tapping an invalid name explains it without ending the rename', async () =
     expect(file.element().querySelector('[data-rename-feedback="error"]')).not.toBeNull(),
   );
   expect(page.getByRole('tooltip').query()).toBeNull();
-  await tapElementCenter(field.element());
+  await finishTap(field.element(), explanationOpen);
+  await explanationOpen();
   await expect
     .element(page.getByRole('tooltip'))
     .toHaveTextContent('Can’t end with a dot or space.');
   await expect.element(field).toHaveValue('draft.');
+  const outside = page.getByRole('status', { name: 'connection' }).element();
+  outside.addEventListener('mousedown', (event) => event.preventDefault(), { once: true });
+  await finishTap(outside);
+  await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
+  await expect.element(field).toHaveValue('draft.');
+  await finishTap(field.element(), explanationOpen);
+  await explanationOpen();
   await field.fill('.private.md');
   await expect.element(field).not.toHaveAttribute('aria-description');
   await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
@@ -182,10 +203,15 @@ test('tapping an invalid name explains it without ending the rename', async () =
     expect(file.element().querySelector('[data-rename-feedback="warning"]')).not.toBeNull(),
   );
   expect(page.getByRole('tooltip').query()).toBeNull();
-  await tapElementCenter(field.element());
+  await finishTap(field.element(), explanationOpen);
+  await explanationOpen();
   await expect
     .element(page.getByRole('tooltip'))
     .toHaveTextContent('Will be hidden from this list.');
+  await finishTap(page.getByRole('tooltip').element());
+  await explanationOpen();
+  expect(treeRoot().activeElement).toBe(field.element());
+  await expect.element(field).toHaveValue('.private.md');
   await act(async () => {
     await host.reader.change({ set: { 'files.showHidden': true } }, false);
     host.endpoint.sendEvent('settings');

@@ -20,6 +20,14 @@ const colors = {
   info: 'text-muted-foreground',
 };
 
+function liftedOff({ pointerType, relatedTarget }: PointerEvent) {
+  return pointerType === 'touch' || (pointerType === 'pen' && relatedTarget === null);
+}
+
+function inTooltip(target: EventTarget | null) {
+  return target instanceof Element && target.closest('[data-rename-tooltip]') !== null;
+}
+
 export function FileTreeRenameHint({ hint }: { hint: RenameHint }) {
   const { input, tone, message } = hint;
   const [open, setOpen] = useState(false);
@@ -50,12 +58,16 @@ export function FileTreeRenameHint({ hint }: { hint: RenameHint }) {
     input.addEventListener(
       'pointerleave',
       (event) => {
-        if (event.pointerType === 'touch') return;
-        const next = event.relatedTarget;
-        if (next instanceof Element && next.closest('[data-rename-tooltip]')) return;
-        hide();
+        if (!liftedOff(event) && !inTooltip(event.relatedTarget)) hide();
       },
       { signal },
+    );
+    input.ownerDocument.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (!event.composedPath().includes(input) && !inTooltip(event.target)) hide();
+      },
+      { signal, capture: true },
     );
     input.getRootNode().addEventListener('scroll', hide, { signal, capture: true });
     return () => controller.abort();
@@ -68,11 +80,19 @@ export function FileTreeRenameHint({ hint }: { hint: RenameHint }) {
         <Icon aria-hidden="true" size={14} data-rename-feedback={tone} />,
         input.parentElement,
       )}
-      <Tooltip disableHoverablePopup={false} open={open} onOpenChange={setOpen}>
+      <Tooltip
+        disableHoverablePopup={false}
+        open={open}
+        onOpenChange={(nextOpen, details) => {
+          if (details.reason === 'outside-press') details.cancel();
+          else setOpen(nextOpen);
+        }}
+      >
         <TooltipContent
           data-rename-tooltip=""
+          onMouseDown={(event) => event.preventDefault()}
           onPointerLeave={(event) => {
-            if (event.pointerType !== 'touch' && !input.matches(':hover')) setOpen(false);
+            if (!liftedOff(event.nativeEvent) && !input.matches(':hover')) setOpen(false);
           }}
           anchor={input}
           side="bottom"

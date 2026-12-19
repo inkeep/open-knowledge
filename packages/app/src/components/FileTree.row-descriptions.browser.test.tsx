@@ -998,6 +998,43 @@ test('the visible top folder keeps its loading spinner beside its menu button', 
   );
 });
 
+test('pressing the status mark of another file closes the name explanation and keeps the draft', async () => {
+  setBrowserBrainId(BRAIN);
+  onTestFinished(() => setBrowserBrainId(null));
+  expect(bindBrowserBrainPrincipal(brainPrincipalFor('editor', brain.account.accountId))).toBe(
+    true,
+  );
+  await host.reader.change({ set: { 'files.showHidden': false } }, false);
+  served.listing = [
+    ...defaultListing,
+    DocumentListEntrySchema.parse({
+      kind: 'asset',
+      path: 'draft.pdf',
+      assetExt: 'pdf',
+      referencedBy: [],
+      state: 'uploading',
+    }),
+  ];
+  const queries = createQueryClient();
+  onTestFinished(() => queries.clear());
+  renderWithI18n(fixture(queries));
+  await page.getByRole('treeitem', { name: 'welcome.md', exact: true }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename', exact: true }).click();
+  const field = page.getByRole('textbox', { name: 'Rename welcome.md', exact: true });
+  await field.fill('');
+  await commands.parkPointerOutsideViewport();
+  await userEvent.keyboard('.private.md');
+  await expect
+    .element(page.getByRole('tooltip'))
+    .toHaveTextContent('Will be hidden from this list.');
+  await userEvent.click(
+    issued(row('draft.pdf').querySelector('[data-ok-status-mark]') ?? undefined),
+  );
+  await expect.element(page.getByRole('dialog', { name: 'Uploading' })).toBeVisible();
+  await expect.element(page.getByRole('tooltip')).not.toBeInTheDocument();
+  await expect.element(field).toHaveValue('.private.md');
+});
+
 const inlineRenames = [
   {
     kind: 'Markdown page',
