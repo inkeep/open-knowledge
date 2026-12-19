@@ -18,6 +18,8 @@ import { registerAgent, reloadRegisteredAgentsFromStorage } from '@/lib/acp/regi
 import { MASCOT_VIEW_TRANSITION_NAME } from '@/lib/view-transition';
 import { DOUBLE_TAP_MS } from './gestures/use-double-tap';
 import { HomeBlobStage } from './HomeBlobStage';
+import { BlobBody } from './motion/blob-body';
+import { deformedSkin } from './motion/blob-skin';
 import { useHomeBlob } from './use-home-blob';
 
 const BRAINS = [{ id: 'alpha', name: 'field-notes', path: '/acme/field-notes/' }];
@@ -244,6 +246,27 @@ afterEach(() => {
 });
 
 describe('the blob on Home', () => {
+  test('a floor impact widens the lower outline and fill, then restores the resting shape', () => {
+    const bounds = { left: 0, right: 800, top: 0, floor: 600 };
+    const body = new BlobBody(400, bounds.floor);
+    body.throw(0, 1000);
+    body.step(1 / 30, [], bounds);
+    const skin = deformedSkin(body);
+    if (skin === null) throw new Error('expected an impact deformation');
+    const context = document.createElement('canvas').getContext('2d');
+    if (context === null) throw new Error('expected a canvas context');
+    for (const d of [skin.outline, skin.backdrop]) {
+      const path = new Path2D(d);
+      const rightEdge = (y: number) => {
+        for (let x = 36; x >= 15; x--) if (context.isPointInPath(path, x, y)) return x;
+        throw new Error('missing skin at sample height');
+      };
+      expect(rightEdge(21) - rightEdge(9)).toBeGreaterThan(4);
+    }
+    for (let i = 0; i < 90; i++) body.step(1 / 30, [], bounds);
+    expect(deformedSkin(body)).toBeNull();
+  });
+
   test('peeks from behind the Ask box until clicked, then comes out over the cards', async () => {
     renderHome();
     await expect.element(page.getByTestId('home-blob-peek')).toBeVisible();
@@ -740,10 +763,14 @@ describe('the blob on Home', () => {
     for (let step = 1; step <= 6; step++) press(shell, 'pointermove', x - step * 80, y);
     press(shell, 'pointerup', x - 480, y);
     const pane = page.getByTestId('pane').element().getBoundingClientRect();
+    const figure = shell.firstElementChild;
+    if (figure === null) throw new Error('the roaming blob has no figure');
 
     for (let i = 0; i < 30; i++) {
       await frames(2);
       expect(shell.getBoundingClientRect().left).toBeGreaterThanOrEqual(pane.left - 1);
+      const { a, b, c, d } = new DOMMatrix(getComputedStyle(figure).transform);
+      expect(a * d - b * c).toBeCloseTo(1, 4);
     }
     await landed();
     expect(shell.getBoundingClientRect().left).toBeGreaterThanOrEqual(pane.left - 1);
