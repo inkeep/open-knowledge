@@ -748,6 +748,10 @@ private func firstCapture(_ pattern: String, in text: String) throws -> String {
   #expect(Configuration.settingsLink(scheme: "openknowledge-cloud", section: .agentConnections)?.absoluteString == "openknowledge-cloud://screen?name=settings&section=agent-connections")
 }
 
+@Test func signInLinkIsTheAppsSignInScreenUrl() {
+  #expect(Configuration.signInLink(scheme: "openknowledge-cloud")?.absoluteString == "openknowledge-cloud://screen?name=sign-in")
+}
+
 @Test func anUnsupportedReplyIsANewerHostOnlyWhenTheHostsRangeLiesAboveThisClientAndOtherGreetFailuresAreALostConnection() {
   let ours = Wire.protocolVersion
   let refusal = { (accepts: AcceptedRange) in

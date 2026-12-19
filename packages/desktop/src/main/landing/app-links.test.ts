@@ -56,6 +56,7 @@ function linkRig(options: LinkRigOptions = {}) {
   const settings: (ScreenSection | undefined)[] = [];
   let agentSignIns = 0;
   let bugReports = 0;
+  let signIns = 0;
   let reveals = 0;
   const router = createAppLinkRouter<number>({
     land: (target, landing) => r.core.land(target, landing),
@@ -104,6 +105,9 @@ function linkRig(options: LinkRigOptions = {}) {
     reportBug: () => {
       bugReports += 1;
     },
+    signIn: () => {
+      signIns += 1;
+    },
     logger: { warn: () => undefined },
   });
   return {
@@ -117,6 +121,7 @@ function linkRig(options: LinkRigOptions = {}) {
     settings,
     agentSignIns: () => agentSignIns,
     bugReports: () => bugReports,
+    signIns: () => signIns,
     reveals: () => reveals,
   };
 }
@@ -1268,6 +1273,15 @@ describe('links that change no brain', () => {
     const r = linkRig();
     await r.route({ kind: 'report-bug' });
     expect(r.bugReports()).toBe(1);
+    expect(r.events).toEqual([]);
+    expect(r.opened).toEqual([]);
+  });
+
+  test('the sign-in link starts the app’s own Cloud sign-in without touching a brain', async () => {
+    const r = linkRig();
+    await r.route({ kind: 'sign-in' });
+    expect(r.signIns()).toBe(1);
+    expect(r.agentSignIns()).toBe(0);
     expect(r.events).toEqual([]);
     expect(r.opened).toEqual([]);
   });

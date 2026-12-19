@@ -32,6 +32,7 @@ export const OK_MENU_ACTIONS = [
   'kill-terminal',
   'report-bug',
   'send-feedback',
+  'sign-in',
   'undo',
   'redo',
 ] as const satisfies readonly OkMenuAction[];

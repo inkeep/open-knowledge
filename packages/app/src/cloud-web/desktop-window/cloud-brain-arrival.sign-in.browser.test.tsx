@@ -51,6 +51,35 @@ test('signing in from that page waits for the browser, then reloads the window a
     .toEqual(['reload']);
 });
 
+test('the menu bar Sign In… starts the same sign-in as the page button, without a click in the window', async () => {
+  const answer = Promise.withResolvers<SignInAnswer>();
+  onTestFinished(() => answer.resolve({ kind: 'not-signed-in' }));
+  const window = await openDesktopWindow({
+    windowKind: 'main',
+    startTarget: { kind: 'brain', brain: TEAM_PLANS },
+    answers: { signIn: () => answer.promise },
+    prepare: (endpoint) => {
+      endpoint.answerLocal('account.get', () => ({
+        kind: 'signed_out',
+        cloudOrigin: DESKTOP_CLOUD_SERVER,
+      }));
+      endpoint.answerLocal('brains.list', () => ({ items: [], nextCursor: null }));
+      endpoint.setBackgroundHostStatus('running');
+    },
+  });
+  await screen.findByRole('heading', { name: "You're signed out" });
+  const navigations = catchPageNavigations();
+
+  window.sendMenuAction('sign-in');
+
+  expect(await screen.findByText('Continue in your browser to sign in')).toBeTruthy();
+  expect(window.bridge.requests.signIn).toHaveLength(1);
+  answer.resolve({ kind: 'signed-in', replacedOtherTerminalAccount: false });
+  await expect
+    .poll(() => navigations.map((navigation) => navigation.navigationType))
+    .toEqual(['reload']);
+});
+
 test("signing in from This Mac Home's notice for a synced folder takes the window to that folder's Cloud brain", async () => {
   const answer = Promise.withResolvers<SignInAnswer>();
   const window = await openDesktopWindow({

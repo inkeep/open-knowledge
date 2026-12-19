@@ -2155,10 +2155,8 @@ function installShellWindows(
         );
       },
       signInAgents: () => agentSignIn?.signInFromLink() === true,
-      reportBug: () => {
-        revealWindowForRelaunch();
-        sendMenuAction('report-bug');
-      },
+      reportBug: (id) => sendMenuActionToAppWindow(id, 'report-bug'),
+      signIn: (id) => sendMenuActionToAppWindow(id, 'sign-in'),
       revealApp: revealWindowForRelaunch,
     },
     onRecentsChanged: refreshApplicationMenu,
@@ -3519,6 +3517,13 @@ function runEditHistory(direction: 'undo' | 'redo'): void {
     runsAppRenderer: (contents) => appWindows?.registry.byWebContents(contents.id) !== undefined,
     sendToAppRenderer: (action, contents) => sendMenuAction(action, contents),
   });
+}
+
+function sendMenuActionToAppWindow(id: AppWindowId, action: OkMenuAction): void {
+  updateRelaunchQuiet = false;
+  const win = installedAppWindows().registry.window(id)?.window;
+  if (win === undefined || win.isDestroyed()) return;
+  deliverMenuAction(win.webContents, { action, origin: LAUNCHER_FREE_ORIGIN });
 }
 
 function sendMenuAction(

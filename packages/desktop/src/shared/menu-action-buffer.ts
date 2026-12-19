@@ -42,6 +42,7 @@ export const MENU_ACTION_BUFFER_POLICY: Readonly<Record<OkMenuAction, OkMenuActi
   'new-terminal': 'additive',
   'report-bug': 'additive',
   'send-feedback': 'additive',
+  'sign-in': 'additive',
 };
 
 export function bufferUndeliveredMenuAction(

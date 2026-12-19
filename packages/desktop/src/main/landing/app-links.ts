@@ -124,6 +124,7 @@ export interface AppLinkDeps<Id> {
   readonly openSettings: (section: ScreenSection | undefined) => void;
   readonly signInAgents: () => boolean;
   readonly reportBug: () => void | Promise<void>;
+  readonly signIn: () => void | Promise<void>;
   readonly logger: { warn(record: Record<string, unknown>, message: string): void };
 }
 
@@ -540,6 +541,9 @@ export function createAppLinkRouter<Id>(deps: AppLinkDeps<Id>): AppLinkRouter {
           return;
         case 'report-bug':
           await deps.reportBug();
+          return;
+        case 'sign-in':
+          await deps.signIn();
           return;
         case 'agent-sign-in':
           if (!deps.signInAgents()) deps.revealApp();
