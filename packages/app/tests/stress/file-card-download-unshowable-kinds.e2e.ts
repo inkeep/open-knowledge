@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from './_helpers';
 
@@ -49,7 +49,13 @@ test.describe('the local file card downloads a kind the browser cannot show', ()
 
   test('a Markdown file that is not UTF-8 saves its own bytes', async ({ page, workerServer }) => {
     const fileName = `latin1-${randomUUID().slice(0, 8)}.md`;
-    writeFileSync(join(workerServer.contentDir, fileName), LATIN1_MARKDOWN);
+    const stagingPath = join(dirname(workerServer.contentDir), `${fileName}.staging`);
+    try {
+      writeFileSync(stagingPath, LATIN1_MARKDOWN);
+      renameSync(stagingPath, join(workerServer.contentDir, fileName));
+    } finally {
+      rmSync(stagingPath, { force: true });
+    }
     await page.goto('/');
 
     const saved = await downloadFromCard(page, fileName);
