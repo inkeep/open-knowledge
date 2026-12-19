@@ -254,6 +254,7 @@ export function MermaidView({
 
   const hasChart = Boolean(chart.trim());
   const inline = host !== null && !fullScreen && !editBinding;
+  const standalone = !fullScreen && editBinding !== undefined;
   const shellRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -459,7 +460,10 @@ export function MermaidView({
         attachPanzoom(parked);
     } else {
       setState({ status: 'rendering' });
-      const layout = inline ? registerFirstLayout(container.ownerDocument) : null;
+      const layout =
+        inline || standalone
+          ? registerFirstLayout(inline ? container.ownerDocument : container)
+          : null;
       coldLayout.current = layout;
       const start = () => {
         void loadPanzoom().catch(() => undefined);
@@ -522,7 +526,7 @@ export function MermaidView({
       }
       canvasPark.park(container, canvas);
     };
-  }, [hasChart, loadAttempt, canvasPark, fullScreen, inline]);
+  }, [hasChart, loadAttempt, canvasPark, fullScreen, inline, standalone]);
 
   useLayoutEffect(() => {
     const canvas = activeCanvasRef.current;

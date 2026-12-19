@@ -17,15 +17,13 @@ vi.doMock('next-themes', async (importOriginal) => {
 
 vi.doMock('@/lib/mermaid-renderer', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/mermaid-renderer')>();
-  return {
-    ...actual,
-    loadMermaid: async () => ({
-      initialize() {},
-      async render() {
-        return { svg: '<svg viewBox="0 0 100 100"></svg>' };
-      },
-    }),
-  };
+  const loadMermaid = async () => ({
+    initialize() {},
+    async render() {
+      return { svg: '<svg viewBox="0 0 100 100"></svg>' };
+    },
+  });
+  return { ...actual, loadMermaid, loadMermaidInstance: loadMermaid };
 });
 
 vi.doMock('@panzoom/panzoom', async (importOriginal) => {
@@ -58,20 +56,11 @@ vi.doMock('@visimer/dom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@visimer/dom')>();
   return {
     ...actual,
-    MermaidCanvasView: class {
-      constructor({ editor }: { editor: MermaidWysiwygEditor }) {
-        producer = editor;
+    MermaidCanvasView: class extends actual.MermaidCanvasView {
+      constructor(options: ConstructorParameters<typeof actual.MermaidCanvasView>[0]) {
+        super(options);
+        producer = options.editor;
       }
-
-      on() {
-        return () => {};
-      }
-
-      destroy() {}
-
-      setReadOnly() {}
-
-      setMermaidConfig() {}
     },
   };
 });
