@@ -6,7 +6,7 @@ export function interactiveShellArgs(platform: NodeJS.Platform): readonly string
 
 const CSH_FAMILY_SHELL_NAMES: ReadonlySet<string> = new Set(['csh', 'tcsh']);
 
-export function isCshFamilyShell(shell: string): boolean {
+function isCshFamilyShell(shell: string): boolean {
   const shellName = shell.replace(/\\/g, '/').split('/').at(-1)?.toLowerCase() ?? '';
   return CSH_FAMILY_SHELL_NAMES.has(shellName);
 }
@@ -41,7 +41,8 @@ export function shellCommandArgs(
 }
 
 const LAUNCH_SCRIPT_ENV_NAME = 'OK_TERMINAL_LAUNCH_SCRIPT';
-const LAUNCH_SCRIPT_TRAMPOLINE = `exec /bin/sh -c 'eval "$${LAUNCH_SCRIPT_ENV_NAME}"'`;
+const LAUNCH_SCRIPT_READ = `\`command -p printenv ${LAUNCH_SCRIPT_ENV_NAME} 2>/dev/null || printenv ${LAUNCH_SCRIPT_ENV_NAME}\``;
+const LAUNCH_SCRIPT_TRAMPOLINE = `exec /bin/sh -c 'test -n "${LAUNCH_SCRIPT_READ}" || exit 127; eval "${LAUNCH_SCRIPT_READ}"'`;
 
 export interface PosixScriptLaunch {
   readonly args: string[];
@@ -85,8 +86,7 @@ export function commandWithManagedPath(
   managedBinDirs: readonly string[],
 ): string {
   if (managedBinDirs.length === 0) return command;
-  const family = shellCommandFamily(shell);
-  if (family === 'fish') return fishReassert(managedBinDirs, command);
-  const inner = posixReassert(managedBinDirs, command);
-  return family === 'posix' ? inner : `exec /bin/sh -c ${shellSingleQuote(inner)}`;
+  return shellCommandFamily(shell) === 'fish'
+    ? fishReassert(managedBinDirs, command)
+    : posixReassert(managedBinDirs, command);
 }

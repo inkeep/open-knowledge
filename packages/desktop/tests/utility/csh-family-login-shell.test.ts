@@ -270,11 +270,13 @@ describe.skipIf(process.platform === 'win32')(
   },
 );
 
+type ForwardEnv = (env: Readonly<Record<string, string>>) => Record<string, string>;
+
 function runPreflight(
   shell: string,
   platform: PlatformArgv,
   installed: boolean,
-  setup: CliAndHomeSetup & { readonly homeName?: string } = {},
+  setup: CliAndHomeSetup & { readonly homeName?: string; readonly forwardEnv?: ForwardEnv } = {},
 ) {
   const home =
     setup.homeName === undefined
@@ -297,7 +299,12 @@ function runPreflight(
     cwd: home,
     input: '',
     detached: true,
-    env: { PATH: '/usr/bin:/bin', HOME: home, ZDOTDIR: home, ...env },
+    env: (setup.forwardEnv ?? ((all) => ({ ...all })))({
+      PATH: '/usr/bin:/bin',
+      HOME: home,
+      ZDOTDIR: home,
+      ...env,
+    }),
     timeoutMs: 20_000,
   });
   return { run, readiness: interpretClaudeProbe(run.status) };
@@ -405,6 +412,34 @@ describe.skipIf(process.platform === 'win32')(
           }
         },
       );
+    });
+  },
+);
+
+const LOST_LAUNCH_SCRIPTS: Record<string, ForwardEnv> = {
+  'drops the launch script from the environment': ({
+    OK_TERMINAL_LAUNCH_SCRIPT: _dropped,
+    ...rest
+  }) => rest,
+  'empties the launch script': (env) => ({ ...env, OK_TERMINAL_LAUNCH_SCRIPT: '' }),
+};
+
+describe.skipIf(process.platform === 'win32')(
+  'the agent CLI preflight through a csh-family login shell whose wrapper loses the launch script',
+  () => {
+    describe.for(CSH_FAMILY)('with %s as the login shell', (shell) => {
+      describe.for(PLATFORM_ARGVS)('on the %s argv', (platform) => {
+        test.for(Object.keys(LOST_LAUNCH_SCRIPTS))(
+          'reports an installed CLI not found when the wrapper %s',
+          (loss, ctx) => {
+            ctx.skip(!existsSync(shell), `${shell} is not installed`);
+            const { run, readiness } = runPreflight(shell, platform, true, {
+              forwardEnv: LOST_LAUNCH_SCRIPTS[loss],
+            });
+            expect(readiness, capturedTails(run)).toBe('not-found');
+          },
+        );
+      });
     });
   },
 );
@@ -642,6 +677,77 @@ describe.skipIf(process.platform === 'win32')(
             input: '',
             detached: true,
             env: startup.env,
+            timeoutMs: 20_000,
+          });
+          expect(
+            wordsAfter(run.stdout, ARGV_START, launch.args.length),
+            capturedTails(run),
+          ).toEqual(launch.args);
+          expect(wordsAfter(run.stdout, DROP_BACK_START, 2), capturedTails(run)).toEqual([
+            platform === 'linux' ? '-i' : '-l',
+            '',
+          ]);
+        } finally {
+          startup.dispose();
+        }
+      },
+    );
+  },
+);
+
+function fixedCommandText(args: string | readonly string[]): string {
+  const command = (typeof args === 'string' ? args : args.at(-1))?.split('\n').at(-1);
+  if (command === undefined) throw new Error('a launch with no command text');
+  return command;
+}
+
+describe.skipIf(process.platform === 'win32')(
+  'a csh-family agent CLI probe and launch, run by /bin/sh after startup left only the agent folder on PATH',
+  () => {
+    test.for(PLATFORM_ARGVS)(
+      'the preflight reports the CLI present, on the %s argv',
+      (platform) => {
+        const home = tempDir('ok-csh-agent-only-path-home-');
+        const [managed] = buildShellEnv({ HOME: home }, { platform }).managedBinDirs;
+        if (managed === undefined) throw new Error('no managed bin dir for a resolvable home');
+        writeArgvStub(managed, STUB_CLI);
+        const { args, env } = probeSpawnArgs('/bin/tcsh', cliProbeArgs(STUB_CLI, platform), {
+          platform,
+          home,
+        });
+        const run = spawnSyncBounded('/bin/sh', ['-c', fixedCommandText(args)], {
+          cwd: home,
+          input: '',
+          detached: true,
+          env: { HOME: home, ...env, PATH: managed },
+          timeoutMs: 20_000,
+        });
+        expect(interpretClaudeProbe(run.status), capturedTails(run)).toBe('present');
+      },
+    );
+
+    test.for(PLATFORM_ARGVS)(
+      'the launch hands the CLI the prompt and drops back into the shell, on the %s argv',
+      (platform) => {
+        const root = tempDir('ok-csh-agent-only-path-');
+        const shell = join(root, 'shell', 'tcsh');
+        writeDropBackShellStub(shell);
+        const managed = join(root, 'managed-bin');
+        writeArgvStub(managed, STUB_CLI);
+        const launch: TerminalLaunchCommand = {
+          ...buildPosixCliLaunch('claude', DONE_WHEN_PROMPT),
+          executable: STUB_CLI,
+        };
+        const startup = buildShellLaunch(platform, shell, launch, [managed], {
+          PATH: '/usr/bin:/bin',
+          HOME: root,
+        });
+        try {
+          const run = spawnSyncBounded('/bin/sh', ['-c', fixedCommandText(startup.args)], {
+            cwd: root,
+            input: '',
+            detached: true,
+            env: { ...startup.env, PATH: managed },
             timeoutMs: 20_000,
           });
           expect(
