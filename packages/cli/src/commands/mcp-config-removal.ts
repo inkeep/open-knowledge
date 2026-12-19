@@ -13,6 +13,7 @@ import {
 } from './editors.ts';
 import { existingFileMode, isCrlfDominant, surgicalJsonDelete } from './jsonc-surgical.ts';
 import {
+  hasPiExtensionFiles,
   moveRetiredPiExtensionFiles,
   removeRetiredPiExtensionFiles,
   retiredMcpServerNames,
@@ -23,7 +24,11 @@ import {
   serverMapPath,
 } from './mcp-entry-classification.ts';
 import { type PiTrustRemoveAction, removePiTrustEntry } from './pi-acp-bridge.ts';
-import { resolveRemovalFilePath } from './removal-file-path.ts';
+import {
+  brainRemovalDecline,
+  resolveBrainRemovalFilePath,
+  resolveRemovalFilePath,
+} from './removal-file-path.ts';
 
 type McpTrustRemoval =
   | {
@@ -121,7 +126,10 @@ export function planOwnMcpEntryRemoval(
   } catch {
     return { kind: 'not-present' };
   }
-  const resolved = resolveRemovalFilePath(configPath);
+  const resolved =
+    configPathOverride === undefined
+      ? resolveRemovalFilePath(configPath)
+      : resolveBrainRemovalFilePath(configPath, cwd);
   if (resolved.kind !== 'ready') return resolved;
 
   let raw: string | undefined;
@@ -182,6 +190,10 @@ export function removeOwnMcpEntry(
     configPath = configPathOverride ?? target.configPath(cwd, home);
   } catch {
     return { kind: 'not-present' };
+  }
+  if (configPathOverride !== undefined && hasPiExtensionFiles(configPath)) {
+    const declined = brainRemovalDecline(configPath, cwd);
+    if (declined) return declined;
   }
   moveRetiredPiExtensionFiles(configPath);
   removeRetiredPiExtensionFiles(configPath);

@@ -203,6 +203,16 @@ function pathPresent(path: string): boolean {
   }
 }
 
+export function hasPiExtensionFiles(managedPath: string): boolean {
+  return (
+    pathPresent(managedPath) ||
+    retiredMcpServerNames().some((name) => {
+      const retiredPath = join(dirname(managedPath), `${name}.ts`);
+      return retiredPath !== managedPath && isOwnPiExtensionFile(retiredPath);
+    })
+  );
+}
+
 export function removeRetiredPiExtensionFiles(managedPath: string): void {
   for (const name of retiredMcpServerNames()) {
     const retiredPath = join(dirname(managedPath), `${name}.ts`);

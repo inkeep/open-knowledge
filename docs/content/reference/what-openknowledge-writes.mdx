@@ -294,7 +294,7 @@ Commands such as `brains create_local` and `exec` start the background process w
 The CLI uses the same [local database and server files](#while-a-brain-is-open) as the app. It leaves MCP settings and installed editor skills alone.
 
 - Approving the [Pi bridge](#pi-folder-trust) adds `.pi/extensions/openknowledge.ts` in the brain.
-- Startup removes the old `open-knowledge-ui` entry from `.claude/launch.json` unless you set `OPENKNOWLEDGE_RECLAIM_DISABLE=1`.
+- Startup removes the old `open-knowledge-ui` entry from `.claude/launch.json` unless you set `OPENKNOWLEDGE_RECLAIM_DISABLE=1` or the file is a symbolic link or sits in a linked folder outside the brain.
 - Deleted pages normally stay in [Trash for 30 days](#deleted-files-kept-for-30-days).
 
 ### `openknowledge mcp` [#open-knowledge-mcp]
