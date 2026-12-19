@@ -172,6 +172,10 @@ export function selectedCredentialStore(
   };
 }
 
+export function loadCliNativeConfig() {
+  return import('../native/native-config-static.ts');
+}
+
 export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}) {
   const keyringService = cliCloudKeyringService(home);
   const selected = selectedCloudServer(deps.env);
@@ -188,8 +192,7 @@ export function createCliCloudAuth(home = homedir(), deps: CliCloudAuthDeps = {}
       serviceName: keyringService,
       listAccounts:
         process.platform === 'darwin'
-          ? async (service) =>
-              (await import('../native/native-config-static.ts')).listKeyringAccounts(service)
+          ? async (service) => (await loadCliNativeConfig()).listKeyringAccounts(service)
           : undefined,
       loadKeyring: () => import('@napi-rs/keyring'),
     });
