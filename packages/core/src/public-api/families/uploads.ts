@@ -92,12 +92,6 @@ const uploadPublicationErrors = {
   TOO_MANY_REQUESTS: { data: UploadRateLimitedSchema.optional() },
   INTERNAL_SERVER_ERROR: {},
 };
-const uploadAnswerProcedure = (...[route, meta]: Parameters<typeof procedure>) =>
-  procedure(route, {
-    earlierAnswer: earlierUploadAnswerFilledIn,
-    brainAccess: 'from-permission',
-    ...meta,
-  });
 const localUploader =
   'Local requests need no credentials, but the same local account must have started the upload.';
 const uploaderPermission = {
@@ -131,7 +125,7 @@ const endingErrors = {
   ...causes('CONCURRENT_OPERATION'),
 };
 
-export const createUpload = uploadAnswerProcedure(
+export const createUpload = procedure(
   {
     method: 'POST',
     path: uploadBase,
@@ -158,6 +152,7 @@ export const createUpload = uploadAnswerProcedure(
     },
   },
   {
+    earlierAnswer: earlierUploadAnswerFilledIn,
     credentials: 'api-client',
     permission: brainActionsLimitedByWrite(
       [uploadFiles],
@@ -237,7 +232,7 @@ export const createUpload = uploadAnswerProcedure(
   )
   .output(UploadCreateAnswerSchema);
 
-export const getUpload = uploadAnswerProcedure(
+export const getUpload = procedure(
   {
     method: 'GET',
     path: uploadOne,
@@ -247,6 +242,7 @@ export const getUpload = uploadAnswerProcedure(
       'Returns status, received parts, uploader and completed `result`. For `UPLOAD_NOT_FOUND` with `data.uploadEnd` `discarded` and no `discardCause`, the upload may still finish: wait `data.retryAfterSeconds` if present, then check status and look for the file before starting again.',
   },
   {
+    earlierAnswer: earlierUploadAnswerFilledIn,
     credentials: 'api-client',
     permission: brainReadPermission,
     stability: 'stable',
@@ -257,7 +253,7 @@ export const getUpload = uploadAnswerProcedure(
   .input(z.strictObject(uploadRef))
   .output(UploadSchema);
 
-export const listUploads = uploadAnswerProcedure(
+export const listUploads = procedure(
   {
     method: 'GET',
     path: uploadBase,
@@ -267,6 +263,7 @@ export const listUploads = uploadAnswerProcedure(
       'Lists uploads you started in this brain, excluding discarded uploads and `folder_sync` targets. Filter by `requestId` to find uploads for a specific request.',
   },
   {
+    earlierAnswer: earlierUploadAnswerFilledIn,
     credentials: 'api-client',
     defaultOrder: newestFirst(),
     permission: cloudBrainReadPermission,
@@ -289,7 +286,7 @@ export const listUploads = uploadAnswerProcedure(
   )
   .output(UploadPageSchema);
 
-export const completeUpload = uploadAnswerProcedure(
+export const completeUpload = procedure(
   {
     method: 'POST',
     path: `${uploadOne}/complete`,
@@ -299,6 +296,7 @@ export const completeUpload = uploadAnswerProcedure(
       'Verifies the parts and publishes an asset or, for text with `descriptors`, a document. A size or digest mismatch ends the upload (`CONTENT_MISMATCH`). Repeating a successful completion returns the current result.',
   },
   {
+    earlierAnswer: earlierUploadAnswerFilledIn,
     credentials: 'api-client',
     permission: uploaderPermission,
     stability: 'stable',
@@ -339,7 +337,7 @@ export const completeUpload = uploadAnswerProcedure(
   )
   .output(UploadSchema);
 
-export const endUpload = uploadAnswerProcedure(
+export const endUpload = procedure(
   {
     method: 'POST',
     path: `${uploadOne}/end`,
@@ -349,6 +347,7 @@ export const endUpload = uploadAnswerProcedure(
       'Stops an active upload and marks its `status` as `incomplete`. The reserved file stays listed until replaced or deleted with `brains_uploads_delete`. Safe to repeat while incomplete; returns `409` once complete.',
   },
   {
+    earlierAnswer: earlierUploadAnswerFilledIn,
     credentials: 'api-client',
     permission: endingUploaderPermission,
     stability: 'beta',
@@ -363,7 +362,7 @@ export const endUpload = uploadAnswerProcedure(
   .input(z.strictObject(uploadRef))
   .output(UploadSchema);
 
-export const deleteUpload = uploadAnswerProcedure(
+export const deleteUpload = procedure(
   {
     method: 'DELETE',
     path: uploadOne,
@@ -372,6 +371,7 @@ export const deleteUpload = uploadAnswerProcedure(
     description: `Discards an \`uploading\` or \`incomplete\` upload, releases its reserved filename, and returns its prior state. Completed uploads cannot be deleted (\`409\`). Another account’s upload returns \`403\`. A repeated delete returns \`404\` \`UPLOAD_NOT_FOUND\`. While completing it still creates a document, it returns \`409\` \`CONCURRENT_OPERATION\` with \`data.retryAfterSeconds\`. ${fileWriteAttribution} A local server does not record them.`,
   },
   {
+    earlierAnswer: earlierUploadAnswerFilledIn,
     credentials: 'api-client',
     permission: endingUploaderPermission,
     stability: 'stable',
@@ -385,7 +385,7 @@ export const deleteUpload = uploadAnswerProcedure(
   .input(z.strictObject(uploadRef))
   .output(UploadSchema);
 
-export const refreshUploadDescriptors = uploadAnswerProcedure(
+export const refreshUploadDescriptors = procedure(
   {
     method: 'POST',
     path: `${uploadOne}/refresh`,
@@ -394,6 +394,7 @@ export const refreshUploadDescriptors = uploadAnswerProcedure(
     description: `Generates fresh \`descriptors\`, \`curl\`, and \`powershell\` commands for an active upload created with \`descriptors\`, invalidating earlier part tokens. ${notServedLocally} ${fileWriteAttribution}`,
   },
   {
+    earlierAnswer: earlierUploadAnswerFilledIn,
     credentials: 'api-client',
     permission: uploaderPermission,
     stability: 'stable',

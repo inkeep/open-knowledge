@@ -7290,6 +7290,9 @@
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           },
@@ -7408,6 +7411,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -7536,6 +7542,9 @@
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           },
@@ -7641,6 +7650,9 @@
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           },
@@ -7719,6 +7731,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -7923,6 +7938,9 @@
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           },
@@ -8042,6 +8060,9 @@
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           },
@@ -8120,6 +8141,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -8223,6 +8247,9 @@
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           },
@@ -8317,6 +8344,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -8425,6 +8455,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -8541,6 +8574,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -8690,6 +8726,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -8879,6 +8918,9 @@
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           },
@@ -8949,6 +8991,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
           },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
@@ -9229,6 +9274,9 @@
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           },
@@ -9429,6 +9477,9 @@
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
+          },
           "503": {
             "$ref": "#/components/responses/ServiceUnavailable"
           },
@@ -9609,6 +9660,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
@@ -9941,6 +9995,9 @@
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
+          },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           },
@@ -10143,6 +10200,9 @@
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
           },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
+          },
           "500": {
             "$ref": "#/components/responses/InternalServerError"
           },
@@ -10238,6 +10298,9 @@
           },
           "421": {
             "$ref": "#/components/responses/BrainMismatch"
+          },
+          "429": {
+            "$ref": "#/components/responses/BrainBusy"
           },
           "500": {
             "$ref": "#/components/responses/InternalServerError"

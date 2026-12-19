@@ -759,7 +759,7 @@ export function brainAction<const Action extends BrainCapabilityAction>(
       permission: { object: 'brain', relation },
     },
     text: `${brainActionHead([action], relation)}${readOnlyRefusalText(brainActionKeptWhileWorkspaceReadOnly(action))}${storage} ${text}`,
-  } as const satisfies PublicApiPermission;
+  } as const;
 }
 
 export interface BrainActionsLimitedByWriteOptions {

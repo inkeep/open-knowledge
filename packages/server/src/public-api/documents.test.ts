@@ -4441,10 +4441,12 @@ describe('document-scoped request authority', () => {
     };
   }
 
-  test.each([
+  const LEASE_REFUSALS = [
     { reason: 'stale', code: 'BRAIN_ACTION_STALE' },
     { reason: 'superseded', code: 'BRAIN_ACTION_SUPERSEDED' },
-  ] as const)(
+  ] as const;
+
+  test.each(LEASE_REFUSALS)(
     'every document read answers a request whose access is $reason with its declared $code',
     async ({ reason, code }) => {
       const { api, authorize } = fixture();
@@ -4471,6 +4473,31 @@ describe('document-scoped request authority', () => {
         () => api.brains.documents.headings.list(byId),
       ])
         await expect(read()).rejects.toMatchObject({ code, defined: true });
+    },
+  );
+
+  test.each(LEASE_REFUSALS)(
+    'the slide source of a missing deck answers not found to a member whose brain access is $reason',
+    async ({ reason }) => {
+      const { api, authorize } = fixture();
+      authorize.mockResolvedValue({
+        outcome: 'resolved',
+        context: {
+          workspaceId: 'local',
+          actor: { kind: 'principal', id: 'member' },
+          actionAccess: {
+            require: async (permission) => {
+              throw new BrainActionDeniedError(reason, { permission });
+            },
+          },
+        },
+      });
+
+      await expect(
+        api.brains.documents.slideSource.get({
+          params: { brainId: 'local', documentId: NO_SUCH_ID },
+        }),
+      ).rejects.toMatchObject({ code: 'NOT_FOUND', defined: true });
     },
   );
 

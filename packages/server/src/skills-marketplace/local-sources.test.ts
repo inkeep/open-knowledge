@@ -2,11 +2,13 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { SkillRegistryUnreachableError } from '@inkeep/openknowledge-core';
 import * as coreServer from '@inkeep/openknowledge-core/server';
 import { parseSkillDir, WebsiteSkillPolicyError } from '@inkeep/openknowledge-core/skills-catalog';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { configureTestGitRepository } from '../../../../test-support/configure-git-fixture.test-helper.ts';
 import { BrainOperationError } from '../brain-operation-error.ts';
-import type { SourceSkillResult } from '../skills-served/local-skill-sources.ts';
+import type { LocalSkillSources, SourceSkillResult } from '../skills-served/local-skill-sources.ts';
 import {
   createLocalSkillImports,
   createLocalSkillSources,
@@ -425,21 +427,26 @@ describe('an update from a website', () => {
 });
 
 describe('a GitHub source the marketplace does not serve', () => {
-  function cloneRedirect(): void {
-    const repo = join(root, 'unlisted');
+  function redirectClonesTo(repo: string, url = 'https://github.com/acme/unlisted'): void {
     for (const key of Object.keys(process.env))
       if (key.startsWith('GIT_')) vi.stubEnv(key, undefined);
     vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null');
     vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1');
+    vi.stubEnv('GIT_CONFIG_COUNT', '1');
+    vi.stubEnv('GIT_CONFIG_KEY_0', `url.${repo}.insteadOf`);
+    vi.stubEnv('GIT_CONFIG_VALUE_0', url);
+  }
+
+  function cloneRedirect(url?: string): void {
+    const repo = join(root, 'unlisted');
+    redirectClonesTo(repo, url);
     writeSkill(join(repo, 'skills', 'writer'), 'writer', 'Writes.');
     const git = (...args: string[]) =>
       execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args]);
     execFileSync('git', ['init', '-q', repo]);
+    configureTestGitRepository(repo);
     git('add', '-A');
     git('commit', '-q', '-m', 'skills');
-    vi.stubEnv('GIT_CONFIG_COUNT', '1');
-    vi.stubEnv('GIT_CONFIG_KEY_0', `url.${repo}.insteadOf`);
-    vi.stubEnv('GIT_CONFIG_VALUE_0', 'https://github.com/acme/unlisted');
   }
 
   test('is cloned for import and discover, as the Node server does', async () => {
@@ -467,6 +474,63 @@ describe('a GitHub source the marketplace does not serve', () => {
       discovered: [{ name: 'writer', description: 'Writes.' }],
     });
   });
+
+  const down = (async () => new Response('down', { status: 503 })) as typeof fetch;
+
+  const failedFetches = [
+    ['import', (sources: LocalSkillSources) => sources.acquire('acme/unlisted', ['writer'])],
+    [
+      'update',
+      (sources: LocalSkillSources) => sources.update('acme/unlisted', [{ name: 'writer' }]),
+    ],
+    ['discover', (sources: LocalSkillSources) => sources.discover('acme/unlisted')],
+  ] as const;
+
+  test.each(failedFetches)(
+    'that cannot be cloned either while the marketplace is down is an outage to retry for %s',
+    async (_use, read) => {
+      const missing = join(root, 'missing');
+      redirectClonesTo(missing);
+
+      const refused = await read(createLocalSkillSources(down)).catch((error: unknown) => error);
+
+      expect(refused).toBeInstanceOf(SkillRegistryUnreachableError);
+      expect(refused).toMatchObject({
+        message: expect.stringMatching(/HTTP 503.*directly also failed/),
+        cause: { message: expect.stringContaining(missing) },
+      });
+      expect(refused).not.toMatchObject({ message: expect.stringContaining(missing) });
+    },
+  );
+
+  test.each([
+    ['outside the repository', '../../outside', 'subpath escapes the clone'],
+    ['the repository lacks', 'skills/absent', 'subpath not found in repo'],
+  ])(
+    'that was cloned keeps the refusal of a folder %s while the marketplace is down',
+    async (_folder, subpath, refusal) => {
+      cloneRedirect('https://github.com/acme/unlisted.git');
+
+      const refused = await createLocalSkillSources(down)
+        .acquire(`acme/unlisted/${subpath}`, ['writer'])
+        .catch((error: unknown) => error);
+
+      expect(refused).not.toBeInstanceOf(SkillRegistryUnreachableError);
+      expect(refused).toMatchObject({ message: expect.stringContaining(refusal) });
+    },
+  );
+
+  test.each(failedFetches)(
+    'that cannot be cloned while the marketplace answers is not an outage for %s',
+    async (_use, read) => {
+      redirectClonesTo(join(root, 'missing'));
+
+      const refused = await read(createLocalSkillSources(offline)).catch((error: unknown) => error);
+
+      expect(refused).not.toBeInstanceOf(SkillRegistryUnreachableError);
+      expect(refused).toMatchObject({ message: expect.stringContaining('git clone failed') });
+    },
+  );
 });
 
 describe('an update from a git source picks the skill folder as the Node server does', () => {
@@ -483,6 +547,7 @@ describe('an update from a git source picks the skill folder as the Node server 
       const git = (...args: string[]) =>
         execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args]);
       execFileSync('git', ['init', '-q', repo]);
+      configureTestGitRepository(repo);
       git('add', '-A');
       git('commit', '-q', '-m', 'skills');
       vi.stubEnv(`GIT_CONFIG_KEY_${index}`, `url.${repo}.insteadOf`);

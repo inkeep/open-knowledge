@@ -1,4 +1,5 @@
 import { BRAIN_ROLES } from '../../brain-permissions.ts';
+import { BRAIN_PUBLIC_API_FAMILY_SEGMENTS } from '../../brain-route-families.ts';
 import {
   type BrainCapabilityAction,
   brainActionLimits,
@@ -35,16 +36,66 @@ type LeaseCauses = AccessCauses<(typeof LEASE_CAUSE_CODES)[number]>;
 
 type DocumentLeaseCauses = AccessCauses<(typeof DOCUMENT_LEASE_CAUSE_CODES)[number]>;
 
-export type BrainAccessCauses<Permission> = Permission extends {
+type ViewsBrain = {
   readonly requires: {
     readonly kind: 'brain-relation';
-    readonly brain: { readonly relation: infer Relation };
+    readonly brain: { readonly relation: 'can_view' };
   };
+};
+
+type KeptWhileReadOnly = {
+  readonly requires: {
+    readonly kind: 'brain-relation';
+    readonly brain: { readonly relation: 'can_delete' | 'can_manage_owners' | 'can_rename' };
+  };
+};
+
+type ReadOnlyCauses<Permission> = Permission extends KeptWhileReadOnly
+  ? Record<never, never>
+  : Partial<AccessCauses<'WORKSPACE_READ_ONLY'>>;
+
+type ActionsOf<Requires> = Requires extends { readonly anyOf: readonly (infer Action)[] }
+  ? Action
+  : Requires extends { readonly action: infer Action }
+    ? Action
+    : never;
+
+type StorageCauses<Permission> = Permission extends { readonly requires: infer Requires }
+  ? [Extract<ActionsOf<Requires>, 'createDocuments' | 'upload'>] extends [never]
+    ? Record<never, never>
+    : Partial<AccessCauses<'STORAGE_LIMIT_REACHED'>>
+  : Record<never, never>;
+
+export type BrainAccessCauses<Permission> = Permission extends ViewsBrain
+  ? LeaseCauses
+  : LeaseCauses & ReadOnlyCauses<Permission> & StorageCauses<Permission>;
+
+export type ControlPlaneBrainCauses<Permission, Effect> = Permission extends ViewsBrain
+  ? Record<never, never>
+  : AccessCauses<'INSUFFICIENT_ROLE'> &
+      (Effect extends 'read' ? Record<never, never> : ReadOnlyCauses<Permission>);
+
+type BrainServerSegment =
+  (typeof BRAIN_PUBLIC_API_FAMILY_SEGMENTS)[keyof typeof BRAIN_PUBLIC_API_FAMILY_SEGMENTS];
+
+export type BrainServerPath =
+  | `/v1/brains/{brainId}/${BrainServerSegment}`
+  | `/v1/brains/{brainId}/${BrainServerSegment}/${string}`;
+
+const BRAIN_SERVER_SEGMENTS: ReadonlySet<string> = new Set(
+  Object.values(BRAIN_PUBLIC_API_FAMILY_SEGMENTS),
+);
+
+export function isBrainServerPath(path: string): path is BrainServerPath {
+  const [, version, brains, brainId, segment] = path.split('/');
+  return (
+    version === 'v1' &&
+    brains === 'brains' &&
+    brainId === '{brainId}' &&
+    segment !== undefined &&
+    BRAIN_SERVER_SEGMENTS.has(segment)
+  );
 }
-  ? [Relation] extends ['can_view']
-    ? LeaseCauses
-    : LeaseCauses & Partial<AccessCauses<'WORKSPACE_READ_ONLY'>>
-  : Partial<typeof BRAIN_ACCESS_CAUSES>;
 
 type DocumentAccessCauses<Permission> = Permission extends {
   readonly requires: {
@@ -90,14 +141,30 @@ function ruleReasons(permission: PublicApiPermission): readonly KnownBrainCapabi
 export function brainAccessCauses<const Permission extends PublicApiPermission>(
   permission: Permission,
 ): BrainAccessCauses<Permission> {
-  return causes(
+  const derived: Partial<typeof BRAIN_ACCESS_CAUSES> = causes(
     ...LEASE_CAUSE_CODES,
     ...ruleReasons(permission).map(causeOf),
-  ) as BrainAccessCauses<Permission>;
+  );
+  return derived as BrainAccessCauses<Permission>;
+}
+
+export function controlPlaneBrainCauses<
+  const Permission extends PublicApiPermission,
+  const Effect extends string,
+>(permission: Permission, effect: Effect): ControlPlaneBrainCauses<Permission, Effect> {
+  const requires = permission.requires;
+  const views = requires?.kind === 'brain-relation' && requires.brain.relation === 'can_view';
+  const derived: Partial<typeof BRAIN_ACCESS_CAUSES> = causes(
+    ...(views ? [] : (['INSUFFICIENT_ROLE'] as const)),
+    ...(effect === 'read' ? [] : ruleReasons(permission).map(causeOf)),
+  );
+  return derived as ControlPlaneBrainCauses<Permission, Effect>;
 }
 
 function documentRelation(permission: PublicApiPermission): DocumentPermission {
   const requires = permission.requires;
+  if (requires?.kind === 'action' && requires.resource === 'document')
+    return requires.permission.relation;
   if (requires?.kind === 'document-relation') return requires.document.relation;
   if (requires?.kind === 'document-comment-list') return requires.targetedDocument.relation;
   throw new Error('Document access causes follow only from a document relation');

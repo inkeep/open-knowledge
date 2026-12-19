@@ -3,7 +3,6 @@ import { AccessCurrentEtagSchema, accessEtagSchema } from './access-etag.ts';
 import { BRAIN_AUDIENCES, BrainAudienceSchema } from './brain-permissions.ts';
 import { BrainPathIdSchema } from './contract-shared.ts';
 import { procedure } from './define.ts';
-import { BRAIN_ACCESS_CAUSES } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { brainRelationAction } from './permission.ts';
 import { VERSION_IF_MATCH_HEADER } from './request-headers.ts';
@@ -93,7 +92,6 @@ export const updateBrainAudience = procedure(
   },
 )
   .errors({
-    ...BRAIN_ACCESS_CAUSES,
     NOT_FOUND: {},
     PRECONDITION_FAILED: { data: AccessCurrentEtagSchema },
     ...causes(

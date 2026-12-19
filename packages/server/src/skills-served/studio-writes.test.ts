@@ -8,6 +8,7 @@ import {
   parseFrontmatterRecord,
   SkillFetchError,
   SkillNotFoundError,
+  SkillRegistryUnreachableError,
   SkillSubpathNotFoundError,
   skillFileDigest,
   stripFrontmatter,
@@ -3651,6 +3652,32 @@ test.each([
   });
   expect(rig.runs).toEqual([]);
 });
+
+test.each(['listing', 'skill'] as const)(
+  'a brain source import answers an unreachable registry as a retryable outage for its %s',
+  async (stage) => {
+    const error = new SkillRegistryUnreachableError('skills.sh answered HTTP 503.');
+    const rig = await sourceImportRig(
+      [],
+      stage === 'listing' ? { acquireFails: error } : { result: () => ({ kind: 'failed', error }) },
+    );
+
+    await expect(
+      importStudioSkill(rig.store, publicSkillFetchTransports(fetch), {
+        scope: 'project',
+        source: 'acme/tools',
+        skill: 'writer',
+      }),
+    ).rejects.toMatchObject({
+      problem: {
+        status: 503,
+        type: 'urn:openknowledge:error:registry-unreachable',
+        title: error.message,
+      },
+    });
+    expect(rig.runs).toEqual([]);
+  },
+);
 
 test.each(['listing', 'skill'] as const)(
   'a brain source import preserves the website policy refusal for its %s',

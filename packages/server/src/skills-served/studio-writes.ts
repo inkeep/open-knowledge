@@ -32,6 +32,7 @@ import {
   SkillNotFoundError,
   type SkillPutRequest,
   type SkillPutSuccessSchema,
+  SkillRegistryUnreachableError,
   type SkillReimportBulkResultSchema,
   type SkillReimportRequest,
   type SkillReimportSuccess,
@@ -2533,6 +2534,7 @@ function sourceFetchFailed(error: unknown): unknown {
   if (
     error instanceof WebsiteSkillPolicyError ||
     error instanceof SkillNotFoundError ||
+    error instanceof SkillRegistryUnreachableError ||
     error instanceof SkillSubpathNotFoundError ||
     !(error instanceof SkillFetchError)
   )

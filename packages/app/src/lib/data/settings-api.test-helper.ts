@@ -1847,9 +1847,12 @@ export function installSettingsApi(options: SettingsApiOptions = {}): SettingsAp
       permission,
     );
     if (reasons.length === 0) return undefined;
-    return publicActionRefusalError(
+    const { code, message, data } = publicActionRefusalError(
       new BrainActionDeniedError('permission', { permission, reasons }),
     );
+    if (code !== 'INSUFFICIENT_ROLE' && code !== 'WORKSPACE_READ_ONLY')
+      throw new Error(`A brain role is not refused ${permission} with ${code}`);
+    return { code, message, data };
   };
 
   const settingAccess = (brainId: string): BrainSettingAccess => {

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { SkillFetchError, SkillSubpathNotFoundError } from './errors.ts';
+import { GitFetchFailedError, SkillFetchError, SkillSubpathNotFoundError } from './errors.ts';
 import { ALLOWED_GIT_TRANSPORTS, type SourceSpec } from './source-spec.ts';
 import { fetchWellKnownSkill, type WellKnownFetchOptions } from './well-known.ts';
 
@@ -150,19 +150,19 @@ function gitFailureReason(e: unknown): string {
   return withoutUrlCredentials(stderr !== '' ? stderr : e instanceof Error ? e.message : String(e));
 }
 
-function gitCloneFailed(url: string, e: unknown, earlierFailure?: string): SkillFetchError {
+function gitCloneFailed(url: string, e: unknown, earlierFailure?: string): GitFetchFailedError {
   const reason = gitFailureReason(e);
   const earlier =
     earlierFailure === undefined || earlierFailure === reason
       ? ''
       : `. Fetching only part of the repository had failed first: ${earlierFailure}`;
-  return new SkillFetchError(
+  return new GitFetchFailedError(
     withoutUrlCredentials(`git clone failed for ${url}: ${reason}${earlier}`),
   );
 }
 
-function gitFetchTimedOut(url: string): SkillFetchError {
-  return new SkillFetchError(
+function gitFetchTimedOut(url: string): GitFetchFailedError {
+  return new GitFetchFailedError(
     withoutUrlCredentials(`Fetching ${url} hit the ${GIT_FETCH_BUDGET_MS / 1000}-second limit.`),
   );
 }

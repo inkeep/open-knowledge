@@ -1,7 +1,13 @@
 import { listPublicApiProcedures, publicApiContract } from '@inkeep/openknowledge-core/public-api';
 import { BRAIN_PUBLIC_API_FAMILIES } from '@inkeep/openknowledge-core/public-api/brain-routes';
+import { declaresGuardedAnswer } from '@inkeep/openknowledge-core/public-api/guard-refusals';
 import { describe, expect, test } from 'vitest';
-import { LOCAL_V1_NOT_SERVED, localV1Routes, localV1ServedProcedures } from './local-v1-routes.ts';
+import {
+  LOCAL_V1_NOT_SERVED,
+  localV1OperationIds,
+  localV1Routes,
+  localV1ServedProcedures,
+} from './local-v1-routes.ts';
 
 type ContractRouter = Parameters<typeof listPublicApiProcedures>[0];
 
@@ -95,4 +101,10 @@ describe('localV1Routes classification', () => {
       'me.brains.planted: unclassified; add it to localV1Routes or LOCAL_V1_NOT_SERVED',
     ]);
   });
+});
+
+test('every operation a local server serves declares the BRAIN_BUSY a request held during Import again gets', () => {
+  const served = Object.values(localV1Routes).flatMap((slice) => [...localV1OperationIds(slice)]);
+  expect(served).toContain('brains_documents_get');
+  expect(served.filter((id) => !declaresGuardedAnswer(id, 429, 'BRAIN_BUSY'))).toEqual([]);
 });

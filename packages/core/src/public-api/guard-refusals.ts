@@ -116,6 +116,15 @@ function servedByLocalServer({ localEndpoint }: GuardedOperation): boolean {
   return localEndpoint !== true;
 }
 
+function heldWhileBrainReopens(operation: GuardedOperation): boolean {
+  return (
+    isFolderSyncProcedure(operation) ||
+    (servedByLocalServer(operation) &&
+      operation.path.startsWith('/v1/local/') &&
+      !operation.path.startsWith('/v1/local/server/'))
+  );
+}
+
 function readsRequestBody(operation: GuardedOperation): boolean {
   return isGuardedProcedure(operation) || isFileTransferOperation(operation);
 }
@@ -367,7 +376,7 @@ export const GUARD_REFUSALS = {
     hosts: LOCAL,
     problem: 'brain-busy',
     headers: RETRY_AFTER_HEADERS,
-    appliesTo: isFolderSyncProcedure,
+    appliesTo: heldWhileBrainReopens,
   },
   'read-deadline': {
     code: 'GATEWAY_TIMEOUT',

@@ -31,7 +31,11 @@ import { PUBLIC_API_ERROR_STATUS_MAP } from './error-codes.ts';
 import {
   BRAIN_ACCESS_CAUSES,
   type BrainAccessCauses,
+  type BrainServerPath,
   brainAccessCauses,
+  type ControlPlaneBrainCauses,
+  controlPlaneBrainCauses,
+  isBrainServerPath,
 } from './errors/causes/brain-access.ts';
 import { causes } from './errors/causes/index.ts';
 import { errorWithProblemTypeOnly, type WithProblemTypeOnly } from './errors/type-field.ts';
@@ -214,7 +218,6 @@ export interface PublicApiMeta {
   };
   readonly successStatuses?: readonly SuccessStatus[];
   readonly earlierAnswer?: (answer: unknown) => unknown;
-  readonly brainAccess?: 'from-permission';
 }
 
 const [publicApiMeta, readPublicApiMeta] = defineMeta(
@@ -296,18 +299,20 @@ type AnsweredByCloud<P> = P extends { readonly exempt: string }
     ? false
     : true;
 
-type BrainAccessErrors<P, D> = D extends
-  | { readonly effect: 'read' }
-  | { readonly brainAccess: 'from-permission' }
+type BrainAccessErrors<P, Effect, Path> = PublicApiRoute['path'] extends Path
   ? BrainAccessCauses<P>
-  : typeof BRAIN_ACCESS_CAUSES;
+  : Path extends BrainServerPath
+    ? BrainAccessCauses<P>
+    : ControlPlaneBrainCauses<P, Effect>;
 
-type ScopeErrors<P, D> = (DeclaresScope<P> extends true
+type ScopeErrors<P, Effect, Path> = (DeclaresScope<P> extends true
   ? { readonly NOT_FOUND: ScopeNotFoundError } & (DeclaresMemberRefusal<P> extends true
       ? typeof MEMBER_REFUSED_ERRORS
       : Record<never, never>)
   : Record<never, never>) &
-  (RequiresBrainAction<P> extends true ? BrainAccessErrors<P, D> : Record<never, never>) &
+  (RequiresBrainAction<P> extends true
+    ? BrainAccessErrors<P, Effect, Path>
+    : Record<never, never>) &
   (AnsweredByCloud<P> extends true ? typeof CLOUD_ERRORS : Record<never, never>);
 
 type CloudAccessCode = keyof typeof BRAIN_ACCESS_CAUSES | keyof typeof CLOUD_ERRORS;
@@ -341,22 +346,22 @@ function requiresBrainAction(permission: PublicApiPermission): boolean {
   );
 }
 
-function scopeErrors<D extends Pick<PublicApiMeta, 'permission' | 'effect' | 'brainAccess'>>(
-  { permission, effect, brainAccess }: D,
-  path: string,
-): ScopeErrors<D['permission'], D> {
+function scopeErrors<D extends Pick<PublicApiMeta, 'permission' | 'effect'>, Path extends string>(
+  { permission, effect }: D,
+  path: Path,
+): ScopeErrors<D['permission'], D['effect'], Path> {
   const scope = declaredScope(permission);
   const answeredByCloud = permission.exempt === undefined && !isLocalContractPermission(permission);
   return {
     ...(isWorkspaceScope(scope) ? { NOT_FOUND: scopeNotFoundError(scope, path) } : {}),
     ...(isWorkspaceScope(scope) && scopeCanRefuseMember(scope) ? MEMBER_REFUSED_ERRORS : {}),
     ...(requiresBrainAction(permission)
-      ? effect === 'read' || brainAccess === 'from-permission'
+      ? isBrainServerPath(path)
         ? brainAccessCauses(permission)
-        : BRAIN_ACCESS_CAUSES
+        : controlPlaneBrainCauses(permission, effect)
       : {}),
     ...(answeredByCloud ? CLOUD_ERRORS : {}),
-  } as ScopeErrors<D['permission'], D>;
+  } as ScopeErrors<D['permission'], D['effect'], Path>;
 }
 
 export interface PublicApiRoute extends DeprecationFields {
@@ -417,8 +422,9 @@ type CredentialsFor<Permission extends PublicApiPermission> = Permission extends
 
 export function procedure<
   const Declared extends Omit<PublicApiMeta, 'description' | 'successStatuses'>,
+  const Path extends PublicApiRoute['path'],
 >(
-  route: PublicApiRoute | LocalApiRoute,
+  route: (PublicApiRoute | LocalApiRoute) & { readonly path: Path },
   declared: Declared & CredentialsFor<Declared['permission']>,
 ) {
   const meta: Declared = declared;
@@ -430,7 +436,6 @@ export function procedure<
     earlierAnswer: _earlierAnswer,
     ifMatch: _ifMatch,
     streamPreviewJson: _streamPreviewJson,
-    brainAccess: _brainAccess,
     unlisted,
     ...ok
   } = meta;
@@ -477,7 +482,7 @@ export function procedure<
     );
   const tags = 'tags' in route ? route.tags : [operationTag(route.operationId)];
   const refusedStatuses = meta.permission.exempt !== undefined ? ['401', '403'] : ['401'];
-  return root.errors(scopeErrors(meta, route.path)).meta(
+  return root.errors(scopeErrors<Declared, Path>(meta, route.path)).meta(
     openapi({
       ...openapiRoute,
       tags: [...tags],

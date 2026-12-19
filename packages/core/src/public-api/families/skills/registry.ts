@@ -31,7 +31,7 @@ const meta = {
   effect: 'read',
   credentials: 'api-client',
 } as const;
-const listErrors = { ...causes('REGISTRY_UNREACHABLE'), TOO_MANY_REQUESTS: {} };
+const listErrors = { ...causes('BRAIN_BUSY', 'REGISTRY_UNREACHABLE'), TOO_MANY_REQUESTS: {} };
 const sourceErrors = {
   NOT_FOUND: notFoundError,
   ...causes('BRAIN_BUSY', 'REGISTRY_UNREACHABLE', 'URL_NOT_ALLOWED'),

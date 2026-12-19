@@ -716,7 +716,7 @@ A storage refusal cancels the entire `exec` command. Don't retry until there's r
 
 ### Brain action refusals
 
-Check `error.data.reasons` for all restrictions. A workspace can be read-only while your role also prevents the action.
+Check `error.data.reasons` for every restriction except a reached storage limit. A workspace can be read-only while your role also prevents the action.
 
 | Code | Next step |
 | --- | --- |

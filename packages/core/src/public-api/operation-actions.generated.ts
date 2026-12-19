@@ -107,6 +107,10 @@ export const OPERATION_ACTION_TABLE = {
     resource: 'brain',
     action: 'edit',
   },
+  'brains.skills.update': {
+    resource: 'brain',
+    action: 'edit',
+  },
   'brains.skills.delete': {
     resource: 'brain',
     action: 'edit',

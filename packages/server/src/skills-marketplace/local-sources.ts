@@ -9,6 +9,7 @@ import {
   SKILL_IMPORT_MAX_TOTAL_BYTES,
   type SkillDiscover,
   type SkillPreview,
+  SkillRegistryUnreachableError,
   stripFrontmatter,
 } from '@inkeep/openknowledge-core';
 import { fetchWebsiteSkill } from '@inkeep/openknowledge-core/server';
@@ -19,6 +20,7 @@ import {
   type FetchedListing,
   fetchSource,
   fetchSourceListing,
+  GitFetchFailedError,
   inspectPluginBundleDir,
   inspectPluginSource,
   packMarkerOf,
@@ -106,6 +108,23 @@ function marketplaceMiss(error: unknown): boolean {
   return true;
 }
 
+async function acquireDirectly<T>(miss: unknown, acquire: () => Promise<T>): Promise<T> {
+  try {
+    return await acquire();
+  } catch (error) {
+    if (!(miss instanceof SkillRegistryUnreachableError) || !(error instanceof GitFetchFailedError))
+      throw error;
+    log.info(
+      { event: 'skill-source.direct-fetch-failed' },
+      '[skill-sources] the marketplace is down and the source could not be fetched directly',
+    );
+    throw new SkillRegistryUnreachableError(
+      `${miss.message.replace(/\.$/, '')}. Fetching the source directly also failed.`,
+      { cause: error },
+    );
+  }
+}
+
 function sourceProblem(status: 400 | 404, title: string, detail?: string): BrainOperationError {
   return new BrainOperationError({
     status,
@@ -125,7 +144,7 @@ async function fromMarketplace(
   scratch: string,
   preResolved: { readonly name: string; readonly source: ResolvedSkillsShImportSource } | undefined,
   websiteFetch: typeof fetch,
-): Promise<Map<string, SkillSourcePicked> | undefined> {
+): Promise<{ readonly picked: Map<string, SkillSourcePicked> } | { readonly miss: unknown }> {
   const acquired: MarketplaceSkill[] = [];
   for (const name of requested) {
     try {
@@ -139,7 +158,7 @@ async function fromMarketplace(
         ),
       );
     } catch (error) {
-      if (marketplaceMiss(error)) return undefined;
+      if (marketplaceMiss(error)) return { miss: error };
       throw error;
     }
   }
@@ -159,7 +178,7 @@ async function fromMarketplace(
       pick: { dir, upstreamSkill: skill.name },
     });
   }
-  return picked;
+  return { picked };
 }
 
 function allowedSpec(spec: SourceSpec | null): SourceSpec {
@@ -333,9 +352,11 @@ async function openSource(
       websiteFetch,
     );
     const listed =
-      marketplace === undefined
-        ? await fromSpec(allowedSpec(skillsSh?.spec ?? parseSource(resolved)), cleanups, skillsSh)
-        : { picked: marketplace, viaMarketplace: true as const };
+      'miss' in marketplace
+        ? await acquireDirectly(marketplace.miss, () =>
+            fromSpec(allowedSpec(skillsSh?.spec ?? parseSource(resolved)), cleanups, skillsSh),
+          )
+        : { picked: marketplace.picked, viaMarketplace: true as const };
     return {
       ...listed,
       ...(publisher === undefined ? {} : { publisher }),
@@ -419,6 +440,7 @@ async function discoverSkillSource(
   websiteFetch: typeof fetch,
 ): Promise<SkillDiscover['skills']> {
   const website = parseSkillsShWebsiteSource(source);
+  let miss: unknown;
   try {
     return await discoverMarketplaceSkills(source, {
       registry: fetchImpl,
@@ -426,13 +448,14 @@ async function discoverSkillSource(
     });
   } catch (error) {
     if (!marketplaceMiss(error)) throw error;
+    miss = error;
   }
   if (website)
     return (
       await discoverWellKnownSkills(`https://${website.hostname}`, { fetchImpl: websiteFetch })
     ).map(({ name, description }) => ({ name, description }));
   const spec = allowedSpec(parseSource(source));
-  const listing = await fetchCachedListing(spec);
+  const listing = await acquireDirectly(miss, () => fetchCachedListing(spec));
   return discoverSkillDirs(listing.dir).map((d) => {
     const meta = readSkillDirMeta(d.dir);
     return { name: meta?.name ?? d.name, description: meta?.description ?? null };
