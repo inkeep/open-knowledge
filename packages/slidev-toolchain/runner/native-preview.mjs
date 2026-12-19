@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { symlink } from 'node:fs/promises';
+import { readFile, symlink } from 'node:fs/promises';
 import { createServer as createHttpServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -122,6 +122,13 @@ const theme =
 const options = await resolveOptions({ entry, base: '/', theme, inspect: false }, 'dev');
 options.data.features.katex = true;
 options.utils = await createDataUtils(options);
+options.utils.iconsResolvePath = [];
+const bundledIcons = {};
+for (const name of ['carbon', 'ph', 'svg-spinners']) {
+  const file = resolve(options.cliRoot, '../../@iconify-json', name, 'icons.json');
+  const collection = JSON.parse(await readFile(file, 'utf8'));
+  bundledIcons[name] = () => collection;
+}
 const gate = createSlideCompileGate(options, (check) =>
   process.send({ type: 'ok-slidev-checked/1', ...check }),
 );
@@ -131,7 +138,17 @@ vite = await createServer(
     configFile: false,
     cacheDir: resolve(process.cwd(), '.vite'),
     plugins: [gate.plugin],
-    slidev: { unocss: { inspector: false }, markdown: { markdownSetup: restrictSlideMarkdown } },
+    slidev: {
+      icons: { customCollections: bundledIcons },
+      unocss: {
+        inspector: false,
+        configResolved({ presets }) {
+          const icons = presets.find((preset) => preset.name === '@unocss/preset-icons');
+          Object.assign(icons.options.collections, bundledIcons);
+        },
+      },
+      markdown: { markdownSetup: restrictSlideMarkdown },
+    },
     resolve: { alias: { 'floating-vue': resolve(dirname(lookup.resolve('floating-vue')), '..') } },
     server: {
       host: '127.0.0.1',
