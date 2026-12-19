@@ -47,6 +47,7 @@ export type ConditionalRenameOutcome =
   | { readonly kind: 'renamed'; readonly repairsPending: number }
   | { readonly kind: 'source-gone' }
   | { readonly kind: 'occupied' }
+  | { readonly kind: 'name-refused' }
   | { readonly kind: 'stale' };
 
 export type ConditionalCreateOutcome =
@@ -325,7 +326,8 @@ export class FolderSyncDocuments {
         throw error;
       }
       if (result.kind === 'applied') return { kind: 'renamed', repairsPending: 0 };
-      if (result.operationId === renameId) return { kind: 'stale' };
+      if (result.operationId === renameId)
+        return { kind: result.reason === 'invalid_name' ? 'name-refused' : 'stale' };
       return repairRefused(result);
     });
   }

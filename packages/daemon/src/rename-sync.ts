@@ -6,6 +6,7 @@ import { crossWith, type EffectGate, type SafetyPermit } from './binding-safety/
 import { contentHash } from './content-hash.ts';
 import type { CustodyStore, DocKey, DocMappingWithId } from './custody-store.ts';
 import { resolveDiskSpelling } from './disk-spelling.ts';
+import { PageRenameNameRefusedError } from './failure-classes.ts';
 import type { FileId } from './file-id.ts';
 import { isWithinFolder, WriteEscapeError } from './folder-escape.ts';
 import type { ConditionalRenameOutcome } from './folder-sync/document-operations.ts';
@@ -69,7 +70,7 @@ export function mappingVacated(
   };
 }
 
-function pathIdentity(mapping: DocMappingWithId): PathIdentity {
+export function pathIdentity(mapping: DocMappingWithId): PathIdentity {
   return {
     docId: mapping.docId,
     relPath: mapping.relPath,
@@ -98,7 +99,7 @@ export interface RenameServerClient {
 }
 
 class ConditionalRenameRefusedError extends Error {
-  readonly outcome: Exclude<ConditionalRenameOutcome['kind'], 'renamed'>;
+  readonly outcome: Exclude<ConditionalRenameOutcome['kind'], 'renamed' | 'name-refused'>;
 
   constructor(fromPath: string, toPath: string, outcome: ConditionalRenameRefusedError['outcome']) {
     super(
@@ -193,6 +194,8 @@ export class RenameSync {
       throw new RenameGuardError(rename.toPath);
     }
     const outcome = await this.#server.conditionalRename(rename.fromPath, rename.toPath, permit);
+    if (outcome.kind === 'name-refused')
+      throw new PageRenameNameRefusedError(rename.fromPath, rename.toPath);
     if (outcome.kind !== 'renamed')
       throw new ConditionalRenameRefusedError(rename.fromPath, rename.toPath, outcome.kind);
 
