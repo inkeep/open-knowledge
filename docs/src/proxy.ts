@@ -8,7 +8,7 @@ const WWW_TO_APEX = new Map<string, string>([
   ['www.openknowledge.com', 'openknowledge.com'],
 ]);
 const RESOURCE_PATH =
-  /^\/(?:\.well-known|api|download|html-preview|ingest|llms\.mdx|og|updates|_next|_vercel)(?:\/|$)/;
+  /^\/(?:\.well-known|api|download|html-preview|ingest|llms\.mdx|manifest\.webmanifest|og|updates|_next|_vercel)(?:\/|$)/;
 const RESOURCE_FILE =
   /\.(?:mdx?|xml|txt|json|svg|png|jpe?g|gif|webp|avif|ico|pdf|woff2?|css|m?js|map|mp4|webm)\/?$/i;
 

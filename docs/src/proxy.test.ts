@@ -157,6 +157,7 @@ describe('public HTML policy', () => {
     '/continue',
     '/continue/done',
     '/d/AWh0dHBzOi8vZ2l0aHViLmNvbS9hY21lL2hhbmRib29rL2Jsb2IvbWFpbi9SRUFETUUubWQ',
+    '/d/notice.webmanifest',
     '/unknown-path',
   ])('protects %s', (path) => {
     expect(policy(path, { accept: BROWSER_ACCEPT })).toBe(
@@ -182,6 +183,7 @@ describe('public HTML policy', () => {
     '/updates/v1-guide',
     '/updates/v1-notes',
     '/images/overview.png',
+    '/manifest.webmanifest',
   ])('does not change %s', (path) => expect(policy(path)).toBeNull());
 });
 
