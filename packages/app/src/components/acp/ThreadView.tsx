@@ -240,7 +240,7 @@ import { AgentChoiceSub } from './AgentChoiceSub';
 import { AgentMarkdown } from './AgentMarkdown';
 import { AgentNoticeAnnouncer } from './AgentNoticeAnnouncer';
 import { AgentReplyActions } from './AgentReplyActions';
-import { agentTurnCopies } from './agent-turn-copy';
+import { type AgentTurnCopy, agentTurnCopies } from './agent-turn-copy';
 import { BinaryConsentPrompt } from './BinaryConsentPrompt';
 import { setChatFileLinkScope } from './chat-file-links';
 import {
@@ -2512,7 +2512,7 @@ function ThreadItem({
   actionable: boolean;
   toolsLive: boolean;
   streaming: boolean;
-  turnCopy: string | undefined;
+  turnCopy: AgentTurnCopy | undefined;
   terminals: Record<string, RenderedTerminal>;
   permissionsByToolCall: Record<string, RenderedPermission>;
   span: ItemSpan | undefined;
@@ -3133,7 +3133,7 @@ function MessageBubble({
   item: Extract<RenderedItem, { kind: 'message' }>;
   streaming?: boolean;
   span?: ItemSpan;
-  turnCopy?: string;
+  turnCopy?: AgentTurnCopy;
   agent: ThreadInfo['agent'];
   onResend: (
     text: string,
@@ -3165,7 +3165,7 @@ function MessageBubble({
         data-testid="agent-thread-agent-message"
       >
         <AgentMarkdown text={item.text} cloudPageFilenames={cloudPageFilenames} />
-        {turnCopy === undefined ? null : <AgentReplyActions text={turnCopy} />}
+        {turnCopy === undefined ? null : <AgentReplyActions {...turnCopy} />}
       </div>
     );
   }

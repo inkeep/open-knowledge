@@ -2709,7 +2709,7 @@ describe('ThreadView retry', () => {
       turnActive: false,
       items: [
         { kind: 'message', role: 'user', text: 'earlier unrelated turn', messageId: 'u1' },
-        { kind: 'message', role: 'agent', text: 'ok', messageId: 'a1', turn: 1 },
+        { kind: 'message', role: 'agent', text: 'ok', messageId: 'a1', turn: 1, sentAt: 2 },
         { kind: 'message', role: 'user', text: '', messageId: 'u2' },
         failureNotice('prompt'),
       ],
@@ -3343,7 +3343,7 @@ describe('ThreadView agent notices', () => {
       items: [
         { kind: 'message', role: 'user', text: 'ship it', messageId: 'u1' },
         agentNotice(),
-        { kind: 'message', role: 'agent', text: 'Done.', messageId: 'a1', turn: 1 },
+        { kind: 'message', role: 'agent', text: 'Done.', messageId: 'a1', turn: 1, sentAt: 2 },
       ],
     });
     render(<ThreadView info={makeInfo({ status: 'ready' })} />);

@@ -39,6 +39,7 @@ type RenderedMessage =
       text: string;
       messageId: string;
       turn: number;
+      sentAt: number;
     };
 
 export interface RenderedToolCall {
@@ -788,7 +789,7 @@ export class ThreadRenderModelBuilder {
       }
       case 'session_update': {
         const itemCount = this.items.length;
-        this.applyUpdate(event.update, seq);
+        this.applyUpdate(event.update, seq, event.ts);
         const turn = this.currentTurn;
         if (
           turn?.phase === 'settled' &&
@@ -826,19 +827,27 @@ export class ThreadRenderModelBuilder {
     this.permissionsByToolCall[toolCallId] = filled;
   }
 
-  private pushMessageChunk(role: RenderedMessage['role'], messageId: string, text: string): void {
+  private pushMessageChunk(
+    role: RenderedMessage['role'],
+    messageId: string,
+    text: string,
+    ts: number,
+  ): void {
     const key = `${role}:${messageId}`;
     const index = this.messageIndex.get(key);
     if (index !== undefined && index === this.items.length - 1) {
       const existing = this.items[index] as RenderedMessage;
-      this.items[index] = { ...existing, text: existing.text + text };
+      this.items[index] =
+        existing.role === 'user'
+          ? { ...existing, text: existing.text + text }
+          : { ...existing, text: existing.text + text, sentAt: ts };
       return;
     }
     this.messageIndex.set(key, this.items.length);
     this.items.push(
       role === 'user'
         ? { kind: 'message', role, text, messageId }
-        : { kind: 'message', role, text, messageId, turn: this.turn },
+        : { kind: 'message', role, text, messageId, turn: this.turn, sentAt: ts },
     );
   }
 
@@ -910,7 +919,7 @@ export class ThreadRenderModelBuilder {
     }
   }
 
-  private applyUpdate(update: SessionUpdate, seq: number): void {
+  private applyUpdate(update: SessionUpdate, seq: number, ts: number): void {
     switch (update.sessionUpdate) {
       case 'agent_message_chunk': {
         const text = textFromContent(update.content);
@@ -925,17 +934,17 @@ export class ThreadRenderModelBuilder {
           });
           break;
         }
-        this.pushMessageChunk('agent', messageId(update), text);
+        this.pushMessageChunk('agent', messageId(update), text, ts);
         break;
       }
       case 'agent_thought_chunk': {
         const text = textFromContent(update.content);
-        if (text !== null) this.pushMessageChunk('thought', messageId(update), text);
+        if (text !== null) this.pushMessageChunk('thought', messageId(update), text, ts);
         break;
       }
       case 'user_message_chunk': {
         const text = textFromContent(update.content);
-        if (text !== null) this.pushMessageChunk('user', messageId(update), text);
+        if (text !== null) this.pushMessageChunk('user', messageId(update), text, ts);
         break;
       }
       case 'tool_call': {

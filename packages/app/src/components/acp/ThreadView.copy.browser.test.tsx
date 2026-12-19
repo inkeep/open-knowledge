@@ -395,6 +395,80 @@ describe('copying an agent reply', () => {
   });
 });
 
+describe('the time an agent reply arrived', () => {
+  const REPLY_TIME = 'agent-thread-agent-reply-sent-at';
+  const at = (seconds: number) => Date.parse('2026-12-01T09:00:00.000Z') + seconds * 1000;
+  const replyTimes = () =>
+    screen.getAllByTestId(REPLY_TIME).map((time) => time.getAttribute('datetime'));
+
+  test.each([
+    ['a minute ago', 60_000],
+    ['three days ago', 3 * 86_400_000],
+    ['thirty days ago', 30 * 86_400_000],
+  ])(
+    'a reply from %s shows its time next to Copy the way a user message from then does',
+    async (_age, age) => {
+      const sent = Date.now() - age;
+      mountThread([userMessage('Plan it', sent), agentSays(REPLY, sent)]);
+
+      const actions = await screen.findByTestId('agent-thread-agent-reply-actions');
+      const replyTime = within(actions).getByTestId(REPLY_TIME);
+      const userTime = screen.getByTestId('agent-thread-user-message-sent-at');
+      expect(replyTime.getAttribute('datetime')).toBe(new Date(sent).toISOString());
+      expect(replyTime.textContent).not.toBe('');
+      expect(replyTime.textContent).toBe(userTime.textContent);
+      expect(replyTime.getAttribute('title')).not.toBeNull();
+      expect(replyTime.getAttribute('title')).toBe(userTime.getAttribute('title'));
+    },
+  );
+
+  test('a turn shows one time, when its last reply finished arriving', async () => {
+    mountThread([
+      userMessage('Check the tests', at(0)),
+      { kind: 'turn_started', ts: at(1) },
+      agentSays('First I ran **the tests**.', at(10)),
+      completedToolCall('tool-1', at(20)),
+      agentSays('All ', at(30)),
+      agentSays('**green**.', at(40)),
+      { kind: 'turn_ended', stopReason: 'end_turn', ts: at(50) },
+    ]);
+
+    await screen.findByRole('button', { name: 'Copy reply' });
+    expect(replyTimes()).toEqual(['2026-12-01T09:00:40.000Z']);
+  });
+
+  test('no time while the turn is open; it appears with Copy when the turn ends', async () => {
+    const events: ThreadEvent[] = [
+      userMessage('Plan it', at(0)),
+      { kind: 'turn_started', ts: at(1) },
+      agentSays(REPLY, at(5)),
+    ];
+    const info = mountThread(events, { status: 'running' });
+    await screen.findByText('the plan');
+    expect(screen.queryByTestId(REPLY_TIME)).toBeNull();
+
+    deliver(info, events.length, [{ kind: 'turn_ended', stopReason: 'end_turn', ts: at(9) }]);
+
+    const actions = await screen.findByTestId('agent-thread-agent-reply-actions');
+    expect(within(actions).getByRole('button', { name: 'Copy reply' })).toBeVisible();
+    expect(within(actions).getByTestId(REPLY_TIME).getAttribute('datetime')).toBe(
+      '2026-12-01T09:00:05.000Z',
+    );
+  });
+
+  test('the time is hidden and shown on hover together with Copy', async () => {
+    mountThread([userMessage('Plan it', at(0)), agentSays(REPLY, at(5))]);
+    await userEvent.hover(screen.getByTestId('elsewhere'));
+    const time = await screen.findByTestId(REPLY_TIME);
+    const copy = screen.getByRole('button', { name: 'Copy reply' });
+    await vi.waitFor(() => expect([shownOpacity(time), shownOpacity(copy)]).toEqual([0, 0]));
+
+    await userEvent.hover(screen.getByText('the plan'));
+
+    await vi.waitFor(() => expect([shownOpacity(time), shownOpacity(copy)]).toEqual([1, 1]));
+  });
+});
+
 describe('copying a failed tool call', () => {
   test('says "Copied" by the error and puts the raw error on the clipboard', async () => {
     const write = clipboardAccepts();

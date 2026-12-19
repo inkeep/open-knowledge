@@ -85,6 +85,7 @@ const message: RenderedItem = {
   text: 'hello',
   messageId: 'm1',
   turn: 1,
+  sentAt: 2,
 };
 
 afterEach(() => {
