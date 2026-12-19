@@ -413,6 +413,74 @@ describe('the --natives check', { timeout: 120_000 }, () => {
   });
 });
 
+test('the verifier refuses missing, malformed or external icon data with an intact manifest', {
+  timeout: 120_000,
+}, () => {
+  const container = mkdtempSync(join(tmpdir(), 'ok-slidev-icons-'));
+  roots.push(container);
+  const root = join(container, 'plugin');
+  const modules = join(root, 'node_modules');
+  const { packages } = JSON.parse(
+    readFileSync(join(toolchain, 'plugin/package-lock.json'), 'utf8'),
+  );
+  write(join(root, 'package.json'), JSON.stringify(packages['']));
+  for (const name of [
+    '@slidev/cli',
+    '@slidev/parser',
+    '@slidev/client',
+    '@slidev/theme-default',
+    'floating-vue',
+  ])
+    write(join(modules, name, 'package.json'), JSON.stringify(packages[`node_modules/${name}`]));
+  write(join(modules, 'floating-vue/dist/style.css'), '');
+  write(
+    join(modules, 'mermaid/package.json'),
+    JSON.stringify({ ...packages['node_modules/mermaid'], main: 'dist/index.js' }),
+  );
+  write(join(modules, 'mermaid/dist/index.js'), '');
+  write(
+    join(root, 'payload.mjs'),
+    `export function createDataUtils() {}
+     export function createServer() {}
+     export function resolveOptions() {}
+     export const parser = { load() {}, resolveConfig() {} };`,
+  );
+  for (const name of ['carbon', 'ph', 'svg-spinners']) {
+    const directory = join(modules, '@iconify-json', name);
+    write(join(directory, 'package.json'), JSON.stringify({ name: `@iconify-json/${name}` }));
+    write(join(directory, 'icons.json'), JSON.stringify({ prefix: name, icons: {} }));
+  }
+  const control = verify(root);
+  expect(control.status, control.stderr).toBe(0);
+  const icons = join(modules, '@iconify-json/svg-spinners/icons.json');
+  rmSync(icons);
+  const missing = verify(root);
+  expect.soft(missing.status, missing.stderr).toBe(2);
+  expect.soft(missing.stderr).toContain('ENOENT');
+  write(icons, '{');
+  const malformed = verify(root);
+  expect.soft(malformed.status, malformed.stderr).toBe(2);
+  expect.soft(malformed.stderr).toContain('invalid JSON');
+  write(icons, '{"prefix":"svg-spinners","icons":null}');
+  const invalidShape = verify(root);
+  expect.soft(invalidShape.status, invalidShape.stderr).toBe(2);
+  expect.soft(invalidShape.stderr).toContain('invalid icon map');
+  const externalDir = join(container, 'external-icons');
+  const external = join(externalDir, 'icons.json');
+  write(external, '{"prefix":"svg-spinners","icons":{}}');
+  if (process.platform === 'win32' && !canMakeLinks()) {
+    const pkgDir = dirname(icons);
+    rmSync(pkgDir, { recursive: true, force: true });
+    symlinkSync(externalDir, pkgDir, 'junction');
+  } else {
+    rmSync(icons);
+    symlinkSync(external, icons);
+  }
+  const linked = verify(root);
+  expect(linked.status, linked.stderr).toBe(2);
+  expect(linked.stderr).toContain('outside the install root');
+});
+
 test('a usage error exits 1', () => {
   const root = payloadRoot();
   for (const args of [[], ['--natives'], [root, root], [join(root, 'payload.mjs')]]) {

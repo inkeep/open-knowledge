@@ -16,7 +16,7 @@ const INSTALL_MS = 240_000;
 const SETTLE_MS = 20_000;
 const RIG_MS = INSTALL_MS + 150_000;
 const DECK = deckWith(
-  '# Pizza\n\nA quick guide to what goes on a pizza.\n\n---\n\n# Three pizza styles\n\n- Neapolitan\n- New York\n- Detroit',
+  '# Pizza\n\nA quick guide to what goes on a pizza.\n\nMenu i-carbon-restaurant icon\n\n---\n\n# Three pizza styles\n\n- Neapolitan\n- New York\n- Detroit',
 );
 
 async function managedRuntimeLayout(): Promise<string> {
@@ -111,4 +111,12 @@ test('a device deck renders in a real browser through the gateway on the plugin 
     { outcome, refused },
     JSON.stringify({ pageErrors, consoleErrors, failedRequests }),
   ).toEqual({ outcome: { kind: 'rendered' }, refused: [] });
+
+  expect(await main.preview({ operation: 'renew', leaseId })).toMatchObject({ ok: true });
+  const css = await page.evaluate(async () => {
+    const response = await fetch('/__uno.css');
+    if (!response.ok) throw new Error(`Slide stylesheet returned ${response.status}`);
+    return response.text();
+  });
+  expect(css).toMatch(/\.i-carbon-restaurant\{[^}]*data:image\/svg/);
 });

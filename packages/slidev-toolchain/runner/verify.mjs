@@ -130,6 +130,30 @@ async function verifyStatically(root) {
   if (existsSync(join(modules, 'elkjs'))) refuse(ELK);
   const flatMermaid = join(modules, 'mermaid', 'package.json');
   if (existsSync(flatMermaid) && readJson(flatMermaid).version.startsWith('12.')) refuse(ELK);
+  for (const name of ['carbon', 'ph', 'svg-spinners']) {
+    const collection = `@iconify-json/${name}/icons.json`;
+    try {
+      const parsed = readJson(resolve(dirname(cli), '../..', collection));
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        Array.isArray(parsed) ||
+        !parsed.icons ||
+        typeof parsed.icons !== 'object' ||
+        Array.isArray(parsed.icons)
+      )
+        refuse(`${INCOMPLETE}: ${collection} has an invalid icon map`);
+    } catch (error) {
+      if (
+        error instanceof SyntaxError ||
+        ['ENOENT', 'ENOTDIR', 'EISDIR', 'ELOOP', 'EACCES', 'EPERM'].includes(error.code)
+      ) {
+        const reason = error instanceof SyntaxError ? 'invalid JSON' : error.code;
+        refuse(`${INCOMPLETE}: cannot read ${collection} (${reason})`);
+      }
+      throw error;
+    }
+  }
   const virtualStore = join(modules, '.pnpm');
   if (
     existsSync(virtualStore) &&
