@@ -360,7 +360,12 @@ describe('useRenameSkill busy-mark bracketing', () => {
           expect.objectContaining({ documentPath: opened }),
           expect.anything(),
         );
-      expect(whenSkillsListContains).toHaveBeenCalledWith(scope, 'new-name');
+      expect(whenSkillsListContains).toHaveBeenCalledWith(
+        scope,
+        'new-name',
+        undefined,
+        expect.any(AbortSignal),
+      );
       await vi.waitFor(() => {
         expect(endSkillRelocation.mock.calls).toEqual([[scope, 'old-name']]);
         expect(endSkillWrite.mock.calls).toEqual([[scope, 'new-name']]);
@@ -384,7 +389,7 @@ describe('useRenameSkill busy-mark bracketing', () => {
     resetSpies();
     const scope = transport === 'machine' ? 'global' : 'project';
     const warnings =
-      'warnings' in reply.body
+      reply.body.warnings !== undefined
         ? reply.body.warnings.map((warning) =>
             typeof warning === 'string' ? warning : warning.detail,
           )
@@ -462,7 +467,12 @@ describe('useRenameSkill busy-mark bracketing', () => {
       expect(endSkillRelocation.mock.calls).toEqual([['project', 'old-name']]);
       expect(endSkillWrite.mock.calls).toEqual([['project', 'new-name']]);
     });
-    expect(whenSkillsListContains).toHaveBeenCalledWith('project', 'new-name');
+    expect(whenSkillsListContains).toHaveBeenCalledWith(
+      'project',
+      'new-name',
+      undefined,
+      expect.any(AbortSignal),
+    );
   });
 
   test('retargeting the active skill keeps the replacement navigation preview', async () => {
