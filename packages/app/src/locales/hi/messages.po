@@ -3436,6 +3436,9 @@ msgstr "चैट का इतिहास लोड नहीं हो सक
 msgid "Chat name"
 msgstr "चैट का नाम"
 
+msgid "Chat width"
+msgstr "चैट की चौड़ाई"
+
 msgid "Chat with Claude Code or Codex next to your files."
 msgstr "अपनी फ़ाइलों के साथ ही Claude Code या Codex से चैट करें।"
 
@@ -3894,6 +3897,10 @@ msgstr "टकराव {0} के दोनों बदलाव मिला�
 
 msgid "Come back online to repair"
 msgstr "ठीक करने के लिए दोबारा ऑनलाइन आएँ"
+
+msgctxt "chat width"
+msgid "Comfortable"
+msgstr "आरामदायक"
 
 msgid "Coming from an earlier OpenKnowledge? <0>Read the upgrade guide</0>"
 msgstr "OpenKnowledge के पुराने संस्करण से आ रहे हैं? <0>अपग्रेड गाइड पढ़ें</0>"
@@ -7079,6 +7086,10 @@ msgstr "ब्रेन से"
 
 msgid "From Windows"
 msgstr "Windows से"
+
+msgctxt "chat width"
+msgid "Full"
+msgstr "पूरी चौड़ाई"
 
 msgid "Full details"
 msgstr "पूरा विवरण"
@@ -17789,6 +17800,13 @@ msgstr "{label} पर ध्यान देने की वजह"
 
 msgid "Why folder sync is paused"
 msgstr "फ़ोल्डर सिंक क्यों रुका हुआ है"
+
+msgctxt "chat width"
+msgid "Wide"
+msgstr "चौड़ा"
+
+msgid "Width"
+msgstr "चौड़ाई"
 
 msgid "Width and height can't be negative."
 msgstr "चौड़ाई और ऊँचाई ऋणात्मक नहीं हो सकतीं।"

@@ -3436,6 +3436,9 @@ msgstr "চ্যাটের ইতিহাস লোড করা যায�
 msgid "Chat name"
 msgstr "চ্যাটের নাম"
 
+msgid "Chat width"
+msgstr "চ্যাটের প্রস্থ"
+
 msgid "Chat with Claude Code or Codex next to your files."
 msgstr "আপনার ফাইলের পাশেই Claude Code বা Codex-এর সঙ্গে চ্যাট করুন।"
 
@@ -3894,6 +3897,10 @@ msgstr "দ্বন্দ্ব {0}-এর দুটি পরিবর্ত�
 
 msgid "Come back online to repair"
 msgstr "ঠিক করতে আবার অনলাইনে আসুন"
+
+msgctxt "chat width"
+msgid "Comfortable"
+msgstr "আরামদায়ক"
 
 msgid "Coming from an earlier OpenKnowledge? <0>Read the upgrade guide</0>"
 msgstr "আগের OpenKnowledge থেকে আসছেন? <0>আপগ্রেড গাইড পড়ুন</0>"
@@ -7079,6 +7086,10 @@ msgstr "ব্রেইন থেকে"
 
 msgid "From Windows"
 msgstr "Windows থেকে"
+
+msgctxt "chat width"
+msgid "Full"
+msgstr "পূর্ণ প্রস্থ"
 
 msgid "Full details"
 msgstr "সম্পূর্ণ বিবরণ"
@@ -17789,6 +17800,13 @@ msgstr "কেন “{label}”-এ নজর দিতে হবে"
 
 msgid "Why folder sync is paused"
 msgstr "ফোল্ডার সিঙ্ক কেন থেমে আছে"
+
+msgctxt "chat width"
+msgid "Wide"
+msgstr "চওড়া"
+
+msgid "Width"
+msgstr "প্রস্থ"
 
 msgid "Width and height can't be negative."
 msgstr "প্রস্থ ও উচ্চতা ঋণাত্মক হতে পারে না।"

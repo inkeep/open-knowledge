@@ -3436,6 +3436,9 @@ msgstr "Riwayat chat tidak dapat dimuat. Coba buka kembali chat dari Riwayat cha
 msgid "Chat name"
 msgstr "Nama obrolan"
 
+msgid "Chat width"
+msgstr "Lebar obrolan"
+
 msgid "Chat with Claude Code or Codex next to your files."
 msgstr "Mengobrol dengan Claude Code atau Codex di samping file Anda."
 
@@ -3894,6 +3897,10 @@ msgstr "Gabungkan kedua perubahan untuk konflik {0}"
 
 msgid "Come back online to repair"
 msgstr "Kembali daring untuk memperbaikinya"
+
+msgctxt "chat width"
+msgid "Comfortable"
+msgstr "Nyaman"
 
 msgid "Coming from an earlier OpenKnowledge? <0>Read the upgrade guide</0>"
 msgstr "Beralih dari OpenKnowledge versi sebelumnya? <0>Baca panduan peningkatan</0>"
@@ -7079,6 +7086,10 @@ msgstr "Dari otak"
 
 msgid "From Windows"
 msgstr "Dari Windows"
+
+msgctxt "chat width"
+msgid "Full"
+msgstr "Penuh"
 
 msgid "Full details"
 msgstr "Detail lengkap"
@@ -17789,6 +17800,13 @@ msgstr "Mengapa {label} perlu diperhatikan"
 
 msgid "Why folder sync is paused"
 msgstr "Alasan sinkronisasi folder dijeda"
+
+msgctxt "chat width"
+msgid "Wide"
+msgstr "Luas"
+
+msgid "Width"
+msgstr "Lebar"
 
 msgid "Width and height can't be negative."
 msgstr "Lebar dan tinggi tidak boleh negatif."

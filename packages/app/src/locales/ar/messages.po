@@ -3436,6 +3436,9 @@ msgstr "تعذّر تحميل سجل الدردشة. حاول فتح الدرد�
 msgid "Chat name"
 msgstr "اسم المحادثة"
 
+msgid "Chat width"
+msgstr "عرض المحادثة"
+
 msgid "Chat with Claude Code or Codex next to your files."
 msgstr "تحدّث مع Claude Code أو Codex بجانب ملفاتك."
 
@@ -3894,6 +3897,10 @@ msgstr "دمج التغييرين للتعارض {0}"
 
 msgid "Come back online to repair"
 msgstr "عُد إلى الاتصال لإجراء الإصلاح"
+
+msgctxt "chat width"
+msgid "Comfortable"
+msgstr "مريح"
 
 msgid "Coming from an earlier OpenKnowledge? <0>Read the upgrade guide</0>"
 msgstr "هل تنتقل من إصدار سابق من OpenKnowledge؟ <0>اقرأ دليل الترقية</0>"
@@ -7079,6 +7086,10 @@ msgstr "من الدماغ"
 
 msgid "From Windows"
 msgstr "من Windows"
+
+msgctxt "chat width"
+msgid "Full"
+msgstr "كامل العرض"
 
 msgid "Full details"
 msgstr "التفاصيل الكاملة"
@@ -17789,6 +17800,13 @@ msgstr "لماذا يجب الانتباه إلى «{label}»"
 
 msgid "Why folder sync is paused"
 msgstr "سبب إيقاف مزامنة المجلد مؤقتًا"
+
+msgctxt "chat width"
+msgid "Wide"
+msgstr "عريض"
+
+msgid "Width"
+msgstr "العرض"
 
 msgid "Width and height can't be negative."
 msgstr "لا يمكن أن يكون العرض أو الارتفاع سالبًا."

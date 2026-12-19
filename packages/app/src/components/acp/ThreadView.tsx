@@ -50,6 +50,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  type CSSProperties,
   Fragment,
   type ReactNode,
   type RefObject,
@@ -243,6 +244,7 @@ import { AgentReplyActions } from './AgentReplyActions';
 import { type AgentTurnCopy, agentTurnCopies } from './agent-turn-copy';
 import { BinaryConsentPrompt } from './BinaryConsentPrompt';
 import { setChatFileLinkScope } from './chat-file-links';
+import { CHAT_COLUMN_CLASS, CHAT_WIDTHS, useChatWidth } from './chat-width';
 import {
   COMPOSER_SEND_MACHINE,
   composerSendBusy,
@@ -625,6 +627,7 @@ export function ThreadView({
     return attachments.ingestFiles(accepted);
   };
   const followFile = useFollowFilePref();
+  const chatWidth = useChatWidth();
   const followedAgent = useFollowedAgent();
   const followingAgent =
     followedAgent !== null &&
@@ -1541,6 +1544,7 @@ export function ThreadView({
         />
         <div // oxlint-disable-line jsx-a11y/no-static-element-interactions -- drop-target — keyboard/AT users have the + picker button in the composer; drop is a pointer-only affordance.
           className="relative flex min-h-0 flex-1 flex-col text-(--ok-agent-thread-text)"
+          style={{ '--ok-chat-column': CHAT_WIDTHS[chatWidth].maxWidth } as CSSProperties}
           data-agent-thread-root=""
           data-thread-recovery-state={recovery.kind}
           data-thread-turn-request-state={turnRequest.kind}
@@ -1587,77 +1591,83 @@ export function ThreadView({
               replayThroughSeq={state?.replayThroughSeq ?? Number.POSITIVE_INFINITY}
             />
             {model !== null && model.plan.length > 0 ? (
-              <PlanChecklist
-                plan={model.plan}
-                focusAnswer={turnRequest.kind === 'plan-answer-unsent' ? turnRequest.answer : null}
-                approval={
-                  canPrompt && !archived && turnRequest.kind !== 'answering-plan'
-                    ? {
-                        onApprove: () =>
-                          answerPlan('approve', 'Approve. Please proceed with the plan.'),
-                        onAskChanges: () => {
-                          const prefix = t`In the plan above, please `;
-                          const composer = composerRef.current;
-                          if (
-                            composer !== null &&
-                            !composer.getContent().instruction.endsWith(prefix)
-                          ) {
-                            composer.appendText(prefix);
-                          }
-                          composer?.focusEnd();
-                        },
-                        onReject: () =>
-                          answerPlan(
-                            'reject',
-                            'Reject. Please stop and do not proceed with this plan.',
-                          ),
-                      }
-                    : undefined
-                }
-              />
+              <div className={CHAT_COLUMN_CLASS}>
+                <PlanChecklist
+                  plan={model.plan}
+                  focusAnswer={
+                    turnRequest.kind === 'plan-answer-unsent' ? turnRequest.answer : null
+                  }
+                  approval={
+                    canPrompt && !archived && turnRequest.kind !== 'answering-plan'
+                      ? {
+                          onApprove: () =>
+                            answerPlan('approve', 'Approve. Please proceed with the plan.'),
+                          onAskChanges: () => {
+                            const prefix = t`In the plan above, please `;
+                            const composer = composerRef.current;
+                            if (
+                              composer !== null &&
+                              !composer.getContent().instruction.endsWith(prefix)
+                            ) {
+                              composer.appendText(prefix);
+                            }
+                            composer?.focusEnd();
+                          },
+                          onReject: () =>
+                            answerPlan(
+                              'reject',
+                              'Reject. Please stop and do not proceed with this plan.',
+                            ),
+                        }
+                      : undefined
+                  }
+                />
+              </div>
             ) : null}
             {authPrompt !== null || model === null || visibleItems.length === 0 ? (
               <div
                 className={cn(
-                  'min-h-0 flex-1 overflow-y-auto px-3 py-2 subtle-scrollbar scroll-fade-mask',
+                  'flex min-h-0 flex-1 flex-col overflow-y-auto py-2 subtle-scrollbar scroll-fade-mask',
                   unsentFirstMessage !== null && 'min-h-20',
                 )}
                 data-testid="agent-thread-transcript"
               >
-                {authPrompt !== null ? (
-                  <div className="flex min-h-full items-center justify-center">
-                    <ThreadAuthPrompt
-                      failure={authPrompt}
-                      offer={threadAuthOffer({
-                        authMethods: authPrompt.authMethods ?? [],
-                        agentName,
-                        terminalCli,
-                        terminalAvailable,
-                      })}
+                <div className={cn(CHAT_COLUMN_CLASS, 'flex-1 px-5')}>
+                  {authPrompt !== null ? (
+                    <div className="flex min-h-full items-center justify-center">
+                      <ThreadAuthPrompt
+                        failure={authPrompt}
+                        offer={threadAuthOffer({
+                          authMethods: authPrompt.authMethods ?? [],
+                          agentName,
+                          terminalCli,
+                          terminalAvailable,
+                        })}
+                        agent={info.agent}
+                        agentName={agentName}
+                        signingIn={signingIn}
+                        signInOutput={info.signInOutput}
+                        showRetry={canRetry}
+                        onRetry={retryThread}
+                        onAuthAction={runAuthAction}
+                        runningAuthAction={runningAuthAction}
+                        onAuthenticate={authenticateThread}
+                      />
+                    </div>
+                  ) : (
+                    <ThreadEmptyState
+                      status={status}
+                      displayedStartStatus={displayedStartStatus}
+                      justSettled={startOutcome === 'ready'}
+                      archived={archived}
+                      replayPending={replayPending}
                       agent={info.agent}
-                      agentName={agentName}
-                      signingIn={signingIn}
-                      signInOutput={info.signInOutput}
-                      showRetry={canRetry}
-                      onRetry={retryThread}
+                      authOffer={authOffer}
                       onAuthAction={runAuthAction}
                       runningAuthAction={runningAuthAction}
-                      onAuthenticate={authenticateThread}
                     />
-                  </div>
-                ) : (
-                  <ThreadEmptyState
-                    status={status}
-                    displayedStartStatus={displayedStartStatus}
-                    justSettled={startOutcome === 'ready'}
-                    archived={archived}
-                    replayPending={replayPending}
-                    agent={info.agent}
-                    authOffer={authOffer}
-                    onAuthAction={runAuthAction}
-                    runningAuthAction={runningAuthAction}
-                  />
-                )}
+                  )}
+                </div>
               </div>
             ) : (
               <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
@@ -1667,10 +1677,15 @@ export function ThreadView({
                 >
                   <MessageScrollerViewport
                     aria-label={t`Agent transcript`}
-                    className="px-3 py-2 subtle-scrollbar scroll-fade-mask"
+                    className="pt-6 pb-4 subtle-scrollbar scroll-fade-mask"
                     data-testid="agent-thread-transcript"
                   >
-                    <MessageScrollerContent className="gap-2 [&>[data-tool-call]+[data-tool-call]]:-mt-1">
+                    <MessageScrollerContent
+                      className={cn(
+                        CHAT_COLUMN_CLASS,
+                        'gap-4 px-5 [&>[data-tool-call]+[data-tool-call]]:-mt-1',
+                      )}
+                    >
                       {rows.map((row) => {
                         if (row.kind === 'turn-end') {
                           return <TurnEndLine key={`turn-end-${row.turnIndex}`} turn={row.turn} />;
@@ -1783,261 +1798,264 @@ export function ThreadView({
                 </MessageScroller>
               </MessageScrollerProvider>
             )}
-            <div role="status" aria-live="polite" data-testid="agent-thread-drop-notice">
-              {sendError !== null ? (
-                <div role="alert" className="text-sm text-destructive">
-                  {sendError}
-                </div>
-              ) : null}
-              {dropNotice !== null ? (
-                <div
-                  key={dropNotice.id}
-                  className="border-t bg-muted/40 px-3 py-1.5 text-muted-foreground text-xs"
-                >
-                  {dropNotice.text}
-                </div>
-              ) : uploadsPending ? (
-                <p className="sr-only">
-                  <Plural
-                    value={pendingUploads.length}
-                    one="Uploading # attachment"
-                    other="Uploading # attachments"
-                  />
-                </p>
-              ) : null}
-            </div>
-            <ThreadSavedLogNotice issue={info.savedLog} />
-            <StaleSettingsNotice info={info} />
-            {info.steer !== undefined && !archived ? (
-              <div
-                className="flex items-center gap-2 border-t bg-muted/40 px-3 py-1.5 text-muted-foreground text-xs"
-                data-testid="agent-thread-steer-pending"
-              >
-                <Spinner className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="shrink-0">{t`Steering — waiting for the current run to stop…`}</span>
-                <span className="min-w-0 flex-1 truncate text-foreground/80">
-                  {info.steer.shownAs ?? info.steer.content}
-                </span>
+            <div className={cn(CHAT_COLUMN_CLASS, 'flex min-h-0 flex-col')}>
+              <div role="status" aria-live="polite" data-testid="agent-thread-drop-notice">
+                {sendError !== null ? (
+                  <div role="alert" className="text-sm text-destructive">
+                    {sendError}
+                  </div>
+                ) : null}
+                {dropNotice !== null ? (
+                  <div
+                    key={dropNotice.id}
+                    className="border-t bg-muted/40 px-3 py-1.5 text-muted-foreground text-xs"
+                  >
+                    {dropNotice.text}
+                  </div>
+                ) : uploadsPending ? (
+                  <p className="sr-only">
+                    <Plural
+                      value={pendingUploads.length}
+                      one="Uploading # attachment"
+                      other="Uploading # attachments"
+                    />
+                  </p>
+                ) : null}
               </div>
-            ) : null}
-            <div role="status" aria-live="polite" data-testid="agent-thread-send-held-region">
-              {composerSend.heldUntilReady ? (
+              <ThreadSavedLogNotice issue={info.savedLog} />
+              <StaleSettingsNotice info={info} />
+              {info.steer !== undefined && !archived ? (
                 <div
                   className="flex items-center gap-2 border-t bg-muted/40 px-3 py-1.5 text-muted-foreground text-xs"
-                  data-testid="agent-thread-send-held"
+                  data-testid="agent-thread-steer-pending"
                 >
                   <Spinner className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="flex-1">{t`Sends when ${agentName} is ready`}</span>
+                  <span className="shrink-0">{t`Steering — waiting for the current run to stop…`}</span>
+                  <span className="min-w-0 flex-1 truncate text-foreground/80">
+                    {info.steer.shownAs ?? info.steer.content}
+                  </span>
+                </div>
+              ) : null}
+              <div role="status" aria-live="polite" data-testid="agent-thread-send-held-region">
+                {composerSend.heldUntilReady ? (
+                  <div
+                    className="flex items-center gap-2 border-t bg-muted/40 px-3 py-1.5 text-muted-foreground text-xs"
+                    data-testid="agent-thread-send-held"
+                  >
+                    <Spinner className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="flex-1">{t`Sends when ${agentName} is ready`}</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-6 shrink-0 text-xs"
+                      onClick={() => {
+                        sendComposer({ kind: 'hold-released' });
+                        recordAgentSend({
+                          composer: 'thread',
+                          outcome: 'hold-withdrawn',
+                          status,
+                          archived,
+                        });
+                        composerRef.current?.focus();
+                      }}
+                      data-testid="agent-thread-send-held-cancel"
+                    >
+                      {t`Keep as draft`}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+              <span
+                className="sr-only"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                data-testid="agent-thread-unsent-first-message-status"
+              >
+                {firstMessage.announcement}
+              </span>
+              <div
+                ref={firstMessageRegionRef}
+                className="min-h-0 overflow-y-auto subtle-scrollbar"
+                data-testid="agent-thread-unsent-first-message-region"
+              >
+                {unsentFirstMessage !== null ? (
+                  <UnsentFirstMessageBar
+                    message={unsentFirstMessage.message}
+                    headline={unsentFirstMessage.headline}
+                    note={unsentFirstMessage.note}
+                    offer={unsentFirstMessage.offer}
+                    sending={unsentFirstMessage.sending}
+                    problem={unsentFirstMessage.problem}
+                    onSend={
+                      unsentFirstMessage.offer === 'new-chat'
+                        ? sendFirstMessageInNewChat
+                        : sendFirstMessage
+                    }
+                    onDiscard={discardFirstMessage}
+                  />
+                ) : null}
+              </div>
+              <div role="status" aria-live="polite" data-testid="agent-thread-stop-unsent-region">
+                {turnRequest.kind === 'stop-unsent' && turnActive ? (
+                  <div
+                    className="flex items-center gap-2 border-warning/30 border-t bg-warning/5 px-3 py-1.5 text-warning text-xs"
+                    data-testid="agent-thread-stop-unsent"
+                  >
+                    <span className="flex-1">
+                      {t`Couldn't reach ${agentName} to stop it. Check your connection, then try again.`}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-6 shrink-0 text-xs"
+                      onClick={() => {
+                        requestCancel();
+                        if (currentTurnRequest().kind !== 'stop-unsent')
+                          composerRef.current?.focus();
+                      }}
+                      data-testid="agent-thread-stop-retry"
+                    >
+                      {t`Try again`}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+              {cancelStalled && turnActive ? (
+                <div
+                  className="flex items-center gap-2 border-warning/30 border-t bg-warning/5 px-3 py-1.5 text-warning text-xs"
+                  data-testid="agent-thread-cancel-stalled"
+                >
+                  <span className="flex-1">
+                    {t`The agent isn't stopping. Force stop closes this chat and quits the agent.`}
+                  </span>
                   <Button
                     type="button"
                     size="sm"
-                    variant="ghost"
-                    className="h-6 shrink-0 text-xs"
-                    onClick={() => {
-                      sendComposer({ kind: 'hold-released' });
-                      recordAgentSend({
-                        composer: 'thread',
-                        outcome: 'hold-withdrawn',
-                        status,
-                        archived,
-                      });
-                      composerRef.current?.focus();
-                    }}
-                    data-testid="agent-thread-send-held-cancel"
+                    variant="destructive"
+                    className="h-6 text-xs"
+                    onClick={() => client.closeThread(info.threadId)}
+                    data-testid="agent-thread-force-stop"
                   >
-                    {t`Keep as draft`}
+                    {t`Force stop`}
                   </Button>
                 </div>
               ) : null}
-            </div>
-            <span
-              className="sr-only"
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              data-testid="agent-thread-unsent-first-message-status"
-            >
-              {firstMessage.announcement}
-            </span>
-            <div
-              ref={firstMessageRegionRef}
-              className="min-h-0 overflow-y-auto subtle-scrollbar"
-              data-testid="agent-thread-unsent-first-message-region"
-            >
-              {unsentFirstMessage !== null ? (
-                <UnsentFirstMessageBar
-                  message={unsentFirstMessage.message}
-                  headline={unsentFirstMessage.headline}
-                  note={unsentFirstMessage.note}
-                  offer={unsentFirstMessage.offer}
-                  sending={unsentFirstMessage.sending}
-                  problem={unsentFirstMessage.problem}
-                  onSend={
-                    unsentFirstMessage.offer === 'new-chat'
-                      ? sendFirstMessageInNewChat
-                      : sendFirstMessage
-                  }
-                  onDiscard={discardFirstMessage}
+              <span
+                className="sr-only"
+                role="status"
+                aria-live="polite"
+                data-testid="agent-thread-auth-status"
+              >
+                {runningAuthAction === null ? '' : authActionAnnouncement(runningAuthAction)}
+              </span>
+              <span
+                className="sr-only"
+                role="status"
+                aria-live="polite"
+                data-testid="agent-thread-resume-status"
+              >
+                {resumeFailureMessage}
+              </span>
+              <span
+                className="sr-only"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                data-testid="agent-thread-start-status"
+                ref={startStatusRef}
+              >
+                {signInAnnouncement === '' ? announcedStartStatus : signInAnnouncement}
+              </span>
+              <span
+                className="sr-only"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                data-testid="agent-thread-crash-status"
+              >
+                {crashAnnouncement}
+              </span>
+              {recovery.kind === 'retry-failed' && canRetry ? (
+                <RetryFailedNotice
+                  key={recovery.attempt}
+                  agentName={agentName}
+                  detail={recovery.detail}
                 />
               ) : null}
-            </div>
-            <div role="status" aria-live="polite" data-testid="agent-thread-stop-unsent-region">
-              {turnRequest.kind === 'stop-unsent' && turnActive ? (
+              {resumeFailureMessage !== '' && !newChatOfferInTranscript ? (
                 <div
                   className="flex items-center gap-2 border-warning/30 border-t bg-warning/5 px-3 py-1.5 text-warning text-xs"
-                  data-testid="agent-thread-stop-unsent"
+                  data-testid="agent-thread-resume-failed"
                 >
-                  <span className="flex-1">
-                    {t`Couldn't reach ${agentName} to stop it. Check your connection, then try again.`}
-                  </span>
+                  <span className="flex-1">{resumeFailureMessage}</span>
                   <Button
                     type="button"
                     size="sm"
                     variant="outline"
                     className="h-6 shrink-0 text-xs"
-                    onClick={() => {
-                      requestCancel();
-                      if (currentTurnRequest().kind !== 'stop-unsent') composerRef.current?.focus();
-                    }}
-                    data-testid="agent-thread-stop-retry"
+                    disabled={runningAuthAction !== null}
+                    aria-busy={runningAuthAction === 'new-chat'}
+                    onClick={startFreshThread}
+                    data-testid="agent-thread-resume-fallback-new"
                   >
-                    {t`Try again`}
+                    {runningAuthAction === 'new-chat' ? (
+                      <Spinner className="size-3" aria-hidden="true" />
+                    ) : null}
+                    <span>{t`New chat with ${agentName}`}</span>
                   </Button>
                 </div>
               ) : null}
-            </div>
-            {cancelStalled && turnActive ? (
-              <div
-                className="flex items-center gap-2 border-warning/30 border-t bg-warning/5 px-3 py-1.5 text-warning text-xs"
-                data-testid="agent-thread-cancel-stalled"
-              >
-                <span className="flex-1">
-                  {t`The agent isn't stopping. Force stop closes this chat and quits the agent.`}
-                </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  className="h-6 text-xs"
-                  onClick={() => client.closeThread(info.threadId)}
-                  data-testid="agent-thread-force-stop"
-                >
-                  {t`Force stop`}
-                </Button>
-              </div>
-            ) : null}
-            <span
-              className="sr-only"
-              role="status"
-              aria-live="polite"
-              data-testid="agent-thread-auth-status"
-            >
-              {runningAuthAction === null ? '' : authActionAnnouncement(runningAuthAction)}
-            </span>
-            <span
-              className="sr-only"
-              role="status"
-              aria-live="polite"
-              data-testid="agent-thread-resume-status"
-            >
-              {resumeFailureMessage}
-            </span>
-            <span
-              className="sr-only"
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              data-testid="agent-thread-start-status"
-              ref={startStatusRef}
-            >
-              {signInAnnouncement === '' ? announcedStartStatus : signInAnnouncement}
-            </span>
-            <span
-              className="sr-only"
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              data-testid="agent-thread-crash-status"
-            >
-              {crashAnnouncement}
-            </span>
-            {recovery.kind === 'retry-failed' && canRetry ? (
-              <RetryFailedNotice
-                key={recovery.attempt}
-                agentName={agentName}
-                detail={recovery.detail}
+              <ThreadComposer
+                info={info}
+                composerRef={composerRef}
+                settingsTriggerRef={settingsTriggerRef}
+                composerDisabled={composerDisabled}
+                onComposerReady={() => {
+                  flushStagedThreadDraft(info.threadId);
+                  flushStagedThreadDraftContent(info.threadId);
+                  restoreStoredDraft();
+                }}
+                onComposerContentChange={saveDraftSoon}
+                mentionRecency={mentionRecency}
+                onSubmit={submit}
+                submissionBusy={showSubmissionPending}
+                canPrompt={canPrompt}
+                canQueue={canQueue}
+                canHoldUntilReady={canHoldUntilReady}
+                turnActive={turnActive}
+                cancelPending={cancelPending}
+                onCancel={requestCancel}
+                onSteer={requestSteer}
+                status={status}
+                archived={archived}
+                runningAuthAction={runningAuthAction}
+                usage={model?.tokenUsage ?? null}
+                pendingAttachments={pendingAttachments}
+                pendingUploads={pendingUploads}
+                refusedAttachments={refusedAttachments}
+                onRemoveRefused={removeRefused}
+                imagesAccepted={info.promptCapabilities?.image}
+                onIngestImageFiles={ingestFiles}
+                onIngestAllFiles={ingestFiles}
+                onRemovePendingAttachment={removePendingAttachment}
+                openFile={openFile}
+                onRemoveOpenFile={(path) => {
+                  setRemovedOpenFilePath(path);
+                  composerRef.current?.focus();
+                }}
+                agentRow={
+                  <AgentChoiceSub
+                    threadId={info.threadId}
+                    agent={info.agent}
+                    inPlace={switchesInPlace}
+                    uploading={uploadsPending}
+                  />
+                }
               />
-            ) : null}
-            {resumeFailureMessage !== '' && !newChatOfferInTranscript ? (
-              <div
-                className="flex items-center gap-2 border-warning/30 border-t bg-warning/5 px-3 py-1.5 text-warning text-xs"
-                data-testid="agent-thread-resume-failed"
-              >
-                <span className="flex-1">{resumeFailureMessage}</span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-6 shrink-0 text-xs"
-                  disabled={runningAuthAction !== null}
-                  aria-busy={runningAuthAction === 'new-chat'}
-                  onClick={startFreshThread}
-                  data-testid="agent-thread-resume-fallback-new"
-                >
-                  {runningAuthAction === 'new-chat' ? (
-                    <Spinner className="size-3" aria-hidden="true" />
-                  ) : null}
-                  <span>{t`New chat with ${agentName}`}</span>
-                </Button>
-              </div>
-            ) : null}
-            <ThreadComposer
-              info={info}
-              composerRef={composerRef}
-              settingsTriggerRef={settingsTriggerRef}
-              composerDisabled={composerDisabled}
-              onComposerReady={() => {
-                flushStagedThreadDraft(info.threadId);
-                flushStagedThreadDraftContent(info.threadId);
-                restoreStoredDraft();
-              }}
-              onComposerContentChange={saveDraftSoon}
-              mentionRecency={mentionRecency}
-              onSubmit={submit}
-              submissionBusy={showSubmissionPending}
-              canPrompt={canPrompt}
-              canQueue={canQueue}
-              canHoldUntilReady={canHoldUntilReady}
-              turnActive={turnActive}
-              cancelPending={cancelPending}
-              onCancel={requestCancel}
-              onSteer={requestSteer}
-              status={status}
-              archived={archived}
-              runningAuthAction={runningAuthAction}
-              usage={model?.tokenUsage ?? null}
-              pendingAttachments={pendingAttachments}
-              pendingUploads={pendingUploads}
-              refusedAttachments={refusedAttachments}
-              onRemoveRefused={removeRefused}
-              imagesAccepted={info.promptCapabilities?.image}
-              onIngestImageFiles={ingestFiles}
-              onIngestAllFiles={ingestFiles}
-              onRemovePendingAttachment={removePendingAttachment}
-              openFile={openFile}
-              onRemoveOpenFile={(path) => {
-                setRemovedOpenFilePath(path);
-                composerRef.current?.focus();
-              }}
-              agentRow={
-                <AgentChoiceSub
-                  threadId={info.threadId}
-                  agent={info.agent}
-                  inPlace={switchesInPlace}
-                  uploading={uploadsPending}
-                />
-              }
-            />
+            </div>
             {dragActive ? <ChatPanelDropOverlay onDismiss={() => setDragActive(false)} /> : null}
           </DocPathResolverReadyContext>
         </div>
@@ -4921,7 +4939,7 @@ function ThreadComposer({
       actions={{ attachFiles: onIngestAllFiles }}
       meta={{ inputRef: composerRef }}
     >
-      <div className="p-2">
+      <div className="px-4 pt-2 pb-4" data-testid="agent-thread-composer-region">
         <span
           role="status"
           aria-live="polite"

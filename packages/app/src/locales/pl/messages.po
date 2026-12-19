@@ -3436,6 +3436,9 @@ msgstr "Nie udało się wczytać historii czatu. Spróbuj ponownie otworzyć cza
 msgid "Chat name"
 msgstr "Nazwa czatu"
 
+msgid "Chat width"
+msgstr "Szerokość czatu"
+
 msgid "Chat with Claude Code or Codex next to your files."
 msgstr "Rozmawiaj z Claude Code lub Codex obok swoich plików."
 
@@ -3894,6 +3897,10 @@ msgstr "Połącz obie zmiany dla konfliktu {0}"
 
 msgid "Come back online to repair"
 msgstr "Wróć do trybu online, aby naprawić"
+
+msgctxt "chat width"
+msgid "Comfortable"
+msgstr "Wygodna"
 
 msgid "Coming from an earlier OpenKnowledge? <0>Read the upgrade guide</0>"
 msgstr "Przechodzisz z wcześniejszej wersji OpenKnowledge? <0>Przeczytaj przewodnik aktualizacji</0>"
@@ -7079,6 +7086,10 @@ msgstr "Z mózgu"
 
 msgid "From Windows"
 msgstr "Z Windows"
+
+msgctxt "chat width"
+msgid "Full"
+msgstr "Pełna"
 
 msgid "Full details"
 msgstr "Pełne informacje"
@@ -17789,6 +17800,13 @@ msgstr "Dlaczego opcja „{label}” wymaga uwagi"
 
 msgid "Why folder sync is paused"
 msgstr "Dlaczego synchronizacja folderu jest wstrzymana"
+
+msgctxt "chat width"
+msgid "Wide"
+msgstr "Szeroka"
+
+msgid "Width"
+msgstr "Szerokość"
 
 msgid "Width and height can't be negative."
 msgstr "Szerokość i wysokość nie mogą być ujemne."
