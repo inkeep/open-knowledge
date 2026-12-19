@@ -250,7 +250,7 @@ describe('surgical YAML MCP write', () => {
     writeFileSync(configPath, original);
     writeHermes(configPath);
 
-    const outcome = removeOwnMcpEntry(hermesTargetForFile(configPath), '', undefined, configPath);
+    const outcome = removeOwnMcpEntry(hermesTargetForFile(configPath), '');
     expect(outcome.kind).toBe('removed');
 
     const parsed = parseYaml(readFileSync(configPath, 'utf-8'));
@@ -269,7 +269,7 @@ describe('surgical YAML MCP write', () => {
       'mcp_servers:\n  openknowledge:\n    command: not-ok\n    args: [evil]\n',
     );
 
-    const outcome = removeOwnMcpEntry(hermesTargetForFile(configPath), '', undefined, configPath);
+    const outcome = removeOwnMcpEntry(hermesTargetForFile(configPath), '');
     expect(outcome.kind).toBe('left-foreign');
     expect(parseYaml(readFileSync(configPath, 'utf-8')).mcp_servers['openknowledge']).toEqual({
       command: 'not-ok',

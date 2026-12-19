@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parse as parseJsonc } from 'jsonc-parser';
@@ -354,6 +354,26 @@ describe('moving OpenKnowledge entries from the retired MCP server key', () => {
     expect(removeOwnMcpEntry(EDITOR_TARGETS.pi, brainDir, home, managed).kind).toBe('left-foreign');
     expect(existsSync(retired)).toBe(false);
     expect(readFileSync(managed, 'utf-8')).toBe('export default function mine() {}\n');
+  });
+
+  it('leaves the retired Pi bridge in place when the extensions directory points outside the brain', () => {
+    const managed = EDITOR_TARGETS.pi.projectConfigPath(brainDir);
+    const retired = join(home, 'extensions', 'open-knowledge.ts');
+    const source = buildPiExtensionSource();
+    seed(EDITOR_TARGETS.pi, source, retired);
+    mkdirSync(join(brainDir, '.pi'));
+    symlinkSync(
+      dirname(retired),
+      dirname(managed),
+      originalPlatform === 'win32' ? 'junction' : 'dir',
+    );
+
+    expect.soft(removeOwnMcpEntry(EDITOR_TARGETS.pi, brainDir, home, managed)).toEqual({
+      kind: 'declined',
+      reason: 'unresolved-symlink',
+    });
+    expect(readFileSync(retired, 'utf8')).toBe(source);
+    expect(existsSync(managed)).toBe(false);
   });
 
   it('uninstall removes the Pi bridge file under the old name', () => {

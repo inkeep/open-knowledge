@@ -214,9 +214,18 @@ Other editions keep their IDs. The shared folder records remain until the last e
 
 ### Finish cleanup
 
-If another edition is serving a folder, stop that server first. A folder failure leaves global cleanup pending. Exit `1` means something remains unresolved. Check [server verification](#how-a-servers-process-is-confirmed) before removing a lock.
+Exit `1` means something remains unresolved. If another edition is serving a folder, stop that server first. Check [server verification](#how-a-servers-process-is-confirmed) before removing a lock.
 
-With `--yes --json`, inspect `failed[]` for errors, `blocked[]` for dependent steps and `skipped[]` for preserved entries. Fix the problem and retry only the remaining folders. If all succeeded, retry without folder paths for global cleanup. Remove any retained [Pi trust entry](./what-openknowledge-writes.mdx#pi-folder-trust) manually.
+Folder cleanup stops at a symbolic link to an existing editor or launch settings file, any link (including a dangling link) at the project Pi bridge file, or a linked folder that leads outside the brain or cannot be resolved. Ordinary dangling MCP and launch file links are skipped. Leave the link's target untouched.
+
+1. Fix any linked folder that leads outside the brain (or cannot be resolved) first. Replace the link with a regular folder, point it to a folder inside the brain or remove the obsolete link.
+2. If the settings file itself is still a link inside the brain, replace the link with a regular settings file. For Pi, restore the OpenKnowledge bridge file instead. In either case, you can remove the link if it's obsolete.
+
+With `--yes --json`, inspect `failed[]` for errors, `blocked[]` for dependent steps and `skipped[]` for preserved entries.
+
+**Retry all unfinished folders in one command.** Repeat `--brain-path <path>` for each unfinished folder and omit completed folders. A folder failure blocks global cleanup only for that run. If you leave out an unfinished folder, Stable can delete the records it needs in `~/.openknowledge/pi-trust/` to restore that folder's previous Pi trust decision.
+
+If all folders succeeded and only global cleanup remains, retry without folder paths. Remove any retained [Pi trust entry](./what-openknowledge-writes.mdx#pi-folder-trust) manually.
 
 After a successful interactive uninstall, you can skip the optional [feedback question](/docs/reference/what-openknowledge-writes#what-leaves-your-machine).
 

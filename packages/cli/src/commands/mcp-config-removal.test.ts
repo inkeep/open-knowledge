@@ -3,6 +3,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   realpathSync,
@@ -12,7 +13,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DESKTOP_PRODUCTS } from '@inkeep/openknowledge-core';
 import { MCP_SERVER_NAME } from '@inkeep/openknowledge-server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -26,7 +27,7 @@ import {
   EDITOR_TARGETS,
   PI_EXTENSION_OWNERSHIP_MARKER,
 } from './editors.ts';
-import { removeOwnMcpEntry } from './mcp-config-removal.ts';
+import { planOwnMcpEntryRemoval, removeOwnMcpEntry } from './mcp-config-removal.ts';
 import { ensurePiBridge } from './pi-acp-bridge.ts';
 
 function tmp(): string {
@@ -85,15 +86,16 @@ describe('removeOwnMcpEntry — JSON', () => {
     }
   });
 
-  test('leaves the config byte-identical when OK is the only entry (empty container kept)', () => {
+  test('keeps the empty server map after removing the only entry in a Cursor project', () => {
     const dir = tmp();
     try {
-      const configPath = join(dir, 'config.json');
+      const configPath = join(dir, '.cursor', 'mcp.json');
+      mkdirSync(dirname(configPath));
       writeFileSync(
         configPath,
         `${JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: ownEntry } }, null, 2)}\n`,
       );
-      const outcome = removeOwnMcpEntry(EDITOR_TARGETS.claude, dir, undefined, configPath);
+      const outcome = removeOwnMcpEntry(EDITOR_TARGETS.cursor, dir, undefined, configPath);
       expect(outcome.kind).toBe('removed');
       const after = JSON.parse(readFileSync(configPath, 'utf-8'));
       expect(after.mcpServers[MCP_SERVER_NAME]).toBeUndefined();
@@ -605,18 +607,75 @@ describe('removeOwnMcpEntry — Pi managed extension file', () => {
   });
 });
 
+describe('Cursor config removal', () => {
+  const directoryLink = process.platform === 'win32' ? 'junction' : 'dir';
+
+  test.for([
+    ['cursor', '.cursor', 'mcp.json'],
+    ['pi', '.pi', 'extensions/openknowledge.ts'],
+  ] as const)(
+    'reports a missing %s project config under a linked folder as not present',
+    ([editorId, folder, file], { onTestFinished }) => {
+      const dir = tmp();
+      onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+      const brain = join(dir, 'brain');
+      const home = join(dir, 'home');
+      const external = join(home, folder);
+      mkdirSync(dirname(join(external, file)), { recursive: true });
+      mkdirSync(brain);
+      symlinkSync(external, join(brain, folder), directoryLink);
+
+      expect(
+        removeOwnMcpEntry(EDITOR_TARGETS[editorId], brain, home, join(brain, folder, file)),
+      ).toEqual({ kind: 'not-present' });
+      expect(readdirSync(dirname(join(external, file)))).toEqual([]);
+    },
+  );
+
+  test.for(['.cursor', '.cursor/mcp.json'])(
+    'declines a project link at %s but follows it for user settings',
+    (link, { onTestFinished, skip }) => {
+      const type = link === '.cursor' ? directoryLink : 'file';
+      skip(type === 'file' && process.platform === 'win32', 'Requires a file symlink');
+      const dir = tmp();
+      onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+      const brain = join(dir, 'brain');
+      const home = join(dir, 'home');
+      const target = EDITOR_TARGETS.cursor;
+      if (target.format !== 'json') throw new Error('Expected a JSON config');
+      const projectPath = join(brain, '.cursor', 'mcp.json');
+      const userPath = join(home, '.cursor', 'mcp.json');
+      const raw = JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: ownEntry } });
+      mkdirSync(dirname(userPath), { recursive: true });
+      writeFileSync(userPath, raw);
+      const linkPath = join(brain, link);
+      mkdirSync(dirname(linkPath), { recursive: true });
+      symlinkSync(join(home, link), linkPath, type);
+
+      const declined = { kind: 'declined', reason: 'unresolved-symlink' };
+      expect.soft(planOwnMcpEntryRemoval(target, brain, home, projectPath)).toEqual(declined);
+      expect.soft(removeOwnMcpEntry(target, brain, home, projectPath)).toEqual(declined);
+      expect(readFileSync(userPath, 'utf8')).toBe(raw);
+
+      expect(removeOwnMcpEntry(target, '', brain)).toEqual({ kind: 'removed' });
+      expect(lstatSync(linkPath).isSymbolicLink()).toBe(true);
+      expect(JSON.parse(readFileSync(userPath, 'utf8'))).toEqual({ mcpServers: {} });
+    },
+  );
+});
+
 describe('removeOwnMcpEntry — symlinks', () => {
   test.skipIf(process.platform === 'win32')(
     'preserves an unreadable configuration target and its symlink',
     () => {
       const dir = tmp();
       try {
-        const configPath = join(dir, 'config.json');
+        const configPath = join(dir, '.claude.json');
         const targetPath = join(dir, 'target.json');
         const raw = '{ malformed user settings ]';
         writeFileSync(targetPath, raw);
         symlinkSync('target.json', configPath);
-        expect(removeOwnMcpEntry(EDITOR_TARGETS.claude, dir, undefined, configPath)).toEqual({
+        expect(removeOwnMcpEntry(EDITOR_TARGETS.claude, '', dir)).toEqual({
           kind: 'declined',
           reason: 'unparseable',
         });
@@ -629,19 +688,25 @@ describe('removeOwnMcpEntry — symlinks', () => {
   );
 
   test.skipIf(process.platform === 'win32')(
-    'unlinks a managed extension file without deleting its symlink destination',
+    'declines a linked Pi bridge before removing either bridge file',
     () => {
       const dir = tmp();
       try {
-        const configPath = join(dir, 'extension.ts');
+        const brain = join(dir, 'brain');
+        const configPath = EDITOR_TARGETS.pi.projectConfigPath(brain);
+        const retired = join(dirname(configPath), 'open-knowledge.ts');
         const targetPath = join(dir, 'target.ts');
         const raw = buildPiExtensionSource();
+        mkdirSync(dirname(configPath), { recursive: true });
+        writeFileSync(retired, raw);
         writeFileSync(targetPath, raw);
-        symlinkSync('target.ts', configPath);
-        expect(removeOwnMcpEntry(EDITOR_TARGETS.pi, dir, undefined, configPath).kind).toBe(
-          'removed',
-        );
-        expect(existsSync(configPath)).toBe(false);
+        symlinkSync(targetPath, configPath);
+        expect.soft(removeOwnMcpEntry(EDITOR_TARGETS.pi, brain, dir, configPath)).toEqual({
+          kind: 'declined',
+          reason: 'unresolved-symlink',
+        });
+        expect(lstatSync(configPath).isSymbolicLink()).toBe(true);
+        expect(readFileSync(retired, 'utf8')).toBe(raw);
         expect(readFileSync(targetPath, 'utf8')).toBe(raw);
       } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -650,12 +715,16 @@ describe('removeOwnMcpEntry — symlinks', () => {
   );
 
   test.skipIf(process.platform === 'win32').each(['claude', 'hermes', 'codex'] as const)(
-    'preserves the %s config symlink chain and edits only its destination',
+    'preserves the %s user config symlink chain and edits only its destination',
     (editorId) => {
       const dir = tmp();
       try {
-        const configPath = join(dir, 'config');
-        const targetPath = join(dir, 'dotfiles-config');
+        vi.stubEnv('CODEX_HOME', undefined);
+        const target = EDITOR_TARGETS[editorId];
+        const configPath = target.configPath('', dir);
+        const configDir = dirname(configPath);
+        mkdirSync(configDir, { recursive: true });
+        const targetPath = join(configDir, 'dotfiles-config');
         const chain = (ownEntry.args as string[])[2];
         const raw =
           editorId === 'codex'
@@ -664,23 +733,19 @@ describe('removeOwnMcpEntry — symlinks', () => {
               ? `# user configuration\nmcp_servers:\n  other:\n    command: node\n  ${MCP_SERVER_NAME}: ${JSON.stringify(ownEntry)}\n`
               : `{\n  // user configuration\n  "mcpServers": {"other": {"command": "node"}, "${MCP_SERVER_NAME}": ${JSON.stringify(ownEntry)}}\n}\n`;
         writeFileSync(targetPath, raw, { mode: 0o640 });
-        symlinkSync('dotfiles-config', join(dir, 'intermediate'));
+        symlinkSync('dotfiles-config', join(configDir, 'intermediate'));
         symlinkSync('intermediate', configPath);
 
-        expect(removeOwnMcpEntry(EDITOR_TARGETS[editorId], dir, undefined, configPath).kind).toBe(
-          'removed',
-        );
+        expect(removeOwnMcpEntry(target, '', dir).kind).toBe('removed');
         expect(lstatSync(configPath).isSymbolicLink()).toBe(true);
         expect(readlinkSync(configPath)).toBe('intermediate');
-        expect(lstatSync(join(dir, 'intermediate')).isSymbolicLink()).toBe(true);
+        expect(lstatSync(join(configDir, 'intermediate')).isSymbolicLink()).toBe(true);
         const after = readFileSync(targetPath, 'utf8');
         expect(after).toContain('user configuration');
         expect(after).toContain('other');
         expect(after).not.toContain(MCP_SERVER_NAME);
         expect(statSync(targetPath).mode & 0o777).toBe(0o640);
-        expect(removeOwnMcpEntry(EDITOR_TARGETS[editorId], dir, undefined, configPath).kind).toBe(
-          'not-present',
-        );
+        expect(removeOwnMcpEntry(target, '', dir).kind).toBe('not-present');
         expect(readFileSync(targetPath, 'utf8')).toBe(after);
       } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -693,9 +758,9 @@ describe('removeOwnMcpEntry — symlinks', () => {
     (kind) => {
       const dir = tmp();
       try {
-        const configPath = join(dir, 'config.json');
-        symlinkSync(kind === 'cycle' ? 'config.json' : 'missing.json', configPath);
-        expect(removeOwnMcpEntry(EDITOR_TARGETS.claude, dir, undefined, configPath)).toEqual({
+        const configPath = join(dir, '.claude.json');
+        symlinkSync(kind === 'cycle' ? '.claude.json' : 'missing.json', configPath);
+        expect(removeOwnMcpEntry(EDITOR_TARGETS.claude, '', dir)).toEqual({
           kind: 'declined',
           reason: kind === 'cycle' ? 'unresolved-symlink' : 'missing-symlink-target',
         });

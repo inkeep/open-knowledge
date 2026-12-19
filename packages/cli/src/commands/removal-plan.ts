@@ -1,5 +1,13 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, rmSync, unlinkSync } from 'node:fs';
-import { basename, join, relative, resolve, sep } from 'node:path';
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  unlinkSync,
+} from 'node:fs';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
   AGENTS_SKILLS_ROOT,
   brainLocatorFileNames,
@@ -995,10 +1003,12 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
     }
     case 'mcp-entry': {
       const outcome = removeOwnMcpEntry(
-        op.scope === 'user' ? userMcpTarget(op.editorId) : EDITOR_TARGETS[op.editorId],
+        op.scope === 'user'
+          ? { ...userMcpTarget(op.editorId), configPath: () => op.configPath }
+          : EDITOR_TARGETS[op.editorId],
         op.cwd,
         op.home,
-        op.configPath,
+        op.scope === 'project' ? op.configPath : undefined,
         deps.env,
       );
       switch (outcome.kind) {
@@ -1016,19 +1026,18 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
         case 'left-foreign':
           return { op, status: 'skipped', detail: 'left a non-OpenKnowledge server in place' };
         case 'declined':
+          if (
+            op.scope === 'project' &&
+            (outcome.reason === 'unresolved-symlink' ||
+              (op.editorId === 'pi' && outcome.reason === 'missing-symlink-target'))
+          ) {
+            return projectConfigLinkFailure(op);
+          }
           if (outcome.reason === 'missing-symlink-target') {
-            const configPath = op.configPath;
-            if (op.editorId === 'pi') {
-              return {
-                op,
-                status: 'failed',
-                detail: `Pi bridge configuration left untouched (missing symlink target); Pi's separate folder trust grant has not been checked or removed. Restore the missing target of the OpenKnowledge bridge symlink at ${configPath}, or repoint that symlink to the intended bridge file, then retry cleanup`,
-              };
-            }
             return {
               op,
               status: 'skipped',
-              detail: `left the dangling configuration symlink untouched; no target file contains an OpenKnowledge entry to remove: ${configPath}`,
+              detail: `left the dangling configuration symlink untouched; no target file contains an OpenKnowledge entry to remove: ${op.configPath}`,
             };
           }
           return {
@@ -1052,6 +1061,7 @@ async function executeOp(op: RemovalOp, deps: ResolvedDeps): Promise<RemovalOpRe
         case 'not-present':
           return { op, status: 'not-present' };
         case 'declined':
+          if (outcome.reason === 'unresolved-symlink') return projectConfigLinkFailure(op);
           if (outcome.reason === 'missing-symlink-target') {
             return {
               op,
@@ -1209,6 +1219,66 @@ function backgroundHostStopResult(
         status: 'skipped',
         detail: `the background process (pid ${stop.pid}) is stopping but had not exited after ${Math.round(stop.waitedMs / 1000)} seconds. It ends by itself when its stop finishes. ${RERUN_IF_SIGN_IN_SAVED}`,
       };
+  }
+}
+
+function projectConfigLinkFailure(
+  op: Extract<RemovalOp, { kind: 'mcp-entry' | 'launch-entry' }>,
+): RemovalOpResult {
+  const brainRoot = op.kind === 'mcp-entry' ? op.cwd : op.brainRoot;
+  const path = op.kind === 'mcp-entry' ? op.configPath : join(brainRoot, '.claude', 'launch.json');
+  const pi = op.kind === 'mcp-entry' && op.editorId === 'pi';
+  const trust = pi ? " Pi's separate folder trust grant has not been checked or removed." : '';
+  const link = inspectProjectConfigLink(brainRoot, path);
+  let action: string;
+  if (link.kind === 'ancestor-link') {
+    action = `Fix the linked folder ${escapeDisplayPath(link.folder)} first. Replace it with a regular folder, point it inside the brain or remove the link`;
+  } else if (link.kind === 'file-link') {
+    action = pi
+      ? 'Restore the OpenKnowledge bridge file in place of this link or remove the obsolete link'
+      : 'Replace this symbolic link with a regular file inside the brain or remove the obsolete link';
+  } else {
+    action = 'Check the symbolic links along this brain path';
+  }
+  return {
+    op,
+    status: 'failed',
+    detail: `Left ${escapeDisplayPath(path)} untouched.${trust} ${action}, then retry cleanup.`,
+  };
+}
+
+type ProjectConfigLink =
+  | { kind: 'ancestor-link'; folder: string }
+  | { kind: 'file-link' }
+  | { kind: 'unknown' };
+
+function outsideBrain(relativePath: string): boolean {
+  return isAbsolute(relativePath) || relativePath === '..' || relativePath.startsWith(`..${sep}`);
+}
+
+function inspectProjectConfigLink(brainRoot: string, path: string): ProjectConfigLink {
+  const localPath = relative(brainRoot, path);
+  if (!localPath || outsideBrain(localPath)) return { kind: 'unknown' };
+  try {
+    const realRoot = realpathSync(brainRoot);
+    let folder = brainRoot;
+    for (const segment of localPath.split(sep).slice(0, -1)) {
+      folder = join(folder, segment);
+      const entry = lstatSync(folder);
+      let resolvedFolder: string;
+      try {
+        resolvedFolder = realpathSync(folder);
+      } catch {
+        return entry.isSymbolicLink() ? { kind: 'ancestor-link', folder } : { kind: 'unknown' };
+      }
+      if (outsideBrain(relative(realRoot, resolvedFolder))) {
+        return { kind: 'ancestor-link', folder };
+      }
+      if (!lstatSync(resolvedFolder).isDirectory()) return { kind: 'unknown' };
+    }
+    return lstatSync(path).isSymbolicLink() ? { kind: 'file-link' } : { kind: 'unknown' };
+  } catch {
+    return { kind: 'unknown' };
   }
 }
 

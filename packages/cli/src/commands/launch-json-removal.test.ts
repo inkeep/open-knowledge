@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { removeOwnLaunchEntry } from './launch-json-removal.ts';
 import { LAUNCH_CONFIG_NAME } from './mcp-config-write.ts';
@@ -183,9 +183,56 @@ describe('removeOwnLaunchEntry', () => {
   });
 });
 
-describe('removeOwnLaunchEntry — symlinks', () => {
+describe('removeOwnLaunchEntry symlinks', () => {
+  const directoryLink = process.platform === 'win32' ? 'junction' : 'dir';
+
+  test('reports a missing launch file under a linked folder as not present', ({
+    onTestFinished,
+  }) => {
+    const home = brain();
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    const project = join(home, 'project');
+    mkdirSync(join(home, '.claude'), { recursive: true });
+    mkdirSync(project);
+    symlinkSync(join(home, '.claude'), join(project, '.claude'), directoryLink);
+
+    expect(removeOwnLaunchEntry(project)).toEqual({ kind: 'not-present' });
+    expect(lstatSync(join(project, '.claude')).isSymbolicLink()).toBe(true);
+  });
+
+  test.for(['.claude', '.claude/launch.json'])(
+    'declines an external link at %s and leaves the launch file intact',
+    (link, { onTestFinished, skip }) => {
+      const type = link === '.claude' ? directoryLink : 'file';
+      skip(type === 'file' && process.platform === 'win32', 'Requires a file symlink');
+      const home = brain();
+      onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+      const target = writeLaunch(home, {
+        configurations: [
+          {
+            name: LAUNCH_CONFIG_NAME,
+            runtimeExecutable: '/bin/sh',
+            runtimeArgs: ['-l', '-c', '# ok-ui-v1\nexec openknowledge start'],
+          },
+        ],
+      });
+      const before = readFileSync(target);
+      const project = join(home, 'project');
+      const linkPath = join(project, link);
+      mkdirSync(dirname(linkPath), { recursive: true });
+      symlinkSync(join(home, link), linkPath, type);
+
+      expect.soft(removeOwnLaunchEntry(project)).toEqual({
+        kind: 'declined',
+        reason: 'unresolved-symlink',
+      });
+      expect(readFileSync(target)).toEqual(before);
+      expect(lstatSync(linkPath).isSymbolicLink()).toBe(true);
+    },
+  );
+
   test.skipIf(process.platform === 'win32')(
-    'preserves a symlink and edits the destination launch configuration',
+    'leaves a linked launch file untouched even when its destination is in the brain',
     () => {
       const dir = brain();
       try {
@@ -202,12 +249,14 @@ describe('removeOwnLaunchEntry — symlinks', () => {
         const target = join(dir, 'dotfiles-launch.json');
         renameSync(p, target);
         symlinkSync('../dotfiles-launch.json', p);
-        expect(removeOwnLaunchEntry(dir).kind).toBe('removed');
+        const before = readFileSync(target);
+        expect(removeOwnLaunchEntry(dir)).toEqual({
+          kind: 'declined',
+          reason: 'unresolved-symlink',
+        });
         expect(lstatSync(p).isSymbolicLink()).toBe(true);
         expect(readlinkSync(p)).toBe('../dotfiles-launch.json');
-        expect(JSON.parse(readFileSync(target, 'utf8')).configurations).toEqual([
-          { name: 'My App', type: 'node' },
-        ]);
+        expect(readFileSync(target)).toEqual(before);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

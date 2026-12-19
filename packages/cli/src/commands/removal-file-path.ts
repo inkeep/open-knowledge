@@ -1,4 +1,5 @@
 import { lstatSync, statSync } from 'node:fs';
+import { assertBrainPathSafe, BrainPathSafetyError } from '../integrations/write-brain-skill.ts';
 import { resolveHarnessWritePaths } from '../native/symlink-resolve.ts';
 import {
   type ConfigFileDeclineReason,
@@ -9,6 +10,33 @@ type RemovalFilePath =
   | { kind: 'ready'; path: string; symlink: boolean }
   | { kind: 'not-present' }
   | { kind: 'declined'; reason: ConfigFileDeclineReason };
+
+export function brainRemovalDecline(
+  configPath: string,
+  brainRoot: string,
+): Extract<RemovalFilePath, { kind: 'declined' }> | undefined {
+  try {
+    assertBrainPathSafe(configPath, brainRoot);
+    return undefined;
+  } catch (error) {
+    return {
+      kind: 'declined',
+      reason:
+        error instanceof BrainPathSafetyError
+          ? 'unresolved-symlink'
+          : configFileDeclineReason(error),
+    };
+  }
+}
+
+export function resolveBrainRemovalFilePath(
+  configPath: string,
+  brainRoot: string,
+): RemovalFilePath {
+  const resolved = resolveRemovalFilePath(configPath);
+  if (resolved.kind !== 'ready') return resolved;
+  return brainRemovalDecline(configPath, brainRoot) ?? resolved;
+}
 
 export function resolveRemovalFilePath(configPath: string): RemovalFilePath {
   let symlink: boolean;

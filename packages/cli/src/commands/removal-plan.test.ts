@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   currentDesktopProduct,
@@ -45,8 +45,10 @@ import {
   createTomlConfigEngine,
   setTomlConfigEngineForTesting,
 } from '../native/toml-config-engine.ts';
+import { escapeDisplayPath } from '../utils/escape-display-path.ts';
 import { createCliCloudAuth, withCliAuthLock } from './cli-auth.ts';
 import { buildManagedServerEntry } from './editors.ts';
+import { retiredMcpServerNames } from './mcp-config-key-move.ts';
 import { ensurePiBridge, probePiBridgeState } from './pi-acp-bridge.ts';
 import { listPiTrustGrants, preparePiTrustGrant } from './pi-trust-grants.ts';
 import { withPiTrustLockSync } from './pi-trust-lock.ts';
@@ -1487,6 +1489,45 @@ describe('pi trust revocation surfaces through the removal plan', () => {
   });
 
   test.skipIf(process.platform === 'win32')(
+    'reports a dangling Pi user settings link as an ordinary dangling configuration',
+    async ({ onTestFinished }) => {
+      const home = mkdtempSync(join(tmpdir(), 'ok-pi-user-missing-'));
+      onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+      const configPath = join(home, '.pi', 'agent', 'mcp.json');
+      mkdirSync(dirname(configPath), { recursive: true });
+      symlinkSync(join(home, 'missing-settings.json'), configPath);
+      const op: RemovalOp = { ...piOp(home, home), scope: 'user', configPath };
+
+      const outcome = await runRemoval({ ops: [op] }, stubDeps());
+      expect(outcome.failed).toHaveLength(0);
+      expect(outcome.results[0]?.status).toBe('skipped');
+      expect(outcome.results[0]?.detail).toContain('left the dangling configuration symlink');
+      expect(lstatSync(configPath).isSymbolicLink()).toBe(true);
+    },
+  );
+
+  test('keeps the Pi trust warning without guessing which link to repair when the brain becomes inaccessible', async ({
+    onTestFinished,
+  }) => {
+    const home = resolve(mkdtempSync(join(tmpdir(), 'ok-pi-unresolved-')));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    const cwd = join(home, 'project');
+    const op = piOp(cwd, home);
+    symlinkSync(cwd, cwd, process.platform === 'win32' ? 'junction' : 'dir');
+
+    const outcome = await runRemoval({ ops: [op] }, stubDeps());
+
+    const [failure] = outcome.failed;
+    expect(failure.status).toBe('failed');
+    expect(failure.detail).toContain(escapeDisplayPath(op.configPath));
+    expect(failure.detail).toContain(
+      "Pi's separate folder trust grant has not been checked or removed",
+    );
+    expect(failure.detail).toContain('Check the symbolic links along this brain path');
+    expect(outsideTempDir(failure.detail)).not.toMatch(/replace|remove (it|the link)|point it/i);
+  });
+
+  test.skipIf(process.platform === 'win32')(
     'retains Pi trust and brain state when the bridge symlink has no target',
     async () => {
       const home = mkdtempSync(join(tmpdir(), 'ok-pi-missing-'));
@@ -1502,17 +1543,18 @@ describe('pi trust revocation surfaces through the removal plan', () => {
         symlinkSync(join(home, 'missing-bridge.ts'), op.configPath);
         const outcome = await runRemoval({ ops: folderCleanupOps(cwd, home) }, stubDeps());
         expect(outcome.failed[0]?.op).toMatchObject({ kind: 'mcp-entry', editorId: 'pi' });
-        expect(outcome.failed[0]?.detail).toContain('missing symlink target');
+        expect(outcome.failed[0]?.detail).toContain(escapeDisplayPath(op.configPath));
         expect(outcome.failed[0]?.detail).toContain(
           "Pi's separate folder trust grant has not been checked or removed",
         );
-        expect(outcome.failed[0]?.detail).toContain(
-          `Restore the missing target of the OpenKnowledge bridge symlink at ${op.configPath}`,
-        );
+        expect(outcome.failed[0]?.detail).toContain('Restore the OpenKnowledge bridge file');
+        expect(outcome.failed[0]?.detail).toContain('remove the obsolete link');
+        expect(outsideTempDir(outcome.failed[0]?.detail)).not.toContain('regular file');
         expect(lstatSync(op.configPath).isSymbolicLink()).toBe(true);
         expect(readFileSync(trustPath, 'utf8')).toBe(trust);
         expect(readFileSync(join(cwd, '.openknowledge', 'config.yml'), 'utf8')).toBe('{}');
-        writeFileSync(join(home, 'missing-bridge.ts'), bridge);
+        rmSync(op.configPath);
+        writeFileSync(op.configPath, bridge);
         const retry = await runRemoval({ ops: folderCleanupOps(cwd, home) }, stubDeps());
         expect(retry.failed).toHaveLength(0);
         expect(probePiBridgeState(cwd, home).trust).toBe('untrusted');
@@ -1521,6 +1563,48 @@ describe('pi trust revocation surfaces through the removal plan', () => {
       } finally {
         rmSync(home, { recursive: true, force: true });
       }
+    },
+  );
+
+  test.skipIf(process.platform === 'win32')(
+    'retains Pi trust and brain state when the bridge becomes a dangling link after its containment check',
+    async ({ onTestFinished }) => {
+      const fs = await vi.importActual<typeof import('node:fs')>('node:fs');
+      const home = mkdtempSync(join(tmpdir(), 'ok-pi-late-link-'));
+      onTestFinished(() => fs.rmSync(home, { recursive: true, force: true }));
+      const cwd = join(home, 'project');
+      write(join(cwd, '.openknowledge', 'config.yml'), '{}');
+      await ensurePiBridge(cwd, { mode: 'published' }, home);
+      const op = piOp(cwd, home);
+      const [retiredName] = retiredMcpServerNames();
+      expect(retiredName).toBeDefined();
+      const retiredPath = join(dirname(op.configPath), `${retiredName}.ts`);
+      writeFileSync(retiredPath, readFileSync(op.configPath, 'utf8'));
+      const trustPath = join(home, '.pi', 'agent', 'trust.json');
+      const trust = readFileSync(trustPath, 'utf8');
+      let linkedLate = false;
+      onTestFinished(() => {
+        vi.mocked(rmSync).mockImplementation(fs.rmSync);
+      });
+      vi.mocked(rmSync).mockImplementation((path, options) => {
+        fs.rmSync(path, options);
+        if (linkedLate || path !== retiredPath) return;
+        linkedLate = true;
+        fs.rmSync(op.configPath);
+        symlinkSync(join(home, 'missing-bridge.ts'), op.configPath);
+      });
+
+      const outcome = await runRemoval({ ops: folderCleanupOps(cwd, home) }, stubDeps());
+
+      expect(linkedLate).toBe(true);
+      expect(outcome.failed[0]?.op).toMatchObject({ kind: 'mcp-entry', editorId: 'pi' });
+      expect(outcome.failed[0]?.detail).toContain(escapeDisplayPath(op.configPath));
+      expect(outcome.failed[0]?.detail).toContain(
+        "Pi's separate folder trust grant has not been checked or removed",
+      );
+      expect(lstatSync(op.configPath).isSymbolicLink()).toBe(true);
+      expect(readFileSync(trustPath, 'utf8')).toBe(trust);
+      expect(readFileSync(join(cwd, '.openknowledge', 'config.yml'), 'utf8')).toBe('{}');
     },
   );
 
@@ -1635,8 +1719,14 @@ describe.each(['mcp', 'launch', 'shell'] as const)(
             expect(formatRemovalOutcome(outcome)).toContain('left the dangling');
             const json = removalOutcomeToJson(outcome);
             expect(json.mode === 'applied' && json.skipped[0]?.detail).toContain('no target file');
-          } else {
+          } else if (surface === 'shell') {
             expect(outcome.failed[0]?.detail).toContain('symlink cycle');
+            expect(outcome.failed[0]?.detail).toContain('then retry');
+          } else {
+            expect(outcome.failed[0]?.detail).toContain(escapeDisplayPath(path));
+            expect(outcome.failed[0]?.detail).toContain('regular file inside the brain');
+            expect(outcome.failed[0]?.detail).toContain('remove the obsolete link');
+            expect(outsideTempDir(outcome.failed[0]?.detail)).not.toContain('linked folder');
             expect(outcome.failed[0]?.detail).toContain('then retry');
           }
           expect(lstatSync(path).isSymbolicLink()).toBe(true);
@@ -1776,6 +1866,154 @@ describe('describeAttachedClients', () => {
 });
 
 describe('safe uninstall cleanup', () => {
+  test.skipIf(process.platform === 'win32')(
+    'directs repair to the linked Cursor folder when the user config is also a link',
+    async ({ onTestFinished }) => {
+      const home = resolve(mkdtempSync(join(tmpdir(), 'ok-linked-cursor-')));
+      onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+      const brain = join(home, 'project');
+      const folder = join(brain, '.cursor');
+      const userPath = join(home, '.cursor', 'mcp.json');
+      const dotfile = join(home, 'dotfiles', 'mcp.json');
+      const raw = JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: OWN_ENTRY } });
+      write(dotfile, raw);
+      mkdirSync(dirname(userPath));
+      symlinkSync(dotfile, userPath);
+      mkdirSync(brain);
+      symlinkSync(dirname(userPath), folder, 'dir');
+
+      const outcome = await runRemoval(
+        { ops: folderCleanupOps(brain, home).filter((op) => op.kind !== 'git-exclude') },
+        stubDeps(),
+      );
+
+      const failure = outcome.failed.find(
+        ({ op }) => op.kind === 'mcp-entry' && op.editorId === 'cursor',
+      );
+      expect(failure?.status).toBe('failed');
+      expect(failure?.detail).toContain(`linked folder ${escapeDisplayPath(folder)} first`);
+      expect(failure?.detail).toContain('point it inside the brain or remove the link');
+      expect(outsideTempDir(failure?.detail)).not.toContain('regular file');
+      expect(lstatSync(folder).isSymbolicLink()).toBe(true);
+      expect(lstatSync(userPath).isSymbolicLink()).toBe(true);
+      expect(readFileSync(dotfile, 'utf8')).toBe(raw);
+    },
+  );
+
+  test.skipIf(process.platform === 'win32')(
+    'identifies a blocking file link through a confirmed in-brain directory symlink',
+    async ({ onTestFinished }) => {
+      const home = resolve(mkdtempSync(join(tmpdir(), 'ok-inbrain-dir-link-')));
+      onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+      const brain = join(home, 'project');
+      const sharedDir = join(brain, '.cursor-shared');
+      const folder = join(brain, '.cursor');
+      const externalFile = join(home, 'dotfiles', 'mcp.json');
+      const raw = JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: OWN_ENTRY } });
+      write(externalFile, raw);
+      mkdirSync(sharedDir, { recursive: true });
+      symlinkSync(externalFile, join(sharedDir, 'mcp.json'));
+      symlinkSync(sharedDir, folder, 'dir');
+
+      const outcome = await runRemoval(
+        { ops: folderCleanupOps(brain, home).filter((op) => op.kind !== 'git-exclude') },
+        stubDeps(),
+      );
+
+      const failure = outcome.failed.find(
+        ({ op }) => op.kind === 'mcp-entry' && op.editorId === 'cursor',
+      );
+      expect(failure?.status).toBe('failed');
+      expect(failure?.detail).toContain('regular file inside the brain');
+      expect(outsideTempDir(failure?.detail)).not.toContain('linked folder');
+      expect(readFileSync(externalFile, 'utf8')).toBe(raw);
+    },
+  );
+
+  test.skipIf(process.platform === 'win32')(
+    'names a nested escaping Pi extensions folder in repair advice',
+    async ({ onTestFinished }) => {
+      const home = resolve(mkdtempSync(join(tmpdir(), 'ok-nested-pi-link-')));
+      onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+      const brain = join(home, 'project');
+      const nestedFolder = join(brain, '.pi', 'extensions');
+      const externalDir = join(home, 'external-pi-ext');
+      write(join(externalDir, 'openknowledge.ts'), '// managed');
+      mkdirSync(join(brain, '.pi'), { recursive: true });
+      symlinkSync(externalDir, nestedFolder, 'dir');
+
+      const outcome = await runRemoval(
+        { ops: folderCleanupOps(brain, home).filter((op) => op.kind !== 'git-exclude') },
+        stubDeps(),
+      );
+
+      const failure = outcome.failed.find(
+        ({ op }) => op.kind === 'mcp-entry' && op.editorId === 'pi',
+      );
+      expect(failure?.status).toBe('failed');
+      expect(failure?.detail).toContain(`linked folder ${escapeDisplayPath(nestedFolder)} first`);
+      expect(outsideTempDir(failure?.detail)).not.toContain('OpenKnowledge bridge file');
+    },
+  );
+
+  test.skipIf(process.platform === 'win32')(
+    'declines a project link but removes the planned user entry through a dotfile link',
+    async ({ onTestFinished }) => {
+      const home = mkdtempSync(join(tmpdir(), 'ok-linked-config-'));
+      onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+      const brain = join(home, 'project');
+      const userPath = join(home, '.cursor', 'mcp.json');
+      const projectPath = join(brain, '.cursor', 'mcp.json');
+      const dotfile = join(home, 'dotfiles', 'cursor.json');
+      const raw = JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: OWN_ENTRY } });
+      write(dotfile, raw);
+      mkdirSync(dirname(userPath), { recursive: true });
+      mkdirSync(dirname(projectPath), { recursive: true });
+      symlinkSync(dotfile, userPath);
+      symlinkSync(userPath, projectPath);
+
+      const project = await runRemoval({ ops: folderCleanupOps(brain, home) }, stubDeps());
+      expect(readFileSync(dotfile, 'utf8')).toBe(raw);
+      expect(project.failed[0]?.detail).toContain(escapeDisplayPath(projectPath));
+
+      const plan = buildUninstallPlan(baseInput(home));
+      const ops = plan.ops.filter((op) => op.kind === 'mcp-entry' && op.editorId === 'cursor');
+      const user = await runRemoval({ ops }, stubDeps());
+      expect(user.removed).toHaveLength(1);
+      expect(lstatSync(userPath).isSymbolicLink()).toBe(true);
+      expect(JSON.parse(readFileSync(dotfile, 'utf8'))).toEqual({ mcpServers: {} });
+    },
+  );
+
+  test('removes the user entry from the planned file when a preferred one appears before execution', async ({
+    onTestFinished,
+  }) => {
+    const home = mkdtempSync(join(tmpdir(), 'ok-planned-user-path-'));
+    onTestFinished(() => rmSync(home, { recursive: true, force: true }));
+    const planned = join(home, '.cache', 'lm-studio', 'mcp.json');
+    const preferred = join(home, '.lmstudio', 'mcp.json');
+    const raw = JSON.stringify({ mcpServers: { [MCP_SERVER_NAME]: OWN_ENTRY } });
+    write(planned, raw);
+
+    const plan = buildUninstallPlan({
+      home,
+      platform: process.platform,
+      host: 'github.com',
+      lockDirs: [],
+      markers: [],
+      selectedBrainRoots: [],
+      purgeContent: false,
+    });
+    const ops = plan.ops.filter((op) => op.kind === 'mcp-entry' && op.editorId === 'lm-studio');
+    expect(ops).toMatchObject([{ configPath: planned }]);
+    write(preferred, raw);
+
+    const result = await runRemoval({ ops }, stubDeps());
+    expect(result.removed).toHaveLength(1);
+    expect(JSON.parse(readFileSync(planned, 'utf8'))).toEqual({ mcpServers: {} });
+    expect(readFileSync(preferred, 'utf8')).toBe(raw);
+  });
+
   test.skipIf(process.platform === 'win32')(
     'identifies each dangling config when two brains have matching relative paths',
     async () => {

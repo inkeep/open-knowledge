@@ -15,7 +15,7 @@ import {
 import { isObject } from '../utils/is-object.ts';
 import { existingFileMode, surgicalJsonDelete } from './jsonc-surgical.ts';
 import { LAUNCH_CONFIG_NAME } from './mcp-config-write.ts';
-import { resolveRemovalFilePath } from './removal-file-path.ts';
+import { resolveBrainRemovalFilePath } from './removal-file-path.ts';
 
 export type LaunchRemoveOutcome =
   | { kind: 'removed' }
@@ -32,7 +32,10 @@ function isBenignBomError(error: JsoncParseError, raw: string): boolean {
 }
 
 export function removeOwnLaunchEntry(brainRoot: string): LaunchRemoveOutcome {
-  const resolved = resolveRemovalFilePath(join(brainRoot, '.claude', 'launch.json'));
+  const resolved = resolveBrainRemovalFilePath(
+    join(brainRoot, '.claude', 'launch.json'),
+    brainRoot,
+  );
   if (resolved.kind !== 'ready') return resolved;
   const configPath = resolved.path;
 
