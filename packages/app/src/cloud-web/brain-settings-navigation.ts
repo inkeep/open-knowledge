@@ -5,6 +5,7 @@ import {
   brainSettingsSectionOrLanding,
   localBrainSettingsSectionOrLanding,
 } from './settings-sections';
+import { leavesBrain } from './shell-paths';
 
 function addressOf(location: Pick<ParsedLocation, 'pathname' | 'searchStr' | 'hash'>) {
   return {
@@ -14,9 +15,12 @@ function addressOf(location: Pick<ParsedLocation, 'pathname' | 'searchStr' | 'ha
   };
 }
 
-export function useRequestedBrainSettings(): string | null {
+export function useRequestedBrainSettings(brainPath: string): string | null {
   return useRouterState({
-    select: (state) => brainSettingsSearch(state.location.search).settings ?? null,
+    select: (state) =>
+      leavesBrain(state.location.pathname, brainPath)
+        ? null
+        : (brainSettingsSearch(state.location.search).settings ?? null),
   });
 }
 
@@ -58,8 +62,8 @@ export function dismissBrainSettings(router: AnyRouter): Promise<void> {
   });
 }
 
-export function closeBrainSettings(router: AnyRouter): void {
-  if (!shownSettings(router)) return;
+export function closeBrainSettings(router: AnyRouter, brainPath: string): void {
+  if (leavesBrain(router.history.location.pathname, brainPath) || !shownSettings(router)) return;
   if (
     router.history.location.state.brainSettingsOpenedHere === true &&
     router.history.canGoBack()

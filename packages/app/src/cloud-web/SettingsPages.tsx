@@ -1108,7 +1108,8 @@ export function CloudBrainSettingsDialog({
   brain: string;
 }) {
   const router = useRouter();
-  const requested = useRequestedBrainSettings();
+  const brainPath = shellBrainPath(workspace, brainAlias);
+  const requested = useRequestedBrainSettings(brainPath);
   const sectionHref = useBrainSettingsSectionHref();
   const [shownId, setShownId] = useState(requested);
   if (requested !== null && requested !== shownId) setShownId(requested);
@@ -1133,7 +1134,7 @@ export function CloudBrainSettingsDialog({
       sectionHref={sectionHref}
       open={requested !== null}
       onSelect={(sectionId) => void openBrainSettingsSection(router, sectionId)}
-      onClose={() => closeBrainSettings(router)}
+      onClose={() => closeBrainSettings(router, brainPath)}
       onClosed={() => setShownId(null)}
     />
   );

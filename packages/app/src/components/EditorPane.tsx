@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useDismissOnCloseRequest } from '@/components/ui/dismiss-on-close-request';
 import { getEditorForDoc } from '@/editor/active-editor';
 import { EmojiInsertPopover } from '@/editor/components/EmojiInsertPopover';
 import { TagDialog } from '@/editor/components/TagDialog';
@@ -806,6 +807,10 @@ export function EditorPane() {
       setAgentsVisible,
       setTerminalVisible,
     });
+
+  useDismissOnCloseRequest('pane', exclusive && effectiveAgentsVisible, () =>
+    applyPaneRequest('agents', false),
+  );
 
   useEffect(() => {
     if (exclusive || noteWindow) return;

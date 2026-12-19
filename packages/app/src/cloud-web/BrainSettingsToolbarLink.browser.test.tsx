@@ -14,6 +14,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { brainSettingsSearch } from '@/lib/brain-settings-address';
 import { renderWithI18n } from '../../tests/foundation/render-with-i18n.test-helper';
 import { BrainSettingsToolbarLink } from './BrainSettingsToolbarLink';
+import { closeBrainSettings } from './brain-settings-navigation';
 import type { FileAccess } from './file-access';
 
 afterEach(() => cleanup());
@@ -88,6 +89,17 @@ test('in a brain, the Files toolbar link opens General settings over the open pa
   );
   expect(screen.getByRole('heading', { name: 'Project page' })).toBeVisible();
   expect(router.state.location.state.brainSettingsOpenedHere).toBe(true);
+});
+
+test('an outgoing brain cannot close the destination brain’s settings', async () => {
+  const router = renderAt('/acme/notes/');
+  await screen.findByRole('heading', { name: 'Project' });
+  await router.navigate({ href: '/acme/handbook/?settings=general' });
+  const navigate = vi.spyOn(router, 'navigate');
+  closeBrainSettings(router, '/acme/notes');
+  expect(navigate).not.toHaveBeenCalled();
+  expect(router.history.location.href).toBe('/acme/handbook/?settings=general');
+  navigate.mockRestore();
 });
 
 test('with only a shared file open, the Files toolbar has no brain settings link', async () => {

@@ -40,7 +40,7 @@ import {
   settingsGroups,
   settingsSectionAccess,
 } from './settings-sections';
-import { THIS_COMPUTER_SEGMENT } from './this-computer-paths';
+import { localBrainPath, THIS_COMPUTER_SEGMENT } from './this-computer-paths';
 import { useDeviceBrainSettings } from './use-device-brain-settings';
 
 function brainFactsUnknown(): boolean {
@@ -154,7 +154,8 @@ function LocalBrainLandingRedirect() {
 export function LocalBrainSettingsDialog({ brainId }: { readonly brainId: DeviceBrainId }) {
   const { t } = useLingui();
   const router = useRouter();
-  const requested = useRequestedBrainSettings();
+  const brainPath = localBrainPath(brainId);
+  const requested = useRequestedBrainSettings(brainPath);
   const sectionHref = useBrainSettingsSectionHref();
   const [shownId, setShownId] = useState(requested);
   if (requested !== null && requested !== shownId) setShownId(requested);
@@ -177,7 +178,7 @@ export function LocalBrainSettingsDialog({ brainId }: { readonly brainId: Device
       section={section}
       sectionHref={sectionHref}
       onSelect={(sectionId) => void openBrainSettingsSection(router, sectionId)}
-      onClose={() => closeBrainSettings(router)}
+      onClose={() => closeBrainSettings(router, brainPath)}
       onClosed={() => setShownId(null)}
       searchResults={
         <SettingsRoot place={place}>
