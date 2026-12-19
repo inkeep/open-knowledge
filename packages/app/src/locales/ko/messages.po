@@ -1757,9 +1757,9 @@ msgstr "<0>{folder}</0>의 동기화가 중지되고 파일은 그대로 유지�
 msgid "<0>{folder}</0> stops syncing and moves to the {trash}. {0} stays in the cloud."
 msgstr "<0>{folder}</0>의 동기화가 중지되고 {trash}으로 이동합니다. {0}은(는) 클라우드에 그대로 남습니다."
 
-#. Cloud first-launch checkbox that installs the user-global OpenKnowledge skill; skillName is the skill's folder name, shown as code
-msgid "<0>{skillName}</0> Skill"
-msgstr "<0>{skillName}</0> 스킬"
+#. Cloud first-launch checkbox that installs the user-global OpenKnowledge skill; skillName is the skill's folder name, shown as code with a leading slash the way agents invoke a skill
+msgid "<0>/{skillName}</0> Skill"
+msgstr "<0>/{skillName}</0> 스킬"
 
 msgid "<0>Free</0> forever"
 msgstr "<0>무료</0> 영구"
@@ -2307,9 +2307,9 @@ msgstr "다음으로 일치하는 소스 선택 영역 추가"
 msgid "Add the OpenKnowledge MCP and skill to any agent on your computer."
 msgstr "컴퓨터의 모든 에이전트에 OpenKnowledge MCP와 스킬을 추가할 수 있습니다."
 
-#. Cloud first-launch checkbox that adds the OpenKnowledge MCP server to every detected AI tool's user config; optional is a static label
-msgid "Add the OpenKnowledge MCP server (optional)"
-msgstr "OpenKnowledge MCP 서버 추가(선택 사항)"
+#. Cloud first-launch checkbox that adds the OpenKnowledge MCP server to every detected AI tool's user config; the detected tools' icons appear under it
+msgid "Add the OpenKnowledge MCP server"
+msgstr "OpenKnowledge MCP 서버 추가"
 
 msgid "Add the original file instead."
 msgstr "대신 원본 파일을 추가하세요."
@@ -2516,10 +2516,6 @@ msgstr "이미 멤버임"
 
 msgid "Already at {assetContentPath} — reusing."
 msgstr "이미 {assetContentPath}에 있으므로 재사용합니다."
-
-#. Status under the unticked AI-tools checkbox; replacingToolList names the tools that already have an OpenKnowledge MCP entry, which stay as they are while the box is unticked
-msgid "Already connected to {replacingToolList}"
-msgstr "이미 연결됨: {replacingToolList}"
 
 msgid "Already in {brainName}"
 msgstr "이미 {brainName}에 있음"
@@ -11806,10 +11802,6 @@ msgstr "검토 중…"
 
 msgid "Refresh list"
 msgstr "목록 새로고침"
-
-#. Subtext under the Cloud first-launch MCP checkbox; connectToolList names the detected AI tools
-msgid "Registers the MCP for <0>{connectToolList}</0>"
-msgstr "<0>{connectToolList}</0>에 MCP 등록"
 
 #. Learn more summary for the first-launch MCP row; harnesses are agent tools such as Claude Code or Codex
 msgid "Registers the OpenKnowledge MCP in the agent apps and harnesses found on your computer."

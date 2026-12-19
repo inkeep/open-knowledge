@@ -60,7 +60,7 @@ const NO_TOOLS_PAYLOAD: OkMcpWiringShowPayload = {
   ],
 };
 
-const MCP_ROW_LABEL = 'Add the OpenKnowledge MCP server (optional)';
+const MCP_ROW_LABEL = 'Add the OpenKnowledge MCP server';
 
 function harness(snapshot: OkMcpWiringShowPayload = CLOUD_PAYLOAD) {
   const confirms: OkMcpWiringConfirmRequest[] = [];
