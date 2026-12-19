@@ -104,6 +104,12 @@
       "source": "this queue records the first typed limit per Bash.exec in async context, including nested shells, handled errors and redirected diagnostics. It distinguishes heredoc, regex and output limits and preserves the first limit if a later filesystem operation rejects.",
       "upstreamPr": null,
       "dropWhen": "upstream returns the first typed limit across commands and nested shells independently of exit status and diagnostics, including heredoc, pattern, output and pipeline limits and a call a later command rejects"
+    },
+    {
+      "file": "patches/0018-account-variable-and-argv-bytes.patch",
+      "source": "this queue counts shell variables, array elements, positional parameters, saved state, expanding argument lists, for loop word lists and the hash and completion tables against the shared live byte limit. An isolated shell's copy of its caller's bindings costs only its slots. A command releases its temporary storage on return or failure.",
+      "upstreamPr": null,
+      "dropWhen": "upstream charges stored and pending values, expanded arguments and isolated shell copies against maxLiveBytes, releases them on unwind and reports a typed limit"
     }
   ]
 }

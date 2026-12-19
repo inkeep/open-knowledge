@@ -1,0 +1,2498 @@
+diff --git a/packages/just-bash/src/Bash.ts b/packages/just-bash/src/Bash.ts
+index 20c52f0063e0ee76ab088911b66400d31b57b5d7..2fb102b17d8fca4de6f0ed89a2ba018513c489d8 100644
+--- a/packages/just-bash/src/Bash.ts
++++ b/packages/just-bash/src/Bash.ts
+@@ -41,6 +41,6 @@ import {
+ } from "./helpers/env.js";
+ import {
+-  activeLimits,
+   ArithmeticError,
++  activeLimits,
+   ExecutionAbortedError,
+   ExecutionLimitError,
+@@ -49,5 +49,4 @@ import {
+   PosixFatalError,
+ } from "./interpreter/errors.js";
+-import { cloneArrays } from "./interpreter/helpers/array.js";
+ import { getErrorCode, getErrorMessage } from "./interpreter/helpers/errors.js";
+ import {
+@@ -60,4 +59,9 @@ import {
+   type InterpreterState,
+ } from "./interpreter/index.js";
++import {
++  ArrayMap,
++  VariableBytes,
++  VariableMap,
++} from "./interpreter/variable-bytes.js";
+ import {
+   type ExecutionLimitProfile,
+@@ -654,5 +658,5 @@ export class Bash {
+     options?: ExecOptions,
+   ): Promise<BashExecResult> {
+-    const latch: LimitLatch = {};
++    const latch: LimitLatch = { firstLimitType: undefined };
+     return activeLimits.run(latch, () =>
+       this.execAndClose(commandLine, options, latch),
+@@ -684,5 +688,8 @@ export class Bash {
+         // The execution error remains the more useful and compatible failure.
+       }
+-      if (latch.firstLimitType === undefined || getErrorCode(error) === undefined) {
++      if (
++        latch.firstLimitType === undefined ||
++        getErrorCode(error) === undefined
++      ) {
+         throw error;
+       }
+@@ -734,4 +741,5 @@ export class Bash {
+     try {
+       executionScope.assertExecDepth(execDepth);
++      using variables = new VariableBytes(executionScope);
+ 
+       // Reject oversized source before trim/normalization/parser copies it.
+@@ -796,10 +804,13 @@ export class Bash {
+         effectiveOptions.replaceEnv || effectiveOptions.newShell;
+       const execEnv = replaceEnv
+-        ? new Map<string, string>()
+-        : new Map((callerState ?? this.state).env);
++        ? new VariableMap(variables)
++        : callerState
++          ? VariableMap.inherit(variables, callerState.env)
++          : new VariableMap(variables, this.state.env);
+       // Merge in options.env
+       if (effectiveOptions.env) {
+         for (const [key, value] of Object.entries(effectiveOptions.env)) {
+-          execEnv.set(key, value);
++          if (callerState?.env.get(key) === value) execEnv.share(key, value);
++          else execEnv.set(key, value);
+         }
+       }
+@@ -864,6 +875,10 @@ export class Bash {
+         ...this.state,
+         env: execEnv,
++        variableBudget: executionScope,
+         exportedVars,
+-        arrays: replaceEnv ? new Map() : cloneArrays(this.state.arrays),
++        arrays: new ArrayMap(
++          variables,
++          replaceEnv ? undefined : this.state.arrays,
++        ),
+         cwd: newCwd,
+         previousDir:
+@@ -876,5 +891,8 @@ export class Bash {
+         shoptOptions: { ...shellSource.shoptOptions },
+         readonlyVars: new Set(shellSource.readonlyVars),
+-        hashTable: new Map(shellSource.hashTable),
++        hashTable:
++          shellSource === callerState
++            ? VariableMap.inherit(variables, shellSource.hashTable ?? new Map())
++            : new VariableMap(variables, shellSource.hashTable),
+         // Pass stdin through to commands (for bash -c with piped input).
+         // The pipeline contract is "stdin is a latin1-shaped byte buffer";
+diff --git a/packages/just-bash/src/commands/bash/bash.ts b/packages/just-bash/src/commands/bash/bash.ts
+index 4bd7d1ce7814f26e1beebb936d86b2fb5079a86a..8604860925a38401066f553adbe5fbdb3dff2ccc 100644
+--- a/packages/just-bash/src/commands/bash/bash.ts
++++ b/packages/just-bash/src/commands/bash/bash.ts
+@@ -2,4 +2,5 @@ import { decodeBytesToUtf8, latin1FromBytes } from "../../encoding.js";
+ import { rethrowFatalExecutionError } from "../../fatal-execution-error.js";
+ import { mergeToNullPrototype } from "../../helpers/env.js";
++import { joinPositionals } from "../../interpreter/positional.js";
+ import type {
+   ExecResult,
+@@ -151,4 +152,5 @@ async function executeScript(
+   // initializes the shell's own variables (IFS, OPTIND, ...) on top.
+   // Use null-prototype object to prevent prototype pollution
++  const joined = joinPositionals(ctx.executionScope, scriptArgs);
+   const positionalEnv = mergeToNullPrototype(
+     ctx.exportedEnv ?? Object.create(null),
+@@ -156,6 +158,6 @@ async function executeScript(
+       "0": scriptName,
+       "#": String(scriptArgs.length),
+-      "@": scriptArgs.join(" "),
+-      "*": scriptArgs.join(" "),
++      "@": joined,
++      "*": joined,
+     },
+   ) as Record<string, string>;
+diff --git a/packages/just-bash/src/commands/env/env.ts b/packages/just-bash/src/commands/env/env.ts
+index 47f227d28c8f6fbc41a0f83c2e441f76b41b352b..aa4984d1b3a52262743c6692a9478a952581c69f 100644
+--- a/packages/just-bash/src/commands/env/env.ts
++++ b/packages/just-bash/src/commands/env/env.ts
+@@ -1,4 +1,8 @@
+ import { latin1FromBytes } from "../../encoding.js";
+ import { mapToRecord } from "../../helpers/env.js";
++import {
++  VariableBytes,
++  VariableMap,
++} from "../../interpreter/variable-bytes.js";
+ import type {
+   ExecResult,
+@@ -91,9 +95,10 @@ export const envCommand: RuntimeCommand = {
+ 
+     // Build the new environment
++    using copies = new VariableBytes(ctx.executionScope);
+     let newEnv: Map<string, string>;
+     if (ignoreEnv) {
+-      newEnv = new Map(setVars);
++      newEnv = new VariableMap(copies, setVars);
+     } else {
+-      newEnv = new Map(ctx.env);
++      newEnv = VariableMap.inherit(copies, ctx.env);
+       // Unset variables
+       for (const name of unsetVars) {
+@@ -137,5 +142,5 @@ export const envCommand: RuntimeCommand = {
+     // command names starting with `-` (e.g. `-v`, `-p`) cannot be interpreted
+     // as flags to the `command` builtin.
+-    return ctx.exec("command", {
++    return await ctx.exec("command", {
+       cwd: ctx.cwd,
+       env: mapToRecord(newEnv),
+diff --git a/packages/just-bash/src/commands/gzip/gzip.security.test.ts b/packages/just-bash/src/commands/gzip/gzip.security.test.ts
+index 688a26e2a1d011aaa739179f79241c49c221c158..c4e3f5642215e6ca320522c67d1c5da58baf5438 100644
+--- a/packages/just-bash/src/commands/gzip/gzip.security.test.ts
++++ b/packages/just-bash/src/commands/gzip/gzip.security.test.ts
+@@ -2,4 +2,5 @@ import { gzipSync } from "node:zlib";
+ import { describe, expect, it } from "vitest";
+ import { Bash } from "../../Bash.js";
++import { commandBudget } from "../../test-utils/command-budget.js";
+ 
+ describe("gzip security hardening", () => {
+@@ -82,15 +83,16 @@ describe("gzip security hardening", () => {
+ 
+   it("reserves a file read before allocating it under a tiny live-byte limit", async () => {
++    const maxLiveBytes = await commandBudget("gzip -c /payload", 64);
+     const env = new Bash({
+       files: { "/payload": "x".repeat(65) },
+-      executionLimits: { maxInputBytes: 1_000, maxLiveBytes: 64 },
++      executionLimits: { maxInputBytes: 1_000, maxLiveBytes },
+     });
+ 
+-    const result = await env.exec("gzip -c /payload");
++    const result = await env.exec(":; gzip -c /payload");
+ 
+     expect(result.exitCode).toBe(126);
+     expect(result.stdout).toBe("");
+-    expect(result.stderr).toMatch(
+-      /gzip: live byte limit exceeded \(64 bytes\)/,
++    expect(result.stderr).toContain(
++      `gzip: live byte limit exceeded (${maxLiveBytes} bytes)`,
+     );
+   });
+diff --git a/packages/just-bash/src/commands/rg/rg.live-bytes.security.test.ts b/packages/just-bash/src/commands/rg/rg.live-bytes.security.test.ts
+index 427860036c5b7dfa4ad30cde2706b952d161ef4c..b302516be50e028f0b31d365c796a0779e5b184c 100644
+--- a/packages/just-bash/src/commands/rg/rg.live-bytes.security.test.ts
++++ b/packages/just-bash/src/commands/rg/rg.live-bytes.security.test.ts
+@@ -1,7 +1,9 @@
+ import { describe, expect, it } from "vitest";
+ import { Bash } from "../../Bash.js";
++import { commandBudget } from "../../test-utils/command-budget.js";
+ 
+ describe("rg live-byte accounting", () => {
+   it("prospectively bounds concurrently-read file batches", async () => {
++    const maxLiveBytes = await commandBudget("rg a /one.txt /two.txt", 100);
+     const bash = new Bash({
+       files: {
+@@ -9,20 +11,23 @@ describe("rg live-byte accounting", () => {
+         "/two.txt": "a".repeat(30),
+       },
+-      executionLimits: { maxInputBytes: 1_000, maxLiveBytes: 100 },
++      executionLimits: { maxInputBytes: 1_000, maxLiveBytes },
+     });
+ 
+-    const result = await bash.exec("rg a /one.txt /two.txt");
++    const result = await bash.exec(":; rg a /one.txt /two.txt");
+ 
+     expect(result.exitCode).toBe(126);
+-    expect(result.stderr).toMatch(/rg: live byte limit exceeded \(100 bytes\)/);
++    expect(result.stderr).toContain(
++      `rg: live byte limit exceeded (${maxLiveBytes} bytes)`,
++    );
+   });
+ 
+   it("releases a completed batch lease", async () => {
++    const maxLiveBytes = await commandBudget("rg a /one.txt", 100);
+     const bash = new Bash({
+       files: { "/one.txt": "a".repeat(30) },
+-      executionLimits: { maxInputBytes: 1_000, maxLiveBytes: 100 },
++      executionLimits: { maxInputBytes: 1_000, maxLiveBytes },
+     });
+ 
+-    const result = await bash.exec("rg a /one.txt; rg a /one.txt");
++    const result = await bash.exec(":; rg a /one.txt; rg a /one.txt");
+ 
+     expect(result.exitCode).toBe(0);
+diff --git a/packages/just-bash/src/commands/rg/rg.pattern-file-limits.security.test.ts b/packages/just-bash/src/commands/rg/rg.pattern-file-limits.security.test.ts
+index ef8093e4920affaa92a1fd554e06f3591caf8668..f87b9fe3b882b872b0fc474de867f7f76e73f3ee 100644
+--- a/packages/just-bash/src/commands/rg/rg.pattern-file-limits.security.test.ts
++++ b/packages/just-bash/src/commands/rg/rg.pattern-file-limits.security.test.ts
+@@ -2,4 +2,5 @@ import { describe, expect, it } from "vitest";
+ import { Bash } from "../../Bash.js";
+ import { ExecutionLimitError } from "../../interpreter/errors.js";
++import { commandBudget } from "../../test-utils/command-budget.js";
+ 
+ describe("rg pattern-file resource limits", () => {
+@@ -25,4 +26,5 @@ describe("rg pattern-file resource limits", () => {
+ 
+   it("prospectively leases raw, decoded, and retained pattern storage", async () => {
++    const maxLiveBytes = await commandBudget("rg -f /patterns /data.txt", 20);
+     const bash = new Bash({
+       files: {
+@@ -30,11 +32,13 @@ describe("rg pattern-file resource limits", () => {
+         "/data.txt": "alpha\n",
+       },
+-      executionLimits: { maxLiveBytes: 20 },
++      executionLimits: { maxLiveBytes },
+     });
+ 
+-    const result = await bash.exec("rg -f /patterns /data.txt");
++    const result = await bash.exec(":; rg -f /patterns /data.txt");
+ 
+     expect(result.exitCode).toBe(ExecutionLimitError.EXIT_CODE);
+-    expect(result.stderr).toContain("rg: live byte limit exceeded (20 bytes)");
++    expect(result.stderr).toContain(
++      `rg: live byte limit exceeded (${maxLiveBytes} bytes)`,
++    );
+   });
+ 
+@@ -70,4 +74,8 @@ describe("rg pattern-file resource limits", () => {
+ 
+   it("releases pattern storage after regex compilation fails", async () => {
++    const maxLiveBytes = await commandBudget(
++      "rg -f /good.patterns /data.txt",
++      10,
++    );
+     const bash = new Bash({
+       files: {
+@@ -76,9 +84,9 @@ describe("rg pattern-file resource limits", () => {
+         "/data.txt": "a\n",
+       },
+-      executionLimits: { maxLiveBytes: 10 },
++      executionLimits: { maxLiveBytes },
+     });
+ 
+     const result = await bash.exec(
+-      "rg -f /bad.patterns /data.txt; rg -f /good.patterns /data.txt",
++      ":; rg -f /bad.patterns /data.txt; rg -f /good.patterns /data.txt",
+     );
+ 
+diff --git a/packages/just-bash/src/commands/split/split.test.ts b/packages/just-bash/src/commands/split/split.test.ts
+index c1f61f1f6ff0655a548732d109dbde71a4d165d8..1c86496e016d34376dc57763a6d6c4a6a99087b8 100644
+--- a/packages/just-bash/src/commands/split/split.test.ts
++++ b/packages/just-bash/src/commands/split/split.test.ts
+@@ -6,4 +6,5 @@ import { Bash } from "../../Bash.js";
+ import { InMemoryFs } from "../../fs/in-memory-fs/in-memory-fs.js";
+ import { ReadWriteFs } from "../../fs/read-write-fs/read-write-fs.js";
++import { commandBudget } from "../../test-utils/command-budget.js";
+ 
+ const temporaryRoots: string[] = [];
+@@ -17,14 +18,15 @@ afterEach(() => {
+ describe("split", () => {
+   it("rejects input plus transactional staging above maxLiveBytes", async () => {
++    const maxLiveBytes = await commandBudget("split -b 10 /input /part-", 64);
+     const bash = new Bash({
+       files: { "/input": "x".repeat(40) },
+-      executionLimits: { maxInputBytes: 1_000, maxLiveBytes: 64 },
++      executionLimits: { maxInputBytes: 1_000, maxLiveBytes },
+     });
+ 
+-    const result = await bash.exec("split -b 10 /input /part-");
++    const result = await bash.exec(":; split -b 10 /input /part-");
+ 
+     expect(result.exitCode).toBe(126);
+-    expect(result.stderr).toMatch(
+-      /split: live byte limit exceeded \(64 bytes\)/,
++    expect(result.stderr).toContain(
++      `split: live byte limit exceeded (${maxLiveBytes} bytes)`,
+     );
+     expect(await bash.fs.exists("/part-aa")).toBe(false);
+diff --git a/packages/just-bash/src/interpreter/assignment-expansion.ts b/packages/just-bash/src/interpreter/assignment-expansion.ts
+index 55c1641cfddbf4eb261dce1d96b0d4a63f07a4b0..edccf1eb947b67bf11c2e052918822410bece284 100644
+--- a/packages/just-bash/src/interpreter/assignment-expansion.ts
++++ b/packages/just-bash/src/interpreter/assignment-expansion.ts
+@@ -15,4 +15,5 @@ import { expandWord, expandWordWithGlob } from "./expansion.js";
+ import { wordToLiteralString } from "./helpers/array.js";
+ import type { InterpreterContext } from "./types.js";
++import { VariableBytes } from "./variable-bytes.js";
+ 
+ /**
+@@ -47,4 +48,5 @@ export async function expandLocalArrayAssignment(
+   const name = arrayMatch[1];
+   const operator = arrayMatch[2];
++  using words = new VariableBytes(ctx.executionScope);
+   const elements: string[] = [];
+   const literalElements: boolean[] = [];
+@@ -84,5 +86,5 @@ export async function expandLocalArrayAssignment(
+       );
+     }
+-    elements.push(value);
++    elements.push(words.hold(value));
+     literalElements.push(literal);
+     elementBytes += bytes;
+@@ -192,5 +194,5 @@ export async function expandLocalArrayAssignment(
+   elementBytes = 0;
+   for (let index = 0; index < originalElements.length; index++) {
+-    let element = originalElements[index];
++    let element = words.take(originalElements[index]);
+     if (!originalLiteralElements[index]) {
+       pushElement(element);
+diff --git a/packages/just-bash/src/interpreter/builtins/compgen.ts b/packages/just-bash/src/interpreter/builtins/compgen.ts
+index c80b3570416bcc95047aa45ea65f7afefed15062..09f5fc8b9d369a894e32fdd68cb1035455336f23 100644
+--- a/packages/just-bash/src/interpreter/builtins/compgen.ts
++++ b/packages/just-bash/src/interpreter/builtins/compgen.ts
+@@ -42,4 +42,5 @@ import {
+ import { failure, result, success } from "../helpers/result.js";
+ import type { InterpreterContext } from "../types.js";
++import { VariableBytes, VariableMap } from "../variable-bytes.js";
+ 
+ const preserveWordlistEscapes = (part: WordPart): WordPart => {
+@@ -539,5 +540,7 @@ export async function handleCompgen(
+       // COMP_LINE: empty string
+       // COMP_POINT: 0
+-      const savedEnv = new Map<string, string | undefined>();
++      using frame = new VariableBytes(ctx.executionScope);
++      const savedEnv = new VariableMap<string | undefined>(frame);
++      const savedArrays = VariableMap.savedArrays(frame);
+ 
+       // Save and set COMP_WORDS (empty array - no elements)
+@@ -546,4 +549,5 @@ export async function handleCompgen(
+         ? cloneArray(currentCompWords)
+         : undefined;
++      savedArrays.set("COMP_WORDS", savedCompWords);
+       clearArray(ctx, "COMP_WORDS");
+       ensureArray(ctx, "COMP_WORDS");
+@@ -566,5 +570,6 @@ export async function handleCompgen(
+         ? cloneArray(currentCompreply)
+         : undefined;
+-      const savedCompreplyScalar = ctx.state.env.get("COMPREPLY");
++      savedArrays.set("COMPREPLY", savedCompreply);
++      savedEnv.set("COMPREPLY", ctx.state.env.get("COMPREPLY"));
+       clearArray(ctx, "COMPREPLY");
+       ctx.state.env.delete("COMPREPLY");
+@@ -581,10 +586,4 @@ export async function handleCompgen(
+         // Check if there was an error (e.g., division by zero)
+         if (funcResult.exitCode !== 0) {
+-          // Restore saved environment
+-          restoreEnv(ctx, savedEnv);
+-          restoreCompletionArray(ctx, "COMP_WORDS", savedCompWords);
+-          restoreCompletionArray(ctx, "COMPREPLY", savedCompreply);
+-          if (savedCompreplyScalar !== undefined)
+-            ctx.state.env.set("COMPREPLY", savedCompreplyScalar);
+           return result("", funcResult.stderr, 1);
+         }
+@@ -601,19 +600,11 @@ export async function handleCompgen(
+       } catch (error) {
+         rethrowFatalExecutionError(error);
+-        // If function execution fails, return exit code 1
+-        restoreEnv(ctx, savedEnv);
+-        restoreCompletionArray(ctx, "COMP_WORDS", savedCompWords);
+-        restoreCompletionArray(ctx, "COMPREPLY", savedCompreply);
+-        if (savedCompreplyScalar !== undefined)
+-          ctx.state.env.set("COMPREPLY", savedCompreplyScalar);
+         return result("", "", 1);
++      } finally {
++        frame.release();
++        restoreEnv(ctx, savedEnv);
++        for (const [name, array] of savedArrays)
++          restoreCompletionArray(ctx, name, array);
+       }
+-
+-      // Restore saved environment
+-      restoreEnv(ctx, savedEnv);
+-      restoreCompletionArray(ctx, "COMP_WORDS", savedCompWords);
+-      restoreCompletionArray(ctx, "COMPREPLY", savedCompreply);
+-      if (savedCompreplyScalar !== undefined)
+-        ctx.state.env.set("COMPREPLY", savedCompreplyScalar);
+     }
+   }
+diff --git a/packages/just-bash/src/interpreter/builtins/complete.ts b/packages/just-bash/src/interpreter/builtins/complete.ts
+index e15e4336f4e1dfe6130bd40a5b067d5910ad9580..6e141c4ecdbb741b39b838db4926db53c2444266 100644
+--- a/packages/just-bash/src/interpreter/builtins/complete.ts
++++ b/packages/just-bash/src/interpreter/builtins/complete.ts
+@@ -18,4 +18,9 @@ import { quoteValue } from "../helpers/quoting.js";
+ import { failure, result, success } from "../helpers/result.js";
+ import type { CompletionSpec, InterpreterContext } from "../types.js";
++import {
++  completionBytes,
++  VariableBytes,
++  VariableMap,
++} from "../variable-bytes.js";
+ 
+ // Valid completion options for -o flag
+@@ -37,5 +42,9 @@ export function handleComplete(
+   // Initialize completionSpecs if not present
+   if (!ctx.state.completionSpecs) {
+-    ctx.state.completionSpecs = new Map();
++    ctx.state.completionSpecs = new VariableMap<CompletionSpec>(
++      new VariableBytes(ctx.executionScope),
++      undefined,
++      completionBytes,
++    );
+   }
+ 
+diff --git a/packages/just-bash/src/interpreter/builtins/mapfile.ts b/packages/just-bash/src/interpreter/builtins/mapfile.ts
+index 0e118cd0a2641fc3677be8398fabe2433bc750d3..8a4247a901f4435498fbc02388a9cacd40cd8820 100644
+--- a/packages/just-bash/src/interpreter/builtins/mapfile.ts
++++ b/packages/just-bash/src/interpreter/builtins/mapfile.ts
+@@ -21,4 +21,5 @@ import { checkNamerefReadonlyError } from "../helpers/readonly.js";
+ import { result } from "../helpers/result.js";
+ import type { InterpreterContext } from "../types.js";
++import { VariableBytes } from "../variable-bytes.js";
+ 
+ export function handleMapfile(
+@@ -82,4 +83,5 @@ export function handleMapfile(
+ 
+   // Split input by delimiter
++  using pending = new VariableBytes(ctx.executionScope);
+   const lines: string[] = [];
+   let cursor = 0;
+@@ -95,5 +97,5 @@ export function handleMapfile(
+       );
+     }
+-    lines.push(line);
++    lines.push(pending.hold(line));
+   };
+ 
+@@ -194,5 +196,5 @@ export function handleMapfile(
+ 
+   for (let j = 0; j < lines.length; j++) {
+-    setArrayElement(ctx, arrayName, origin + j, lines[j]);
++    setArrayElement(ctx, arrayName, origin + j, pending.take(lines[j]));
+   }
+ 
+diff --git a/packages/just-bash/src/interpreter/builtins/read.ts b/packages/just-bash/src/interpreter/builtins/read.ts
+index 9e1218544c65a231c6661c5508a8acd130cecdab..47451efa345809e03809ccd724157e0041a56b85 100644
+--- a/packages/just-bash/src/interpreter/builtins/read.ts
++++ b/packages/just-bash/src/interpreter/builtins/read.ts
+@@ -16,4 +16,5 @@ import { checkNamerefReadonlyError } from "../helpers/readonly.js";
+ import { result } from "../helpers/result.js";
+ import type { InterpreterContext } from "../types.js";
++import { VariableBytes } from "../variable-bytes.js";
+ 
+ export function handleRead(
+@@ -476,5 +477,5 @@ export function handleRead(
+   const maxArrayElements = ctx.limits.maxArrayElements;
+ 
+-  // Handle array assignment (-a)
++  using pending = new VariableBytes(ctx.executionScope);
+   if (arrayName) {
+     // Pass raw flag - splitting respects backslash escapes in non-raw mode
+@@ -485,4 +486,5 @@ export function handleRead(
+       undefined,
+       raw,
++      pending,
+     );
+ 
+@@ -490,5 +492,10 @@ export function handleRead(
+     // Assign words to array elements, processing backslash escapes after splitting
+     for (let j = 0; j < words.length; j++) {
+-      setArrayElement(ctx, arrayName, j, processBackslashEscapes(words[j]));
++      setArrayElement(
++        ctx,
++        arrayName,
++        j,
++        processBackslashEscapes(pending.take(words[j])),
++      );
+     }
+     return result("", "", foundDelimiter ? 0 : 1);
+@@ -504,4 +511,5 @@ export function handleRead(
+     maxSplit,
+     raw,
++    pending,
+   );
+ 
+@@ -509,4 +517,5 @@ export function handleRead(
+   for (let j = 0; j < varNames.length; j++) {
+     const name = varNames[j];
++    if (j < words.length) pending.take(words[j]);
+     if (j < varNames.length - 1) {
+       // Assign single word, processing backslash escapes
+diff --git a/packages/just-bash/src/interpreter/builtins/set.ts b/packages/just-bash/src/interpreter/builtins/set.ts
+index df274e639b4468c7e3ffbc3cc68e004b2db16f95..f728b3a13fddcb0e4ba11229a3be5c82832b7769 100644
+--- a/packages/just-bash/src/interpreter/builtins/set.ts
++++ b/packages/just-bash/src/interpreter/builtins/set.ts
+@@ -22,4 +22,5 @@ import {
+ import { failure, OK, success } from "../helpers/result.js";
+ import { updateShellopts } from "../helpers/shellopts.js";
++import { setPositionalParameters } from "../positional.js";
+ import type { InterpreterContext, ShellOptions } from "../types.js";
+ 
+@@ -508,32 +509,2 @@ export function handleSet(ctx: InterpreterContext, args: string[]): ExecResult {
+   return finish();
+ }
+-
+-/**
+- * Set positional parameters ($1, $2, etc.) and update $@, $*, $#
+- */
+-function setPositionalParameters(
+-  ctx: InterpreterContext,
+-  params: string[],
+-): void {
+-  // Clear existing positional parameters
+-  let i = 1;
+-  while (ctx.state.env.has(String(i))) {
+-    ctx.state.env.delete(String(i));
+-    i++;
+-  }
+-
+-  // Set new positional parameters
+-  for (let j = 0; j < params.length; j++) {
+-    ctx.state.env.set(String(j + 1), params[j]);
+-  }
+-
+-  // Update $# (number of parameters)
+-  ctx.state.env.set("#", String(params.length));
+-
+-  // Update $@ and $* (all parameters)
+-  ctx.state.env.set("@", params.join(" "));
+-  ctx.state.env.set("*", params.join(" "));
+-
+-  // Note: bash does NOT reset OPTIND when positional parameters change.
+-  // This is intentional to match bash behavior.
+-}
+diff --git a/packages/just-bash/src/interpreter/builtins/shift.ts b/packages/just-bash/src/interpreter/builtins/shift.ts
+index 77b89dca24b7bee617f6fd144573767199715c46..6e1fa6c69caf86d220b1fde5d10cd11bea873ab5 100644
+--- a/packages/just-bash/src/interpreter/builtins/shift.ts
++++ b/packages/just-bash/src/interpreter/builtins/shift.ts
+@@ -15,4 +15,5 @@ import type { ExecResult } from "../../types.js";
+ import { PosixFatalError } from "../errors.js";
+ import { failure, OK } from "../helpers/result.js";
++import { setPositionalParameters } from "../positional.js";
+ import type { InterpreterContext } from "../types.js";
+ 
+@@ -61,20 +62,5 @@ export function handleShift(
+   }
+ 
+-  // Remove first n parameters
+-  const newParams = params.slice(n);
+-
+-  // Clear all old positional parameters
+-  for (let i = 1; i <= currentCount; i++) {
+-    ctx.state.env.delete(String(i));
+-  }
+-
+-  // Set new positional parameters
+-  for (let i = 0; i < newParams.length; i++) {
+-    ctx.state.env.set(String(i + 1), newParams[i]);
+-  }
+-
+-  // Update $# and $@
+-  ctx.state.env.set("#", String(newParams.length));
+-  ctx.state.env.set("@", newParams.join(" "));
++  setPositionalParameters(ctx, params.slice(n));
+ 
+   return OK;
+diff --git a/packages/just-bash/src/interpreter/builtins/source.ts b/packages/just-bash/src/interpreter/builtins/source.ts
+index 63924b95183cffd5e4c9fc7f8ea70004f21e3468..84cb57decb53d172cf20ded9f571009d148466fe 100644
+--- a/packages/just-bash/src/interpreter/builtins/source.ts
++++ b/packages/just-bash/src/interpreter/builtins/source.ts
+@@ -8,5 +8,7 @@ import type { ExecResult } from "../../types.js";
+ import { ExecutionLimitError, ExitError, ReturnError } from "../errors.js";
+ import { failure, result } from "../helpers/result.js";
++import { restorePositionals, setPositionalParameters } from "../positional.js";
+ import type { InterpreterContext } from "../types.js";
++import { VariableBytes, VariableMap } from "../variable-bytes.js";
+ 
+ export async function handleSource(
+@@ -77,45 +79,7 @@ export async function handleSource(
+   }
+ 
+-  // Save and set positional parameters from additional args
+-  const savedPositional = new Map<string, string | undefined>();
+-  if (sourceArgs.length > 1) {
+-    // Save current positional parameters
+-    for (let i = 1; i <= 9; i++) {
+-      savedPositional.set(String(i), ctx.state.env.get(String(i)));
+-    }
+-    savedPositional.set("#", ctx.state.env.get("#"));
+-    savedPositional.set("@", ctx.state.env.get("@"));
+-
+-    // Set new positional parameters
+-    const scriptArgs = sourceArgs.slice(1);
+-    ctx.state.env.set("#", String(scriptArgs.length));
+-    ctx.state.env.set("@", scriptArgs.join(" "));
+-    for (let i = 0; i < scriptArgs.length && i < 9; i++) {
+-      ctx.state.env.set(String(i + 1), scriptArgs[i]);
+-    }
+-    // Clear any remaining positional parameters
+-    for (let i = scriptArgs.length + 1; i <= 9; i++) {
+-      ctx.state.env.delete(String(i));
+-    }
+-  }
+-
+-  // Save and restore current source context for BASH_SOURCE tracking
++  using frame = new VariableBytes(ctx.executionScope);
++  const saved = new VariableMap(frame);
+   const savedSource = ctx.state.currentSource;
+-
+-  const cleanup = (): void => {
+-    ctx.state.sourceDepth--;
+-    ctx.state.currentSource = savedSource;
+-    // Restore positional parameters if we changed them
+-    if (sourceArgs.length > 1) {
+-      for (const [key, value] of savedPositional) {
+-        if (value === undefined) {
+-          ctx.state.env.delete(key);
+-        } else {
+-          ctx.state.env.set(key, value);
+-        }
+-      }
+-    }
+-  };
+-
+   ctx.state.sourceDepth++;
+   if (ctx.state.sourceDepth > ctx.limits.maxSourceDepth) {
+@@ -129,11 +93,8 @@ export async function handleSource(
+   ctx.state.currentSource = filename;
+   try {
+-    const ast = parse(content);
+-    const result = await ctx.executeScript(ast);
+-    cleanup();
+-    return result;
++    if (sourceArgs.length > 1)
++      setPositionalParameters(ctx, sourceArgs.slice(1), saved);
++    return await ctx.executeScript(parse(content));
+   } catch (error) {
+-    cleanup();
+-
+     // ExitError propagates up to exit the shell
+     if (error instanceof ExitError) {
+@@ -150,4 +111,11 @@ export async function handleSource(
+     }
+     throw error;
++  } finally {
++    ctx.state.sourceDepth--;
++    ctx.state.currentSource = savedSource;
++    if (sourceArgs.length > 1) {
++      frame.release();
++      restorePositionals(ctx, saved);
++    }
+   }
+ }
+diff --git a/packages/just-bash/src/interpreter/builtins/variable-assignment.ts b/packages/just-bash/src/interpreter/builtins/variable-assignment.ts
+index 9291c8daf1584e30ac978d670b9e1c0580cbd39a..fe7a97558e11adf9aa5c70bcf14c48c3376b9d68 100644
+--- a/packages/just-bash/src/interpreter/builtins/variable-assignment.ts
++++ b/packages/just-bash/src/interpreter/builtins/variable-assignment.ts
+@@ -11,10 +11,10 @@ import { ControlFlowError } from "../errors.js";
+ import {
+   clearArray,
+-  cloneArray,
+-  getArray,
++  saveArrayTarget,
+   setArrayElement,
+ } from "../helpers/array.js";
+ import { checkReadonlyError, markReadonly } from "../helpers/readonly.js";
+ import type { InterpreterContext } from "../types.js";
++import { slotBytes } from "../variable-bytes.js";
+ import { parseArrayElements } from "./declare-array-parsing.js";
+ 
+@@ -125,7 +125,5 @@ export async function setVariable(
+   if (isArray && arrayElements) {
+     ctx.executionScope.consumeWork(arrayElements.length, "array assignment");
+-    const priorArray = getArray(ctx, name);
+-    const priorArraySnapshot = priorArray ? cloneArray(priorArray) : undefined;
+-    const priorScalar = ctx.state.env.get(name);
++    using saved = saveArrayTarget(ctx, name);
+     try {
+       clearArray(ctx, name);
+@@ -135,9 +133,5 @@ export async function setVariable(
+       ctx.state.env.delete(name);
+     } catch (error) {
+-      ctx.state.arrays ??= new Map();
+-      if (priorArraySnapshot) ctx.state.arrays.set(name, priorArraySnapshot);
+-      else ctx.state.arrays.delete(name);
+-      if (priorScalar === undefined) ctx.state.env.delete(name);
+-      else ctx.state.env.set(name, priorScalar);
++      saved.restore();
+       throw error;
+     }
+@@ -204,4 +198,8 @@ export function pushLocalVarStack(
+   stack.push({
+     value: currentValue,
++    release: ctx.executionScope.reserveBytes(
++      "variables",
++      slotBytes(currentValue ?? "", name),
++    ).release,
+     scopeIndex: ctx.state.localScopes.length - 1,
+   });
+@@ -221,5 +219,7 @@ export function popLocalVarStack(
+     return undefined;
+   }
+-  return stack.pop();
++  const entry = stack.pop();
++  entry?.release();
++  return entry;
+ }
+ 
+@@ -240,5 +240,5 @@ export function clearLocalVarStackForScope(
+       stack[stack.length - 1].scopeIndex === scopeIndex
+     ) {
+-      stack.pop();
++      stack.pop()?.release();
+     }
+     // Clean up empty entries
+diff --git a/packages/just-bash/src/interpreter/control-flow.ts b/packages/just-bash/src/interpreter/control-flow.ts
+index 6400751c8c070ae2e07a925eb5a70ad5725e0b5e..c3a1b49695096fdf76cd28493e602d3962523079 100644
+--- a/packages/just-bash/src/interpreter/control-flow.ts
++++ b/packages/just-bash/src/interpreter/control-flow.ts
+@@ -56,4 +56,5 @@ import {
+ } from "./redirections.js";
+ import type { InterpreterContext } from "./types.js";
++import { VariableBytes } from "./variable-bytes.js";
+ 
+ /**
+@@ -227,7 +228,11 @@ async function executeForBody(
+   }
+ 
++  using held = new VariableBytes(ctx.executionScope);
+   let words: string[] = [];
+   if (node.words === null) {
+-    words = (ctx.state.env.get("@") || "").split(" ").filter(Boolean);
++    words = (ctx.state.env.get("@") || "")
++      .split(" ")
++      .filter(Boolean)
++      .map((word) => held.hold(word));
+   } else if (node.words.length === 0) {
+     words = [];
+@@ -238,5 +243,5 @@ async function executeForBody(
+         appendBoundedElements(
+           words,
+-          expanded.values,
++          expanded.values.map((value) => held.hold(value)),
+           ctx.limits.maxArrayElements,
+           "for-loop expansion",
+@@ -254,5 +259,7 @@ async function executeForBody(
+   ctx.state.loopDepth++;
+   try {
+-    for (const value of words) {
++    for (let index = 0; index < words.length; index++) {
++      const value = held.take(words[index]);
++      words[index] = "";
+       iterations++;
+       if (iterations > ctx.limits.maxLoopIterations) {
+diff --git a/packages/just-bash/src/interpreter/expansion.ts b/packages/just-bash/src/interpreter/expansion.ts
+index b35373da98b69ff75e2fc58b7f139b2b05b5568d..46a8b25561611bdbe8b2be9c29e9d0895f5a28d2 100644
+--- a/packages/just-bash/src/interpreter/expansion.ts
++++ b/packages/just-bash/src/interpreter/expansion.ts
+@@ -28,4 +28,5 @@ import {
+ } from "./errors.js";
+ import { beginIsolatedShellState } from "./state-transaction.js";
++import { VariableBytes } from "./variable-bytes.js";
+ 
+ /**
+@@ -326,4 +327,5 @@ async function expandBracesInPartsAsync(
+   ctx: InterpreterContext,
+   parts: WordPart[],
++  pending: VariableBytes,
+   operationCounter: { count: number } = { count: 0 },
+ ): Promise<BraceExpandedPart[][]> {
+@@ -345,5 +347,5 @@ async function expandBracesInPartsAsync(
+     }
+     chargeBraceOperation();
+-    values.push(value);
++    values.push(pending.hold(value));
+   };
+ 
+@@ -382,4 +384,5 @@ async function expandBracesInPartsAsync(
+             ctx,
+             item.word.parts,
++            pending,
+             operationCounter,
+           );
+@@ -457,5 +460,7 @@ async function expandWordWithBracesAsync(
+   }
+ 
+-  const expanded = await expandBracesInPartsAsync(ctx, parts);
++  using pending = new VariableBytes(ctx.executionScope);
++  const expanded = await expandBracesInPartsAsync(ctx, parts, pending);
++  pending.release();
+ 
+   // Now expand each result, evaluating deferred parts separately for each
+@@ -474,5 +479,5 @@ async function expandWordWithBracesAsync(
+     // Apply tilde expansion to each result - this handles cases like ~{/src,root}
+     // where brace expansion produces ~/src and ~root, which then need tilde expansion
+-    results.push(applyTildeExpansion(ctx, joinedParts.join("")));
++    results.push(pending.hold(applyTildeExpansion(ctx, joinedParts.join(""))));
+   }
+   return results;
+@@ -480,5 +485,5 @@ async function expandWordWithBracesAsync(
+ 
+ // Create dependencies object for word-glob-expansion module
+-function createWordGlobDeps(): WordGlobExpansionDeps {
++function createWordGlobDeps(pending: VariableBytes): WordGlobExpansionDeps {
+   return {
+     expandWordAsync,
+@@ -486,6 +491,7 @@ function createWordGlobDeps(): WordGlobExpansionDeps {
+     expandWordWithBracesAsync,
+     expandWordPartsAsync,
+-    expandPart,
+-    expandParameterAsync,
++    expandPart: async (...args) => pending.hold(await expandPart(...args)),
++    expandParameterAsync: async (...args) =>
++      pending.hold(await expandParameterAsync(...args)),
+     hasBraceExpansion,
+     evaluateArithmetic,
+@@ -499,5 +505,6 @@ export async function expandWordWithGlob(
+   word: WordNode,
+ ): Promise<{ values: string[]; quoted: boolean }> {
+-  return expandWordWithGlobImpl(ctx, word, createWordGlobDeps());
++  using pending = new VariableBytes(ctx.executionScope);
++  return await expandWordWithGlobImpl(ctx, word, createWordGlobDeps(pending));
+ }
+ 
+@@ -703,7 +710,8 @@ async function expandWordAsync(
+   }
+ 
++  using pending = new VariableBytes(ctx.executionScope);
+   const parts: string[] = [];
+   for (let i = 0; i < len; i++) {
+-    parts.push(await expandPart(ctx, wordParts[i]));
++    parts.push(pending.hold(await expandPart(ctx, wordParts[i])));
+   }
+   const result = parts.join("");
+@@ -729,8 +737,9 @@ async function expandPart(
+   switch (part.type) {
+     case "DoubleQuoted": {
++      using pending = new VariableBytes(ctx.executionScope);
+       const parts: string[] = [];
+       for (const p of part.parts) {
+         // Inside double quotes, suppress tilde expansion
+-        parts.push(await expandPart(ctx, p, true));
++        parts.push(pending.hold(await expandPart(ctx, p, true)));
+       }
+       return parts.join("");
+diff --git a/packages/just-bash/src/interpreter/expansion/array-pattern-ops.ts b/packages/just-bash/src/interpreter/expansion/array-pattern-ops.ts
+index 2e934a6722407cad888a89b04d208912c79430b5..85c556fcd5cfae23090d34b51f33dec8b4b018cc 100644
+--- a/packages/just-bash/src/interpreter/expansion/array-pattern-ops.ts
++++ b/packages/just-bash/src/interpreter/expansion/array-pattern-ops.ts
+@@ -14,4 +14,5 @@ import { getIfsSeparator } from "../helpers/ifs.js";
+ import { escapeRegex } from "../helpers/regex.js";
+ import type { InterpreterContext } from "../types.js";
++import { VariableBytes } from "../variable-bytes.js";
+ import type {
+   ArrayExpansionResult,
+@@ -142,9 +143,10 @@ export async function handleArrayPatternReplacement(
+ 
+   // Apply replacement to each element
++  using pending = new VariableBytes(ctx.executionScope);
+   const replacedValues: string[] = [];
+   try {
+     const re = createUserRegex(regexPattern, operation.all ? "g" : "");
+     for (const value of values) {
+-      replacedValues.push(re.replace(value, replacement));
++      replacedValues.push(pending.hold(re.replace(value, replacement)));
+     }
+   } catch (error) {
+@@ -234,13 +236,16 @@ export async function handleArrayPatternRemoval(
+ 
+   // Apply pattern removal to each element
++  using pending = new VariableBytes(ctx.executionScope);
+   const resultValues: string[] = [];
+   for (const value of values) {
+     resultValues.push(
+-      applyPatternRemoval(
+-        ctx,
+-        value,
+-        regexStr,
+-        operation.side,
+-        operation.greedy,
++      pending.hold(
++        applyPatternRemoval(
++          ctx,
++          value,
++          regexStr,
++          operation.side,
++          operation.greedy,
++        ),
+       ),
+     );
+diff --git a/packages/just-bash/src/interpreter/expansion/array-prefix-suffix.ts b/packages/just-bash/src/interpreter/expansion/array-prefix-suffix.ts
+index 9d1845314aec507f45e03399bb08c12caa2b484e..abda34ff88e03862de440957389f44c09d04365e 100644
+--- a/packages/just-bash/src/interpreter/expansion/array-prefix-suffix.ts
++++ b/packages/just-bash/src/interpreter/expansion/array-prefix-suffix.ts
+@@ -20,4 +20,5 @@ import { getIfsSeparator } from "../helpers/ifs.js";
+ import { escapeRegex } from "../helpers/regex.js";
+ import type { InterpreterContext } from "../types.js";
++import { VariableBytes } from "../variable-bytes.js";
+ import { patternToRegex } from "./pattern.js";
+ import {
+@@ -292,5 +293,5 @@ export async function handleArrayPatternWithPrefixSuffix(
+   }
+ 
+-  // Apply operation to each element
++  using pending = new VariableBytes(ctx.executionScope);
+   if (arrayOperation?.type === "PatternRemoval") {
+     const op = arrayOperation as PatternRemovalOp;
+@@ -307,5 +308,7 @@ export async function handleArrayPatternWithPrefixSuffix(
+     // Apply pattern removal to each element
+     values = values.map((value) =>
+-      applyPatternRemoval(ctx, value, regexStr, op.side, op.greedy),
++      pending.hold(
++        applyPatternRemoval(ctx, value, regexStr, op.side, op.greedy),
++      ),
+     );
+   } else if (arrayOperation?.type === "PatternReplacement") {
+@@ -361,5 +364,7 @@ export async function handleArrayPatternWithPrefixSuffix(
+     try {
+       const re = createUserRegex(regexPattern, op.all ? "g" : "");
+-      values = values.map((value) => re.replace(value, replacement));
++      values = values.map((value) =>
++        pending.hold(re.replace(value, replacement)),
++      );
+     } catch (error) {
+       rethrowFatalExecutionError(error);
+diff --git a/packages/just-bash/src/interpreter/expansion/array-slice-transform.ts b/packages/just-bash/src/interpreter/expansion/array-slice-transform.ts
+index 71a1786fe18f2dbdfac63ad9e91b056503777252..265a40bf5de37e6cf22872d499fc925c7519748d 100644
+--- a/packages/just-bash/src/interpreter/expansion/array-slice-transform.ts
++++ b/packages/just-bash/src/interpreter/expansion/array-slice-transform.ts
+@@ -12,4 +12,5 @@ import { ArithmeticError, ExecutionLimitError, ExitError } from "../errors.js";
+ import { getIfsSeparator } from "../helpers/ifs.js";
+ import type { InterpreterContext } from "../types.js";
++import { VariableBytes } from "../variable-bytes.js";
+ import { expandPrompt } from "./prompt.js";
+ import { quoteValue } from "./quoting.js";
+@@ -232,4 +233,5 @@ export function handleArrayTransform(
+ 
+   // Transform incrementally and account the aggregate retained strings.
++  using pending = new VariableBytes(ctx.executionScope);
+   const transformedValues: string[] = [];
+   let transformedBytes = 0;
+@@ -265,5 +267,5 @@ export function handleArrayTransform(
+       );
+     }
+-    transformedValues.push(transformed);
++    transformedValues.push(pending.hold(transformed));
+     transformedBytes += bytes;
+   }
+diff --git a/packages/just-bash/src/interpreter/functions.ts b/packages/just-bash/src/interpreter/functions.ts
+index b4758b290090fa28438bc908fb6c6fcd52560cb1..77019b7de96ae379653750874afc9ecd1302f483 100644
+--- a/packages/just-bash/src/interpreter/functions.ts
++++ b/packages/just-bash/src/interpreter/functions.ts
+@@ -14,4 +14,5 @@ import { cloneArray } from "./helpers/array.js";
+ import { OK, result, throwExecutionLimit } from "./helpers/result.js";
+ import { POSIX_SPECIAL_BUILTINS } from "./helpers/shell-constants.js";
++import { restorePositionals, setPositionalParameters } from "./positional.js";
+ import {
+   applyRedirections,
+@@ -23,4 +24,5 @@ import {
+ } from "./redirections.js";
+ import type { InterpreterContext } from "./types.js";
++import { VariableBytes, VariableMap } from "./variable-bytes.js";
+ 
+ export function executeFunctionDef(
+@@ -81,7 +83,8 @@ export async function callFunction(
+   ctx.state.sourceStack.unshift(func.sourceFile ?? "main");
+ 
+-  ctx.state.localScopes.push(new Map());
++  using frame = new VariableBytes(ctx.executionScope);
++  ctx.state.localScopes.push(new VariableMap<string | undefined>(frame));
+   ctx.state.localArrayScopes ??= [];
+-  ctx.state.localArrayScopes.push(new Map());
++  ctx.state.localArrayScopes.push(VariableMap.savedArrays(frame));
+ 
+   // Push a new set for tracking exports made in this scope
+@@ -91,25 +94,11 @@ export async function callFunction(
+   ctx.state.localExportedVars.push(new Set());
+ 
+-  const savedPositional = new Map<string, string | undefined>();
+-  const oldPositionalCount = Number.parseInt(ctx.state.env.get("#") ?? "0", 10);
+-  const positionalExtent = Math.max(args.length, oldPositionalCount);
+-  for (let i = 0; i < positionalExtent; i++) {
+-    const key = String(i + 1);
+-    savedPositional.set(key, ctx.state.env.get(key));
+-    if (i < args.length) ctx.state.env.set(key, args[i]);
+-    else ctx.state.env.delete(key);
+-  }
+-  savedPositional.set("@", ctx.state.env.get("@"));
+-  savedPositional.set("#", ctx.state.env.get("#"));
+-  ctx.state.env.set("@", args.join(" "));
+-  ctx.state.env.set("#", String(args.length));
+-
+-  let cleaned = false;
++  const savedPositional = new VariableMap(frame);
+   const cleanup = (): void => {
+-    if (cleaned) return;
+-    cleaned = true;
++    frame.release();
+     // Get the scope index before popping (for localVarStack cleanup)
+     const scopeIndex = ctx.state.localScopes.length - 1;
+ 
++    clearLocalVarStackForScope(ctx, scopeIndex);
+     const localScope = ctx.state.localScopes.pop();
+     const localArrayScope = ctx.state.localArrayScopes?.pop();
+@@ -141,7 +130,4 @@ export async function callFunction(
+     }
+ 
+-    // Clear any localVarStack entries for this scope
+-    clearLocalVarStackForScope(ctx, scopeIndex);
+-
+     // Clear fullyUnsetLocals entries for this scope only
+     if (ctx.state.fullyUnsetLocals) {
+@@ -165,11 +151,5 @@ export async function callFunction(
+     }
+ 
+-    for (const [key, value] of savedPositional) {
+-      if (value === undefined) {
+-        ctx.state.env.delete(key);
+-      } else {
+-        ctx.state.env.set(key, value);
+-      }
+-    }
++    restorePositionals(ctx, savedPositional);
+ 
+     // Pop from call stack tracking
+@@ -188,4 +168,5 @@ export async function callFunction(
+   );
+   try {
++    setPositionalParameters(ctx, args, savedPositional);
+     prepared = await redirectionTransaction.prepare(stdin);
+     if (prepared.error) return preparedRedirectionError(prepared);
+@@ -204,5 +185,5 @@ export async function callFunction(
+     // Apply output redirections from the function definition using pre-expanded targets
+     // e.g., fun() { echo hi; } 1>&2 should redirect output to stderr when called
+-    return applyRedirections(
++    return await applyRedirections(
+       ctx,
+       execResult,
+@@ -219,6 +200,9 @@ export async function callFunction(
+     throw error;
+   } finally {
+-    redirectionTransaction.finish();
+-    cleanup();
++    try {
++      redirectionTransaction.finish();
++    } finally {
++      cleanup();
++    }
+   }
+ }
+diff --git a/packages/just-bash/src/interpreter/helpers/array.ts b/packages/just-bash/src/interpreter/helpers/array.ts
+index e02da0db0704a07cf9c60fc99d99f5fba16ff4a5..7e6b2a816a8b6356706f5a3c680a6685be549b65 100644
+--- a/packages/just-bash/src/interpreter/helpers/array.ts
++++ b/packages/just-bash/src/interpreter/helpers/array.ts
+@@ -7,4 +7,5 @@ import { utf8ByteLength } from "../../encoding.js";
+ import { ExecutionLimitError } from "../errors.js";
+ import type { InterpreterContext, ShellArray } from "../types.js";
++import { arrayBytes, bindingBytes } from "../variable-bytes.js";
+ 
+ export function cloneArray(array: ShellArray): ShellArray {
+@@ -12,10 +13,26 @@ export function cloneArray(array: ShellArray): ShellArray {
+ }
+ 
+-export function cloneArrays(
+-  arrays: Map<string, ShellArray> | undefined,
+-): Map<string, ShellArray> {
+-  return new Map(
+-    Array.from(arrays ?? [], ([name, array]) => [name, cloneArray(array)]),
+-  );
++export function saveArrayTarget(
++  ctx: InterpreterContext,
++  name: string,
++): Disposable & { restore(): void } {
++  const current = getArray(ctx, name);
++  const scalar = ctx.state.env.get(name);
++  const bytes =
++    (current ? arrayBytes(name, current) : 0) +
++    (scalar === undefined ? 0 : bindingBytes(name, scalar));
++  const lease = ctx.executionScope.reserveBytes("variables", bytes);
++  const snapshot = current && cloneArray(current);
++  return {
++    [Symbol.dispose]: lease.release,
++    restore() {
++      lease.release();
++      ctx.state.arrays ??= new Map();
++      if (snapshot) ctx.state.arrays.set(name, snapshot);
++      else ctx.state.arrays.delete(name);
++      if (scalar === undefined) ctx.state.env.delete(name);
++      else ctx.state.env.set(name, scalar);
++    },
++  };
+ }
+ 
+diff --git a/packages/just-bash/src/interpreter/helpers/ifs.ts b/packages/just-bash/src/interpreter/helpers/ifs.ts
+index 9eb8dbb02a1ce8062bf9b5fb7d49a7ebc52fa3ec..d8f699b349c2cc7b6bf88f93ac2a49fbd7277ebd 100644
+--- a/packages/just-bash/src/interpreter/helpers/ifs.ts
++++ b/packages/just-bash/src/interpreter/helpers/ifs.ts
+@@ -9,4 +9,5 @@
+ 
+ import { ExecutionLimitError } from "../errors.js";
++import type { VariableBytes } from "../variable-bytes.js";
+ 
+ /** Default IFS value: space, tab, newline */
+@@ -28,7 +29,9 @@ function pushReadField(
+   start: number,
+   maxArrayElements: number,
++  pending?: VariableBytes,
+ ): void {
+   assertIfsPushAllowed(words.length, maxArrayElements);
+   assertIfsPushAllowed(wordStarts.length, maxArrayElements);
++  pending?.hold(word);
+   words.push(word);
+   wordStarts.push(start);
+@@ -158,4 +161,5 @@ export function splitByIfsForRead(
+   maxSplit?: number,
+   raw?: boolean,
++  pending?: VariableBytes,
+ ): { words: string[]; wordStarts: number[] } {
+   // Empty IFS means no splitting
+@@ -167,4 +171,5 @@ export function splitByIfsForRead(
+     }
+     assertIfsPushAllowed(0, maxArrayElements);
++    pending?.hold(value);
+     return { words: [value], wordStarts: [0] };
+   }
+@@ -187,5 +192,5 @@ export function splitByIfsForRead(
+   // Check for leading non-whitespace delimiter (creates empty field)
+   if (nonWhitespace.has(value[pos])) {
+-    pushReadField(words, wordStarts, "", pos, maxArrayElements);
++    pushReadField(words, wordStarts, "", pos, maxArrayElements, pending);
+     pos++;
+     // Skip any whitespace after the delimiter
+@@ -229,4 +234,5 @@ export function splitByIfsForRead(
+       wordStart,
+       maxArrayElements,
++      pending,
+     );
+ 
+@@ -257,5 +263,5 @@ export function splitByIfsForRead(
+         }
+         // Empty field for this delimiter
+-        pushReadField(words, wordStarts, "", pos, maxArrayElements);
++        pushReadField(words, wordStarts, "", pos, maxArrayElements, pending);
+         pos++;
+         // Skip whitespace after
+diff --git a/packages/just-bash/src/interpreter/interpreter.ts b/packages/just-bash/src/interpreter/interpreter.ts
+index 7a2b40fde9d08795d8eb8fb6880fcd28062de67f..61b0b1bdea60f1cda0e7e115b195d4ecbcab45d2 100644
+--- a/packages/just-bash/src/interpreter/interpreter.ts
++++ b/packages/just-bash/src/interpreter/interpreter.ts
+@@ -122,4 +122,13 @@ import type {
+   InterpreterState,
+ } from "./types.js";
++import { VariableBytes, VariableMap } from "./variable-bytes.js";
++
++class PrefixAssignments extends VariableMap<string | undefined> {
++  persist = false;
++
++  constructor(readonly bytes: VariableBytes) {
++    super(bytes);
++  }
++}
+ 
+ function unsupportedCommandNode(node: never): never {
+@@ -672,4 +681,7 @@ export class Interpreter {
+   ): Promise<ExecResult> {
+     let transaction: RedirectionTransaction | undefined;
++    const bindings = new PrefixAssignments(
++      new VariableBytes(this.ctx.executionScope),
++    );
+     try {
+       return await this.executeSimpleCommandInner(
+@@ -677,4 +689,5 @@ export class Interpreter {
+         stdin,
+         stdinProvided,
++        bindings,
+         (created) => {
+           transaction = created;
+@@ -690,4 +703,13 @@ export class Interpreter {
+       // Let the error propagate - it will be caught by the top-level error handler
+       throw error;
++    } finally {
++      bindings.bytes.release();
++      for (const [name, value] of bindings) {
++        this.ctx.state.tempExportedVars?.delete(name);
++        if (bindings.persist || this.ctx.state.fullyUnsetLocals?.has(name))
++          continue;
++        if (value === undefined) this.ctx.state.env.delete(name);
++        else this.ctx.state.env.set(name, value);
++      }
+     }
+   }
+@@ -697,4 +719,5 @@ export class Interpreter {
+     stdin: string,
+     stdinProvided: boolean,
++    tempAssignments: PrefixAssignments,
+     onTransaction: (transaction: RedirectionTransaction) => void,
+   ): Promise<ExecResult> {
+@@ -742,16 +765,13 @@ export class Interpreter {
+ 
+     // Process all assignments (array, subscript, and scalar)
+-    const assignmentResult = await processAssignments(this.ctx, node);
++    const assignmentResult = await processAssignments(
++      this.ctx,
++      node,
++      tempAssignments,
++    );
+     if (assignmentResult.error) {
+       return assignmentResult.error;
+     }
+-    const tempAssignments = assignmentResult.tempAssignments;
+     const xtraceAssignmentOutput = assignmentResult.xtraceOutput;
+-    const restoreTempAssignments = (): void => {
+-      for (const [name, value] of tempAssignments) {
+-        if (value === undefined) this.ctx.state.env.delete(name);
+-        else this.ctx.state.env.set(name, value);
+-      }
+-    };
+     if (!node.name) {
+       // No command name - could be assignment-only or redirect-only (bare redirects)
+@@ -769,5 +789,4 @@ export class Interpreter {
+         const preparedRedirections = await transaction.prepare(stdin);
+         if (preparedRedirections.error) {
+-          restoreTempAssignments();
+           if (!preparedRedirections.errorCause) {
+             transaction.finish();
+@@ -837,5 +856,6 @@ export class Interpreter {
+     }
+ 
+-    let commandName = await expandWord(this.ctx, node.name);
++    using words = new VariableBytes(this.ctx.executionScope);
++    let commandName = words.hold(await expandWord(this.ctx, node.name));
+ 
+     const args: string[] = [];
+@@ -848,5 +868,5 @@ export class Interpreter {
+         );
+       }
+-      args.push(value);
++      args.push(words.hold(value));
+       quotedArgs.push(quoted);
+     };
+@@ -934,5 +954,4 @@ export class Interpreter {
+     const preparedRedirections = await transaction.prepare(stdin);
+     if (preparedRedirections.error) {
+-      restoreTempAssignments();
+       if (!preparedRedirections.errorCause) {
+         transaction.finish();
+@@ -964,4 +983,5 @@ export class Interpreter {
+     if (!commandName) {
+       if (commandIsOnlyExpansions) {
++        tempAssignments.persist = true;
+         // No args - treat as a no-op that reports the status of a command
+         // substitution in the word (`$(exit 42)` is 42) and 0 otherwise.
+@@ -984,14 +1004,4 @@ export class Interpreter {
+       // This is the "special case of the special case" - unlike other special builtins
+       // (like ":"), exec without a command restores temp assignments
+-      for (const [name, value] of tempAssignments) {
+-        if (value === undefined) this.ctx.state.env.delete(name);
+-        else this.ctx.state.env.set(name, value);
+-      }
+-      // Clear temp exported vars
+-      if (this.ctx.state.tempExportedVars) {
+-        for (const name of tempAssignments.keys()) {
+-          this.ctx.state.tempExportedVars.delete(name);
+-        }
+-      }
+       transaction.finish();
+       return OK;
+@@ -1013,5 +1023,7 @@ export class Interpreter {
+     if (tempAssignments.size > 0) {
+       this.ctx.state.tempEnvBindings = this.ctx.state.tempEnvBindings || [];
+-      this.ctx.state.tempEnvBindings.push(new Map(tempAssignments));
++      this.ctx.state.tempEnvBindings.push(
++        VariableMap.inherit(tempAssignments.bytes, tempAssignments),
++      );
+     }
+ 
+@@ -1019,4 +1031,11 @@ export class Interpreter {
+     let controlFlowError: BreakError | ContinueError | null = null;
+ 
++    const isPosixSpecialWithPersistence =
++      isPosixSpecialBuiltin(commandName) &&
++      commandName !== "unset" &&
++      commandName !== "eval";
++    tempAssignments.persist =
++      this.ctx.state.options.posix && isPosixSpecialWithPersistence;
++
+     try {
+       cmdResult = await this.runCommand(
+@@ -1042,4 +1061,6 @@ export class Interpreter {
+         throw error;
+       }
++    } finally {
++      if (tempAssignments.size > 0) this.ctx.state.tempEnvBindings?.pop();
+     }
+ 
+@@ -1104,35 +1125,5 @@ export class Interpreter {
+     // for these builtins when they modify the same variable as the temp binding
+     // In non-POSIX mode (bash default), temp assignments are always restored
+-    const isPosixSpecialWithPersistence =
+-      isPosixSpecialBuiltin(commandName) &&
+-      commandName !== "unset" &&
+-      commandName !== "eval";
+-    const shouldRestoreTempAssignments =
+-      !this.ctx.state.options.posix || !isPosixSpecialWithPersistence;
+-
+-    if (shouldRestoreTempAssignments) {
+-      for (const [name, value] of tempAssignments) {
+-        // Skip restoration if this variable was a local that was fully unset
+-        // This implements bash's behavior where unsetting all local cells
+-        // prevents the tempenv from being restored
+-        if (this.ctx.state.fullyUnsetLocals?.has(name)) {
+-          continue;
+-        }
+-        if (value === undefined) this.ctx.state.env.delete(name);
+-        else this.ctx.state.env.set(name, value);
+-      }
+-    }
+-
+-    // Clear temp exported vars after command execution
+-    if (this.ctx.state.tempExportedVars) {
+-      for (const name of tempAssignments.keys()) {
+-        this.ctx.state.tempExportedVars.delete(name);
+-      }
+-    }
+-
+-    // Pop tempEnvBindings from the stack
+-    if (tempAssignments.size > 0 && this.ctx.state.tempEnvBindings) {
+-      this.ctx.state.tempEnvBindings.pop();
+-    }
++    tempAssignments.persist &&= this.ctx.state.options.posix;
+ 
+     // Include any stderr from expansion errors
+diff --git a/packages/just-bash/src/interpreter/positional.ts b/packages/just-bash/src/interpreter/positional.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..85a97201ada699242f317010342419d3989ee4bc
+--- /dev/null
++++ b/packages/just-bash/src/interpreter/positional.ts
+@@ -0,0 +1,71 @@
++import type { CommandExecutionBudget } from "../execution-scope.js";
++import type { InterpreterContext } from "./types.js";
++import { shareBinding, slotBytes } from "./variable-bytes.js";
++
++function putPositional(
++  map: Map<string, string>,
++  key: string,
++  value: string,
++): void {
++  if (key === "*") shareBinding(map, key, value);
++  else map.set(key, value);
++}
++
++function takePositionals(
++  env: Map<string, string>,
++  saved?: Map<string, string>,
++): void {
++  const take = (key: string) => {
++    const value = env.get(key);
++    if (value === undefined) return;
++    env.delete(key);
++    if (saved) putPositional(saved, key, value);
++  };
++  for (let i = 1; env.has(String(i)); i++) take(String(i));
++  take("#");
++  take("@");
++  take("*");
++}
++
++export function joinPositionals(
++  budget: CommandExecutionBudget | undefined,
++  args: string[],
++): string {
++  const length = args.reduce(
++    (total, arg) => total + arg.length,
++    Math.max(0, args.length - 1),
++  );
++  const lease = budget?.reserveBytes(
++    "variables",
++    2 * (slotBytes("", "@") + 2 * length),
++  );
++  try {
++    return args.join(" ");
++  } finally {
++    lease?.release();
++  }
++}
++
++export function setPositionalParameters(
++  ctx: InterpreterContext,
++  args: string[],
++  saved?: Map<string, string>,
++): void {
++  const env = ctx.state.env;
++  takePositionals(env, saved);
++  for (const [index, arg] of args.entries()) {
++    env.set(String(index + 1), arg);
++  }
++  env.set("#", String(args.length));
++  const joined = joinPositionals(ctx.executionScope, args);
++  env.set("@", joined);
++  putPositional(env, "*", joined);
++}
++
++export function restorePositionals(
++  ctx: InterpreterContext,
++  saved: Map<string, string>,
++): void {
++  takePositionals(ctx.state.env);
++  for (const [key, value] of saved) putPositional(ctx.state.env, key, value);
++}
+diff --git a/packages/just-bash/src/interpreter/simple-command-assignments.ts b/packages/just-bash/src/interpreter/simple-command-assignments.ts
+index df0795bbe4960faa55bbcc9bc03916c9aa8886a3..56b284bc98889db302a56bb4245f485e8a5db2bd 100644
+--- a/packages/just-bash/src/interpreter/simple-command-assignments.ts
++++ b/packages/just-bash/src/interpreter/simple-command-assignments.ts
+@@ -31,9 +31,8 @@ import {
+ import {
+   clearArray,
+-  cloneArray,
+-  getArray,
+   getArrayElement,
+   getMaxElementIndex,
+   parseKeyedElementFromWord,
++  saveArrayTarget,
+   setArrayElement,
+   wordToLiteralString,
+@@ -49,4 +48,5 @@ import { result } from "./helpers/result.js";
+ import { traceAssignment } from "./helpers/xtrace.js";
+ import type { InterpreterContext } from "./types.js";
++import { VariableBytes } from "./variable-bytes.js";
+ 
+ function appendAssignmentValue(
+@@ -71,6 +71,4 @@ export interface AssignmentResult {
+   /** Accumulated xtrace output for assignments */
+   xtraceOutput: string;
+-  /** Temporary assignments for prefix bindings (FOO=bar cmd) */
+-  tempAssignments: Map<string, string | undefined>;
+   /** Error result if assignment failed */
+   error?: ExecResult;
+@@ -79,11 +77,10 @@ export interface AssignmentResult {
+ /**
+  * Process all assignments in a simple command.
+- * Returns assignment results including temp bindings and any errors.
+  */
+ export async function processAssignments(
+   ctx: InterpreterContext,
+   node: SimpleCommandNode,
++  tempAssignments: Map<string, string | undefined>,
+ ): Promise<AssignmentResult> {
+-  const tempAssignments = new Map<string, string | undefined>();
+   let xtraceOutput = "";
+ 
+@@ -105,5 +102,4 @@ export async function processAssignments(
+           continueToNext: false,
+           xtraceOutput,
+-          tempAssignments,
+           error: arrayResult.error,
+         };
+@@ -125,5 +121,4 @@ export async function processAssignments(
+         continueToNext: false,
+         xtraceOutput,
+-        tempAssignments,
+         error: result("", `bash: ${name}: bad array subscript\n`, 1),
+       };
+@@ -146,5 +141,4 @@ export async function processAssignments(
+           continueToNext: false,
+           xtraceOutput,
+-          tempAssignments,
+           error: subscriptResult.error,
+         };
+@@ -168,5 +162,4 @@ export async function processAssignments(
+         continueToNext: false,
+         xtraceOutput,
+-        tempAssignments,
+         error: scalarResult.error,
+       };
+@@ -180,5 +173,4 @@ export async function processAssignments(
+     continueToNext: false,
+     xtraceOutput,
+-    tempAssignments,
+   };
+ }
+@@ -250,14 +242,5 @@ async function processArrayAssignment(
+   // Check if this is an associative array
+   const isAssoc = ctx.state.associativeArrays?.has(name);
+-  const savedArray = getArray(ctx, name);
+-  const savedArraySnapshot = savedArray ? cloneArray(savedArray) : undefined;
+-  const savedScalar = ctx.state.env.get(name);
+-  const restoreTarget = (): void => {
+-    ctx.state.arrays ??= new Map();
+-    if (savedArraySnapshot) ctx.state.arrays.set(name, savedArraySnapshot);
+-    else ctx.state.arrays.delete(name);
+-    if (savedScalar === undefined) ctx.state.env.delete(name);
+-    else ctx.state.env.set(name, savedScalar);
+-  };
++  using saved = saveArrayTarget(ctx, name);
+ 
+   // Check if elements use [key]=value or [key]+=value syntax
+@@ -301,5 +284,5 @@ async function processArrayAssignment(
+     }
+   } catch (error) {
+-    restoreTarget();
++    saved.restore();
+     throw error;
+   }
+@@ -373,4 +356,5 @@ async function processAssociativeArrayAssignment(
+     expandedValue: string;
+   }
++  using words = new VariableBytes(ctx.executionScope);
+   const pendingElements: (PendingAssocElement | PendingAssocInvalid)[] = [];
+ 
+@@ -403,10 +387,13 @@ async function processAssociativeArrayAssignment(
+         type: "keyed",
+         key,
+-        value,
++        value: words.hold(value, key),
+         append: elementAppend,
+       });
+     } else {
+       const expandedValue = await expandWord(ctx, element);
+-      pendingElements.push({ type: "invalid", expandedValue });
++      pendingElements.push({
++        type: "invalid",
++        expandedValue: words.hold(expandedValue),
++      });
+     }
+   }
+@@ -424,4 +411,5 @@ async function processAssociativeArrayAssignment(
+   for (const pending of pendingElements) {
+     if (pending.type === "keyed") {
++      words.take(pending.value, pending.key);
+       if (pending.append) {
+         const existing = getArrayElement(ctx, name, pending.key) ?? "";
+@@ -465,4 +453,5 @@ async function processIndexedArrayWithKeysAssignment(
+     values: string[];
+   }
++  using words = new VariableBytes(ctx.executionScope);
+   const pendingElements: (PendingElement | PendingNonKeyed)[] = [];
+   let pendingValueCount = 0;
+@@ -496,5 +485,5 @@ async function processIndexedArrayWithKeysAssignment(
+         type: "keyed",
+         indexExpr,
+-        value,
++        value: words.hold(value, indexExpr),
+         append: elementAppend,
+       });
+@@ -511,4 +500,5 @@ async function processIndexedArrayWithKeysAssignment(
+         );
+       }
++      for (const value of expanded.values) words.hold(value);
+       pendingElements.push({ type: "non-keyed", values: expanded.values });
+       pendingValueCount += expanded.values.length;
+@@ -542,4 +532,5 @@ async function processIndexedArrayWithKeysAssignment(
+         }
+       }
++      words.take(pending.value, pending.indexExpr);
+       if (pending.append) {
+         const existing = getArrayElement(ctx, name, index) ?? "";
+@@ -556,5 +547,5 @@ async function processIndexedArrayWithKeysAssignment(
+     } else {
+       for (const val of pending.values) {
+-        setArrayElement(ctx, name, currentIndex++, val);
++        setArrayElement(ctx, name, currentIndex++, words.take(val));
+       }
+     }
+@@ -572,4 +563,5 @@ async function processSimpleArrayAssignment(
+   clearExistingElements: () => void,
+ ): Promise<void> {
++  using words = new VariableBytes(ctx.executionScope);
+   const allElements: string[] = [];
+   for (const element of array) {
+@@ -582,5 +574,5 @@ async function processSimpleArrayAssignment(
+         );
+       }
+-      allElements.push(value);
++      allElements.push(words.hold(value));
+     }
+   }
+@@ -609,5 +601,5 @@ async function processSimpleArrayAssignment(
+ 
+   for (let i = 0; i < allElements.length; i++) {
+-    setArrayElement(ctx, name, startIndex + i, allElements[i]);
++    setArrayElement(ctx, name, startIndex + i, words.take(allElements[i]));
+   }
+ }
+diff --git a/packages/just-bash/src/interpreter/state-transaction.ts b/packages/just-bash/src/interpreter/state-transaction.ts
+index 585a4e7fdf40349f2674572e6e5fe11e759272ab..8a88bcf502e765f333da0d1d09e54896bd9ff2f9 100644
+--- a/packages/just-bash/src/interpreter/state-transaction.ts
++++ b/packages/just-bash/src/interpreter/state-transaction.ts
+@@ -1,5 +1,13 @@
+ import { forkFdGroups } from "./fd-table.js";
+-import { cloneArrays } from "./helpers/array.js";
+-import type { CompletionSpec, InterpreterState, ShellArray } from "./types.js";
++import { cloneArray } from "./helpers/array.js";
++import type { CompletionSpec, InterpreterState } from "./types.js";
++import {
++  ArrayMap,
++  arraySlotBytes,
++  completionBytes,
++  slotBytes,
++  VariableBytes,
++  VariableMap,
++} from "./variable-bytes.js";
+ 
+ function cloneCompletionSpec(
+@@ -17,44 +25,61 @@ function cloneCompletionSpec(
+ function cloneCompletionSpecs(
+   specs: Map<string, CompletionSpec> | undefined,
+-): Map<string, CompletionSpec> | undefined {
+-  return specs
+-    ? new Map(
+-        Array.from(specs, ([name, spec]) => [
+-          name,
+-          cloneCompletionSpec(spec) as CompletionSpec,
+-        ]),
+-      )
+-    : undefined;
+-}
+-
+-function cloneLocalArrayScopes(
+-  scopes: Map<string, ShellArray | undefined>[] | undefined,
+-): Map<string, ShellArray | undefined>[] | undefined {
+-  return scopes?.map(
+-    (scope) =>
+-      new Map(
+-        Array.from(scope, ([name, array]) => [
+-          name,
+-          array
+-            ? { kind: array.kind, elements: new Map(array.elements) }
+-            : undefined,
+-        ]),
+-      ),
++  bytes: VariableBytes,
++): Map<string, CompletionSpec> {
++  const copy = new VariableMap<CompletionSpec>(
++    bytes,
++    undefined,
++    completionBytes,
+   );
++  for (const [name, spec] of specs ?? [])
++    copy.share(name, cloneCompletionSpec(spec) as CompletionSpec);
++  return copy;
+ }
+ 
+-function cloneLocalVarStack(
+-  stack:
+-    | Map<string, Array<{ value: string | undefined; scopeIndex: number }>>
+-    | undefined,
+-): typeof stack {
+-  return stack
+-    ? new Map(
+-        Array.from(stack, ([name, entries]) => [
+-          name,
+-          entries.map((entry) => ({ ...entry })),
+-        ]),
+-      )
+-    : undefined;
++function cloneVariables(
++  state: InterpreterState,
++  bytes: VariableBytes,
++  inherited: Set<unknown>,
++) {
++  const localArrayScopes = state.localArrayScopes?.map((scope) => {
++    const copy = VariableMap.savedArrays(bytes);
++    for (const [key, array] of scope) {
++      const clone = array && cloneArray(array);
++      copy.share(key, clone, arraySlotBytes(key, clone));
++    }
++    return copy;
++  });
++  const localVarStack: NonNullable<InterpreterState["localVarStack"]> =
++    new Map();
++  for (const [name, stack] of state.localVarStack ?? []) {
++    localVarStack.set(
++      name,
++      stack.map(({ value, scopeIndex }) => {
++        const size = slotBytes("", name);
++        bytes.change(size);
++        const entry = {
++          value,
++          scopeIndex,
++          release: () => bytes.change(-size),
++        };
++        inherited.add(entry);
++        return entry;
++      }),
++    );
++  }
++  return {
++    env: VariableMap.inherit(bytes, state.env),
++    arrays: new ArrayMap(bytes, state.arrays, true),
++    localScopes: (state.localScopes ?? []).map((scope) =>
++      VariableMap.inherit(bytes, scope),
++    ),
++    localArrayScopes,
++    localVarStack,
++    tempEnvBindings: state.tempEnvBindings?.map((scope) =>
++      VariableMap.inherit(bytes, scope),
++    ),
++    hashTable: VariableMap.inherit(bytes, state.hashTable ?? new Map()),
++    completionSpecs: cloneCompletionSpecs(state.completionSpecs, bytes),
++  };
+ }
+ 
+@@ -124,6 +149,12 @@ export function beginIsolatedShellState(state: InterpreterState): () => void {
+   };
+ 
+-  state.env = new Map(state.env);
+-  state.arrays = cloneArrays(state.arrays);
++  const bytes = new VariableBytes(state.variableBudget);
++  const inherited = new Set<unknown>();
++  try {
++    Object.assign(state, cloneVariables(state, bytes, inherited));
++  } catch (error) {
++    bytes.release();
++    throw error;
++  }
+   state.options = { ...state.options };
+   state.shoptOptions = { ...state.shoptOptions };
+@@ -152,16 +183,10 @@ export function beginIsolatedShellState(state: InterpreterState): () => void {
+   );
+   state.declaredVars = new Set(state.declaredVars);
+-  state.localScopes = (state.localScopes ?? []).map((scope) => new Map(scope));
+-  state.localArrayScopes = cloneLocalArrayScopes(state.localArrayScopes);
+   state.localVarDepth = state.localVarDepth
+     ? new Map(state.localVarDepth)
+     : undefined;
+-  state.localVarStack = cloneLocalVarStack(state.localVarStack);
+   state.fullyUnsetLocals = state.fullyUnsetLocals
+     ? new Map(state.fullyUnsetLocals)
+     : undefined;
+-  state.tempEnvBindings = state.tempEnvBindings?.map(
+-    (bindings) => new Map(bindings),
+-  );
+   state.mutatedTempEnvVars = state.mutatedTempEnvVars
+     ? new Set(state.mutatedTempEnvVars)
+@@ -181,6 +206,4 @@ export function beginIsolatedShellState(state: InterpreterState): () => void {
+     ? [...state.directoryStack]
+     : undefined;
+-  state.hashTable = state.hashTable ? new Map(state.hashTable) : undefined;
+-  state.completionSpecs = cloneCompletionSpecs(state.completionSpecs);
+   state.defaultCompletionSpec = cloneCompletionSpec(
+     state.defaultCompletionSpec,
+@@ -192,4 +215,7 @@ export function beginIsolatedShellState(state: InterpreterState): () => void {
+     if (restored) return;
+     restored = true;
++    for (const stack of state.localVarStack?.values() ?? [])
++      for (const entry of stack) if (!inherited.has(entry)) entry.release();
++    bytes.release();
+     Object.assign(state, saved);
+     // Child reads and writes changed the shared descriptions, even when the
+diff --git a/packages/just-bash/src/interpreter/streaming-pipeline-limits.test.ts b/packages/just-bash/src/interpreter/streaming-pipeline-limits.test.ts
+index 8fb7c170400bce82b36d794eeb9e23e3f5c4d8a8..9bdf08f19d6bc9ec851dfd0f082b781226388378 100644
+--- a/packages/just-bash/src/interpreter/streaming-pipeline-limits.test.ts
++++ b/packages/just-bash/src/interpreter/streaming-pipeline-limits.test.ts
+@@ -34,19 +34,25 @@ describe("streaming pipeline input reservations", () => {
+ 
+   it("bounds buffered streaming command fallbacks by live bytes", async () => {
+-    const result = await new Bash({
+-      executionLimits: { maxLiveBytes: 64 },
+-    }).exec("seq 100 | cat -n | head -1");
++    const bash = new Bash({ executionLimits: { maxLiveBytes: 16_384 } });
++    expect(await bash.exec("seq 10000 | head -1")).toMatchObject({
++      exitCode: 0,
++      stdout: "1\n",
++      stderr: "",
++    });
++    const result = await bash.exec("seq 10000 | cat -n | head -1");
+     expect(result.exitCode).toBe(126);
+-    expect(result.stderr).toMatch(/live byte limit exceeded/);
++    expect(result.stderr).toMatch(/(?:seq|pipeline): live byte limit exceeded/);
+   });
+ 
+   it("keeps collected input reserved until its command finishes", async () => {
+-    const remaining: (number | undefined)[] = [];
++    const remaining: number[] = [];
++    const lengths: number[] = [];
+     const collect = defineCommand(
+       "collect",
+       async (_args, ctx) => {
+         const input = await readCommandStdin(ctx);
+-        remaining.push(ctx.executionScope?.remainingLiveBytes);
+-        expect(latin1FromBytes(input).length).toBe(10);
++        if (!ctx.executionScope) throw new Error("missing execution scope");
++        remaining.push(ctx.executionScope.remainingLiveBytes);
++        lengths.push(latin1FromBytes(input).length);
+         return { stdout: "", stderr: "", exitCode: 0 };
+       },
+@@ -55,10 +61,11 @@ describe("streaming pipeline input reservations", () => {
+     const result = await new Bash({
+       customCommands: [collect],
+-      executionLimits: { maxLiveBytes: 64 },
+-    }).exec("seq 5 | collect; seq 5 | collect");
++      executionLimits: { maxLiveBytes: 16_384 },
++    }).exec("true | true; seq 0 | collect; seq 5 | collect; seq 5 | collect");
+     expect(result.stdout).toBe("");
+     expect(result.stderr).toBe("");
+     expect(result.exitCode).toBe(0);
+-    expect(remaining).toEqual([54, 54]);
++    expect(lengths).toEqual([0, 10, 10]);
++    expect(remaining.slice(1)).toEqual([remaining[0] - 10, remaining[0] - 10]);
+   });
+ });
+diff --git a/packages/just-bash/src/interpreter/streaming-pipeline.ts b/packages/just-bash/src/interpreter/streaming-pipeline.ts
+index 51113531ba4b913350876cfb0ae272deb9d28065..c883d0ba064a5bfeaa0bc6c34e7f3da2da9e079c 100644
+--- a/packages/just-bash/src/interpreter/streaming-pipeline.ts
++++ b/packages/just-bash/src/interpreter/streaming-pipeline.ts
+@@ -158,5 +158,5 @@ export async function executeStreamingPipeline(
+       stages.map(async (stage, index): Promise<number> => {
+         const state = { ...ctx.state };
+-        beginIsolatedShellState(state);
++        let restoreState: (() => void) | undefined;
+         state.lastArg = "";
+         state.signal = combined.signal;
+@@ -225,4 +225,5 @@ export async function executeStreamingPipeline(
+         };
+         try {
++          restoreState = beginIsolatedShellState(state);
+           state.commandCount = commandCounts[index];
+           const stdin =
+@@ -276,4 +277,5 @@ export async function executeStreamingPipeline(
+           throw error;
+         } finally {
++          restoreState?.();
+           input?.cancel();
+           next?.end();
+diff --git a/packages/just-bash/src/interpreter/subshell-group.ts b/packages/just-bash/src/interpreter/subshell-group.ts
+index bfccae317b14acb3f0fa5bc841ba22fc3de3b281..337ddbbc83eb341b7cdcf520122044d5f5b89d67 100644
+--- a/packages/just-bash/src/interpreter/subshell-group.ts
++++ b/packages/just-bash/src/interpreter/subshell-group.ts
+@@ -28,4 +28,5 @@ import {
+ import { getErrorMessage } from "./helpers/errors.js";
+ import { failure, result } from "./helpers/result.js";
++import { setPositionalParameters } from "./positional.js";
+ import {
+   type PreparedRedirections,
+@@ -334,27 +335,11 @@ export async function executeUserScript(
+   ctx.state.currentSource = scriptPath;
+ 
+-  // Set positional parameters ($1, $2, etc.) from args
+-  // $0 should be the script path
+-  ctx.state.env.set("0", scriptPath);
+-  ctx.state.env.set("#", String(args.length));
+-  ctx.state.env.set("@", args.join(" "));
+-  ctx.state.env.set("*", args.join(" "));
+-  for (let i = 0; i < args.length && i < 9; i++) {
+-    ctx.state.env.set(String(i + 1), args[i]);
+-  }
+-  // Clear any remaining positional parameters
+-  for (let i = args.length + 1; i <= 9; i++) {
+-    ctx.state.env.delete(String(i));
+-  }
+-
+   try {
++    ctx.state.env.set("0", scriptPath);
++    setPositionalParameters(ctx, args);
+     const parser = new Parser();
+     const ast = parser.parse(content);
+-    const execResult = await executeScript(ast);
+-    cleanup();
+-    return execResult;
++    return await executeScript(ast);
+   } catch (error) {
+-    cleanup();
+-
+     // Executable scripts run in a subshell-like environment, so exit only
+     // ends the script and returns its status to the surrounding command list.
+@@ -374,4 +359,6 @@ export async function executeUserScript(
+ 
+     throw error;
++  } finally {
++    cleanup();
+   }
+ }
+diff --git a/packages/just-bash/src/interpreter/types.ts b/packages/just-bash/src/interpreter/types.ts
+index a31ecd21e1ff645c9559f53c944d0210b35702ce..608fcf588267715af7e3cf711eec444513e69efb 100644
+--- a/packages/just-bash/src/interpreter/types.ts
++++ b/packages/just-bash/src/interpreter/types.ts
+@@ -187,5 +187,5 @@ export interface LocalScopingState {
+   localVarStack?: Map<
+     string,
+-    Array<{ value: string | undefined; scopeIndex: number }>
++    Array<{ value: string | undefined; scopeIndex: number; release(): void }>
+   >;
+   /**
+@@ -402,4 +402,5 @@ export interface InterpreterState
+   /** Environment variables (exported to commands) - uses Map to prevent prototype pollution */
+   env: Map<string, string>;
++  readonly variableBudget?: ExecutionScope;
+   /**
+    * Array values live outside the scalar environment namespace.  Shell names such
+diff --git a/packages/just-bash/src/interpreter/variable-bytes.test.ts b/packages/just-bash/src/interpreter/variable-bytes.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8dc63e325d3ac265f8d619eeb553f21121862f91
+--- /dev/null
++++ b/packages/just-bash/src/interpreter/variable-bytes.test.ts
+@@ -0,0 +1,346 @@
++import { expect, it } from "vitest";
++import { Bash } from "../Bash.js";
++import { defineCommand } from "../custom-commands.js";
++
++it("fits a scalar at the live limit and refuses one byte over", async () => {
++  const store = defineCommand("store", async ([room], ctx) => {
++    const budget = ctx.executionScope;
++    if (!budget) throw new Error("missing execution scope");
++    const held = budget.reserveBytes(budget.remainingLiveBytes - Number(room));
++    try {
++      ctx.env.set("v", "😀");
++      return {
++        stdout: String(budget.remainingLiveBytes),
++        stderr: "",
++        exitCode: 0,
++      };
++    } finally {
++      held.release();
++    }
++  });
++  const bash = new Bash({ customCommands: [store] });
++  expect(await bash.exec("store 134")).toMatchObject({
++    exitCode: 0,
++    stdout: "0",
++    stderr: "",
++    env: { v: "😀" },
++  });
++  expect(await bash.exec("store 133")).toMatchObject({
++    exitCode: 126,
++    limitType: "string_length",
++  });
++});
++
++function run(script: string, maxLiveBytes = 32_768) {
++  return new Bash({
++    executionLimits: { maxLiveBytes },
++    env: { seed: "x".repeat(6_000) },
++  }).exec(script);
++}
++
++it("still charges variables after a command substitution", async () => {
++  const result = await run("v=$(true); a=$seed; b=$seed");
++  expect(result.limitType).toBe("string_length");
++});
++
++it("shares space between sparse elements, associative elements and scalars", async () => {
++  const result = await run("declare -A d; d[key]=$seed; a[700]=$seed");
++  expect(result.limitType).toBe("string_length");
++});
++
++it.each([
++  "(x=$(printf %06000d 0))",
++  "{ x=$(printf %06000d 0); } | true",
++  "seq 1 | { x=$(printf %06000d 0); head -1; }",
++  "v=$(x=$(printf %06000d 0))",
++  "cat <(x=$(printf %06000d 0))",
++  "bash -c 'x=$(printf %06000d 0)'",
++])("counts the caller while running %s", async (script) => {
++  expect(await run(script, 24_000)).toMatchObject({
++    exitCode: 126,
++    limitType: "string_length",
++  });
++  const bash = new Bash({ executionLimits: { maxLiveBytes: 24_000 } });
++  expect(await bash.exec(script, { env: { seed: "x" } })).toMatchObject({
++    exitCode: 0,
++    stderr: "",
++  });
++});
++
++it.each([
++  "(true)",
++  "true | true",
++  "seq 1 | head -1",
++  "v=$(true)",
++  "cat <(true)",
++  "bash -c true",
++  "env -u seed true",
++])("does not charge inherited values again while running %s", async (script) => {
++  const result = await run(script, 24_000);
++  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
++  expect(result.limitType).toBeUndefined();
++});
++
++it("charges the joined positional string once for $@ and $*", async () => {
++  const result = await run('set -- "$seed"; b=$seed; c=$seed; echo ok', 68_000);
++  expect(result).toMatchObject({ exitCode: 0, stdout: "ok\n", stderr: "" });
++});
++
++it("charges every word of a for loop list until the loop takes it", async () => {
++  const words = ' "${seed^^}"'.repeat(4);
++  expect(await run(`for x in${words}; do :; done; echo ok`)).toMatchObject({
++    exitCode: 126,
++    limitType: "string_length",
++  });
++  expect(
++    await run('for x in "${seed^^}"; do :; done; echo "${#x}"'),
++  ).toMatchObject({ exitCode: 0, stdout: "6000\n", stderr: "" });
++});
++
++it("releases local cells declared inside a subshell when it exits", async () => {
++  const result = await run(
++    "f(){ local x=$seed; for i in 1 2 3 4 5 6; do (local x=); done; }; f; echo ok",
++    64_000,
++  );
++  expect(result).toMatchObject({ exitCode: 0, stdout: "ok\n", stderr: "" });
++});
++
++it.each([
++  'f(){ v=new return; }; v=old; f; echo "$v"',
++  'v=old; for i in 1; do v=new break; done; echo "$v"',
++  'v=old; for i in 1; do v=new continue; done; echo "$v"',
++])("keeps a POSIX prefix assignment when %s unwinds", async (script) => {
++  const posix = await new Bash().exec(`set -o posix; ${script}`);
++  expect(posix).toMatchObject({ exitCode: 0, stdout: "new\n", stderr: "" });
++  expect(await new Bash().exec(script)).toMatchObject({ stdout: "old\n" });
++});
++
++it("charges expanded arguments even when the command ignores them", async () => {
++  const result = await run(
++    'true "${seed^^}" "${seed,,}" 2>/dev/null || true; true',
++  );
++  expect(result.limitType).toBe("string_length");
++});
++
++it.each([
++  'a=("$seed" "$seed" "$seed" "$(touch /late)")',
++  'a=([0]="$seed" [0]="$seed" "$seed" "$(touch /late)")',
++  'declare -A a; a=([k]="$seed" [k]="$seed" [k]="$seed" [k]="$(touch /late)")',
++  'true {"$seed","$seed","$seed","$(touch /late)"}',
++  'a=(x); true "${a[@]}$seed$seed$seed$(touch /late)"',
++  'true "$seed$seed$seed$(touch /late)"',
++])("stops before the next expansion in %s", async (script) => {
++  const bash = new Bash({
++    executionLimits: { maxLiveBytes: 48_000 },
++    env: { seed: "x".repeat(6_000) },
++  });
++  const result = await bash.exec(script);
++  expect(await bash.fs.exists("/late")).toBe(false);
++  expect(result.limitType).toBe("string_length");
++  expect((await bash.exec(script, { env: { seed: "x" } })).exitCode).toBe(0);
++  expect(await bash.fs.exists("/late")).toBe(true);
++});
++
++it.each([
++  "f(){ local seed; a=$x; unset a; }; x=$seed; f",
++  "f(){ local -a v; a=$seed; unset a; }; v[2]=$seed; f",
++  "f(){ a=$seed; unset a; }; v=$seed; v=x f",
++])("keeps shadowed values live during %s", async (script) => {
++  expect((await run(script)).limitType).toBe("string_length");
++});
++
++it("charges local cells kept by repeated declarations", async () => {
++  const result = await run("f(){ local x=; x=$seed; local x=; x=$seed; }; f");
++  expect(result.limitType).toBe("string_length");
++});
++
++it("returns all positional storage after a function replaces its arguments", async () => {
++  const result = await run(
++    'f(){ set -- "$seed" "$seed"; }; f; a=$seed$seed$seed$seed$seed$seed; echo "$#:${#a}"',
++    115_000,
++  );
++  expect(result).toMatchObject({
++    exitCode: 0,
++    stdout: "0:36000\n",
++    stderr: "",
++  });
++});
++
++it.each([
++  'set -- "$seed"',
++  'f(){ true; }; f "$seed"',
++])("accounts for positionals beyond the argument list in %s", async (script) => {
++  const result = await run(script);
++  expect(result.limitType).toBe("string_length");
++});
++
++it("counts saved positionals throughout nested calls", async () => {
++  const result = await run(
++    'g(){ a=$seed$seed$seed; unset a; }; f(){ g; }; set -- "$seed"; f',
++    70_000,
++  );
++  expect(result.limitType).toBe("string_length");
++});
++
++it.each([
++  "x=$seed; x=; y=$seed; unset y",
++  "a[0]=$seed; a[0]=; a[3]=$seed; unset a",
++  'a=("$seed"); a=(); true "$seed"',
++  'f(){ local v="$seed"; local -a d; d[1]=$seed; return; }; f',
++  'f(){ set -- "$seed"; shift; }; f "$seed"; set -- "$seed"; set --',
++  "(true); v=$(true); true | true; bash -c true",
++  "seq 100 | head -1 > /dev/null; seq 100 | head -1",
++  'shopt -s failglob; a=("$seed" /missing*); true',
++])("reuses released space on every iteration of %s", async (body) => {
++  const result = await run(
++    `for i in {1..18}; do ${body}; done; echo done`,
++    96_000,
++  );
++  expect(result.exitCode).toBe(0);
++  expect(result.limitType).toBeUndefined();
++  expect(result.stdout).toBe(
++    body.startsWith("seq") ? `${"1\n".repeat(18)}done\n` : "done\n",
++  );
++});
++
++it("retains the old array during an assignment that can roll back", async () => {
++  const result = await run('a[0]=$seed; a=("$seed")', 45_000);
++  expect(result.limitType).toBe("string_length");
++});
++
++it.each([
++  "mapfile -t a",
++  "read -a a",
++])("counts input fields before %s clears the old array", async (command) => {
++  const bash = new Bash({
++    executionLimits: { maxLiveBytes: 32_768 },
++    env: { seed: "x".repeat(6_000) },
++  });
++  const result = await bash.exec(`a[0]=$seed; ${command}`, {
++    stdin: `${"y".repeat(6_000)}\n`,
++  });
++  expect(result.limitType).toBe("string_length");
++});
++
++it("charges pending declaration entries that share a key", async () => {
++  const result = await run(`declare -A a=(${"[k]=x ".repeat(300)})`);
++  expect(result.limitType).toBe("string_length");
++});
++
++it("keeps a saved completion array live while its function runs", async () => {
++  const result = await run(
++    "f(){ v=$seed; unset v; }; COMPREPLY[0]=$seed; compgen -F f x",
++  );
++  expect(result.limitType).toBe("string_length");
++});
++
++it("restores a temporary binding when return unwinds a function", async () => {
++  const result = await run('f(){ v=$seed return; }; v=old; f; echo "${#v}"');
++  expect(result).toMatchObject({ exitCode: 0, stdout: "3\n", stderr: "" });
++});
++
++it.each([
++  'true "${a[@]/x/$seed}"',
++  'true "left${a[@]/x/$seed}right"',
++])("counts all words from one array expansion in %s", async (command) => {
++  const result = await run(`a=(x x); ${command}`);
++  expect(result.limitType).toBe("string_length");
++});
++
++it.each([
++  'hash -p "${seed^^}" n$i',
++  'complete -W "${seed^^}" c$i',
++])("charges arguments that %s keeps", async (command) => {
++  const loop = `for i in 1 2 3 4 5 6; do ${command}; done; echo ok`;
++  expect(await run(loop, 64_000)).toMatchObject({
++    exitCode: 126,
++    limitType: "string_length",
++  });
++  const subshells = `for i in 1 2 3 4 5 6; do (${command}); done; echo ok`;
++  expect(await run(subshells, 64_000)).toMatchObject({
++    exitCode: 0,
++    stdout: "ok\n",
++    stderr: "",
++  });
++});
++
++it("keeps a new pipeline independent after cancellation", async () => {
++  const controller = new AbortController();
++  const stop = defineCommand(
++    "stop",
++    async () => {
++      controller.abort();
++      return { stdout: "", stderr: "", exitCode: 0 };
++    },
++    { streaming: true },
++  );
++  const bash = new Bash({
++    customCommands: [stop],
++    env: { seed: "x".repeat(6000) },
++    executionLimits: { maxLiveBytes: 60_000 },
++  });
++  const aborted = await bash.exec("seq 100 | stop", {
++    signal: controller.signal,
++  });
++  expect(controller.signal.aborted).toBe(true);
++  expect(aborted.exitCode).toBe(124);
++  expect(await bash.exec("seq 100 | head -1")).toMatchObject({
++    exitCode: 0,
++    stdout: "1\n",
++    stderr: "",
++  });
++});
++
++it.each([
++  '"${a[*]/x/y}"',
++  '"left${a[*]/x/y}right"',
++  '"${a[*]#x}"',
++  '"left${a[*]#x}right"',
++  '"${a[*]@U}"',
++])("counts pending words before joining %s", async (expansion) => {
++  const script = `a=(${"x ".repeat(150)}); true ${expansion}`;
++  expect(await run(script, 48_000)).toMatchObject({
++    exitCode: 126,
++    limitType: "string_length",
++  });
++  expect(await run(script, 96_000)).toMatchObject({
++    exitCode: 0,
++    stdout: "",
++    stderr: "",
++  });
++});
++
++it.each([
++  ["f(){ b=$seed; c=$seed; }; f", 70_000],
++  ["f(){ :; }; f; b=$seed; c=$seed", 70_000],
++  [`unset seed; echo 'b=$1; c=$1' > /s; source /s "$1"`, 94_000],
++] as const)("charges $* once when %s saves and restores positionals", async (call, maxLiveBytes) => {
++  const result = await run(`set -- "$seed"; ${call}; echo ok`, maxLiveBytes);
++  expect(result).toMatchObject({ exitCode: 0, stdout: "ok\n", stderr: "" });
++});
++
++it.each([
++  'set -o posix; v=x set +o posix; echo "[$v]"',
++  'v=x set -o posix; echo "[$v]"',
++])("keeps a prefix assignment only while POSIX mode stays on in %s", async (script) => {
++  expect(await new Bash().exec(script)).toMatchObject({
++    exitCode: 0,
++    stdout: "[]\n",
++    stderr: "",
++  });
++});
++
++it.each([
++  ['a=("$seed"); ( ( (true) ) )', 40_000],
++  ['a=("$seed"); f(){ local -a a=(); ( ( (true) ) ); }; f', 45_000],
++  ["x=$seed; f(){ local x=; ( ( (true) ) ); }; f", 57_000],
++  ["x=$seed; f(){ ( ( (true) ) ); }; x= f", 44_000],
++  ['hash -p "/$seed" h; ( ( (true) ) )', 44_000],
++  ['complete -W "$seed" c; ( ( (true) ) )', 44_000],
++] as const)("charges only the slots of inherited copies in %s", async (script, maxLiveBytes) => {
++  expect(await run(`${script}; echo ok`, maxLiveBytes)).toMatchObject({
++    exitCode: 0,
++    stdout: "ok\n",
++    stderr: "",
++  });
++});
+diff --git a/packages/just-bash/src/interpreter/variable-bytes.ts b/packages/just-bash/src/interpreter/variable-bytes.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6300a045643a680edb790e944952340ad29fa780
+--- /dev/null
++++ b/packages/just-bash/src/interpreter/variable-bytes.ts
+@@ -0,0 +1,188 @@
++import type {
++  CommandExecutionBudget,
++  ResourceLease,
++} from "../execution-scope.js";
++import type { CompletionSpec, ShellArray } from "./types.js";
++
++export function slotBytes(value: string, key = ""): number {
++  return 128 + 2 * (value.length + key.length);
++}
++
++export class VariableBytes {
++  #size = 0;
++  #lease?: ResourceLease;
++
++  constructor(private readonly budget: CommandExecutionBudget | undefined) {}
++
++  hold(value: string, key = ""): string {
++    this.change(slotBytes(value, key));
++    return value;
++  }
++
++  take(value: string, key = ""): string {
++    this.change(-slotBytes(value, key));
++    return value;
++  }
++
++  change(delta: number): void {
++    if (delta === 0) return;
++    const next = this.#size + delta;
++    this.#lease?.release();
++    this.#lease = this.budget?.reserveBytes("variables", next);
++    this.#size = next;
++  }
++
++  release(): void {
++    this.#lease?.release();
++    this.#size = 0;
++  }
++
++  [Symbol.dispose](): void {
++    this.release();
++  }
++}
++
++export function bindingBytes(key: string, value: unknown): number {
++  return slotBytes(typeof value === "string" ? value : "", key);
++}
++
++export function arrayBytes(key: string, value: ShellArray | undefined): number {
++  let size = slotBytes("", key);
++  if (value)
++    for (const [index, element] of value.elements)
++      size += slotBytes(element, index);
++  return size;
++}
++
++export function completionBytes(
++  key: string,
++  spec: CompletionSpec | undefined,
++): number {
++  const text =
++    (spec?.wordlist?.length ?? 0) +
++    (spec?.command?.length ?? 0) +
++    (spec?.function?.length ?? 0);
++  return slotBytes("", key) + 2 * text;
++}
++
++export function arraySlotBytes(
++  key: string,
++  value: ShellArray | undefined,
++): number {
++  let size = slotBytes("", key);
++  if (value)
++    for (const index of value.elements.keys()) size += slotBytes("", index);
++  return size;
++}
++
++export class VariableMap<V = string> extends Map<string, V> {
++  #measure: (key: string, value: V | undefined) => number;
++  #bytes: VariableBytes;
++  #charges = new Map<string, number>();
++
++  constructor(
++    bytes: VariableBytes,
++    source?: Map<string, V>,
++    measure: (key: string, value: V | undefined) => number = bindingBytes,
++  ) {
++    super();
++    this.#bytes = bytes;
++    this.#measure = measure;
++    if (source) for (const [key, value] of source) this.set(key, value);
++  }
++
++  static inherit<V>(
++    bytes: VariableBytes,
++    source: Map<string, V>,
++  ): VariableMap<V> {
++    const copy = new VariableMap<V>(bytes);
++    for (const [key, value] of source) copy.share(key, value);
++    return copy;
++  }
++
++  static savedArrays(
++    bytes: VariableBytes,
++  ): VariableMap<ShellArray | undefined> {
++    return new VariableMap<ShellArray | undefined>(
++      bytes,
++      undefined,
++      arrayBytes,
++    );
++  }
++
++  #charge(key: string, size: number): void {
++    this.#bytes.change(size - (this.#charges.get(key) ?? 0));
++    this.#charges.set(key, size);
++  }
++
++  override set(key: string, value: V): this {
++    this.#charge(key, this.#measure(key, value));
++    return super.set(key, value);
++  }
++
++  share(key: string, value: V, size: number = slotBytes("", key)): this {
++    this.#charge(key, size);
++    return super.set(key, value);
++  }
++
++  override delete(key: string): boolean {
++    this.#bytes.change(-(this.#charges.get(key) ?? 0));
++    this.#charges.delete(key);
++    return super.delete(key);
++  }
++
++  override clear(): void {
++    let size = 0;
++    for (const charge of this.#charges.values()) size += charge;
++    this.#bytes.change(-size);
++    this.#charges.clear();
++    super.clear();
++  }
++}
++
++export function shareBinding(
++  map: Map<string, string>,
++  key: string,
++  value: string,
++): void {
++  if (map instanceof VariableMap) map.share(key, value);
++  else map.set(key, value);
++}
++
++export class ArrayMap extends Map<string, ShellArray> {
++  constructor(
++    private readonly bytes: VariableBytes,
++    source?: Map<string, ShellArray>,
++    inherited = false,
++  ) {
++    super();
++    if (source)
++      for (const [name, array] of source)
++        this.#store(name, { ...array }, inherited);
++  }
++
++  override set(name: string, array: ShellArray): this {
++    return this.#store(name, array, false);
++  }
++
++  #store(name: string, array: ShellArray, inherited: boolean): this {
++    this.delete(name);
++    this.bytes.change(slotBytes("", name));
++    array.elements = inherited
++      ? VariableMap.inherit(this.bytes, array.elements)
++      : new VariableMap(this.bytes, array.elements);
++    return super.set(name, array);
++  }
++
++  override delete(name: string): boolean {
++    const array = this.get(name);
++    if (!array) return false;
++    array.elements.clear();
++    this.bytes.change(-slotBytes("", name));
++    return super.delete(name);
++  }
++
++  override clear(): void {
++    for (const name of this.keys()) this.delete(name);
++  }
++}
+diff --git a/packages/just-bash/src/security/general-core-followup.security.test.ts b/packages/just-bash/src/security/general-core-followup.security.test.ts
+index e7bb283d100f2bec83baf73be144efa382dbb96f..03eb3c7914d27ef5ca2276f0bdf264ae84b4b9c2 100644
+--- a/packages/just-bash/src/security/general-core-followup.security.test.ts
++++ b/packages/just-bash/src/security/general-core-followup.security.test.ts
+@@ -13,4 +13,5 @@ import { InMemoryFs } from "../fs/in-memory-fs/in-memory-fs.js";
+ import { OverlayFs } from "../fs/overlay-fs/overlay-fs.js";
+ import { createUserRegex } from "../regex/index.js";
++import { commandBudget } from "../test-utils/command-budget.js";
+ 
+ describe("DeepSec general/core resource follow-up", () => {
+@@ -217,9 +218,10 @@ describe("DeepSec general/core resource follow-up", () => {
+ 
+   it("uses the live-byte ceiling as the gzip codec ceiling", async () => {
++    const maxLiveBytes = await commandBudget("gzip -c /input", 64);
+     const bash = new Bash({
+       files: { "/input": "a".repeat(128) },
+-      executionLimits: { maxLiveBytes: 64, maxInputBytes: 1_000 },
++      executionLimits: { maxLiveBytes, maxInputBytes: 1_000 },
+     });
+-    const result = await bash.exec("gzip -c /input");
++    const result = await bash.exec(":; gzip -c /input");
+     expect(result).toMatchObject({ exitCode: 126 });
+     expect(result.stderr).toMatch(/live byte limit exceeded/);
+diff --git a/packages/just-bash/src/test-utils/command-budget.ts b/packages/just-bash/src/test-utils/command-budget.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1f259e8a88efa95a403f808e542b9e44053a6d9e
+--- /dev/null
++++ b/packages/just-bash/src/test-utils/command-budget.ts
+@@ -0,0 +1,18 @@
++import { Bash } from "../Bash.js";
++import { defineCommand } from "../custom-commands.js";
++
++export async function commandBudget(
++  command: string,
++  available: number,
++): Promise<number> {
++  const probe = defineCommand(command.split(" ")[0], async (_, ctx) => {
++    const budget = ctx.executionScope;
++    if (!budget) throw new Error("missing execution scope");
++    const overhead = ctx.limits.maxLiveBytes - budget.remainingLiveBytes;
++    return { stdout: String(overhead), stderr: "", exitCode: 0 };
++  });
++  const bash = new Bash({ cwd: "/", customCommands: [probe] });
++  const result = await bash.exec(`:; ${command}`);
++  if (result.exitCode || !result.stdout) throw new Error(result.stderr);
++  return available + Number(result.stdout);
++}

@@ -252,7 +252,7 @@ function decodeByteRuns(text: string): string {
 }
 
 const EXEC_OUTPUT_LIMIT_BYTES = 512 * 1024;
-// UPSTREAM(just-bash@3.6.5+2f2f67975331): maxOutputSize counts retained output and redirects, refunds bytes passed to the next pipeline stage and caps buffered pipeline input. Keep it above the largest page and measure final output separately.
+// UPSTREAM(just-bash@3.6.5+43e0370b281f): maxOutputSize counts retained output and redirects, refunds bytes passed to the next pipeline stage and caps buffered pipeline input. Keep it above the largest page and measure final output separately.
 const EXEC_PIPE_LIMIT_BYTES = 8 * 1024 * 1024;
 export const EXEC_DEADLINE_MS = 60_000;
 const EXEC_WORK_BUDGET = 100_000;
@@ -280,8 +280,9 @@ const BUDGET_LIMITS = {
   commands: 'shell operations in one call',
   iterations:
     'loop iterations in one call, 10,000 records read by one awk command, or 10,000 steps of one awk loop, one sed cycle or one jq command, where jq counts each expression it evaluates',
+  // UPSTREAM(just-bash@3.6.5+43e0370b281f): each variable, array item and argument slot costs 128 bytes plus two bytes per UTF-16 unit of its key and value against maxLiveBytes.
   string_length:
-    'text or working memory held at once in one call, intermediate values included, or the input one awk command reads from all its files together',
+    'text or working memory held at once in one call, intermediate values included, or the input one awk command reads from all its files together. Each stored variable, array item and argument also counts 128 bytes beyond its text',
   regex_size:
     '16,384 UTF-16 code units in one regular expression or combined pattern list, before and after translation',
   glob_operations: 'file name matches in one call',
@@ -317,7 +318,7 @@ function insideBrain(path: string): boolean {
 }
 
 function brainMounts(shell: ShellRuntime, base: IFileSystem, project: CrdtFileSystem): IFileSystem {
-  // UPSTREAM(just-bash@3.6.5+2f2f67975331): a copy across mounts reads its source before it writes its destination, so a source the project will not hand over pre-empts a destination the base refuses.
+  // UPSTREAM(just-bash@3.6.5+43e0370b281f): a copy across mounts reads its source before it writes its destination, so a source the project will not hand over pre-empts a destination the base refuses.
   class DestinationFirstMounts extends shell.MountableFs {
     override async cp(src: string, dest: string, options?: CpOptions): Promise<void> {
       const leaving =

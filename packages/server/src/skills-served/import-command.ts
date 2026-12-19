@@ -1,7 +1,7 @@
 import { heredocWrite, quoteForShell } from '../mcp/brain/shared/paths.ts';
 import type { MarketplaceSkill } from '../skills-marketplace/acquire.ts';
 
-// UPSTREAM(just-bash@3.6.5+2f2f67975331): the shell parser refuses a script longer than 1,000,000 characters, and an import runs as one script.
+// UPSTREAM(just-bash@3.6.5+43e0370b281f): the shell parser refuses a script longer than 1,000,000 characters, and an import runs as one script.
 export const IMPORT_SCRIPT_MAX_CHARS = 1_000_000;
 const STRICT_UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
