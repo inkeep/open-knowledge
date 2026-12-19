@@ -56,7 +56,11 @@ import { backlinks as backlinksResource } from '@/lib/data/resources/backlinks';
 import { forwardLinks } from '@/lib/data/resources/forward-links';
 import { hashFromDocPath, hashFromFolderPath } from '@/lib/doc-hash';
 import { missingTargetDialogSeed } from '@/lib/doc-paths';
-import { dispatchExternalLinkClick } from '@/lib/external-link';
+import {
+  dispatchExternalLinkClick,
+  isAllowedExternalLink,
+  isPageSchemeAddress,
+} from '@/lib/external-link';
 import { useLinkIndexBuilding } from '@/lib/link-index-building';
 import { isShownBrainFileAddress } from '@/lib/own-link-hand-off';
 import { useCloudOfflineRetry } from '@/lib/use-cloud-offline-retry';
@@ -420,6 +424,18 @@ function ForwardLinksSection({
   function renderRow(link: (typeof links)[number]) {
     if (link.kind === 'external') {
       const titleIsUrl = link.title === link.url;
+      if (!isAllowedExternalLink(link.url) && !isPageSchemeAddress(link.url)) {
+        return (
+          <LinkRow
+            key={`ext:${link.url}`}
+            icon={<ArrowUpRight className="size-3.5" />}
+            title={link.title}
+            path={titleIsUrl ? undefined : link.url}
+            titleHover={link.url}
+            disabled
+          />
+        );
+      }
       const opensLocally = isShownBrainFileAddress(link.url);
       return (
         <LinkRow

@@ -91,6 +91,49 @@ test('a click and a middle click on a mail link in the Links panel hand its addr
   expect(opened.map(([url]) => url)).toEqual([MAIL, MAIL]);
 });
 
+test('a link to another app in the Links panel shows its address without offering to open it', async () => {
+  linked = 'cursor://example/notes';
+  renderWithI18n(
+    <TooltipProvider>
+      <LinksPanel documentPath="notes.md" />
+    </TooltipProvider>,
+  );
+
+  const row = await screen.findByRole('button', { name: 'cursor://example/notes' });
+  expect(row).toBeDisabled();
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+test('a labelled link to another app in the Links panel shows its address under the label without offering to open it', async () => {
+  forwardItems = [{ kind: 'external', url: 'cursor://example/notes', title: 'Release notes' }];
+  renderWithI18n(
+    <TooltipProvider>
+      <LinksPanel documentPath="notes.md" />
+    </TooltipProvider>,
+  );
+
+  const row = await screen.findByRole('button', { name: 'Release notes' });
+  expect(row).toBeDisabled();
+  expect(screen.getByText('cursor://example/notes')).toBeVisible();
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+test('a JetBrains navigation link in the Links panel stays a link that opens in a new tab or window', async () => {
+  linked = 'jetbrains://idea/navigate/reference?project=example&path=src/Main.java';
+  renderWithI18n(
+    <TooltipProvider>
+      <LinksPanel documentPath="notes.md" />
+    </TooltipProvider>,
+  );
+
+  const link = await screen.findByRole('link', {
+    name: `${linked} (opens in a new tab or window)`,
+  });
+  expect(link).toBeVisible();
+  expect(link).toHaveAttribute('href', linked);
+  expect(link).toHaveAttribute('target', '_blank');
+});
+
 test('a click on the web address of a brain page in the Links panel asks the desktop app for a new window', async () => {
   linked = PAGE;
   renderWithI18n(

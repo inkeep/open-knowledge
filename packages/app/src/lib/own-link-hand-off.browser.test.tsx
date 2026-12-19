@@ -112,6 +112,26 @@ afterEach(() => {
 });
 
 describe("the app's own page hands its links to other apps to the desktop bridge", () => {
+  test.each(['cursor://example/notes', 'openknowledge://example/notes'])(
+    'cancels a click on %s without handing it to the desktop',
+    (href) => {
+      stubDesktopBridge();
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      fireEvent(link(href), click);
+
+      expect(click.defaultPrevented).toBe(true);
+      expect(handed).toEqual([]);
+    },
+  );
+
+  test('hands a JetBrains navigation link to the desktop', () => {
+    stubDesktopBridge();
+    const href = 'jetbrains://idea/navigate/reference?project=example&path=src/Main.java';
+
+    expect(fireEvent.click(link(href))).toBe(false);
+    expect(handed).toEqual([href]);
+  });
+
   test.each(ACTIVATIONS)(
     '%s on a mail link hands the address to the bridge',
     (_label, activation) => {
