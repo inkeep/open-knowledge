@@ -369,17 +369,39 @@ export async function forwardToolCall(
       : classified
         ? message?.replace(/\s+/g, ' ').trim().slice(0, 300)
         : undefined;
-  const failure = (code: ErrorName, message: string, retryable: boolean) =>
+  const failure = (
+    code: ErrorName,
+    message: string,
+    retryable: boolean,
+    details: Pick<ToolError, 'data'> | undefined = rateLimitDetails(response, code),
+  ) =>
     forwardedToolFailure(
       call.tool,
       {
         code,
         ...brainFailureAdvice(call.readOnly, message, appliedNothing, retryable),
-        ...rateLimitDetails(response, code),
+        ...details,
       },
       appliedNothing,
     );
   if (!response.ok) {
+    if (
+      response.status === 403 &&
+      payload === null &&
+      (/^text\/html\s*(?:;|$)/i.test(response.headers.get('content-type') ?? '') ||
+        /^\s*<(?:!doctype\s+html|html)\b/i.test(answer.text))
+    ) {
+      const ray = response.headers.get('cf-ray');
+      const cfRay = ray && /^[a-f0-9]{16}(?:-[a-z]{3})?$/i.test(ray) ? ray : undefined;
+      const message =
+        'The request returned HTTP 403. A proxy or firewall may have blocked it. Report this to support.';
+      return failure(
+        'api-blocked',
+        cfRay ? `${message} Cloudflare Ray ID: ${cfRay}.` : message,
+        false,
+        cfRay ? { data: { cfRay } } : undefined,
+      );
+    }
     const quoted = options.boundedErrors
       ? ''
       : answer.text.replace(/\s+/g, ' ').trim().slice(0, 200);

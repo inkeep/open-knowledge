@@ -371,6 +371,8 @@ For a Cloud API tool command, such as `members`, a failure the Cloud API returns
 
 For `internal` errors, `error.status` identifies a server response. Include `error.reference` when reporting it. Check `warnings` for `capacity_near_full` or `capacity_full` even after success. Upload quota warnings go to stderr.
 
+If `exec` reports `api-blocked` with HTTP 403, a proxy or firewall may have returned an HTML page instead of the tool result. Include the Cloudflare Ray ID (`error.data.cfRay` in JSON) in the report if present. Check the target before repeating a write.
+
 ### Before repeating a write
 
 Save the idempotency key the CLI prints on stderr. For a lost reply, use the same session and arguments, including the original `ifMatch`. Use `--idempotencyKey` and `--ifMatch` for `properties` or `--op.idempotencyKey` and `--op.ifMatch` for nested operations that support them.

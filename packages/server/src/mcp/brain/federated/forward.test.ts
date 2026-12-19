@@ -873,6 +873,30 @@ test('with bounded errors, a gateway refusal keeps its own message and a brain f
   ).toBe('The request returned HTTP 503.');
 });
 
+test('an HTML 403 does not expose the block page or an invalid Ray ID', async () => {
+  const response = new Response('<html>private page</html>', {
+    status: 403,
+    headers: { 'cf-ray': 'untrusted text' },
+  });
+  const error = errorOf(await project(response, search));
+  expect(error).toEqual({
+    code: 'api-blocked',
+    message: expect.stringContaining('HTTP 403'),
+    retryable: false,
+  });
+  expect(error.message).not.toMatch(/private page|untrusted text|may already have run/);
+});
+
+test('a declared 403 keeps its own error even with an HTML content type and Ray ID', async () => {
+  const response = rpcError(403, { code: 'origin-refused', appliedNothing: true });
+  response.headers.set('content-type', 'text/html');
+  response.headers.set('cf-ray', '0123456789abcdef');
+  expect(errorOf(await project(response))).toMatchObject({
+    code: 'origin-refused',
+    data: { appliedNothing: true },
+  });
+});
+
 test('a brain exec answer with filesRead and an image block reaches the external host unchanged', async () => {
   const bytes = Uint8Array.from({ length: 64 }, (_, index) => (index * 7 + 3) % 256);
   const brainExec = registeredExec(
