@@ -723,6 +723,24 @@ describe('StuckRegistry', () => {
     expect(registry.get('note')?.attempts).toBe(1);
   });
 
+  test('a file moved from one refused name to another is announced again under the new one', () => {
+    const registry = build();
+    const refusedAs = (relPath: string) =>
+      registry.mark({
+        docId: 'page',
+        relPath,
+        reason: 'name-refused',
+        owner: 'user',
+        detail: `'${relPath}' stays on this computer`,
+      });
+
+    refusedAs('a?.md');
+    refusedAs('b?.md');
+    refusedAs('b?.md');
+
+    expect(stuckEvents().map(({ relPath }) => relPath)).toEqual(['a?.md', 'b?.md']);
+  });
+
   test('a held file is announced with its upload limit, quietly kept at the same limit, and announced again when the limit changes', () => {
     const registry = build();
     const hold = (limitBytes: number) =>

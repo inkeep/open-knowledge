@@ -310,6 +310,7 @@ import {
   failureErrnoCode,
   folderWideFailure,
   isAuthFailure,
+  PageRenameNameRefusedError,
 } from './failure-classes.ts';
 import { fenceUnackedReplicas } from './fence-unacked-replicas.ts';
 import { type FileId, fileIdOf, fileIdOfIdentity, parseFileId } from './file-id.ts';
@@ -444,11 +445,17 @@ import {
   type PublicationRecord,
 } from './publication.ts';
 import { safetyPollBase } from './reconcile-cadence.ts';
-import { type DetectedOp, detectRenames, type FileIdentityHint } from './rename-detect.ts';
+import {
+  type DetectedOp,
+  detectRenames,
+  type FileIdentityHint,
+  type PathIdentity,
+} from './rename-detect.ts';
 import {
   aliasAwareLookup,
   custodyLookup,
   mappingVacated,
+  pathIdentity,
   RenameSync,
   renameChangesKind,
   type ServerRename,
@@ -7005,6 +7012,7 @@ export class SyncCoordinator {
         ),
         identityOf: fileIdentityHint,
         vacated,
+        stalledRenameTo: (relPath) => this.#stalledRenameTo(relPath),
       });
     const ops = await detect(batch);
     const search = await this.#movedDestinations(batch, ops);
@@ -7031,6 +7039,18 @@ export class SyncCoordinator {
     return classified;
   }
 
+  #stalledRenameTo(relPath: string): PathIdentity | null {
+    const entry = this.#stuck.byPath(relPath);
+    if (entry === null) return null;
+    const mapping = this.#custody.readMapping({
+      workspaceId: this.#workspaceId,
+      docId: entry.docId,
+    });
+    return mapping === null || pathFold(mapping.relPath) === pathFold(relPath)
+      ? null
+      : pathIdentity({ docId: entry.docId, ...mapping });
+  }
+
   async #movedDestinations(
     batch: readonly FolderEvent[],
     ops: readonly DetectedOp[],
@@ -7055,7 +7075,10 @@ export class SyncCoordinator {
     for (const relPath of walk.document) {
       if (this.#inputsClosed()) break;
       if (inBatch.has(pathFold(relPath))) continue;
-      if (this.#custody.findMappingByPath(this.#workspaceId, relPath) !== null) continue;
+      if (this.#custody.findMappingByPath(this.#workspaceId, relPath) !== null) {
+        const { inode } = this.#hints(relPath);
+        if (inode === null || !inodes.has(inode)) continue;
+      }
       const admission = await this.#admitDocument(relPath);
       if (admission.kind !== 'admitted') continue;
       const candidate = await readIdentityCandidate(
@@ -7584,16 +7607,19 @@ export class SyncCoordinator {
       LOCAL_RENAME_ORIGIN,
     );
     const occupant = this.#mappingAt(toPath);
-    const replaced =
-      occupant !== null && occupant.docId !== docId && renameChangesKind(fromPath, toPath)
-        ? occupant.docId
-        : null;
+    const replaced = occupant !== null && occupant.docId !== docId ? occupant.docId : null;
     if (replaced !== null || replacedAcrossKinds(fromPath, toPath))
-      return this.#replaceAcrossKinds(docId, fromPath, toPath, content, inode, replaced);
-    await this.#renameSync.propagateDiskRename(
-      { docId, fromPath, toPath, contentHash: contentHash(content) },
-      this.#nextSeq(key),
-    );
+      return this.#replacePage(docId, fromPath, toPath, content, inode, replaced);
+    this.#followRenamedFile(key, toPath, inode);
+    try {
+      await this.#renameSync.propagateDiskRename(
+        { docId, fromPath, toPath, contentHash: contentHash(content) },
+        this.#nextSeq(key),
+      );
+    } catch (err) {
+      if (err instanceof PageRenameNameRefusedError) this.#dropBinding(docId);
+      throw err;
+    }
     this.#cancelPublicationAbsence(key);
     this.#stuck.relocate(docId, toPath);
     this.#emit({ kind: 'renamed', from: fromPath, to: toPath, direction: 'local' });
@@ -7605,11 +7631,26 @@ export class SyncCoordinator {
     if (conn.readSource() !== content) await this.#handleEdit(docId, toPath, content, null);
   }
 
+  #followRenamedFile(key: DocKey, diskPath: string, renamed: FileId | null): void {
+    const mapping = this.#custody.readMapping(key);
+    const { inode, fileBirth } = this.#hints(diskPath);
+    if (mapping === null || inode === null || inode !== renamed || mapping.inode === inode) return;
+    const { relPath, contentHash } = mapping;
+    this.#advanceBaseline({ docId: key.docId, relPath }, () =>
+      this.#custody.commitMapping(key, this.#nextSeq(key), {
+        relPath,
+        contentHash,
+        inode,
+        fileBirth,
+      }),
+    );
+  }
+
   #noteCloudPath(relPath: string): void {
     this.#serverDocPaths = new Set(this.#serverDocPaths).add(relPath);
   }
 
-  async #replaceAcrossKinds(
+  async #replacePage(
     docId: string,
     fromPath: AdmittedDocumentPath,
     toPath: AdmittedDocumentPath,
@@ -7619,6 +7660,7 @@ export class SyncCoordinator {
   ): Promise<void> {
     const key: DocKey = { workspaceId: this.#workspaceId, docId };
     if (this.#conflictOpen(docId, fromPath) || this.#custody.readConflicts(key).length > 0) return;
+    this.#inventoryCarried.delete(pathFold(fromPath));
     if (replaced !== null) {
       try {
         await this.#handleEdit(replaced, toPath, content, null);
@@ -7634,14 +7676,27 @@ export class SyncCoordinator {
         (await this.#createTarget(toPath, content)).docId,
         'single',
       );
-    if (!(await this.#cloudHoldsAt(toPath, content, docId))) return;
     try {
+      if (replaced !== null && this.#conflictOpen(replaced, toPath)) {
+        await this.#restoreAgreedText(key, fromPath);
+        return;
+      }
+      if (!(await this.#cloudHoldsAt(toPath, content, docId))) return;
       await this.#handleDelete(docId, fromPath);
     } catch (err) {
       this.#failOp({ docId, documentPath: fromPath, relPath: fromPath }, err, 'batch-op');
       return;
     }
     this.#clearIfSettled(docId, 'local');
+  }
+
+  async #restoreAgreedText(key: DocKey, relPath: AdmittedDocumentPath): Promise<void> {
+    const base = this.#custody.readBase(key);
+    const replica = this.#custody.readReplica(key);
+    if (base === null || replica === null)
+      throw new Error(`No saved copy of '${relPath}' to restore`);
+    const text = decoder.decode(base.baseBytes);
+    await this.#materialize(key, relPath, relPath, replica.updateBytes, text, null);
   }
 
   async #cloudHoldsAt(relPath: string, content: string, otherThan: string): Promise<boolean> {
@@ -13053,6 +13108,7 @@ export class SyncCoordinator {
         if (
           local !== null &&
           mapping !== null &&
+          pathFold(mapping.relPath) === pathFold(entry.relPath) &&
           !isLiveEditRefusal(entry) &&
           !this.#bindings.has(entry.docId) &&
           this.#custody.readReplica(key) !== null

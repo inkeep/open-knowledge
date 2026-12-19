@@ -47,18 +47,20 @@ function lookup(recorded: Record<string, Recorded>): IdentityLookup {
 }
 
 const nothingVacated = async (): Promise<boolean> => false;
+const noStalledRename = (): PathIdentity | null => null;
 
 function detectRenames({
   inodeOf,
   birthOf = () => null,
   ...config
-}: Omit<DetectConfig, 'vacated' | 'identityOf'> &
-  Partial<Pick<DetectConfig, 'vacated'>> & {
+}: Omit<DetectConfig, 'vacated' | 'stalledRenameTo' | 'identityOf'> &
+  Partial<Pick<DetectConfig, 'vacated' | 'stalledRenameTo'>> & {
     readonly inodeOf: (absPath: string) => FileId | null;
     readonly birthOf?: (absPath: string) => string | null;
   }): Promise<DetectedOp[]> {
   return detectOps({
     vacated: nothingVacated,
+    stalledRenameTo: noStalledRename,
     ...config,
     identityOf: (absPath) => ({ inode: inodeOf(absPath), fileBirth: birthOf(absPath) }),
   });
@@ -147,6 +149,35 @@ describe('detectRenames', () => {
       pairedBy: 'content-hash',
     });
     expect(only(ops, 'edit')).toMatchObject({ docId: 'doc-page', relPath: 'README.md' });
+  });
+
+  test('a moved page pairs by content with its new name before another synced page that receives the same bytes', async () => {
+    const body = '# Plan v2\n';
+    const ops = await detectRenames({
+      batch: [unlink('drafts/plan.md'), change('plan.md', body), add('archive/plan.md', body)],
+      lookup: lookup({
+        'drafts/plan.md': {
+          docId: 'doc-draft',
+          relPath: 'drafts/plan.md',
+          inode: '10',
+          contentHash: contentHash(body),
+        },
+        'plan.md': {
+          docId: 'doc-plan',
+          relPath: 'plan.md',
+          inode: '20',
+          contentHash: contentHash('# Plan v1\n'),
+        },
+      }),
+      inodeOf: inodes({ [abs('plan.md')]: '20', [abs('archive/plan.md')]: '77' }),
+    });
+
+    expect(only(ops, 'rename')).toMatchObject({
+      docId: 'doc-draft',
+      toPath: 'archive/plan.md',
+      pairedBy: 'content-hash',
+    });
+    expect(only(ops, 'edit')).toMatchObject({ docId: 'doc-plan', relPath: 'plan.md' });
   });
 
   test('does not pair an unrelated unlink and add — they degrade to delete and create', async () => {
@@ -361,6 +392,34 @@ describe('detectRenames pairs an add with a mapping whose path is vacated, whate
     (...relPaths: string[]) =>
     async (source: PathIdentity): Promise<boolean> =>
       relPaths.includes(source.relPath);
+
+  test.each([
+    {
+      name: 'a save under another letter case of the page name',
+      path: 'Readme.md',
+      pages: {
+        'Readme.md': { docId: 'doc-1', relPath: 'README.md', inode: '10', contentHash: 'h' },
+      },
+    },
+    {
+      name: 'a page that shares its file with another page still on disk',
+      path: 'README.md',
+      pages: {
+        'README.md': { docId: 'doc-1', relPath: 'README.md', inode: '20', contentHash: 'h' },
+        'peer.md': { docId: 'doc-2', relPath: 'peer.md', inode: '10', contentHash: 'p' },
+      },
+    },
+  ])('$name is an edit of the page at that path', async ({ path, pages }) => {
+    const ops = await detectRenames({
+      batch: [change(path, BODY)],
+      lookup: lookup(pages),
+      inodeOf: inodes({ [abs(path)]: '10' }),
+      vacated: vacatedAt('README.md'),
+    });
+
+    expect(ops).toHaveLength(1);
+    expect(ops[0]).toMatchObject({ kind: 'edit', docId: 'doc-1', relPath: 'README.md' });
+  });
 
   test('an add whose inode a vacated mapping carries is a rename before the unlink arrives', async () => {
     const ops = await detectRenames({

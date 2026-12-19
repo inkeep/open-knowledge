@@ -243,6 +243,15 @@ export class PagePathRefusedError extends Error {
   }
 }
 
+export class PageRenameNameRefusedError extends Error {
+  constructor(fromPath: string, toPath: string) {
+    super(
+      `'${toPath}' stays on this computer because the cloud won't accept its name. The cloud keeps the page as '${fromPath}'. Rename it or a folder it's in to sync it`,
+    );
+    this.name = 'PageRenameNameRefusedError';
+  }
+}
+
 export class PageInReservedPathError extends Error {
   constructor(relPath: string) {
     super(
@@ -499,6 +508,7 @@ export function classifyFailure(err: unknown, site: FailureSite): FailureClassif
   if (
     err instanceof PageNameNotComposedError ||
     err instanceof PagePathRefusedError ||
+    err instanceof PageRenameNameRefusedError ||
     (err instanceof FolderSyncCreateRefusedError && err.reason === 'invalid_name')
   )
     return { reason: 'name-refused', owner: 'user', detail };

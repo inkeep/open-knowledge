@@ -4,7 +4,6 @@ import { contentHash } from './content-hash.ts';
 import type { FileId } from './file-id.ts';
 import type { FolderEvent } from './folder-watcher.ts';
 import { birthsAgree } from './fs-identity.ts';
-import { renameChangesKind } from './rename-sync.ts';
 
 export interface PathIdentity {
   readonly docId: string;
@@ -25,6 +24,8 @@ export interface IdentityLookup {
   byContentHash(contentHash: string): readonly PathIdentity[];
 }
 
+type RenamePairing = 'inode' | 'stalled-rename' | 'content-hash';
+
 export type DetectedOp =
   | {
       readonly kind: 'rename';
@@ -34,7 +35,7 @@ export type DetectedOp =
       readonly toInode: FileId | null;
       readonly contentHash: string;
       readonly content: string;
-      readonly pairedBy: 'inode' | 'content-hash';
+      readonly pairedBy: RenamePairing;
       readonly origin: 'batch' | 'vacated' | 'moved-destination';
     }
   | {
@@ -63,6 +64,7 @@ export interface DetectConfig {
   readonly lookup: IdentityLookup;
   readonly identityOf: (absPath: string) => FileIdentityHint;
   readonly vacated: (source: PathIdentity) => Promise<boolean>;
+  readonly stalledRenameTo: (relPath: string) => PathIdentity | null;
 }
 
 interface EnrichedAdd {
@@ -82,11 +84,7 @@ interface EnrichedUnlink {
 
 function replacesOccupant(prior: PathIdentity, add: EnrichedAdd, lookup: IdentityLookup): boolean {
   const occupant = lookup.byPath(add.relPath);
-  return (
-    occupant !== null &&
-    occupant.docId !== prior.docId &&
-    renameChangesKind(prior.relPath, add.relPath)
-  );
+  return occupant !== null && occupant.docId !== prior.docId;
 }
 
 export async function detectRenames(config: DetectConfig): Promise<DetectedOp[]> {
@@ -135,6 +133,18 @@ export async function detectRenames(config: DetectConfig): Promise<DetectedOp[]>
   }
 
   for (const unlink of unlinks) {
+    const prior = unlink.prior;
+    if (pairedUnlink.has(unlink) || prior === null) continue;
+    const match = adds.find(
+      (add) => !pairedAdd.has(add) && config.stalledRenameTo(add.relPath)?.docId === prior.docId,
+    );
+    if (match === undefined) continue;
+    pairedAdd.add(match);
+    pairedUnlink.add(unlink);
+    ops.push(renameOp(prior, match, 'stalled-rename', 'batch'));
+  }
+
+  for (const unlink of unlinks) {
     if (pairedUnlink.has(unlink)) continue;
     const prior = unlink.prior;
     if (prior?.contentHash == null) continue;
@@ -173,10 +183,16 @@ export async function detectRenames(config: DetectConfig): Promise<DetectedOp[]>
       });
       continue;
     }
-    const moved = await vacatedSource(add, claimed, config.lookup, config.vacated);
+    const replacedBy = (source: PathIdentity) =>
+      ops.findIndex(
+        (op) => op.kind === 'rename' && pathFold(op.toPath) === pathFold(source.relPath),
+      );
+    const moved = await vacatedSource(add, claimed, config, (source) => replacedBy(source) !== -1);
     if (moved !== null) {
       claimed.add(moved.source.docId);
-      ops.push(renameOp(moved.source, add, moved.pairedBy, 'vacated'));
+      const before = replacedBy(moved.source);
+      const op = renameOp(moved.source, add, moved.pairedBy, 'vacated');
+      ops.splice(before === -1 ? ops.length : before, 0, op);
       continue;
     }
     ops.push({
@@ -194,9 +210,9 @@ export async function detectRenames(config: DetectConfig): Promise<DetectedOp[]>
 async function vacatedSource(
   add: EnrichedAdd,
   claimed: ReadonlySet<string>,
-  lookup: IdentityLookup,
-  vacated: (source: PathIdentity) => Promise<boolean>,
-): Promise<{ readonly source: PathIdentity; readonly pairedBy: 'inode' | 'content-hash' } | null> {
+  { lookup, vacated, stalledRenameTo }: DetectConfig,
+  replaced: (source: PathIdentity) => boolean,
+): Promise<{ readonly source: PathIdentity; readonly pairedBy: RenamePairing } | null> {
   const basename = posix.basename(add.relPath);
   const tiers = [
     [
@@ -208,6 +224,7 @@ async function vacatedSource(
               .byInode(add.inode)
               .filter((source) => birthsAgree(source.fileBirth, add.fileBirth)),
     ],
+    ['stalled-rename', () => [stalledRenameTo(add.relPath)].filter((source) => source !== null)],
     ['content-hash', () => lookup.byContentHash(add.hash)],
   ] as const;
   for (const [pairedBy, candidates] of tiers) {
@@ -220,7 +237,8 @@ async function vacatedSource(
           (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0),
       );
     for (const source of eligible) {
-      if (await vacated(source)) return { source, pairedBy };
+      if ((pairedBy === 'inode' && replaced(source)) || (await vacated(source)))
+        return { source, pairedBy };
     }
   }
   return null;
@@ -229,7 +247,7 @@ async function vacatedSource(
 function renameOp(
   prior: PathIdentity,
   add: EnrichedAdd,
-  pairedBy: 'inode' | 'content-hash',
+  pairedBy: RenamePairing,
   origin: 'batch' | 'vacated',
 ): DetectedOp {
   return {

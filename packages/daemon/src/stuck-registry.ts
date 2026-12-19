@@ -240,7 +240,8 @@ export class StuckRegistry {
         workspaceId: this.#workspaceId,
         docId: entry.docId,
       });
-      if (mapping !== null) this.relocate(entry.docId, mapping.relPath);
+      if (mapping !== null && entry.reason !== 'name-refused')
+        this.relocate(entry.docId, mapping.relPath);
       this.#capRestoredWait(entry.docId);
       this.#captureCapability(entry);
     }
@@ -611,6 +612,7 @@ export class StuckRegistry {
     const atResidentLimit = isResidentLimitRefusal({ reason: input.reason, detail });
     const leftResidentLimit = wasAtResidentLimit && !atResidentLimit;
     const factsChanged =
+      existing.relPath !== input.relPath ||
       existing.canKeepAsFile !== canKeepAsFile ||
       existing.limitBytes !== limitBytes ||
       existing.clashesWith !== clashesWith ||
