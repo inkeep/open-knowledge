@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { DEVICE_BACKGROUND_PROCESS_SECTION } from '@/cloud-web/settings-sections';
+import { AgentIconStack } from '@/components/AgentIconStack';
 import { renderFilePath } from '@/components/entity-name';
 import OkIcon from '@/components/icons/ok.svg?react';
 import { RowDisclosure } from '@/components/RowDisclosure';
@@ -230,10 +231,6 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
   const hasEditors = editors.length > 0;
   const replacing = editors.filter((e) => e.willReplace);
   const replacingAll = replacing.length > 0 && replacing.length === editors.length;
-  const connectToolList = formatToolList(
-    editors.map((e) => e.label),
-    i18n.locale,
-  );
   const firstRun = payload.origin === 'first-run';
   const [connectChecked, setConnectChecked] = useState(!firstRun);
   const skillsInstalled = globalSkills.some((skill) => skill.installed);
@@ -259,11 +256,6 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
   const idPrefix = useId();
   const skipAction = useRef<HTMLButtonElement>(null);
   const showReplaceWarning = connectChecked && replacing.length > 0;
-  const showExistingStatus = !connectChecked && replacing.length > 0;
-  const replacingToolList = formatToolList(
-    replacing.map((e) => e.label),
-    i18n.locale,
-  );
 
   function begin(ending: ConsentEnding): boolean {
     const event = { kind: 'ended', ending } as const;
@@ -498,8 +490,8 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
                           data-testid="mcp-consent-skill-checkbox"
                         />
                         <span className="flex min-w-0 flex-1 items-center gap-1.5 pe-28 text-sm font-medium text-foreground">
-                          <Trans comment="Cloud first-launch checkbox that installs the user-global OpenKnowledge skill; skillName is the skill's folder name, shown as code">
-                            <code className="inline-code text-1sm!">{skillName}</code> Skill
+                          <Trans comment="Cloud first-launch checkbox that installs the user-global OpenKnowledge skill; skillName is the skill's folder name, shown as code with a leading slash the way agents invoke a skill">
+                            <code className="inline-code text-1sm!">/{skillName}</code> Skill
                           </Trans>
                         </span>
                       </span>
@@ -571,7 +563,7 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
                 )}
 
                 {mcpRowShown ? (
-                  <div className="relative overflow-hidden rounded-lg border border-border bg-card/50 px-4 py-3 hover:bg-card-hover">
+                  <div className="relative overflow-hidden rounded-lg border border-border bg-card/50 px-4 py-3 [--agent-stack-cutout:color-mix(in_oklab,var(--color-card)_50%,var(--color-popover))] hover:bg-card-hover hover:[--agent-stack-cutout:var(--color-card-hover)]">
                     <Label
                       htmlFor={`${idPrefix}-connect`}
                       className="flex min-w-0 cursor-pointer flex-col items-start gap-1 font-normal"
@@ -588,26 +580,16 @@ function McpConsentDialogForm({ payload, store, toast }: McpConsentDialogFormPro
                           className="flex min-w-0 flex-1 items-center gap-1.5 pe-28 text-sm font-medium text-foreground"
                           data-testid="mcp-consent-connect-summary"
                         >
-                          <Trans comment="Cloud first-launch checkbox that adds the OpenKnowledge MCP server to every detected AI tool's user config; optional is a static label">
-                            Add the OpenKnowledge MCP server (optional)
+                          <Trans comment="Cloud first-launch checkbox that adds the OpenKnowledge MCP server to every detected AI tool's user config; the detected tools' icons appear under it">
+                            Add the OpenKnowledge MCP server
                           </Trans>
                         </span>
                       </span>
-                      <span className={ROW_SUBTEXT}>
-                        <Trans comment="Subtext under the Cloud first-launch MCP checkbox; connectToolList names the detected AI tools">
-                          Registers the MCP for{' '}
-                          <span className="font-medium text-foreground">{connectToolList}</span>
-                        </Trans>
-                      </span>
-                      {showExistingStatus && (
-                        <span className={ROW_SUBTEXT} data-testid="mcp-consent-connect-existing">
-                          {t({
-                            message: `Already connected to ${replacingToolList}`,
-                            comment:
-                              'Status under the unticked AI-tools checkbox; replacingToolList names the tools that already have an OpenKnowledge MCP entry, which stay as they are while the box is unticked',
-                          })}
-                        </span>
-                      )}
+                      <AgentIconStack
+                        agents={editors}
+                        className="ms-6.5 mt-1"
+                        testId="mcp-consent-connect-agents"
+                      />
                       {showReplaceWarning && (
                         <span
                           className={ROW_WARNING}

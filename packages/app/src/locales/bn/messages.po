@@ -1757,9 +1757,9 @@ msgstr "<0>{folder}</0> সিঙ্ক হওয়া বন্ধ করব�
 msgid "<0>{folder}</0> stops syncing and moves to the {trash}. {0} stays in the cloud."
 msgstr "<0>{folder}</0>-এর সিঙ্ক বন্ধ হবে এবং এটি {trash}-এ চলে যাবে। {0} ক্লাউডে থেকে যাবে।"
 
-#. Cloud first-launch checkbox that installs the user-global OpenKnowledge skill; skillName is the skill's folder name, shown as code
-msgid "<0>{skillName}</0> Skill"
-msgstr "<0>{skillName}</0> স্কিল"
+#. Cloud first-launch checkbox that installs the user-global OpenKnowledge skill; skillName is the skill's folder name, shown as code with a leading slash the way agents invoke a skill
+msgid "<0>/{skillName}</0> Skill"
+msgstr "<0>/{skillName}</0> স্কিল"
 
 msgid "<0>Free</0> forever"
 msgstr "<0>বিনামূল্যে</0> চিরকাল"
@@ -2307,9 +2307,9 @@ msgstr "পরবর্তী মিলে যাওয়া সোর্স �
 msgid "Add the OpenKnowledge MCP and skill to any agent on your computer."
 msgstr "আপনার কম্পিউটারের যেকোনো এজেন্টে OpenKnowledge-এর MCP ও স্কিল যোগ করুন।"
 
-#. Cloud first-launch checkbox that adds the OpenKnowledge MCP server to every detected AI tool's user config; optional is a static label
-msgid "Add the OpenKnowledge MCP server (optional)"
-msgstr "OpenKnowledge MCP সার্ভার যোগ করুন (ঐচ্ছিক)"
+#. Cloud first-launch checkbox that adds the OpenKnowledge MCP server to every detected AI tool's user config; the detected tools' icons appear under it
+msgid "Add the OpenKnowledge MCP server"
+msgstr "OpenKnowledge MCP সার্ভার যোগ করুন"
 
 msgid "Add the original file instead."
 msgstr "এর বদলে মূল ফাইলটি যোগ করুন।"
@@ -2516,10 +2516,6 @@ msgstr "ইতিমধ্যে সদস্য"
 
 msgid "Already at {assetContentPath} — reusing."
 msgstr "আগে থেকেই {assetContentPath}-এ — পুনরায় ব্যবহার করা হচ্ছে।"
-
-#. Status under the unticked AI-tools checkbox; replacingToolList names the tools that already have an OpenKnowledge MCP entry, which stay as they are while the box is unticked
-msgid "Already connected to {replacingToolList}"
-msgstr "ইতিমধ্যে যুক্ত: {replacingToolList}"
 
 msgid "Already in {brainName}"
 msgstr "ইতিমধ্যে {brainName}-এ আছেন"
@@ -11806,10 +11802,6 @@ msgstr "ভেবে দেখা হচ্ছে…"
 
 msgid "Refresh list"
 msgstr "তালিকা রিফ্রেশ করুন"
-
-#. Subtext under the Cloud first-launch MCP checkbox; connectToolList names the detected AI tools
-msgid "Registers the MCP for <0>{connectToolList}</0>"
-msgstr "<0>{connectToolList}</0>-এর জন্য MCP নিবন্ধন করে"
 
 #. Learn more summary for the first-launch MCP row; harnesses are agent tools such as Claude Code or Codex
 msgid "Registers the OpenKnowledge MCP in the agent apps and harnesses found on your computer."

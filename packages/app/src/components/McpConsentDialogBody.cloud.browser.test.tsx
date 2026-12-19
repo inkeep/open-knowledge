@@ -201,10 +201,10 @@ test('an unticked Finish that leaves edited copies in place names each folder as
 test('the Cloud MCP row names the detected AI tools and not an undetected one', () => {
   renderCloudSetup();
 
-  const row = screen.getByTestId(MCP).closest('label')?.textContent;
-  expect(row).toContain('Claude');
-  expect(row).toContain('Cursor');
-  expect(row).not.toContain('Codex');
+  const names = within(screen.getByTestId('mcp-consent-connect-agents'))
+    .getAllByRole('img')
+    .map((icon) => icon.getAttribute('aria-label'));
+  expect(names).toEqual(['Claude', 'Cursor']);
 });
 
 test('ticking MCP beside the ticked Skill writes both', async () => {

@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 import type { OkMcpWiringResult, OkMcpWiringShowPayload } from '@/lib/desktop-bridge-types';
@@ -150,6 +150,12 @@ async function tick(testId: string) {
 
 const SETTINGS_POINTER = 'This can be configured in Settings > Agent connections';
 
+function agentNames() {
+  return within(screen.getByTestId('mcp-consent-connect-agents'))
+    .getAllByRole('img')
+    .map((icon) => icon.getAttribute('aria-label'));
+}
+
 async function renderDialog(harness = makeHarness()) {
   renderWithI18n(
     <TooltipProvider>
@@ -204,11 +210,39 @@ describe('McpConsentDialog AI-tools decision', () => {
   test('the MCP row names every tool in the write set without opening anything', async () => {
     await renderDialog();
 
-    const row = screen.getByTestId('mcp-consent-connect-checkbox').closest('label');
-    const text = row?.textContent ?? '';
-    expect(text).toContain('Claude');
-    expect(text).toContain('Cursor');
-    expect(text).not.toContain('Codex');
+    expect(agentNames()).toEqual(['Claude', 'Cursor']);
+  });
+
+  test('tools that share a brand mark share one icon named for all of them', async () => {
+    await renderDialog(
+      makeHarness({
+        snapshot: {
+          ...payload,
+          detectedEditors: [
+            ...payload.detectedEditors,
+            {
+              id: 'claude-desktop',
+              label: 'Claude Desktop',
+              detected: true,
+              willReplace: false,
+              configPath: '~/Library/Application Support/Claude/claude_desktop_config.json',
+              entryLocator: 'mcpServers.openknowledge',
+            },
+          ],
+        },
+      }),
+    );
+
+    expect(agentNames()).toEqual(['Claude and Claude Desktop', 'Cursor']);
+
+    await userEvent.hover(
+      within(screen.getByTestId('mcp-consent-connect-agents')).getByRole('img', {
+        name: 'Claude and Claude Desktop',
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('tooltip').textContent).toBe('Claude and Claude Desktop'),
+    );
   });
 
   test('on first run the MCP box starts unticked while the Skill and the terminal command start ticked', async () => {
@@ -279,8 +313,9 @@ describe('McpConsentDialog AI-tools decision', () => {
     const warning = screen.getByTestId('mcp-consent-connect-replace-warning').textContent ?? '';
     expect(warning).not.toContain('Claude');
     expect(warning).not.toContain('Cursor');
-    const row = screen.getByTestId('mcp-consent-connect-checkbox').closest('label');
-    expect(row?.textContent ?? '').toContain('Claude');
+    expect(screen.getByRole('checkbox', { name: /Claude/ })).toBe(
+      screen.getByTestId('mcp-consent-connect-checkbox'),
+    );
   });
 
   test('a partial replacement still names its subset', async () => {
@@ -292,22 +327,27 @@ describe('McpConsentDialog AI-tools decision', () => {
     expect(warning).not.toContain('Cursor');
   });
 
-  test('toggling the row changes only the warning, never the subtext', async () => {
+  test('the row shows one named icon per detected tool, whether or not it is ticked', async () => {
     await renderDialog(allReplacingHarness());
-    const row = () => screen.getByTestId('mcp-consent-connect-checkbox').closest('label');
-    const subtextOf = (el: Element | null | undefined) =>
-      [...(el?.querySelectorAll('span') ?? [])]
-        .map((n) => n.textContent ?? '')
-        .find((text) => text.startsWith('Registers the MCP for '));
 
-    const before = subtextOf(row());
-    expect(before).toBeTruthy();
+    expect(agentNames()).toEqual(['Claude', 'Cursor']);
     expect(screen.queryByTestId('mcp-consent-connect-replace-warning')).toBeNull();
 
     await tick('mcp-consent-connect-checkbox');
 
     expect(screen.getByTestId('mcp-consent-connect-replace-warning')).toBeTruthy();
-    expect(subtextOf(row())).toBe(before);
+    expect(agentNames()).toEqual(['Claude', 'Cursor']);
+  });
+
+  test('hovering a tool icon shows its name', async () => {
+    await renderDialog();
+    const cursor = within(screen.getByTestId('mcp-consent-connect-agents')).getByRole('img', {
+      name: 'Cursor',
+    });
+
+    await userEvent.hover(cursor);
+
+    await waitFor(() => expect(screen.getByRole('tooltip').textContent).toBe('Cursor'));
   });
 
   test('no overwrite warning when nothing will be replaced', async () => {
@@ -319,23 +359,8 @@ describe('McpConsentDialog AI-tools decision', () => {
         },
       }),
     );
-    expect(screen.queryByTestId('mcp-consent-connect-existing')).toBeNull();
     await tick('mcp-consent-connect-checkbox');
     expect(screen.queryByTestId('mcp-consent-connect-replace-warning')).toBeNull();
-  });
-
-  test('an unticked row names the tools already connected; ticking it swaps that for the overwrite warning', async () => {
-    await renderDialog();
-
-    const existing = screen.getByTestId('mcp-consent-connect-existing').textContent ?? '';
-    expect(existing).toContain('Claude');
-    expect(existing).not.toContain('Cursor');
-    expect(screen.queryByTestId('mcp-consent-connect-replace-warning')).toBeNull();
-
-    await tick('mcp-consent-connect-checkbox');
-
-    expect(screen.queryByTestId('mcp-consent-connect-existing')).toBeNull();
-    expect(screen.getByTestId('mcp-consent-connect-replace-warning')).toBeTruthy();
   });
 
   test("each row's disclosure names the exact files that row writes", async () => {
