@@ -22,7 +22,7 @@ export function serveDeviceSkillsFrom(
       ...endpoint.inputs,
       fetch: async (url, init) => {
         const target = new URL(url);
-        if (!target.pathname.startsWith('/v1/local/device/skills'))
+        if (!/^\/v1\/local\/device\/(detected-)?skills(\/|$)/.test(target.pathname))
           return endpoint.inputs.fetch(url, init);
         const method = (init.method ?? 'GET').toUpperCase();
         skillRequests.push(`${method} ${target.pathname}`);

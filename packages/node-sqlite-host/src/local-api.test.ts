@@ -344,7 +344,7 @@ test('the detected list answers the plugin skills agents load for the brain that
     },
   });
 
-  const detected = await fetch(`${host.url}/v1/local/skills/detected`, {
+  const detected = await fetch(`${host.url}/v1/local/detected-skills`, {
     headers: { 'openknowledge-connection-type': 'cli' },
   });
 
@@ -389,11 +389,11 @@ test('a file of a detected skill is read only by the path and file name the dete
   });
   const read = async (query: Record<string, string>) => {
     const response = await fetch(
-      `${host.url}/v1/local/skills/detected/files?${new URLSearchParams(query)}`,
+      `${host.url}/v1/local/detected-skills/files?${new URLSearchParams(query)}`,
     );
     return { status: response.status, body: await json(response) };
   };
-  const listed = (await json(await fetch(`${host.url}/v1/local/skills/detected`))) as {
+  const listed = (await json(await fetch(`${host.url}/v1/local/detected-skills`))) as {
     items: { path: string; filePaths: string[] }[];
   };
   expect(listed.items).toMatchObject([

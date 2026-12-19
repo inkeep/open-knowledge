@@ -61,7 +61,7 @@ describe('detected', () => {
     query = '',
   ) => {
     const response = await buildApi({ detected: async () => listed }).app.fetch(
-      new Request(`http://127.0.0.1/v1/local/skills/detected${query}`),
+      new Request(`http://127.0.0.1/v1/local/detected-skills${query}`),
     );
     return { status: response.status, body: await response.json() };
   };
@@ -126,7 +126,7 @@ describe('detected', () => {
         throw new Error('private scan details');
       },
     });
-    const response = await api.app.fetch(new Request('http://127.0.0.1/v1/local/skills/detected'));
+    const response = await api.app.fetch(new Request('http://127.0.0.1/v1/local/detected-skills'));
 
     expect(response.status).toBe(500);
     expect(response.headers.get('content-type')).toBe('application/json');
@@ -141,7 +141,7 @@ describe('detected', () => {
   test('a file read answers 404 where no skill is detected', async () => {
     for (const listed of [undefined, []]) {
       const response = await buildApi({ detected: async () => listed }).app.fetch(
-        new Request('http://127.0.0.1/v1/local/skills/detected/files?skillPath=%2Fetc&path=hosts'),
+        new Request('http://127.0.0.1/v1/local/detected-skills/files?skillPath=%2Fetc&path=hosts'),
       );
       expect(response.status).toBe(404);
       expect(await response.json()).toMatchObject({

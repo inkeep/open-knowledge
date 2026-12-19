@@ -901,7 +901,7 @@ function createMachineSkillMove(
 
 export function detectedSkill(
   skill: CatalogSkill,
-): LocalApiHandlerOutputs['skills']['detected']['list']['items'][number] {
+): LocalApiHandlerOutputs['detectedSkills']['list']['items'][number] {
   const { plugin, marketplace, pluginProvider, repositoryUrl } = skill.provenance;
   return {
     name: skill.name,

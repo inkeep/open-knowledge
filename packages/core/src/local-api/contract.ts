@@ -20,7 +20,7 @@ import {
   updateLocalDeviceBrainSettings,
 } from './device-brain-settings.ts';
 import { getLocalDeviceSettings, updateLocalDeviceSettings } from './device-settings.ts';
-import { localDeviceSkillsContract } from './device-skills.ts';
+import { localDeviceDetectedSkillsContract, localDeviceSkillsContract } from './device-skills.ts';
 import { localDocNoticesContract, localDocumentsContract } from './documents.ts';
 import { mergeOperationFamilies } from './families.ts';
 import { localFolderSyncContract } from './folder-sync.ts';
@@ -34,7 +34,7 @@ import {
 } from './me-settings-themes.ts';
 import { updateServerDiagnostics } from './server-diagnostics.ts';
 import { retireLocalServer } from './server-retire.ts';
-import { localMachineSkillsContract } from './skills.ts';
+import { localDetectedSkillsContract, localMachineSkillsContract } from './skills.ts';
 import { getLocalStartAtLogin, updateLocalStartAtLogin } from './start-at-login.ts';
 
 const getReconciliationMetrics = procedure(
@@ -118,6 +118,7 @@ export const localServerContract = withErrorTypes({
   brainOpen: localBrainOpenContract,
   agents: localAgentsContract,
   skills: localMachineSkillsContract,
+  detectedSkills: localDetectedSkillsContract,
 });
 
 export type LocalEndpointContract = {
@@ -139,6 +140,7 @@ export type LocalEndpointContract = {
       };
     };
     skills: typeof localDeviceSkillsContract;
+    detectedSkills: typeof localDeviceDetectedSkillsContract;
   };
   me: {
     settings: {
@@ -167,6 +169,7 @@ export const localEndpointContract = withErrorTypes<LocalEndpointContract>({
       settings: { get: getLocalDeviceBrainSettings, update: updateLocalDeviceBrainSettings },
     },
     skills: localDeviceSkillsContract,
+    detectedSkills: localDeviceDetectedSkillsContract,
   },
   me: {
     settings: {

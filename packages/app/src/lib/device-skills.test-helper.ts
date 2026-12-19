@@ -49,6 +49,6 @@ export function serveDeviceSkills(skills: readonly DeviceSkill[] = []): LocalEnd
     etag: null,
     hostAliases: {},
   }));
-  endpoint.answerLocal('device.skills.detected.list', () => ({ items: [], nextCursor: null }));
+  endpoint.answerLocal('device.detectedSkills.list', () => ({ items: [], nextCursor: null }));
   return endpoint;
 }

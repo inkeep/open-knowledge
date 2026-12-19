@@ -43,6 +43,10 @@
       "description": "Local skill folders, install locations, import sources and version history."
     },
     {
+      "name": "Detected skills",
+      "description": "Skills found in agent skill folders and plugins for this brain that the brain does not manage."
+    },
+    {
       "name": "Folder sync",
       "description": "Sync status and Git branch selection for the local folder, and the check that reports this server runs no cloud folder sync operations."
     },
@@ -87,6 +91,7 @@
         "Documents",
         "Agents",
         "Skills",
+        "Detected skills",
         "Folder sync",
         "Brain open",
         "Device",
@@ -1157,54 +1162,6 @@
         "required": ["effectiveTokens", "origin"],
         "description": "The context window the model gets, in tokens, and where that figure comes from."
       },
-      "BrainSkillPlugin": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Plugin name."
-          },
-          "marketplace": {
-            "type": "string",
-            "minLength": 1,
-            "description": "The marketplace the plugin comes from."
-          },
-          "provider": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Agent that provides the plugin, such as `claude`."
-          },
-          "url": {
-            "description": "Repository URL of the plugin, or `null` if unknown.",
-            "type": ["string", "null"]
-          }
-        },
-        "required": ["name", "marketplace", "provider", "url"],
-        "description": "Plugin, marketplace and provider for a skill in an installed plugin or an enabled repository marketplace. Otherwise `null`."
-      },
-      "LocalDeviceSkillFile": {
-        "type": "object",
-        "properties": {
-          "path": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096,
-            "description": "Path of the file inside the skill folder, such as `references/guide.md`."
-          },
-          "text": {
-            "description": "The text of the file, or null when the file is not UTF-8 text.",
-            "type": ["string", "null"]
-          },
-          "etag": {
-            "type": "string",
-            "minLength": 1,
-            "description": "Quoted tag of the bytes of the file, such as `\"sha256-<hex>\"`: it changes whenever the file does. Compare it only for equality."
-          }
-        },
-        "required": ["path", "text", "etag"],
-        "description": "One file of a skill on this computer."
-      },
       "Warning": {
         "type": "object",
         "properties": {
@@ -1812,6 +1769,54 @@
         "required": ["code", "message"],
         "description": "The content changed since it was read. Read it again before changing it. Retry the same request only when the answer carries `Retry-After`, after that delay.",
         "additionalProperties": false
+      },
+      "BrainSkillPlugin": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Plugin name."
+          },
+          "marketplace": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The marketplace the plugin comes from."
+          },
+          "provider": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Agent that provides the plugin, such as `claude`."
+          },
+          "url": {
+            "description": "Repository URL of the plugin, or `null` if unknown.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["name", "marketplace", "provider", "url"],
+        "description": "Plugin, marketplace and provider for a skill in an installed plugin or an enabled repository marketplace. Otherwise `null`."
+      },
+      "LocalDeviceSkillFile": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Path of the file inside the skill folder, such as `references/guide.md`."
+          },
+          "text": {
+            "description": "The text of the file, or null when the file is not UTF-8 text.",
+            "type": ["string", "null"]
+          },
+          "etag": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Quoted tag of the bytes of the file, such as `\"sha256-<hex>\"`: it changes whenever the file does. Compare it only for equality."
+          }
+        },
+        "required": ["path", "text", "etag"],
+        "description": "One file of a skill on this computer."
       },
       "LocalAccount": {
         "oneOf": [
@@ -5609,6 +5614,19 @@
         "allowEmptyValue": true,
         "allowReserved": true
       },
+      "DetectedSkillsFilesGetPath": {
+        "in": "query",
+        "name": "path",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "description": "`SKILL.md`, or one of the skill's `filePaths` exactly as the list returned it."
+        },
+        "allowEmptyValue": true,
+        "allowReserved": true,
+        "required": true
+      },
       "Host": {
         "in": "query",
         "name": "host",
@@ -5748,19 +5766,6 @@
           "minLength": 1,
           "maxLength": 4096,
           "description": "The `path` of the skill, exactly as the list returned it. It is matched against that list and is never opened as a path."
-        },
-        "allowEmptyValue": true,
-        "allowReserved": true,
-        "required": true
-      },
-      "SkillsDetectedFilesGetPath": {
-        "in": "query",
-        "name": "path",
-        "schema": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4096,
-          "description": "`SKILL.md`, or one of the skill's `filePaths` exactly as the list returned it."
         },
         "allowEmptyValue": true,
         "allowReserved": true,
@@ -6212,6 +6217,56 @@
                               "description": "Details that carry only the problem `type`."
                             }
                           ],
+                          "description": "Which resource was not found."
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ErrorBody"
+                    },
+                    {
+                      "not": {
+                        "required": ["code"],
+                        "properties": {
+                          "code": {
+                            "enum": ["NOT_FOUND"]
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "DetectedSkillsAndSkillsNotFound": {
+        "description": "Not Found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/NotFound"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "properties": {
+                            "resource": {
+                              "description": "Identifies a missing document, asset or brain. A brain you can’t access also returns `brain`. If you only have access to a shared document, missing and unshared documents both return `brain`."
+                            }
+                          },
                           "description": "Which resource was not found."
                         }
                       }
@@ -6909,56 +6964,6 @@
           }
         }
       },
-      "SkillsNotFound": {
-        "description": "Not Found",
-        "content": {
-          "application/json": {
-            "schema": {
-              "anyOf": [
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/NotFound"
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "data": {
-                          "type": "object",
-                          "properties": {
-                            "resource": {
-                              "description": "Identifies a missing document, asset or brain. A brain you can’t access also returns `brain`. If you only have access to a shared document, missing and unshared documents both return `brain`."
-                            }
-                          },
-                          "description": "Which resource was not found."
-                        }
-                      }
-                    }
-                  ]
-                },
-                {
-                  "allOf": [
-                    {
-                      "$ref": "#/components/schemas/ErrorBody"
-                    },
-                    {
-                      "not": {
-                        "required": ["code"],
-                        "properties": {
-                          "code": {
-                            "enum": ["NOT_FOUND"]
-                          }
-                        }
-                      }
-                    }
-                  ],
-                  "description": "An error this operation does not list, such as a code a later release added. A code the operation lists always matches its own schema."
-                }
-              ]
-            }
-          }
-        }
-      },
       "Status200": {
         "description": "OK",
         "content": {
@@ -6988,7 +6993,7 @@
                         "items": {
                           "type": "string"
                         },
-                        "description": "The agents that load the skill, such as `claude`."
+                        "description": "Where the skill was found: the agents whose skill folders hold it, such as `claude`, or `agent-plugins` for a skill from a plugin manifest."
                       },
                       "filePaths": {
                         "type": "array",
@@ -9590,180 +9595,6 @@
         }
       }
     },
-    "/v1/local/skills/detected": {
-      "get": {
-        "operationId": "local_skills_detected_list",
-        "summary": "List skills the local brain server detects for this brain",
-        "description": "Lists skills agents load for this brain but the brain does not manage. Plugin files can live outside the brain folder (`outsideBrain: true`). Pass `nextCursor` as `cursor` for the next page. Returns `404` if the brain is not stored in a folder on this computer.\n\nDefault order: `path` ascending.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
-        "tags": ["Skills"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Cursor"
-          },
-          {
-            "$ref": "#/components/parameters/Limit"
-          },
-          {
-            "$ref": "#/components/parameters/IncludeTotalCount"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeBrainId"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          }
-        ],
-        "responses": {
-          "200": {
-            "$ref": "#/components/responses/Status200"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenResponse"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
-          },
-          "421": {
-            "$ref": "#/components/responses/BrainMismatch"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          }
-        },
-        "security": [],
-        "x-stability-level": "stable",
-        "x-openknowledge": {
-          "effect": "read",
-          "defaultOrder": {
-            "kind": "fields",
-            "keys": [
-              {
-                "field": "path",
-                "direction": "asc"
-              }
-            ]
-          },
-          "permission": {
-            "requires": {
-              "kind": "local-server",
-              "admission": "ingress"
-            },
-            "text": "Connect to the local brain server from this computer. No access token is required."
-          },
-          "pagination": {
-            "cursor": "cursor",
-            "items": "items",
-            "next": "nextCursor"
-          }
-        }
-      }
-    },
-    "/v1/local/skills/detected/files": {
-      "get": {
-        "operationId": "local_skills_detected_files_get",
-        "summary": "Read a file of a skill detected around the brain",
-        "description": "Returns the text and `etag` of one file of a read-only skill `local_skills_detected_list` lists: `skillPath` is a listed skill’s `path` as it is now, and `path` is `SKILL.md` or one of its `filePaths`. Anything else, or a link leaving the skill folder, answers `404`. A file that is not UTF-8 has a null `text`.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
-        "tags": ["Skills"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/SkillPath"
-          },
-          {
-            "$ref": "#/components/parameters/SkillsDetectedFilesGetPath"
-          },
-          {
-            "$ref": "#/components/parameters/OpenknowledgeBrainId"
-          },
-          {
-            "$ref": "#/components/parameters/XRequestId"
-          },
-          {
-            "$ref": "#/components/parameters/Traceparent"
-          },
-          {
-            "$ref": "#/components/parameters/Tracestate"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LocalDeviceSkillFile"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "403": {
-            "$ref": "#/components/responses/ForbiddenResponse"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
-          },
-          "421": {
-            "$ref": "#/components/responses/BrainMismatch"
-          },
-          "500": {
-            "$ref": "#/components/responses/InternalServerError"
-          },
-          "503": {
-            "$ref": "#/components/responses/ServiceUnavailable"
-          },
-          "4XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          }
-        },
-        "security": [],
-        "x-stability-level": "stable",
-        "x-openknowledge": {
-          "effect": "read",
-          "permission": {
-            "requires": {
-              "kind": "local-server",
-              "admission": "ingress"
-            },
-            "text": "Connect to the local brain server from this computer. No access token is required."
-          }
-        }
-      }
-    },
     "/v1/local/skills/open-external": {
       "post": {
         "operationId": "local_skills_openExternal",
@@ -10350,6 +10181,180 @@
         "x-stability-level": "stable",
         "x-openknowledge": {
           "effect": "action",
+          "permission": {
+            "requires": {
+              "kind": "local-server",
+              "admission": "ingress"
+            },
+            "text": "Connect to the local brain server from this computer. No access token is required."
+          }
+        }
+      }
+    },
+    "/v1/local/detected-skills": {
+      "get": {
+        "operationId": "local_detectedSkills_list",
+        "summary": "List skills the local brain server detects for this brain",
+        "description": "Lists skills found in agent skill folders and plugins for this brain that the brain does not manage. Finding a skill does not mean an agent has loaded it. Plugin files can live outside the brain folder (`outsideBrain: true`). Pass `nextCursor` as `cursor` for the next page. Returns `404` if the brain is not stored in a folder on this computer.\n\nDefault order: `path` ascending.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
+        "tags": ["Detected skills"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/IncludeTotalCount"
+          },
+          {
+            "$ref": "#/components/parameters/OpenknowledgeBrainId"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Status200"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenResponse"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "421": {
+            "$ref": "#/components/responses/BrainMismatch"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/UnlistedStatus"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/UnlistedStatus"
+          }
+        },
+        "security": [],
+        "x-stability-level": "stable",
+        "x-openknowledge": {
+          "effect": "read",
+          "defaultOrder": {
+            "kind": "fields",
+            "keys": [
+              {
+                "field": "path",
+                "direction": "asc"
+              }
+            ]
+          },
+          "permission": {
+            "requires": {
+              "kind": "local-server",
+              "admission": "ingress"
+            },
+            "text": "Connect to the local brain server from this computer. No access token is required."
+          },
+          "pagination": {
+            "cursor": "cursor",
+            "items": "items",
+            "next": "nextCursor"
+          }
+        }
+      }
+    },
+    "/v1/local/detected-skills/files": {
+      "get": {
+        "operationId": "local_detectedSkills_files_get",
+        "summary": "Read a file of a skill detected around the brain",
+        "description": "Returns the text and `etag` of one file of a read-only skill `local_detectedSkills_list` lists: `skillPath` is a listed skill’s `path` as it is now, and `path` is `SKILL.md` or one of its `filePaths`. Anything else, or a link leaving the skill folder, answers `404`. A file that is not UTF-8 has a null `text`.\n\n### Required permissions\n\nConnect to the local brain server from this computer. No access token is required.",
+        "tags": ["Detected skills"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SkillPath"
+          },
+          {
+            "$ref": "#/components/parameters/DetectedSkillsFilesGetPath"
+          },
+          {
+            "$ref": "#/components/parameters/OpenknowledgeBrainId"
+          },
+          {
+            "$ref": "#/components/parameters/XRequestId"
+          },
+          {
+            "$ref": "#/components/parameters/Traceparent"
+          },
+          {
+            "$ref": "#/components/parameters/Tracestate"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDeviceSkillFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/ForbiddenResponse"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "421": {
+            "$ref": "#/components/responses/BrainMismatch"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          },
+          "503": {
+            "$ref": "#/components/responses/ServiceUnavailable"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/UnlistedStatus"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/UnlistedStatus"
+          }
+        },
+        "security": [],
+        "x-stability-level": "stable",
+        "x-openknowledge": {
+          "effect": "read",
           "permission": {
             "requires": {
               "kind": "local-server",
@@ -12296,7 +12301,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12385,7 +12390,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12495,7 +12500,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/DocumentAlreadyExists"
@@ -12624,7 +12629,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -12828,7 +12833,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "409": {
             "description": "Conflict",
@@ -12923,7 +12928,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "409": {
             "description": "Conflict",
@@ -13068,7 +13073,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "409": {
             "description": "Conflict",
@@ -13250,7 +13255,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "409": {
             "description": "Conflict",
@@ -13359,7 +13364,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "409": {
             "description": "Conflict",
@@ -13586,7 +13591,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/DocumentAlreadyExists"
@@ -13744,7 +13749,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/ConcurrentOperation"
@@ -13874,7 +13879,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/ConcurrentOperation"
@@ -13914,158 +13919,6 @@
         }
       }
     },
-    "/v1/local/device/skills/detected": {
-      "get": {
-        "operationId": "local_device_skills_detected_list",
-        "summary": "List skills the device host detects outside Global",
-        "description": "Lists the user-level skills a person's agents have on this computer that are not Global skills, mostly from agent plugins, reading the home folder each time. Pass back `nextCursor` as `cursor`; a malformed `cursor` answers `400`. `outsideBrain` is always true. `detected` cannot name a Global skill: creating, importing, duplicating or renaming to it answers `400`.\n\nDefault order: `path` ascending.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
-        "tags": ["Device"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/Cursor"
-          },
-          {
-            "$ref": "#/components/parameters/Limit"
-          },
-          {
-            "$ref": "#/components/parameters/IncludeTotalCount"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          }
-        ],
-        "responses": {
-          "200": {
-            "$ref": "#/components/responses/Status200"
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "403": {
-            "$ref": "#/components/responses/Status403"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
-          },
-          "421": {
-            "$ref": "#/components/responses/Status421"
-          },
-          "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
-          },
-          "4XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          }
-        },
-        "security": [
-          {
-            "OkLocalCapability": []
-          }
-        ],
-        "x-stability-level": "stable",
-        "x-openknowledge": {
-          "effect": "read",
-          "permission": {
-            "requires": {
-              "kind": "local-endpoint",
-              "states": []
-            },
-            "text": "Requires the desktop background process. The local brain server returns `404`."
-          },
-          "pagination": {
-            "cursor": "cursor",
-            "items": "items",
-            "next": "nextCursor"
-          },
-          "defaultOrder": {
-            "kind": "fields",
-            "keys": [
-              {
-                "field": "path",
-                "direction": "asc"
-              }
-            ]
-          }
-        }
-      }
-    },
-    "/v1/local/device/skills/detected/files": {
-      "get": {
-        "operationId": "local_device_skills_detected_files_get",
-        "summary": "Read a file of a skill detected outside Global",
-        "description": "Returns the text and `etag` of one file of a read-only skill copy on this computer: `skillPath` is a skill `local_device_skills_detected_list` lists, or one of the `forks` `local_device_skills_list` lists, read before `local_device_skills_resolveFork`. `path` is `SKILL.md`, one of the `filePaths`, or another file of the fork. Anything those lists do not name now, or a link leaving the skill folder, answers `404`. A file that is not UTF-8 has a null `text`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
-        "tags": ["Device"],
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/SkillPath"
-          },
-          {
-            "$ref": "#/components/parameters/SkillsDetectedFilesGetPath"
-          },
-          {
-            "$ref": "#/components/parameters/IfMatch"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LocalDeviceSkillFile"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "403": {
-            "$ref": "#/components/responses/Status403"
-          },
-          "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
-          },
-          "412": {
-            "$ref": "#/components/responses/PreconditionFailed"
-          },
-          "421": {
-            "$ref": "#/components/responses/Status421"
-          },
-          "503": {
-            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
-          },
-          "4XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          },
-          "5XX": {
-            "$ref": "#/components/responses/UnlistedStatus"
-          }
-        },
-        "security": [
-          {
-            "OkLocalCapability": []
-          }
-        ],
-        "x-stability-level": "stable",
-        "x-openknowledge": {
-          "effect": "read",
-          "permission": {
-            "requires": {
-              "kind": "local-endpoint",
-              "states": []
-            },
-            "text": "Requires the desktop background process. The local brain server returns `404`."
-          }
-        }
-      }
-    },
     "/v1/local/device/skills/{name}/files": {
       "get": {
         "operationId": "local_device_skills_files_get",
@@ -14101,7 +13954,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "412": {
             "$ref": "#/components/responses/PreconditionFailed"
@@ -14186,7 +14039,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "412": {
             "$ref": "#/components/responses/SkillsFilesPreconditionFailed"
@@ -14313,7 +14166,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "412": {
             "$ref": "#/components/responses/SkillsFilesPreconditionFailed"
@@ -14383,7 +14236,7 @@
             "$ref": "#/components/responses/Status403"
           },
           "404": {
-            "$ref": "#/components/responses/SkillsNotFound"
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
           },
           "409": {
             "$ref": "#/components/responses/DocumentAlreadyExists"
@@ -14761,6 +14614,158 @@
             "text": "Requires the desktop background process. The local brain server returns `404`."
           },
           "idempotent": false
+        }
+      }
+    },
+    "/v1/local/device/detected-skills": {
+      "get": {
+        "operationId": "local_device_detectedSkills_list",
+        "summary": "List skills the device host detects outside Global",
+        "description": "Lists the user-level skills a person's agents have on this computer that are not Global skills, mostly from agent plugins, reading the home folder each time. Pass back `nextCursor` as `cursor`; a malformed `cursor` answers `400`. `outsideBrain` is always true.\n\nDefault order: `path` ascending.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "tags": ["Device"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Cursor"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/IncludeTotalCount"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Status200"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Status403"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "421": {
+            "$ref": "#/components/responses/Status421"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
+          "4XX": {
+            "$ref": "#/components/responses/UnlistedStatus"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/UnlistedStatus"
+          }
+        },
+        "security": [
+          {
+            "OkLocalCapability": []
+          }
+        ],
+        "x-stability-level": "stable",
+        "x-openknowledge": {
+          "effect": "read",
+          "permission": {
+            "requires": {
+              "kind": "local-endpoint",
+              "states": []
+            },
+            "text": "Requires the desktop background process. The local brain server returns `404`."
+          },
+          "pagination": {
+            "cursor": "cursor",
+            "items": "items",
+            "next": "nextCursor"
+          },
+          "defaultOrder": {
+            "kind": "fields",
+            "keys": [
+              {
+                "field": "path",
+                "direction": "asc"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "/v1/local/device/detected-skills/files": {
+      "get": {
+        "operationId": "local_device_detectedSkills_files_get",
+        "summary": "Read a file of a skill detected outside Global",
+        "description": "Returns the text and `etag` of one file of a read-only skill copy on this computer: `skillPath` is a skill `local_device_detectedSkills_list` lists, or one of the `forks` `local_device_skills_list` lists, read before `local_device_skills_resolveFork`. `path` is `SKILL.md`, one of the `filePaths`, or another file of the fork. Anything those lists do not name now, or a link leaving the skill folder, answers `404`. A file that is not UTF-8 has a null `text`.\n\n### Required permissions\n\nRequires the desktop background process. The local brain server returns `404`.",
+        "tags": ["Device"],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SkillPath"
+          },
+          {
+            "$ref": "#/components/parameters/DetectedSkillsFilesGetPath"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDeviceSkillFile"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "$ref": "#/components/responses/Status403"
+          },
+          "404": {
+            "$ref": "#/components/responses/DetectedSkillsAndSkillsNotFound"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "421": {
+            "$ref": "#/components/responses/Status421"
+          },
+          "503": {
+            "description": "The desktop background process is shutting down. The operation did not start. The response has no body."
+          },
+          "4XX": {
+            "$ref": "#/components/responses/UnlistedStatus"
+          },
+          "5XX": {
+            "$ref": "#/components/responses/UnlistedStatus"
+          }
+        },
+        "security": [
+          {
+            "OkLocalCapability": []
+          }
+        ],
+        "x-stability-level": "stable",
+        "x-openknowledge": {
+          "effect": "read",
+          "permission": {
+            "requires": {
+              "kind": "local-endpoint",
+              "states": []
+            },
+            "text": "Requires the desktop background process. The local brain server returns `404`."
+          }
         }
       }
     },

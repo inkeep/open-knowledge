@@ -34,7 +34,7 @@ function seedBrainPlugin(contentDir: string): void {
   );
 }
 
-describe('project-scope Claude plugin skills in /v1/local/skills/detected', () => {
+describe('project-scope Claude plugin skills in /v1/local/detected-skills', () => {
   let contentDir: string;
   let server: TestServer;
 
@@ -49,7 +49,7 @@ describe('project-scope Claude plugin skills in /v1/local/skills/detected', () =
   });
 
   test('lists the plugin skills with their plugin', async () => {
-    const res = await cliFetch(`http://127.0.0.1:${server.port}/v1/local/skills/detected`);
+    const res = await cliFetch(`http://127.0.0.1:${server.port}/v1/local/detected-skills`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       items: Array<{ name: string; plugin: { name: string } | null }>;

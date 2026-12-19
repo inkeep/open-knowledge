@@ -14,6 +14,7 @@ import { isDocumentListed } from '../brain-listing.test-helper';
 import {
   cliFetch,
   createTestServer,
+  deviceSkillsRequest,
   fetchSkillsList,
   globalSkills,
   pollUntil,
@@ -149,7 +150,7 @@ describe('in-place skills in the brain skill list', () => {
   });
 
   test('in-place canonicals do not double-list as detected installed skills', async () => {
-    const res = await cliFetch(`${base()}/v1/local/skills/detected`);
+    const res = await cliFetch(`${base()}/v1/local/detected-skills`);
     expect(res.status).toBe(200);
     const { items } = (await res.json()) as { items: Array<{ name: string }> };
     const detectedNames = items.map((s) => s.name);
@@ -280,7 +281,7 @@ describe('GLOBAL in-place skills (R12) — native user-dir skills are first-clas
       '# Native global',
     );
 
-    const detectedRes = await globalSkills(server, '/detected');
+    const detectedRes = await deviceSkillsRequest(server, '/detected-skills');
     expect(detectedRes.status).toBe(200);
     const detected = (await detectedRes.json()) as { items: Array<{ name: string }> };
     expect(detected.items.map((s) => s.name)).not.toContain('globby');
@@ -332,14 +333,14 @@ describe('GLOBAL provenance + reimport (store retirement, part 2)', () => {
   });
 });
 
-describe('outsideBrain stamp on /v1/local/skills/detected', () => {
+describe('outsideBrain stamp on /v1/local/detected-skills', () => {
   let server: TestServer | undefined;
   const trash: string[] = [];
 
   type Detected = { items: Array<{ name: string; outsideBrain: boolean }> };
   const fetchDetected = async (): Promise<Detected> => {
     const res = await cliFetch(
-      `http://127.0.0.1:${(server as TestServer).port}/v1/local/skills/detected`,
+      `http://127.0.0.1:${(server as TestServer).port}/v1/local/detected-skills`,
     );
     expect(res.status).toBe(200);
     return (await res.json()) as Detected;

@@ -46,7 +46,7 @@ export interface LocalSkillsApiDeps {
     input: LocalApiInputs['skills']['openExternal'],
   ): LocalApiHandlerOutputs['skills']['openExternal'];
   moveScope(input: SkillScopeMove, requestId: string | undefined): Promise<MovedSkill>;
-  detected(): Promise<LocalApiHandlerOutputs['skills']['detected']['list']['items'] | undefined>;
+  detected(): Promise<LocalApiHandlerOutputs['detectedSkills']['list']['items'] | undefined>;
 }
 
 type MoveScopeErrors = ORPCErrorConstructorMap<
@@ -82,49 +82,52 @@ export function createLocalSkillsApi(
   deps: Partial<LocalSkillsApiDeps>,
   semantics: LocalCallSemantics,
 ) {
-  const api = implement({ skills: localApiContract.skills })
+  const api = implement({
+    skills: localApiContract.skills,
+    detectedSkills: localApiContract.detectedSkills,
+  })
     .$context<LocalServerContext>()
     .use(localAdmission)
     .use(semantics);
   const { editExternal, moveScope, detected } = deps;
 
   return {
-    skills: {
-      ...(detected && {
-        detected: {
-          list: api.skills.detected.list.handler(async ({ input, errors }) => {
-            try {
-              const listed = await detected();
-              if (listed === undefined) throw errors.NOT_FOUND();
-              const byPath = new Map(listed.map((skill) => [skill.path, skill]));
-              const { names, nextCursor, totalCount } = skillNamePage(
-                'detected',
-                byPath.keys(),
-                input,
-              );
-              return {
-                items: names.flatMap((path) => byPath.get(path) ?? []),
-                nextCursor,
-                ...(input.includeTotalCount ? { totalCount } : {}),
-              };
-            } catch (cause) {
-              if (!(cause instanceof BrainOperationError)) throw cause;
-              throw errors.BAD_REQUEST({ message: cause.message, cause });
-            }
+    ...(detected && {
+      detectedSkills: {
+        list: api.detectedSkills.list.handler(async ({ input, errors }) => {
+          try {
+            const listed = await detected();
+            if (listed === undefined) throw errors.NOT_FOUND();
+            const byPath = new Map(listed.map((skill) => [skill.path, skill]));
+            const { names, nextCursor, totalCount } = skillNamePage(
+              'detected',
+              byPath.keys(),
+              input,
+            );
+            return {
+              items: names.flatMap((path) => byPath.get(path) ?? []),
+              nextCursor,
+              ...(input.includeTotalCount ? { totalCount } : {}),
+            };
+          } catch (cause) {
+            if (!(cause instanceof BrainOperationError)) throw cause;
+            throw errors.BAD_REQUEST({ message: cause.message, cause });
+          }
+        }),
+        files: {
+          get: api.detectedSkills.files.get.handler(async ({ input, errors }) => {
+            const skill = (await detected())?.find((item) => item.path === input.skillPath);
+            const file = await readListedSkillFile(
+              skill && { dir: skill.path, filePaths: skill.filePaths },
+              input.path,
+            );
+            if (file === undefined) throw errors.NOT_FOUND();
+            return file;
           }),
-          files: {
-            get: api.skills.detected.files.get.handler(async ({ input, errors }) => {
-              const skill = (await detected())?.find((item) => item.path === input.skillPath);
-              const file = await readListedSkillFile(
-                skill && { dir: skill.path, filePaths: skill.filePaths },
-                input.path,
-              );
-              if (file === undefined) throw errors.NOT_FOUND();
-              return file;
-            }),
-          },
         },
-      }),
+      },
+    }),
+    skills: {
       ...(editExternal && {
         openExternal: api.skills.openExternal.handler(async ({ input, errors }) => {
           try {

@@ -1178,19 +1178,27 @@ export function postToHost(
 
 const deviceSkillsApis = new Map<string, ReturnType<typeof createDeviceSkillsApi>>();
 
-export async function globalSkills(
+export async function deviceSkillsRequest(
   server: Pick<TestServer, 'configHomeDir'>,
-  route = '',
+  route: string,
   init?: RequestInit,
 ): Promise<Response> {
   const home = server.configHomeDir;
   const api = deviceSkillsApis.get(home) ?? createDeviceSkillsApi({ home });
   deviceSkillsApis.set(home, api);
   const answered = await api.handle(
-    new Request(`https://device.invalid/v1/local/device/skills${route}`, init),
+    new Request(`https://device.invalid/v1/local/device${route}`, init),
   );
   if (answered === undefined) throw new Error(`no device skills route for ${route}`);
   return answered;
+}
+
+export function globalSkills(
+  server: Pick<TestServer, 'configHomeDir'>,
+  route = '',
+  init?: RequestInit,
+): Promise<Response> {
+  return deviceSkillsRequest(server, `/skills${route}`, init);
 }
 
 export async function fetchSkillsList(server: TestServer): Promise<Response> {

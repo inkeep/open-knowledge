@@ -58,9 +58,9 @@ test('the preview of a detected Global skill is read file by file from the detec
     },
   });
   expect(endpoint.skillRequests).toEqual([
-    'GET /v1/local/device/skills/detected',
-    'GET /v1/local/device/skills/detected/files',
-    'GET /v1/local/device/skills/detected/files',
+    'GET /v1/local/device/detected-skills',
+    'GET /v1/local/device/detected-skills/files',
+    'GET /v1/local/device/detected-skills/files',
   ]);
 
   expect(

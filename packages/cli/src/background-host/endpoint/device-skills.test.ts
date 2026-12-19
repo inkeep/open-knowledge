@@ -63,10 +63,10 @@ async function device(
   cleanups.push(() => endpoint.close());
   const session = await openPageSession(endpoint.value);
   cleanups.push(() => session.close());
-  const call = async (method: string, path: string, body?: unknown) => {
+  const send = async (method: string, path: string, body?: unknown) => {
     const answer = await session.request({
       method,
-      path: `${LOCAL_DEVICE_SKILLS_PATH}${path}`,
+      path,
       ...(body === undefined
         ? {}
         : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
@@ -88,7 +88,11 @@ async function device(
     }
     return dir;
   };
-  return { home, call, seed };
+  const call = (method: string, path: string, body?: unknown) =>
+    send(method, `${LOCAL_DEVICE_SKILLS_PATH}${path}`, body);
+  const detectedCall = (method: string, path: string, body?: unknown) =>
+    send(method, `/v1/local/device/detected-skills${path}`, body);
+  return { home, call, detectedCall, seed };
 }
 
 test('a Global skill is created, listed, read with its content, changed and deleted for good', async () => {
@@ -621,17 +625,17 @@ function seedPluginSkill(home: string, files: Readonly<Record<string, string>> =
 }
 
 const fileOf = (skillPath: string, path: string) =>
-  `/detected/files?${new URLSearchParams({ skillPath, path })}`;
+  `/files?${new URLSearchParams({ skillPath, path })}`;
 
-test('detected lists the user-level skills of agent plugins that are not Global skills', async () => {
-  const { home, call, seed } = await device();
+test('detected-skills lists the user-level skills of agent plugins that are not Global skills', async () => {
+  const { home, detectedCall, seed } = await device();
   seed('notes');
   seedPluginSkill(home);
 
-  const detected = await call('GET', '/detected');
+  const listed = await detectedCall('GET', '');
 
-  expect(detected.status).toBe(200);
-  expect(detected.body.items).toEqual([
+  expect(listed.status).toBe(200);
+  expect(listed.body.items).toEqual([
     expect.objectContaining({
       name: 'review',
       description: 'Reviews code',
@@ -643,26 +647,26 @@ test('detected lists the user-level skills of agent plugins that are not Global 
 });
 
 test('a file of a detected skill is read by the path and file name the detected list gives', async () => {
-  const { home, call } = await device();
+  const { home, detectedCall } = await device();
   const dir = seedPluginSkill(home, { 'references/guide.md': 'Guide\n' });
 
-  const [item] = (await call('GET', '/detected')).body.items;
+  const [item] = (await detectedCall('GET', '')).body.items;
   expect(item).toMatchObject({ path: dir, filePaths: ['references/guide.md'] });
 
-  const manifest = await call('GET', fileOf(item.path, 'SKILL.md'));
+  const manifest = await detectedCall('GET', fileOf(item.path, 'SKILL.md'));
   expect(manifest).toMatchObject({
     status: 200,
     body: { path: 'SKILL.md', text: skillMd('review', 'Reviews code') },
   });
   expect(manifest.body.etag).toMatch(/^"sha256-[0-9a-f]{64}"$/);
-  expect((await call('GET', fileOf(item.path, 'references/guide.md'))).body).toMatchObject({
+  expect((await detectedCall('GET', fileOf(item.path, 'references/guide.md'))).body).toMatchObject({
     path: 'references/guide.md',
     text: 'Guide\n',
   });
 });
 
 test('the detected file read answers only what the detected list names', async () => {
-  const { home, call, seed } = await device();
+  const { home, detectedCall, seed } = await device();
   const notes = seed('notes');
   const dir = seedPluginSkill(home, { 'references/guide.md': 'Guide\n' });
   const secret = join(home, '.ssh/id_rsa');
@@ -671,7 +675,7 @@ test('the detected file read answers only what the detected list names', async (
   symlinkSync(secret, join(dir, 'references/leak.md'));
   symlinkSync(join(home, '.ssh'), join(dir, 'scripts'));
 
-  const [item] = (await call('GET', '/detected')).body.items;
+  const [item] = (await detectedCall('GET', '')).body.items;
   expect(item.filePaths).toEqual(['scripts/id_rsa', 'references/guide.md']);
 
   const refused = {
@@ -687,20 +691,22 @@ test('the detected file read answers only what the detected list names', async (
     'a file the skill does not list': fileOf(dir, 'references/absent.md'),
   };
   for (const [what, path] of Object.entries(refused)) {
-    const answer = await call('GET', path);
+    const answer = await detectedCall('GET', path);
     expect([what, answer.status]).toEqual([what, 404]);
     expect(JSON.stringify(answer.body)).not.toContain('PRIVATE KEY');
   }
 
   for (const query of ['', '?path=SKILL.md', `?skillPath=${encodeURIComponent(dir)}`, '?path='])
-    expect([query, (await call('GET', `/detected/files${query}`)).status]).toEqual([query, 400]);
+    expect([query, (await detectedCall('GET', `/files${query}`)).status]).toEqual([query, 400]);
   for (const method of ['PUT', 'DELETE'])
-    expect((await call(method, fileOf(dir, 'SKILL.md'), { text: 'x' })).status).not.toBe(200);
+    expect((await detectedCall(method, fileOf(dir, 'SKILL.md'), { text: 'x' })).status).not.toBe(
+      200,
+    );
   expect(readFileSync(join(dir, 'SKILL.md'), 'utf-8')).toBe(skillMd('review', 'Reviews code'));
 });
 
 test('the other copy of a forked Global skill is read by the path the list gives its fork', async () => {
-  const { home, call, seed } = await device();
+  const { home, call, detectedCall, seed } = await device();
   seed('shared');
   mkdirSync(join(home, '.codex'), { recursive: true });
   seed(
@@ -714,45 +720,46 @@ test('the other copy of a forked Global skill is read by the path the list gives
   expect(fork).toMatchObject({ host: 'codex', path: '.codex/skills/shared/SKILL.md' });
 
   const kept = await call('GET', '/shared/files?path=SKILL.md');
-  const other = await call('GET', fileOf(fork.path, 'SKILL.md'));
+  const other = await detectedCall('GET', fileOf(fork.path, 'SKILL.md'));
   expect(kept.body.text).toBe(skillMd('shared', 'About shared'));
   expect(other).toMatchObject({
     status: 200,
     body: { path: 'SKILL.md', text: skillMd('shared', 'The Codex copy') },
   });
-  expect((await call('GET', fileOf(fork.path, 'references/guide.md'))).body.text).toBe(
+  expect((await detectedCall('GET', fileOf(fork.path, 'references/guide.md'))).body.text).toBe(
     'Codex guide\n',
   );
 
-  expect((await call('GET', fileOf(skill.path, 'SKILL.md'))).status).toBe(404);
+  expect((await detectedCall('GET', fileOf(skill.path, 'SKILL.md'))).status).toBe(404);
   expect(
-    (await call('GET', fileOf(fork.path, '../../../.agents/skills/shared/SKILL.md'))).status,
+    (await detectedCall('GET', fileOf(fork.path, '../../../.agents/skills/shared/SKILL.md')))
+      .status,
   ).toBe(404);
   expect((await call('POST', '/shared/resolve-fork', { keep: 'agents' })).status).toBe(200);
-  expect((await call('GET', fileOf(fork.path, 'SKILL.md'))).status).toBe(404);
+  expect((await detectedCall('GET', fileOf(fork.path, 'SKILL.md'))).status).toBe(404);
 });
 
-test('a Global skill cannot be created as, imported as, duplicated to or renamed to detected', async () => {
-  const { home, call, seed } = await device();
+test('a Global skill named detected is created and read like any other skill', async () => {
+  const { home, call, detectedCall, seed } = await device();
+  seedPluginSkill(home);
   seed('notes');
 
-  const refusals = [
-    await call('PUT', '/detected', { frontmatter: { description: 'Taken' }, body: '# Taken\n' }),
-    await call('POST', '/import', {
-      source: 'upload:detected.zip',
-      skill: 'detected',
-      files: [{ path: 'SKILL.md', text: skillMd('detected', 'Taken') }],
-    }),
-    await call('POST', '/notes/duplicate', { toName: 'detected' }),
-    await call('POST', '/notes/rename', { toName: 'detected' }),
-  ];
+  expect(
+    (await call('PUT', '/detected', { frontmatter: { description: 'Taken' }, body: '# Taken\n' }))
+      .status,
+  ).toBe(201);
+  expect(await call('GET', '/detected')).toMatchObject({
+    status: 200,
+    body: { name: 'detected', description: 'Taken' },
+  });
+  expect(await call('GET', '/detected/files?path=SKILL.md')).toMatchObject({
+    status: 200,
+    body: { path: 'SKILL.md', text: expect.stringContaining('# Taken') },
+  });
 
-  for (const refused of refusals) {
-    expect(refused.status).toBe(400);
-    expect(refused.body.message).toContain('cannot be named "detected"');
-  }
-  expect(existsSync(join(home, '.agents/skills/detected'))).toBe(false);
-  expect(existsSync(join(home, '.agents/skills/notes/SKILL.md'))).toBe(true);
+  const listed = await detectedCall('GET', '');
+  expect(listed.status).toBe(200);
+  expect(listed.body.items.map((item: { name: string }) => item.name)).toEqual(['review']);
 });
 
 type BrainSkillCall = (input: never, ...rest: never[]) => Promise<unknown>;
@@ -918,15 +925,6 @@ test('a move that cannot remove the source removes its copy and leaves the sourc
       toScope: 'global',
     }),
   ).toMatchObject({ status: 404 });
-  expect(
-    await call('POST', '/pdf/move-scope', {
-      brainId: brain.brainId,
-      fromScope: 'brain',
-      toScope: 'global',
-      toName: 'detected',
-    }),
-  ).toMatchObject({ status: 400, body: { code: 'BAD_REQUEST' } });
-  expect(existsSync(join(home, '.agents/skills/detected'))).toBe(false);
 }, 60_000);
 
 const LOGO = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x0a]);

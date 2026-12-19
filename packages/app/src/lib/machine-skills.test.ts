@@ -99,7 +99,7 @@ describe('machine skills routing', () => {
     expect(await globalCalls()).toEqual([true, true, true, true, false, true, true, true, true]);
     expect(endpoint.skillRequests).toEqual([
       'GET /v1/local/device/skills',
-      'GET /v1/local/device/skills/detected',
+      'GET /v1/local/device/detected-skills',
       'POST /v1/local/device/skills/notes/move-to-agents',
       'POST /v1/local/device/skills/import',
       'POST /v1/local/device/skills/notes/duplicate',
@@ -236,7 +236,7 @@ describe('machine skills routing', () => {
   test('detected skills come from this machine alone when the brain serves no skill moves', async () => {
     setBrainRuntime(true);
     const endpoint = serveDeviceSkills();
-    endpoint.answerLocal('device.skills.detected.list', () => ({
+    endpoint.answerLocal('device.detectedSkills.list', () => ({
       items: [
         {
           name: 'global-one',
@@ -256,7 +256,7 @@ describe('machine skills routing', () => {
 
     expect(detected.ok && detected.skills.map((skill) => skill.name)).toEqual(['global-one']);
     expect(endpoint.requests.map(({ method, url }) => `${method} ${url.pathname}`)).toEqual([
-      'GET /v1/local/device/skills/detected',
+      'GET /v1/local/device/detected-skills',
     ]);
     expect(requested).toEqual([]);
   });
