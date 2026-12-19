@@ -5,7 +5,7 @@ import type {
   ThreadSelectionStateKind,
 } from './thread-selection-machine';
 
-export const REQUEST = { threadId: 'requested', until: 5_000 };
+export const REQUEST = { threadId: 'requested', messageId: null, until: 5_000 };
 
 export const STATES: Record<ThreadSelectionStateKind, ThreadSelectionState> = {
   closed: { kind: 'closed', pointer: { hover: 'hovered', focus: null }, focusRequest: REQUEST },
@@ -24,7 +24,12 @@ export const EVENTS: Record<ThreadSelectionEventKind, ThreadSelectionEvent> = {
   reset: { kind: 'reset' },
   pointed: { kind: 'pointed', source: 'focus', threadId: 'pointed' },
   released: { kind: 'released', source: 'hover', threadId: 'hovered' },
-  'focus-requested': { kind: 'focus-requested', threadId: 'linked', until: 9_000 },
+  'focus-requested': {
+    kind: 'focus-requested',
+    threadId: 'linked',
+    messageId: 'linked-reply',
+    until: 9_000,
+  },
   'focus-taken': { kind: 'focus-taken', threadId: 'requested' },
   'focus-dropped': { kind: 'focus-dropped', threadId: 'other' },
 };

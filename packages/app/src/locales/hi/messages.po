@@ -10268,6 +10268,9 @@ msgstr "इसे सिर्फ़ आप खोल सकते हैं।"
 msgid "Only you can open this link"
 msgstr "केवल आप यह लिंक खोल सकते हैं"
 
+msgid "Only you can see this comment, so it has no link."
+msgstr "केवल आप यह टिप्पणी देख सकते हैं, इसलिए इसका कोई लिंक नहीं है।"
+
 msgid "Only you can see this comment. People can only be mentioned in comments visible to Everyone."
 msgstr "यह टिप्पणी केवल आपको दिखाई देती है। लोगों का उल्लेख केवल उन टिप्पणियों में किया जा सकता है जो सभी को दिखाई देती हैं।"
 

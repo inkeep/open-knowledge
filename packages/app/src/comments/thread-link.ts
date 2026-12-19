@@ -3,6 +3,7 @@ import { type DocumentPath, DocumentPathSchema } from '@inkeep/openknowledge-cor
 import { t } from '@lingui/core/macro';
 import { currentRoute } from '@/lib/app-route';
 import {
+  commentMessageIdFromHash,
   hashFromDocPath,
   hashFromFolderPath,
   isSameHash,
@@ -51,7 +52,7 @@ export function openThreadLink(
     if (!isSameHash(currentRoute(), link)) return;
     if (target.kind === 'thread') {
       rewriteRoute(hashFromDocPath(target.path));
-      requestThreadCardFocus(threadId);
+      requestThreadCardFocus(threadId, commentMessageIdFromHash(link));
       revealComment({
         documentPath: target.documentPath,
         path: target.path,

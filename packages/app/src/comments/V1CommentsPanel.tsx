@@ -48,6 +48,8 @@ import {
   cloudUnavailableOfflineCopy,
   isCloudBrain,
 } from '@/lib/cloud-connection-copy';
+import { hashFromThreadId } from '@/lib/doc-hash';
+import { copyableLinkForHash, useDocumentLinkAddress } from '@/lib/document-link';
 import {
   clientOutdatedGuidance,
   gatewayFailureGuidance,
@@ -62,6 +64,7 @@ import { CommentOutboxProvider, CommentOutboxStatus } from './CommentOutboxStatu
 import { CommentsAccessNotice } from './CommentsAccessNotice';
 import { CommentsLoadingCards } from './CommentsLoadingCards';
 import { retryCommentAgentRequest } from './comment-agent-requests';
+import { commentAudience } from './comment-audience';
 import {
   clearCommentAnchorCleanup,
   openCommentDraftSession,
@@ -82,6 +85,7 @@ import { useReportedCommentsListLiveness } from './machines/list-liveness';
 import { deriveCommentsListReadiness, useCommentsPanelState } from './machines/panel-readiness';
 import type { PrincipalStateKind } from './machines/principal-machine';
 import { SAVED_PASSAGE_UNREAD } from './machines/saved-passage-machine';
+import type { ThreadCardFocusRequest } from './machines/thread-selection-machine';
 import { scrollPropertyRowIntoView } from './property-row-rect';
 import { revealComment } from './reveal-comment';
 import { useSavedPassages } from './saved-passages';
@@ -90,6 +94,7 @@ import {
   cancelThreadCardFocus,
   emitLinkedThreadShown,
   emitOpenThread,
+  getLinkedComment,
   getOpenThread,
   getThreadCardFocusRequest,
   subscribeOpenThread,
@@ -107,10 +112,10 @@ import {
 } from './v1-client';
 import {
   commentMarkCleanupNeeded,
+  commentThreadLocator,
   deleteAnchoredCommentThread,
   deriveCommentThreadAnchorStates,
   isReadOnlyCommentEditor,
-  locateCommentThreadRanges,
   reattachCommentThread,
   setCommentThreadStatus,
 } from './v1-lifecycle';
@@ -127,7 +132,21 @@ import {
 
 const RING_MS = 1_600;
 
-function useRingedCard(): readonly [string | null, (threadId: string) => void] {
+function linkedPart(
+  card: HTMLElement,
+  threadId: string,
+  link: ThreadCardFocusRequest | null,
+): { readonly id: string; readonly element: HTMLElement } {
+  if (link?.messageId != null) {
+    const reply = card.querySelector<HTMLElement>(
+      `[data-comment-link-target="${CSS.escape(link.messageId)}"]`,
+    );
+    if (reply !== null) return { id: link.messageId, element: reply };
+  }
+  return { id: threadId, element: card };
+}
+
+function useRingedCard(): readonly [string | null, (id: string) => void] {
   const [ringed, setRinged] = useState<string | null>(null);
   const timer = useRef<number | null>(null);
   useEffect(
@@ -136,8 +155,8 @@ function useRingedCard(): readonly [string | null, (threadId: string) => void] {
     },
     [],
   );
-  const ring = (threadId: string) => {
-    setRinged(threadId);
+  const ring = (id: string) => {
+    setRinged(id);
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
       timer.current = null;
@@ -202,6 +221,7 @@ export function V1CommentsPanel({
 }: V1CommentsPanelProps) {
   const { t } = useLingui();
   const controlPlane = useControlPlane();
+  const linkAddress = useDocumentLinkAddress();
   const desktop = isDesktopPage();
   const draftScope = useCommentDraftScope();
   const snapshot = useCommentThreads(view === 'doc' ? docId : null);
@@ -308,22 +328,49 @@ export function V1CommentsPanel({
   ): HTMLElement | null {
     if (thread.target.kind === 'unknown') return null;
     if (thread.target.kind === 'property') {
-      const row = scrollPropertyRowIntoView(thread.target.key);
+      const row = scrollPropertyRowIntoView(thread.target.key, { instant });
       return row?.querySelector<HTMLElement>('textarea, input') ?? row;
     }
     if (liveEditor === null) return null;
     const editorDom = getEditorView(liveEditor)?.dom ?? null;
     if (thread.target.kind === 'document') return editorDom;
-    const [range] = locateCommentThreadRanges(liveEditor.state.doc, [thread]);
-    if (range === undefined) return null;
-    return scrollAnchorIntoView(liveEditor, range, commentPath(thread) ?? thread.documentId, {
-      instant,
-    })
+    return scrollAnchorIntoView(
+      liveEditor,
+      commentThreadLocator(thread),
+      documentPath ?? commentPath(thread) ?? thread.documentId,
+      { instant },
+    )
       ? editorDom
       : null;
   }
 
-  const ringCard = useEffectEvent((threadId: string) => ring(threadId));
+  function revealInOpenDocument(threadId: string, onComplete?: (target: HTMLElement) => void) {
+    if (documentPath === undefined) return;
+    revealComment({
+      documentPath,
+      threadId,
+      onDestinationComplete: onComplete,
+      revealInCurrentDocument: (liveEditor) => {
+        const thread = getCommentsSnapshot(scope).threads.find((item) => item.id === threadId);
+        return thread === undefined
+          ? null
+          : scrollEditorToThread(thread, { liveEditor, instant: true });
+      },
+    });
+  }
+
+  const showInPanel = useEffectEvent(
+    (card: HTMLElement, threadId: string, link: ThreadCardFocusRequest | null): HTMLElement => {
+      const { id, element } = linkedPart(card, threadId, link);
+      const listHeight = element.closest('[data-slot="panel-body"]')?.clientHeight ?? 0;
+      element.scrollIntoView({
+        block: link !== null && element.offsetHeight > listHeight ? 'start' : 'center',
+        behavior: smoothScrollBehavior(),
+      });
+      ring(id);
+      return element;
+    },
+  );
 
   const revealLinkedThread = useEffectEvent((threadId: string) => {
     const linked = snapshot.threads.find((thread) => thread.id === threadId);
@@ -334,11 +381,13 @@ export function V1CommentsPanel({
     }
     const card = cardRefs.current.get(threadId);
     if (card === undefined || (!desktop && (!onScreen || card.closest('[inert]') !== null))) return;
+    const link = getLinkedComment(threadId);
+    const missesLinkedReply =
+      link?.messageId != null && !linked.messages.some((message) => message.id === link.messageId);
+    if (missesLinkedReply && snapshot.refreshing) return;
     if (takeThreadCardFocusRequest(threadId, { waitForDisplay: !desktop })) {
-      card.scrollIntoView({ block: 'center', behavior: smoothScrollBehavior() });
-      card.focus({ preventScroll: true });
-      ringCard(threadId);
-      if (linked.documentId === docId) scrollEditorToThread(linked);
+      showInPanel(card, threadId, link).focus({ preventScroll: true });
+      if (linked.documentId === docId) revealInOpenDocument(threadId);
     }
     if (desktop || card.getClientRects().length === 0) return;
     const observer = new IntersectionObserver(
@@ -369,6 +418,7 @@ export function V1CommentsPanel({
 
   useEffect(() => {
     const focus = (threadId: string) => {
+      const link = getLinkedComment(threadId);
       setShowResolved(
         (current) =>
           current ||
@@ -378,8 +428,7 @@ export function V1CommentsPanel({
       );
       requestAnimationFrame(() => {
         const card = cardRefs.current.get(threadId);
-        card?.scrollIntoView({ block: 'center', behavior: smoothScrollBehavior() });
-        ringCard(threadId);
+        if (card !== undefined) showInPanel(card, threadId, link);
       });
     };
     const stop = subscribeOpenThread((threadId) => {
@@ -511,19 +560,7 @@ export function V1CommentsPanel({
         (thread.target.kind === 'document' || anchorText !== null)
       ) {
         emitOpenThread(thread.id);
-        revealComment({
-          documentPath,
-          threadId: thread.id,
-          onDestinationComplete,
-          revealInCurrentDocument: (liveEditor) => {
-            const currentThread = getCommentsSnapshot(scope).threads.find(
-              (item) => item.id === thread.id,
-            );
-            return currentThread === undefined
-              ? null
-              : scrollEditorToThread(currentThread, { liveEditor, instant: true });
-          },
-        });
+        revealInOpenDocument(thread.id, onDestinationComplete);
         return;
       }
       const destination = scrollEditorToThread(thread);
@@ -548,6 +585,13 @@ export function V1CommentsPanel({
         active={activeId === thread.id}
         allowUnopenedEdit={allowUnopenedEdit}
         focused={focusedId === thread.id}
+        focusedMessageId={focusedId}
+        linkTo={
+          commentAudience().canChoose
+            ? (messageId) =>
+                copyableLinkForHash(hashFromThreadId(thread.id, messageId), linkAddress)
+            : undefined
+        }
         cardRef={(element) => {
           if (element) cardRefs.current.set(thread.id, element);
           else cardRefs.current.delete(thread.id);

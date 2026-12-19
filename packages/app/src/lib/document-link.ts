@@ -108,6 +108,19 @@ export function copyLinkForHash(hash: string): void {
   );
 }
 
+export function copyableLinkForHash(
+  hash: string,
+  address: BrainAddress | null,
+): string | Promise<string> {
+  return linkForHash(hash, address) ?? loadLinkForHash(hash);
+}
+
+async function loadLinkForHash(hash: string): Promise<string> {
+  const link = linkForHash(hash, await loadDocumentLinkAddress());
+  if (link === null) throw new Error(`no link for ${hash}`);
+  return link;
+}
+
 function copyLinkOrRefuse(hash: string, link: string | null): void {
   if (link === null) {
     console.warn('[document-link] no project link for', hash);

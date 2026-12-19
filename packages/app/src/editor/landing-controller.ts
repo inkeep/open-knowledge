@@ -40,6 +40,7 @@ export interface StartLandingParams {
   onOutcome?: (outcome: LandingOutcome) => void;
   onDiscardQueuedTarget?: () => void;
   readyToSettle?: () => boolean;
+  yieldsToNewLanding?: true;
 }
 
 export interface LandingHandle {
@@ -80,6 +81,7 @@ export function startLanding(params: StartLandingParams): LandingHandle {
   const suppression = acquireScrollRestoreSuppression(documentPath, 'landing');
   const scrollOwner = registerLandingScrollOwner(documentPath, {
     yieldsToNavigation: intent === 'toggle',
+    yieldsToNewLanding: params.yieldsToNewLanding,
     supersede: () => cancel('superseded'),
   });
   const priorOverflowAnchor = container.style.overflowAnchor;

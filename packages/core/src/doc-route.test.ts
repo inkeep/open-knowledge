@@ -12,8 +12,17 @@ import {
 } from './doc-route.ts';
 import { newPagePath, storedDocumentPath } from './document-path.ts';
 
-function doc(path: string, extra: { thread?: string | null; anchor?: string | null } = {}) {
-  return { kind: 'doc', path, thread: extra.thread ?? null, anchor: extra.anchor ?? null };
+function doc(
+  path: string,
+  extra: { thread?: string | null; message?: string | null; anchor?: string | null } = {},
+) {
+  return {
+    kind: 'doc',
+    path,
+    thread: extra.thread ?? null,
+    message: extra.message ?? null,
+    anchor: extra.anchor ?? null,
+  };
 }
 
 const pathHash = (path: string, anchor?: string | null) =>
@@ -51,6 +60,22 @@ describe('document links', () => {
 
   test('a thread link names only the thread, under the content root', () => {
     expect(commentThreadLinkHash('t 1')).toBe('#/?thread=t%201');
+  });
+
+  test('a link to one message of a thread names both, and reads back to both', () => {
+    const link = commentThreadLinkHash('t 1', 'm&2');
+    expect(link).toBe('#/?thread=t%201&message=m%262');
+    expect(parseDocRoute(link)).toEqual({
+      kind: 'root',
+      thread: 't 1',
+      message: 'm&2',
+      anchor: null,
+    });
+    expect(isSameDocRoute(link, commentThreadLinkHash('t 1', 'm&3'))).toBe(false);
+  });
+
+  test('a message without its thread is not part of the address', () => {
+    expect(parseDocRoute('#/plan.md?message=m')).toEqual(doc('plan.md'));
   });
 });
 
@@ -134,8 +159,18 @@ describe('parsing splits on raw delimiters before decoding', () => {
   });
 
   test('the project root and a root thread link', () => {
-    expect(parseDocRoute('#/')).toEqual({ kind: 'root', thread: null, anchor: null });
-    expect(parseDocRoute('#/?thread=t')).toEqual({ kind: 'root', thread: 't', anchor: null });
+    expect(parseDocRoute('#/')).toEqual({
+      kind: 'root',
+      thread: null,
+      message: null,
+      anchor: null,
+    });
+    expect(parseDocRoute('#/?thread=t')).toEqual({
+      kind: 'root',
+      thread: 't',
+      message: null,
+      anchor: null,
+    });
   });
 
   test('a trailing slash names a folder', () => {
@@ -143,6 +178,7 @@ describe('parsing splits on raw delimiters before decoding', () => {
       kind: 'folder',
       folderPath: 'a/b',
       thread: null,
+      message: null,
       anchor: null,
     });
   });
@@ -198,6 +234,7 @@ describe('reserved routes are recognized after decoding', () => {
       kind: 'asset',
       assetPath: 'img/x.png',
       thread: null,
+      message: null,
       anchor: null,
     });
   });
@@ -207,6 +244,7 @@ describe('reserved routes are recognized after decoding', () => {
       kind: 'asset',
       assetPath: 'x.png',
       thread: null,
+      message: null,
       anchor: null,
     });
   });
@@ -217,10 +255,16 @@ describe('reserved routes are recognized after decoding', () => {
   });
 
   test('the skills route', () => {
-    expect(parseDocRoute('#/__skills__')).toEqual({ kind: 'skills', thread: null, anchor: null });
+    expect(parseDocRoute('#/__skills__')).toEqual({
+      kind: 'skills',
+      thread: null,
+      message: null,
+      anchor: null,
+    });
     expect(parseDocRoute('#/%5F%5Fskills%5F%5F')).toEqual({
       kind: 'skills',
       thread: null,
+      message: null,
       anchor: null,
     });
   });
@@ -230,6 +274,7 @@ describe('reserved routes are recognized after decoding', () => {
       kind: 'skills',
       documentPath: '.claude/skills/run tests/SKILL',
       thread: null,
+      message: null,
       anchor: 'usage',
     });
   });
@@ -244,6 +289,7 @@ describe('reserved routes are recognized after decoding', () => {
       kind: 'skill-file',
       segments: ['project', 'run tests', 'references', 'a.md'],
       thread: null,
+      message: null,
       anchor: null,
     });
   });
@@ -253,6 +299,7 @@ describe('reserved routes are recognized after decoding', () => {
       kind: 'skill-preview',
       segments: ['explore', 'owner/repo', 'name', '', 'project'],
       thread: null,
+      message: null,
       anchor: null,
     });
   });
@@ -266,6 +313,7 @@ describe('reserved routes are recognized after decoding', () => {
       kind: 'artifact',
       documentPath,
       thread: null,
+      message: null,
       anchor: null,
     });
     expect(artifactLinkHash(documentPath)).toBe(hash);

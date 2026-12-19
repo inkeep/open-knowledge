@@ -16,6 +16,7 @@ type CopyButtonSource =
 export type CopyButtonProps = {
   readonly label: string;
   readonly disabled?: boolean;
+  readonly disabledReason?: string;
 } & CopyButtonFace &
   CopyButtonSource;
 
@@ -23,12 +24,14 @@ interface ButtonShape {
   readonly label: string;
   readonly look: CopyTriggerLook;
   readonly disabled: boolean | undefined;
+  readonly disabledReason: string | undefined;
 }
 
 export function CopyButton(props: CopyButtonProps) {
   const shape: ButtonShape = {
     label: props.label,
     disabled: props.disabled,
+    disabledReason: props.disabledReason,
     look:
       props.face === 'code-block'
         ? { kind: 'code-block' }
@@ -61,6 +64,7 @@ function CopyActionButton({
         look={shape.look}
         onCopy={action.copy}
         disabled={shape.disabled}
+        disabledReason={shape.disabledReason}
       />
       <CopyStatus state={action.state} note={action.selects ? 'spoken' : 'none'} />
     </>

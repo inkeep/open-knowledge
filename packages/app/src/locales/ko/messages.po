@@ -10268,6 +10268,9 @@ msgstr "본인만 열 수 있습니다."
 msgid "Only you can open this link"
 msgstr "나만 이 링크를 열 수 있습니다"
 
+msgid "Only you can see this comment, so it has no link."
+msgstr "나만 이 댓글을 볼 수 있으므로 링크가 없습니다."
+
 msgid "Only you can see this comment. People can only be mentioned in comments visible to Everyone."
 msgstr "이 댓글은 나만 볼 수 있습니다. 모든 사람에게 공개된 댓글에서만 사람을 멘션할 수 있습니다."
 

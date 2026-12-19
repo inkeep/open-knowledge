@@ -293,8 +293,8 @@ export function encodeShareTargetForHash(target: ShareHashTarget): string {
     : hashFromDocPath(target.path);
 }
 
-export function hashFromThreadId(threadId: string): string {
-  return commentThreadLinkHash(threadId);
+export function hashFromThreadId(threadId: string, messageId?: string | null): string {
+  return commentThreadLinkHash(threadId, messageId);
 }
 
 export function threadIdFromHash(hash: string): string | null {
@@ -305,6 +305,10 @@ export function threadIdFromHash(hash: string): string | null {
     route?.kind === 'folder'
     ? route.thread
     : null;
+}
+
+export function commentMessageIdFromHash(hash: string): string | null {
+  return parseDocRoute(hash)?.message ?? null;
 }
 
 export function isContentRootHash(hash: string): boolean {

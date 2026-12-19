@@ -10,6 +10,10 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { page } from 'vitest/browser';
 import { getAgentThreadClient } from '@/lib/acp/thread-client';
 import { directBrainMembers } from '@/lib/data/brain-member-page.test-helper';
+import {
+  cloudBrainAnswer,
+  cloudWorkspaceListAnswer,
+} from '@/lib/data/clients/cloud-answers.test-helper';
 import { installClients } from '@/lib/data/clients/installed-clients';
 import { createWebClients } from '@/lib/data/clients/web-clients';
 import { installDesktopBridgeStandIn } from '@/lib/desktop-bridge-stand-in.test-helper';
@@ -58,7 +62,7 @@ import {
   saveCommentDraft,
 } from './comment-draft-repository';
 import { readCachedCommentThreadList } from './comment-thread-list-cache';
-import { emitOpenThread } from './thread-bus';
+import { emitOpenThread, requestThreadCardFocus } from './thread-bus';
 import { V1CommentsPanel } from './V1CommentsPanel';
 
 const QUEUED_REPLY = 'Queued while the list was still loading.';
@@ -102,6 +106,16 @@ function installCommentDirectory(place: CloudPlace) {
       )
         return Promise.resolve(
           Response.json({ candidates: [], people: [], peopleComplete: false }),
+        );
+      if (url.pathname === brain)
+        return Promise.resolve(
+          Response.json(
+            cloudBrainAnswer({ brainId: place.brainId, workspaceId: 'wsp_cached', alias: 'docs' }),
+          ),
+        );
+      if (url.pathname === '/v1/workspaces')
+        return Promise.resolve(
+          Response.json(cloudWorkspaceListAnswer([{ workspaceId: 'wsp_cached', alias: 'acme' }])),
         );
       const accessFrom = url.searchParams.get('accessFrom');
       if (
@@ -148,6 +162,28 @@ async function queueReply(scope: CommentDraftScope, place: CloudPlace, threadId:
   });
 }
 
+function draftScopeOf(place: CloudPlace): CommentDraftScope {
+  const brainKey = pageBrainKey();
+  if (brainKey === null) throw new Error('the fixture brain has no key');
+  return {
+    backendId: pageCloudServer(),
+    brainKey,
+    principalId: place.accountId,
+    branch: 'main',
+  };
+}
+
+async function cacheFromEarlierVisit(place: CloudPlace, thread: CommentThread) {
+  fixture.listThreads.mockResolvedValue({ ok: true, value: [thread] });
+  renderPanel(place);
+  await waitFor(() => expect(panelState()).toBe('ready'));
+  const scope = openPlaceCacheScope();
+  await vi.waitFor(async () =>
+    expect(await readCachedCommentThreadList(scope, place.docId)).toEqual([thread]),
+  );
+  cleanup();
+}
+
 beforeEach(() => {
   installClients(
     createWebClients({
@@ -170,22 +206,8 @@ test('after a reload the panel shows the cached threads and a queued reply at on
   const place = newCloudPlace();
   const cachedThread = documentThread(place.docId, 'thread-deleted-elsewhere', 'Cached comment');
   openCloudPlace(place);
-  const brainKey = pageBrainKey();
-  if (brainKey === null) throw new Error('the fixture brain has no key');
-  fixture.draftScope = {
-    backendId: pageCloudServer(),
-    brainKey,
-    principalId: place.accountId,
-    branch: 'main',
-  };
-  fixture.listThreads.mockResolvedValue({ ok: true, value: [cachedThread] });
-  renderPanel(place);
-  await screen.findByText('Cached comment');
-  const scope = openPlaceCacheScope();
-  await vi.waitFor(async () =>
-    expect(await readCachedCommentThreadList(scope, place.docId)).toEqual([cachedThread]),
-  );
-  cleanup();
+  fixture.draftScope = draftScopeOf(place);
+  await cacheFromEarlierVisit(place, cachedThread);
   await queueReply(fixture.draftScope, place, cachedThread.id);
 
   openCloudPlace(place);
@@ -205,6 +227,85 @@ test('after a reload the panel shows the cached threads and a queued reply at on
   await waitFor(() => expect(panelState()).toBe('ready'));
   expect(screen.queryByText('Cached comment')).toBeNull();
   expect(await screen.findByText(QUEUED_REPLY)).toBeTruthy();
+});
+
+test.each([
+  { read: 'names the linked reply', listsReply: true },
+  { read: 'no longer names the linked reply', listsReply: false },
+])(
+  'a reply link opened on cached threads lands where the first read $read',
+  async ({ listsReply }) => {
+    const place = newCloudPlace();
+    const cachedThread = documentThread(place.docId, 'thread-cached', 'Cached comment');
+    const replied: CommentThread = {
+      ...cachedThread,
+      messages: [
+        ...cachedThread.messages,
+        { ...cachedThread.messages[0], id: 'reply-new', body: 'Posted since the last visit' },
+      ],
+    };
+    openCloudPlace(place);
+    installCommentDirectory(place);
+    onTestFinished(() => emitOpenThread(null));
+    await cacheFromEarlierVisit(place, cachedThread);
+
+    openCloudPlace(place);
+    const read = Promise.withResolvers<CommentsResult<readonly CommentThread[]>>();
+    fixture.listThreads.mockReturnValue(read.promise);
+    renderPanel(place);
+    const card = await screen.findByTestId('comment-thread-thread-cached');
+    expect(panelState()).toBe('cached:threads');
+    act(() => {
+      requestThreadCardFocus('thread-cached', 'reply-new');
+      emitOpenThread('thread-cached');
+    });
+
+    await act(async () => read.resolve({ ok: true, value: [listsReply ? replied : cachedThread] }));
+
+    await waitFor(() => expect(panelState()).toBe('ready'));
+    const landed = listsReply
+      ? (await screen.findByText('Posted since the last visit')).closest('li')
+      : card;
+    await waitFor(() => expect(document.activeElement).toBe(landed));
+  },
+);
+
+test('a link to a reply that is open for editing focuses that reply under its own name', async () => {
+  const place = newCloudPlace();
+  openCloudPlace(place);
+  installCommentDirectory(place);
+  onTestFinished(() => emitOpenThread(null));
+  fixture.draftScope = draftScopeOf(place);
+  const listed = documentThread(place.docId, 'thread-edited', 'Which day?');
+  const reply = {
+    ...listed.messages[0],
+    id: 'reply-edited',
+    createdBy: { id: place.accountId, name: '', image: null, email: '' },
+    body: 'Ship it on Monday',
+  };
+  fixture.listThreads.mockResolvedValue({
+    ok: true,
+    value: [{ ...listed, messages: [...listed.messages, reply] }],
+  });
+  renderPanel(place);
+  await screen.findByText(reply.body);
+  act(() => emitOpenThread('thread-edited'));
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: reply.body })
+    .getByRole('button', { name: 'Edit message' })
+    .click();
+  const editor = page.getByRole('textbox', { name: 'Edit message' });
+  await expect.element(editor).toHaveFocus();
+
+  act(() => {
+    requestThreadCardFocus('thread-edited', reply.id);
+    emitOpenThread('thread-edited');
+  });
+
+  const edited = page.getByRole('listitem', { name: new RegExp(reply.body) });
+  await expect.element(edited).toHaveFocus();
+  await expect.element(edited.getByRole('textbox', { name: 'Edit message' })).toBeVisible();
 });
 
 test('a first load read over several pages shows the first page at once and the rest when the read answers', async () => {
@@ -240,14 +341,7 @@ test('after a reload, cached threads that are all resolved keep the loading card
     status: 'resolved' as const,
   };
   openCloudPlace(place);
-  fixture.listThreads.mockResolvedValue({ ok: true, value: [resolvedThread] });
-  renderPanel(place);
-  await waitFor(() => expect(panelState()).toBe('ready'));
-  const scope = openPlaceCacheScope();
-  await vi.waitFor(async () =>
-    expect(await readCachedCommentThreadList(scope, place.docId)).toEqual([resolvedThread]),
-  );
-  cleanup();
+  await cacheFromEarlierVisit(place, resolvedThread);
 
   openCloudPlace(place);
   const read = Promise.withResolvers<CommentsResult<readonly CommentThread[]>>();
@@ -269,14 +363,7 @@ test('when the first read fails while focus is in a cached card, focus moves to 
   const place = newCloudPlace();
   const cachedThread = documentThread(place.docId, 'thread-cached', 'Cached comment');
   openCloudPlace(place);
-  fixture.listThreads.mockResolvedValue({ ok: true, value: [cachedThread] });
-  renderPanel(place);
-  await screen.findByText('Cached comment');
-  const scope = openPlaceCacheScope();
-  await vi.waitFor(async () =>
-    expect(await readCachedCommentThreadList(scope, place.docId)).toEqual([cachedThread]),
-  );
-  cleanup();
+  await cacheFromEarlierVisit(place, cachedThread);
 
   openCloudPlace(place);
   const read = Promise.withResolvers<CommentsResult<readonly CommentThread[]>>();

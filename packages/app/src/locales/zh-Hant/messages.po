@@ -10268,6 +10268,9 @@ msgstr "只有你可以開啟它。"
 msgid "Only you can open this link"
 msgstr "僅你可以開啟此連結"
 
+msgid "Only you can see this comment, so it has no link."
+msgstr "僅你可以查看此留言，因此它沒有連結。"
+
 msgid "Only you can see this comment. People can only be mentioned in comments visible to Everyone."
 msgstr "只有你能看到這則留言。只有所有人可見的留言才能提及他人。"
 

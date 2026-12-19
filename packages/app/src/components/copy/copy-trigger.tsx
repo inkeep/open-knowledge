@@ -1,7 +1,7 @@
 import { Button as ButtonPrimitive } from '@base-ui/react/button';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { CheckIcon, CircleAlertIcon, CopyIcon, LinkIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import { Button } from '@/components/ui/base-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
 import { Kbd } from '@/components/ui/kbd';
@@ -93,6 +93,7 @@ export function CopyTrigger({
   look,
   onCopy,
   disabled,
+  disabledReason,
   className,
 }: {
   readonly label: string;
@@ -100,17 +101,22 @@ export function CopyTrigger({
   readonly look: CopyTriggerLook;
   readonly onCopy: () => void;
   readonly disabled?: boolean;
+  readonly disabledReason?: string;
   readonly className?: string;
 }) {
+  const reasonId = useId();
+  const explained = disabledReason !== undefined;
   const trigger = {
     'aria-label': label,
     'data-copy-state': state.phase === 'idle' ? undefined : state.phase,
-    disabled,
+    disabled: disabled || explained,
+    focusableWhenDisabled: explained,
     onClick: onCopy,
   };
   return (
     <Tooltip>
       <TooltipTrigger
+        aria-describedby={explained ? reasonId : undefined}
         delay={0}
         closeOnClick={false}
         render={
@@ -123,7 +129,11 @@ export function CopyTrigger({
               {...trigger}
               variant="ghost"
               size={look.size}
-              className={cn('focus-visible:outline-hidden', className)}
+              className={cn(
+                'focus-visible:outline-hidden',
+                explained && 'data-disabled:pointer-events-auto',
+                className,
+              )}
             />
           )
         }
@@ -134,9 +144,14 @@ export function CopyTrigger({
           size={look.kind === 'icon' ? look.glyphSize : undefined}
         />
         {look.kind === 'content' ? <span id={look.contentId}>{look.content}</span> : null}
+        {explained && (
+          <span id={reasonId} hidden>
+            {disabledReason}
+          </span>
+        )}
       </TooltipTrigger>
       <TooltipContent>
-        <TooltipWords label={label} state={state} />
+        {disabledReason ?? <TooltipWords label={label} state={state} />}
       </TooltipContent>
     </Tooltip>
   );

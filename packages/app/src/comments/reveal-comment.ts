@@ -7,8 +7,10 @@ import { t } from '@lingui/core/macro';
 import type { Editor } from '@tiptap/core';
 import { requestDocPanelTab } from '@/components/doc-panel-events';
 import { getVisibleEditorForDoc, subscribeEditorRegistry } from '@/editor/active-editor';
+import { FULL_PAGE_CM_HOST_SELECTORS } from '@/editor/document-scrollports';
 import { getEditorView } from '@/editor/utils/get-editor-view';
-import { hashFromDocPath, navigateToHash } from '@/lib/doc-hash';
+import { currentRoute, subscribeRoute } from '@/lib/app-route';
+import { hashFromDocPath, isSameHash, navigateToHash } from '@/lib/doc-hash';
 import { toast } from '@/lib/toast';
 import { COMMENT_REVEAL_WAIT_MS } from './reveal-timing';
 import { scrollAnchorIntoView } from './scroll-to-anchor';
@@ -21,6 +23,17 @@ const RETRY_MS = 80;
 const SETTLE_MS = 1_500;
 
 const INTENT_EVENTS = ['wheel', 'touchstart', 'mousedown', 'keydown'] as const;
+
+const OTHER_DOCUMENT_VIEWS = [
+  ...Object.values(FULL_PAGE_CM_HOST_SELECTORS),
+  '[data-excalidraw-doc-editor]',
+].join(', ');
+
+function otherVisibleView(documentPath: string): HTMLElement | undefined {
+  const host = document.querySelector(`[data-ok-activity-host="${CSS.escape(documentPath)}"]`);
+  const views = host?.querySelectorAll<HTMLElement>(OTHER_DOCUMENT_VIEWS) ?? [];
+  return [...views].find((view) => view.checkVisibility({ visibilityProperty: true }));
+}
 
 type CommentRevealInput = {
   documentPath: string;
@@ -50,8 +63,21 @@ export function revealComment(input: CommentRevealInput): void {
   let range: { from: number; to: number } | null = null;
   let sizeAtLastFind = -1;
 
+  const openThread = (destination: HTMLElement | undefined): void => {
+    landedAt = Date.now();
+    emitOpenThread(input.threadId);
+    if (destination) input.onDestinationComplete?.(destination);
+  };
+
   const attempt = (): boolean => {
     const editor = getVisibleEditorForDoc(input.documentPath);
+    if (input.quote === '') {
+      if (landedAt !== null) return true;
+      const view = editor ? getEditorView(editor)?.dom : otherVisibleView(input.documentPath);
+      if (!editor && !view) return false;
+      openThread(view);
+      return true;
+    }
     if (!editor || editor.isDestroyed) return false;
     if (input.revealInCurrentDocument !== undefined) {
       const destination = input.revealInCurrentDocument(editor);
@@ -63,14 +89,6 @@ export function revealComment(input: CommentRevealInput): void {
       return true;
     }
     editorSeen = true;
-    if (input.quote === '') {
-      if (landedAt !== null) return true;
-      const target = getEditorView(editor)?.dom;
-      landedAt = Date.now();
-      emitOpenThread(input.threadId);
-      if (target) input.onDestinationComplete?.(target);
-      return true;
-    }
     const size = editor.state.doc.content.size;
     if (range === null || size !== sizeAtLastFind) {
       range = findQuoteRange(editor.state.doc, input.quote, input.context);
@@ -78,13 +96,9 @@ export function revealComment(input: CommentRevealInput): void {
     }
     found = range !== null;
     if (!range) return false;
-    if (!scrollAnchorIntoView(editor, range, input.documentPath, { instant: true })) return false;
-    if (landedAt === null) {
-      landedAt = Date.now();
-      emitOpenThread(input.threadId);
-      const target = getEditorView(editor)?.dom;
-      if (target) input.onDestinationComplete?.(target);
-    }
+    if (!scrollAnchorIntoView(editor, () => range, input.documentPath, { instant: true }))
+      return false;
+    if (landedAt === null) openThread(getEditorView(editor)?.dom);
     return true;
   };
 
@@ -103,6 +117,7 @@ export function revealComment(input: CommentRevealInput): void {
     settled = true;
     if (landedAt === null) input.onGiveUp?.();
     unsubscribe();
+    unsubscribeRoute();
     unsubscribeSelection?.();
     window.clearInterval(ticker);
     window.clearTimeout(deadline);
@@ -113,6 +128,10 @@ export function revealComment(input: CommentRevealInput): void {
     if (settled || !attempt() || landedAt === null) return;
     if (Date.now() - landedAt >= SETTLE_MS) stop();
   };
+  const route = currentRoute();
+  const unsubscribeRoute = subscribeRoute(() => {
+    if (!isSameHash(currentRoute(), route)) stop();
+  });
   const unsubscribe = subscribeEditorRegistry(tick);
   const unsubscribeSelection = isCurrentDocument ? subscribeOpenThread(stop) : undefined;
   const ticker = window.setInterval(tick, RETRY_MS);

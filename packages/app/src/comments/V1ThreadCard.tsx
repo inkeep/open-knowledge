@@ -15,6 +15,7 @@ import {
   useWriteHoldNotice,
   type WriteHoldNotice,
 } from '@/components/BrainOpenStatus';
+import { CopyButton } from '@/components/copy/CopyButton';
 import { useFailureToast } from '@/components/failure-toast';
 import { Button } from '@/components/ui/base-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/base-tooltip';
@@ -104,6 +105,33 @@ function MessageBody({
   );
 }
 
+type CommentLinkTo = (messageId: string | null) => string | Promise<string>;
+
+function CopyCommentLink({
+  linkTo,
+  messageId,
+  visibility,
+  size,
+}: {
+  linkTo: CommentLinkTo;
+  messageId: string | null;
+  visibility: CommentThread['visibility'];
+  size: 'icon-xs' | 'icon-sm';
+}) {
+  const { t } = useLingui();
+  return (
+    <CopyButton
+      glyph="link"
+      size={size}
+      text={() => linkTo(messageId)}
+      label={t`Copy link`}
+      disabledReason={
+        visibility === 'private' ? t`Only you can see this comment, so it has no link.` : undefined
+      }
+    />
+  );
+}
+
 type EditToolPlacement =
   | { kind: 'message-toolbar' }
   | { kind: 'thread-toolbar'; slot: HTMLElement | null };
@@ -124,6 +152,8 @@ function MessageView({
   hold,
   pendingEdit,
   editToolPlacement,
+  linkTo,
+  focused,
 }: {
   message: CommentMessage;
   bodyId?: string;
@@ -140,6 +170,8 @@ function MessageView({
   hold: WriteHoldNotice | null;
   pendingEdit: PendingMessageEdit | undefined;
   editToolPlacement: EditToolPlacement;
+  linkTo: CommentLinkTo | undefined;
+  focused: boolean;
 }) {
   'use no memo';
   const { t } = useLingui();
@@ -302,12 +334,25 @@ function MessageView({
       </TooltipContent>
     </Tooltip>
   );
-  const editTool =
+  const messageTools =
     editToolPlacement.kind === 'thread-toolbar'
       ? editToolPlacement.slot !== null &&
         editButton &&
         createPortal(editButton, editToolPlacement.slot)
-      : editButton && <CommentHoverToolbar on="message">{editButton}</CommentHoverToolbar>;
+      : !editing &&
+        (editButton || linkTo !== undefined) && (
+          <CommentHoverToolbar on="message">
+            {editButton}
+            {linkTo !== undefined && (
+              <CopyCommentLink
+                linkTo={linkTo}
+                messageId={message.id}
+                visibility={visibility}
+                size="icon-xs"
+              />
+            )}
+          </CommentHoverToolbar>
+        );
 
   const header = (
     <CommentMessageHeader
@@ -337,7 +382,7 @@ function MessageView({
         )
       }
       at={message.createdAt}
-      tools={editTool}
+      tools={messageTools}
       marks={
         <>
           {message.updatedAt !== null && (
@@ -358,13 +403,20 @@ function MessageView({
   return (
     <li
       ref={pendingEdit?.cardRef}
-      tabIndex={pendingEdit === undefined ? undefined : -1}
-      aria-labelledby={pendingEdit === undefined ? undefined : `${metaId} ${textId}`}
+      tabIndex={-1}
+      aria-labelledby={`${metaId} ${textId}`}
       aria-busy={editing ? undefined : pending?.busy}
       data-outbox-card={pendingEdit?.cardId}
-      className={COMMENT_MESSAGE_ITEM_CLASS}
+      data-comment-link-target={message.id}
+      className={cn(
+        COMMENT_MESSAGE_ITEM_CLASS,
+        'rounded-sm outline-offset-4',
+        focused
+          ? 'outline-2 outline-primary'
+          : 'outline-none focus-visible:outline-2 focus-visible:outline-ring',
+      )}
     >
-      {editing && (bodyId !== undefined || pendingEdit !== undefined) && (
+      {editing && (
         <span id={textId} hidden>
           {commentTextContent(contentFromCommentDraft(shownDraft))}
         </span>
@@ -535,6 +587,8 @@ export function V1ThreadCard({
   active,
   allowUnopenedEdit = false,
   focused,
+  focusedMessageId = null,
+  linkTo,
   cardRef,
   onDeleteMessage,
   onStatus,
@@ -555,6 +609,8 @@ export function V1ThreadCard({
   active: boolean;
   allowUnopenedEdit?: boolean;
   focused: boolean;
+  focusedMessageId?: string | null;
+  linkTo?: CommentLinkTo;
   cardRef: (element: HTMLElement | null) => void;
   onDeleteMessage: (messageId: string) => Promise<CardActionOutcome>;
   onStatus: (status: 'open' | 'resolved') => Promise<CardActionOutcome>;
@@ -697,6 +753,14 @@ export function V1ThreadCard({
   const threadTools = (
     <CommentHoverToolbar on="thread">
       <span ref={setThreadToolSlot} className="contents" />
+      {linkTo !== undefined && (
+        <CopyCommentLink
+          linkTo={linkTo}
+          messageId={null}
+          visibility={thread.visibility}
+          size="icon-sm"
+        />
+      )}
       <Tooltip>
         <TooltipTrigger
           render={
@@ -936,6 +1000,8 @@ export function V1ThreadCard({
                   ? { kind: 'thread-toolbar', slot: threadToolSlot }
                   : { kind: 'message-toolbar' }
               }
+              linkTo={linkTo}
+              focused={focusedMessageId === message.id}
               docId={thread.documentId}
               own={own}
               writtenByYou={writtenByViewer(message, principalId)}
