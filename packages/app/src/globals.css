@@ -2323,6 +2323,21 @@ section[data-editor-pane-id] {
   text-decoration-style: dotted;
 }
 
+@supports (content: "" / "") and (mask-size: 100%) {
+  @media screen and (forced-colors: none) {
+    .ProseMirror [data-resolution-state="external"]::after {
+      content: "\2060" / "\00a0↗";
+      margin-inline: 0.26em 0.06em;
+      padding-inline-start: 0.55em;
+      background-color: currentColor;
+      mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='6 6 12 12' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 7h10v10M7 17 17 7'/%3E%3C/svg%3E");
+      mask-size: 100% 100%;
+      mask-repeat: no-repeat;
+      font-size: inherit;
+    }
+  }
+}
+
 .ProseMirror [data-resolution-state="external"][data-link-continues]::after,
 .ProseMirror
   [data-link]

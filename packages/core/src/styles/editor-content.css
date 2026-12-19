@@ -248,9 +248,9 @@
   color: var(--link-color);
 }
 .ProseMirror [data-resolution-state="external"]::after {
-  content: " ↗";
+  content: "\2060\00a0↗";
   font-size: 0.85em;
-  opacity: 0.6;
+  opacity: 0.75;
 }
 .ProseMirror [data-resolution-state="anchor"]::after {
   content: none;
